@@ -166,7 +166,7 @@ header {
   min-height: 54px;
   padding: 0 6px;
 }
-aside > .bar:nth-child(4) {
+aside > .bar:nth-child(5) {
   margin-top: 12px;
 }
 nav,
@@ -347,22 +347,96 @@ dialog > button {
 .approval {
   margin-bottom: 8px;
 }
-@media (max-width: 1224px) {
-  .right {
-    position: fixed;
-    inset: 0 0 0 auto;
-    box-shadow: -5px 0 20px #0001;
-    z-index: 3;
-  }
+aside {
+  position: relative;
+  max-width: 94vw;
+}
+.brand {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 15px;
+  letter-spacing: -0.3px;
+}
+.brand svg {
+  width: 22px;
+  height: 22px;
+}
+.grip {
+  position: absolute;
+  inset: 0 -4px 0 auto;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.right .grip {
+  left: -4px;
+}
+.grip:hover {
+  background: #8882;
+}
+.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  box-shadow: 4px 0 28px #0001;
+  z-index: 5;
+}
+.right.drawer {
+  inset: 0 0 0 auto;
+}
+.shade,
+.shade:hover {
+  position: fixed;
+  inset: 0;
+  background: #0002;
+  z-index: 4;
+}
+.crumb {
+  color: var(--muted);
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.welcome .scroll {
+  flex: 0 1 auto;
+  margin-top: auto;
+}
+.welcome .empty {
+  padding: 0;
+  gap: 2px;
+}
+.welcome .scroll .column {
+  padding: 16px 0;
+}
+.welcome .compose {
+  margin-bottom: auto;
+  padding-bottom: 8vh;
+}
+.welcome .column {
+  max-width: 740px;
+}
+.welcome .compose > footer button {
+  visibility: hidden;
+}
+.welcome .editor {
+  border-radius: 24px;
+  box-shadow:
+    0 3px 12px #0000000b,
+    0 1px 3px #00000005;
+}
+.welcome textarea {
+  min-height: 64px;
+}
+h1 {
+  font-weight: 600;
+}
+.thread small {
+  opacity: 1;
+  font-size: 11px;
 }
 @media (max-width: 820px) {
-  aside {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 2;
-    max-width: 94vw;
-    box-shadow: 5px 0 20px #0001;
-  }
   .column {
     width: calc(100% - 22px);
   }
@@ -370,8 +444,13 @@ dialog > button {
     padding: 0 6px;
     gap: 3px;
   }
-  .folder button:last-child,
-  .thread small {
+  .folder button:last-child {
     opacity: 1;
+  }
+  .crumb {
+    display: none;
+  }
+  .welcome .compose {
+    padding-bottom: 0;
   }
 }

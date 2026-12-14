@@ -1,3 +1,4 @@
+import { usePanels } from "./panels";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -101,6 +102,7 @@ function App() {
     [refresh, Z] = useState(0),
     [fold, Y] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
+  const { sizes, handle, narrow, overlay } = usePanels(left);
   const bottom = useRef<HTMLDivElement>(null),
     follow = useRef(true),
     dialog = useRef<HTMLDialogElement>(null),
@@ -113,13 +115,19 @@ function App() {
   const fail = (e: Error) => E(e.message),
     reload = () => Z((x) => x + 1);
   function select(path = "", threadId = "") {
+    if (!id && !cwd && path && !threadId)
+      B((old) => {
+        const target = "draft:" + path;
+        if (!old["draft:"] || old[target]) return old;
+        return { ...old, [target]: old["draft:"], "draft:": "" };
+      });
     D(path);
     I(threadId);
     H({});
     M("");
     E("");
     follow.current = true;
-    if (innerWidth < 760) S(false);
+    if (narrow) S(false);
   }
   function edit(v: string) {
     B((old) => ({ ...old, [key]: v }));
@@ -224,7 +232,7 @@ function App() {
       }
       if (e.key === "Escape" && !modal) {
         if (right) T(false);
-        else if (innerWidth < 760) S(false);
+        else if (narrow) S(false);
       }
     }
     function unload(e: BeforeUnloadEvent) {
@@ -320,10 +328,23 @@ function App() {
   };
   return (
     <div className="layout">
+      {((left && narrow) || (right && overlay)) && (
+        <button
+          className="shade"
+          aria-label="关闭抽屉"
+          onClick={() => {
+            if (narrow) S(false);
+            T(false);
+          }}
+        />
+      )}
       {left && (
-        <aside>
+        <aside style={{ width: sizes.left }} className={narrow ? "drawer" : ""}>
+          {handle("left")}
           <div className="bar">
-            <b>Codex</b>
+            <b className="brand">
+              <CodeXml /> Codex
+            </b>
             <button title="收起侧栏" onClick={() => S(false)}>
               <PanelLeft />
             </button>
@@ -383,12 +404,22 @@ function App() {
           </button>
         </aside>
       )}
-      <main>
+      <main className={id ? "" : "welcome"}>
         <header>
           {!left && (
-            <button onClick={() => S(true)}>
+            <button
+              onClick={() => {
+                if (narrow) T(false);
+                S(true);
+              }}
+            >
               <PanelLeft />
             </button>
+          )}
+          {cwd && (
+            <span className="crumb" title={cwd}>
+              {base(cwd)}　/
+            </span>
           )}
           <strong>{title}</strong>
           {id && (
@@ -403,7 +434,13 @@ function App() {
           <button onClick={reload} title="刷新">
             <RefreshCw />
           </button>
-          <button title="变更" onClick={() => T(!right)}>
+          <button
+            title="变更"
+            onClick={() => {
+              if (narrow) S(false);
+              T(!right);
+            }}
+          >
             <PanelRight />
           </button>
         </header>
@@ -425,9 +462,17 @@ function App() {
           <div className="column">
             {!id ? (
               <div className="empty">
-                <CodeXml size={38} />
-                <h1>我们从哪里开始？</h1>
-                <button onClick={() => (paths.length ? M("选择项目") : add())}>
+                <h1>今天想做什么？</h1>
+                <button
+                  onClick={() =>
+                    cwd && !registered
+                      ? project(cwd)
+                      : paths.length
+                        ? M("选择项目")
+                        : add()
+                  }
+                >
+                  {cwd && !registered ? "确认项目 · " : ""}
                   {base(cwd) || "选择项目"}
                   <ChevronDown />
                 </button>
@@ -552,7 +597,11 @@ function App() {
                 </footer>
               </div>
               <footer>
-                <button onClick={() => (id ? project(cwd) : M("选择项目"))}>
+                <button
+                  onClick={() =>
+                    id ? (registered ? M("设置") : project(cwd)) : M("选择项目")
+                  }
+                >
                   <Folder />
                   {!registered && cwd ? "确认项目 · " : ""}
                   {base(cwd) || "选择项目"}
@@ -567,7 +616,11 @@ function App() {
         </div>
       </main>
       {right && (
-        <aside className="right">
+        <aside
+          style={{ width: sizes.right }}
+          className={"right " + (overlay ? "drawer" : "")}
+        >
+          {handle("right")}
           <div className="bar">
             本轮变更
             <button onClick={() => T(false)}>
@@ -586,7 +639,13 @@ function App() {
           </nav>
         </aside>
       )}
-      <dialog ref={dialog} onClose={() => M("")}>
+      <dialog
+        ref={dialog}
+        onClose={() => {
+          M("");
+          Q("");
+        }}
+      >
         <div className="bar">
           <b>{modal}</b>
           <button onClick={() => M("")}>
