@@ -1,4 +1,4 @@
-import { realpath, stat } from "node:fs/promises";
+import { realpath, stat, access } from "node:fs/promises";
 import { store } from "./settings.mts";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
@@ -27,6 +27,26 @@ export async function resolveProject(path: string) {
     home.startsWith(cwd + "/")
   )
     throw new Problem("目录不可用或受保护");
+  if (
+    cwd
+      .split("/")
+      .some((x) =>
+        [
+          ".ssh",
+          ".gnupg",
+          ".aws",
+          ".kube",
+          ".git",
+          ".codex",
+          ".azure",
+          ".docker",
+        ].includes(x),
+      )
+  )
+    throw new Problem("不能授权敏感目录");
+  await access(cwd, 5).catch(() => {
+    throw new Problem("目录不可读");
+  });
   const s = await stat(cwd);
   if (!s.isDirectory()) throw new Problem("请选择目录");
   return { cwd, dev: s.dev, ino: s.ino };
@@ -40,9 +60,23 @@ export async function authorized(cwd: string) {
     throw new Problem("请先添加并确认项目目录");
   return cwd;
 }
-export const projects = () => rows.map(({ cwd, pinned }) => ({ cwd, pinned }));
+export const projects = () =>
+  Promise.all(
+    rows.map(async ({ cwd, pinned }) => ({
+      cwd,
+      pinned,
+      available: await authorized(cwd).then(
+        () => true,
+        () => false,
+      ),
+    })),
+  );
 let writing = false;
-export async function change(cwd: string, op: string) {
+export async function change(
+  cwd: string,
+  op: string,
+  confirmed?: { dev: number; ino: number },
+) {
   if (writing) throw new Problem("项目更新中");
   writing = true;
   try {
@@ -50,13 +84,21 @@ export async function change(cwd: string, op: string) {
       i = next.findIndex((x) => x.cwd === cwd);
     if (op === "add") {
       const p = await resolveProject(cwd);
-      if (p.cwd !== cwd) throw new Problem("路径发生变化");
-      if (i >= 0) next.splice(i, 1);
-      next.unshift({ ...p, pinned: false });
+      if (p.cwd !== cwd || p.ino !== confirmed?.ino || p.dev !== confirmed.dev)
+        throw new Problem("路径发生变化");
+      if (i >= 0) next[i] = { ...p, pinned: next[i].pinned };
+      else next.unshift({ ...p, pinned: false });
     } else if (i >= 0) {
       if (op === "remove") next.splice(i, 1);
       if (op === "pin") next[i].pinned = !next[i].pinned;
-      if (op === "up" && i > 0) next.splice(i - 1, 0, ...next.splice(i, 1));
+      if (op === "up" || op === "down") {
+        const step = op === "up" ? -1 : 1;
+        for (let j = i + step; j >= 0 && j < next.length; j += step) {
+          if (next[j].pinned !== next[i].pinned) continue;
+          [next[i], next[j]] = [next[j], next[i]];
+          break;
+        }
+      }
     }
     await projectStore.update(() => next);
     rows = next;

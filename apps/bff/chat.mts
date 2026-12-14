@@ -406,6 +406,9 @@ export function chat(
       const record = usage.get(threadId);
       return record?.turnId === turnId ? record?.usage : undefined;
     },
+    projectsChanged() {
+      emit("projects", null);
+    },
     async drain(interactive: boolean) {
       draining = true;
       console.log(

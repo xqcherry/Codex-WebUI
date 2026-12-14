@@ -1,3 +1,4 @@
+import { AddProject, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
@@ -14,6 +15,7 @@ import { usePanels } from "./panels";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Gauge,
   Archive,
   ArrowUp,
   ChevronDown,
@@ -97,7 +99,7 @@ const base = (p: string) => p.split("/").pop();
 function App() {
   const [status, connection] = useState<any>({});
   const [tab, setTab] = useState("本轮变更");
-  const [projects, P] = useState<any[]>([]),
+  const [projects, P] = useState<Project[]>([]),
     [list, L] = useState<Thread[]>([]),
     [jump, showJump] = useState(false),
     [unread, count] = useState(0),
@@ -119,7 +121,7 @@ function App() {
     [model, G] = useState(""),
     [effort, J] = useState(""),
     [account, K] = useState<any>({}),
-    [limits, V] = useState<any>({}),
+    [pendingPath, setPath] = useState(""),
     [refresh, Z] = useState(0),
     [fold, Y] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
@@ -241,7 +243,18 @@ function App() {
     };
   }, [archive, refresh]);
   useEffect(() => {
-    post("projects").then(P).catch(fail);
+    let active = true;
+    post("projects")
+      .then((p) => {
+        if (active) P(p);
+      })
+      .catch(fail);
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
+
+  useEffect(() => {
     post("account").then(K).catch(fail);
     post("models").then(F).catch(fail);
     const timer = setInterval(() => {
@@ -250,6 +263,7 @@ function App() {
     window.addEventListener("focus", reload);
     let generation = 0;
     const stop = listen((type, p) => {
+      if (type === "projects") post("projects").then(P).catch(fail);
       if (type === "state") {
         connection(p);
         N(p.online);
@@ -364,8 +378,12 @@ function App() {
     if (follow.current) bottom.current?.scrollIntoView();
   }, [run, history]);
   useEffect(() => {
-    if (modal) dialog.current?.showModal();
-    else dialog.current?.close();
+    if (modal) {
+      dialog.current?.showModal();
+      dialog.current
+        ?.querySelector<HTMLInputElement>('input:not([type="hidden"])')
+        ?.focus();
+    } else dialog.current?.close();
   }, [modal]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -373,7 +391,7 @@ function App() {
   }, [theme]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey) {
+      if (!modal && (e.ctrlKey || e.metaKey)) {
         if (e.key.toLowerCase() === "k") {
           e.preventDefault();
           M("搜索");
@@ -407,14 +425,11 @@ function App() {
   async function project(path: string, op = "add") {
     try {
       if (op === "add") {
-        if (!path) return;
-        path = (await post("resolve", { cwd: path })).cwd;
-        if (!confirm("允许 Codex 在此项目执行任务和浏览文件？\n" + path))
-          return;
+        setPath(path);
+        M("添加项目");
+        return;
       }
       P(await post("project", { cwd: path, op }));
-      if (op === "add" && !id) select(path);
-      M("");
     } catch (e) {
       fail(e as Error);
     }
@@ -464,7 +479,8 @@ function App() {
       ...projects.map((p) => p.cwd),
     ]),
   ] as string[];
-  const registered = projects.some((p) => p.cwd === cwd);
+  const registration = projects.find((p) => p.cwd === cwd);
+  const registered = !!registration?.available;
   const row = (t: Thread) => (
     <button
       className={"thread " + (id === t.id ? "active" : "")}
@@ -484,7 +500,7 @@ function App() {
       </small>
     </button>
   );
-  const add = () => project(prompt("输入本机项目绝对路径") || "");
+  const add = () => project("");
   const send = () => {
     if (
       !external &&
@@ -572,6 +588,10 @@ function App() {
           <button onClick={() => A(!archive)}>
             <Archive />
             {archive ? "返回最近对话" : "已归档"}
+          </button>
+          <button onClick={() => M("使用额度")}>
+            <Gauge />
+            使用额度
           </button>
           <button onClick={() => M("设置")}>
             <Settings />
@@ -718,6 +738,11 @@ function App() {
             >
               <ChevronDown />
               跳至最新{unread > 0 ? " · " + unread : ""}
+            </button>
+          )}
+          {registration && !registered && (
+            <button className="error" onClick={() => project(cwd)}>
+              项目目录已失效 · 当前只读，点击重新确认
             </button>
           )}
           {external && (
@@ -871,6 +896,7 @@ function App() {
         </aside>
       )}
       <dialog
+        aria-label={modal}
         ref={dialog}
         onClose={() => {
           M("");
@@ -878,10 +904,53 @@ function App() {
       >
         <div className="bar">
           <b>{modal}</b>
-          <button onClick={() => M("")}>
+          <button title="关闭" onClick={() => M("")}>
             <X />
           </button>
         </div>
+        {error && modal && (
+          <div className="error" role="alert">
+            {error}
+            <button onClick={() => E("")}>
+              <X />
+            </button>
+          </div>
+        )}
+        {modal === "添加项目" && (
+          <AddProject
+            initial={pendingPath}
+            finish={(path, rows) => {
+              P(rows);
+              if (!id || cwd !== path) select(path);
+              else M("");
+            }}
+          />
+        )}
+        {modal === "使用额度" && <Quota />}
+        {modal === "重命名" && (
+          <form
+            className="projectForm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = String(
+                new FormData(e.currentTarget).get("title"),
+              ).trim();
+              if (value) action("rename", value);
+            }}
+          >
+            <input
+              aria-label="标题"
+              name="title"
+              autoFocus
+              defaultValue={title}
+              maxLength={256}
+              required
+            />
+            <button disabled={busy} className="solid">
+              保存标题
+            </button>
+          </form>
+        )}
         {modal === "Skills 与 MCP" && (
           <Integrations
             cwd={cwd}
@@ -902,13 +971,7 @@ function App() {
         )}
         {modal === "对话操作" && (
           <>
-            <button
-              disabled={!!run || external}
-              onClick={() => {
-                const v = prompt("重命名", title);
-                if (v) action("rename", v);
-              }}
-            >
+            <button disabled={!!run || external} onClick={() => M("重命名")}>
               重命名
             </button>
             <button disabled={!!run || external} onClick={() => action("fork")}>
@@ -930,7 +993,7 @@ function App() {
               <button
                 key={path}
                 onClick={() =>
-                  projects.some((p) => p.cwd === path)
+                  projects.some((p) => p.cwd === path && p.available)
                     ? select(path)
                     : project(path)
                 }
@@ -957,17 +1020,10 @@ function App() {
             <p>
               Codex CLI · {account.type || "请在终端登录"} {account.plan}
             </p>
-            <button onClick={() => post("limits").then(V).catch(fail)}>
-              查询额度
+            <button onClick={() => M("使用额度")}>
+              <Gauge />
+              查看使用额度
             </button>
-            {Object.values(limits).map(
-              (v: any, i) =>
-                v && (
-                  <p key={i}>
-                    {v.windowDurationMins} 分钟 · 已用 {v.usedPercent}%
-                  </p>
-                ),
-            )}
             <DesktopSettings />
             <h4>本机诊断</h4>
             <p>
@@ -986,10 +1042,18 @@ function App() {
             {projects.map((p) => (
               <div key={p.cwd}>
                 {p.cwd}
+                {!p.available && <small>目录已失效</small>}
                 <footer>
-                  {["pin", "up", "remove"].map((op, i) => (
+                  {["pin", "up", "down", "remove"].map((op, i) => (
                     <button key={op} onClick={() => project(p.cwd, op)}>
-                      {[p.pinned ? "取消固定" : "固定", "上移", "移除"][i]}
+                      {
+                        [
+                          p.pinned ? "取消固定" : "固定",
+                          "上移",
+                          "下移",
+                          "移除",
+                        ][i]
+                      }
                     </button>
                   ))}
                 </footer>

@@ -682,3 +682,36 @@ progress {
     overflow: hidden;
   }
 }
+.projectForm {
+  width: 100%;
+}
+.projectForm p,
+.quota p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.projectForm [role="alert"] {
+  color: light-dark(#ae3531, #ffaaaa);
+}
+.projectForm > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--side);
+  padding: 12px;
+  border-radius: 10px;
+}
+.quota section {
+  margin: 14px 4px 24px;
+}
+.quota footer {
+  justify-content: space-between;
+  color: var(--fg);
+}
+.quota progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: 10px 0;
+  accent-color: var(--fg);
+}

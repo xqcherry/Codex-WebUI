@@ -6,7 +6,7 @@ import Fastify from "fastify";
 import assets from "@fastify/static";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { exclusive, control } from "./runtime.mts";
+import { exclusive, control, secret } from "./runtime.mts";
 import { access } from "./access.mts";
 import { connectNative, Problem } from "./native.mts";
 import { projects, resolveProject, change } from "./projects.mts";
@@ -80,14 +80,39 @@ app.post("/api/v1/history", async (r) => {
 });
 app.post("/api/v1/preferences", async (r) => settings(r.body));
 app.post("/api/v1/projects", async () => projects());
-app.post("/api/v1/resolve", async (r) => ({
-  cwd: (await resolveProject(z.strictObject({ cwd }).parse(r.body).cwd)).cwd,
-}));
+const proposals = new WeakMap<
+  object,
+  { key: string; expires: number; cwd: string; dev: number; ino: number }
+>();
+app.post("/api/v1/resolve", async (r) => {
+  const path = await resolveProject(z.strictObject({ cwd }).parse(r.body).cwd);
+  const key = secret();
+  proposals.set(session(r), { ...path, key, expires: Date.now() + 120000 });
+  return { cwd: path.cwd, key };
+});
 app.post("/api/v1/project", async (r) => {
   const p = z
-    .strictObject({ cwd, op: z.enum(["add", "remove", "up", "pin"]) })
+    .strictObject({
+      cwd,
+      op: z.enum(["add", "pin", "remove", "up", "down"]),
+      key: z.string().optional(),
+    })
     .parse(r.body);
-  return change(p.cwd, p.op);
+  const s = session(r),
+    confirmed = proposals.get(s);
+  if (p.op === "add") {
+    if (
+      !confirmed ||
+      confirmed.key !== p.key ||
+      p.cwd !== confirmed.cwd ||
+      confirmed.expires <= Date.now()
+    )
+      throw new Problem("目录确认已过期，请重新检查");
+    proposals.delete(s);
+  }
+  const result = await change(p.cwd, p.op, confirmed);
+  tasks.projectsChanged();
+  return result;
 });
 app.post("/api/v1/account", async () => {
   const a = await call("account/read", { refreshToken: false });
