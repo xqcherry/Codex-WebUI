@@ -1,10 +1,12 @@
 # Codex Web UI ｜ 本地客户端
 
-**实施中：已结束 M0 专项验证，进入应用开发（[保留实测记录](docs/06-progress.md)）。** 目标版本：1.0 完整本地工作台。基线：Linux、codex-cli 0.177.4。协议行为按实测记录逐项核对。
+**1.0.0 · Linux x64**　[实测记录与兼容边界](docs/06-progress.md) · [安装、升级与回滚](docs/05-operations.md)
+
+发行包已含 Web 界面和运行依赖。解压并校验后，在发行目录执行 `node apps/bff/main.mts`；另开同一用户的终端执行 `node apps/bff/open.mts` 获取一次性配对码。使用本机已登录的 codex-cli 0.177.4，不需要额外账号。
 
 Web UI 与终端里的 Codex 使用同一份本机会话。浏览器可以换，账号可以重新认证，线程归属不因此改变。界面参考 Codex 桌面版，但不接入它的共享记录、云端任务或远程设备服务。
 
-## 本地启动（开发中）
+## 从源码启动
 
 使用当前 Linux 系统用户，在已登录 Codex CLI 0.177.4 的环境中运行，要求 Node.js ≥ 24.12、pnpm 12.9.1、flock 与系统 Python 3。请勿使用 sudo。
 
@@ -22,7 +24,7 @@ pnpm start
 
 ## 生产部署
 
-`pnpm release` 构建含运行依赖的 Linux x64 压缩包及校验文件。解包后可直接运行 `node apps/bff/main.mts` 和 `node apps/bff/open.mts`。Git 视图要求 Git 和 bubblewrap；用户级 systemd 服务、升级与回滚见[运维说明](docs/05-operations.md)。当前构建为开发候选，版本号不表示已完成正式验收。
+`pnpm release` 构建含运行依赖的 Linux x64 压缩包及校验文件。解包后可直接运行 `node apps/bff/main.mts` 和 `node apps/bff/open.mts`。Git 视图要求 Git 和 bubblewrap；用户级 systemd 服务、升级与回滚见[运维说明](docs/05-operations.md)。发行目录中的 BUILD.txt 记录对应的 Git 提交与构建环境。
 
 ## 阅读顺序
 
@@ -42,7 +44,7 @@ pnpm start
 - **唯一会话真源**：固定 CODEX_HOME 下由 Codex 管理的原生存储。源代码留在原项目目录；浏览器不是备份，也不是第二个会话库。
 - **发布策略**：一个正式目标，分阶段集成，不做 Demo。没有任何中间阶段可代替 1.0 验收。独立终端、Git 写入及 worktree 管理由最终范围表明确排除，不留作隐含必做项。
 
-## 开工条件
+## 实施与验证范围
 
 开发优先：原阶段验收门槛和独立测试账号要求已取消。复用本机 CLI 登录与默认 CODEX_HOME，仅做必要构建、核心路径与数据安全检查。来源不明的线程隐藏，不阻塞其他功能。
 
