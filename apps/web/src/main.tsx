@@ -1,3 +1,4 @@
+import { Git } from "./git";
 import { Files } from "./files";
 import { usePanels } from "./panels";
 import { useEffect, useState, useRef } from "react";
@@ -78,7 +79,7 @@ type Thread = {
 const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
 const base = (p: string) => p.split("/").pop();
 function App() {
-  const [files, showFiles] = useState(false);
+  const [tab, setTab] = useState("本轮变更");
   const [projects, P] = useState<any[]>([]),
     [list, L] = useState<Thread[]>([]),
     [query, Q] = useState(""),
@@ -624,26 +625,27 @@ function App() {
         >
           {handle("right")}
           <div className="bar">
-            <button
-              className={!files ? "active" : ""}
-              onClick={() => showFiles(false)}
-            >
-              本轮变更
-            </button>
-            <button
-              className={files ? "active" : ""}
-              onClick={() => showFiles(true)}
-            >
-              文件
-            </button>
+            {["本轮变更", "Git", "文件"].map((t) => (
+              <button
+                key={t}
+                className={tab === t ? "active" : ""}
+                onClick={() => setTab(t)}
+              >
+                {t}
+              </button>
+            ))}
             <button onClick={() => T(false)}>
               <X />
             </button>
           </div>
           <nav>
-            {files ? (
+            {tab !== "本轮变更" ? (
               registered ? (
-                <Files key={cwd} cwd={cwd} />
+                tab === "Git" ? (
+                  <Git key={cwd} cwd={cwd} />
+                ) : (
+                  <Files key={cwd} cwd={cwd} />
+                )
               ) : (
                 <button onClick={() => (cwd ? project(cwd) : M("选择项目"))}>
                   选择并确认项目

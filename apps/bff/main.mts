@@ -1,3 +1,4 @@
+import { git, gitRequest } from "./git.mts";
 import { browse, fileRequest } from "./files.mts";
 import { chat } from "./chat.mts";
 import Fastify from "fastify";
@@ -93,6 +94,7 @@ app.post("/api/v1/models", async () => {
   }));
 });
 app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body)));
+app.post("/api/v1/git", async (r) => git(gitRequest.parse(r.body)));
 chat(app, native, session, visible);
 try {
   await app.listen({ host: "127.0.0.1", port });
