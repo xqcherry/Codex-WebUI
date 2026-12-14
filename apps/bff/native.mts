@@ -8,6 +8,7 @@ import { home } from "./runtime.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 export class Problem extends Error {}
+export class NativeRejection extends Problem {}
 async function binary() {
   const paths = process.env.CODEX_BIN
     ? [process.env.CODEX_BIN]
@@ -81,7 +82,7 @@ async function start(exe: string) {
           )
             return ok({ thread: null });
           return fail(
-            new Problem(
+            new NativeRejection(
               /active writer/.test(m)
                 ? "线程由其他客户端占用"
                 : method + " 失败 (" + msg.error.code + ")",

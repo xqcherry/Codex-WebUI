@@ -34,7 +34,7 @@ import {
   RefreshCw,
   CodeXml,
 } from "lucide-react";
-import { post, listen, lock } from "./api";
+import { post, listen, lock, writeAction } from "./api";
 import { Item, Request, Diff } from "./messages";
 import "./style.css";
 function Gate() {
@@ -172,6 +172,17 @@ function App() {
           run?.title ||
           "新对话";
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
+  const [retryMap, retain] = useState<
+    Record<string, { threadId: string; retry: string }>
+  >({});
+  const retry = retryMap[key];
+  function discardRetry() {
+    retain((old) => {
+      const next = { ...old };
+      delete next[key];
+      return next;
+    });
+  }
   const extras = extraMap[key] ?? {};
   function update(v: Extras) {
     setMap((old) => ({ ...old, [key]: v }));
@@ -441,11 +452,11 @@ function App() {
     E("");
     try {
       const sending = op === "send" || op === "steer";
-      const out = await post("action", {
+      const out = await writeAction({
         files: sending ? await encodeFiles(extras.files) : undefined,
         skill: sending ? extras.skill?.id : undefined,
-        key: crypto.randomUUID(),
-        threadId: id || undefined,
+        threadId: id || retry?.threadId,
+        retry: retry?.retry,
         turnId: run?.turnId,
         cwd,
         op,
@@ -453,10 +464,22 @@ function App() {
         model: model || undefined,
         effort: effort || undefined,
       });
+      if (out.retry) {
+        retain((old) => ({
+          ...old,
+          [key]: { threadId: out.threadId, retry: out.retry },
+        }));
+        throw Error(out.failure);
+      }
+      if (retry) discardRetry();
       if (at === view.current && out.threadId && out.threadId !== id)
         select(cwd, out.threadId);
       if (out.failure) {
-        B((old) => ({ ...old, [out.threadId]: value || "" }));
+        B((old) => ({
+          ...old,
+          [key]: old[key] === value ? "" : old[key],
+          [out.threadId]: value || "",
+        }));
         setMap((old) => ({ ...old, [key]: {}, [out.threadId]: extras }));
         throw Error(out.failure);
       }
@@ -740,6 +763,12 @@ function App() {
               跳至最新{unread > 0 ? " · " + unread : ""}
             </button>
           )}
+          {retry && (
+            <div className="bar">
+              <small>首轮未发送 · 10 分钟内可在原线程重试</small>
+              <button onClick={discardRetry}>改为新建</button>
+            </div>
+          )}
           {registration && !registered && (
             <button className="error" onClick={() => project(cwd)}>
               项目目录已失效 · 当前只读，点击重新确认
@@ -793,6 +822,8 @@ function App() {
                     }
                   />
                   <select
+                    aria-label="模型"
+                    disabled={!!run || busy}
                     value={model}
                     onChange={(e) => {
                       G(e.target.value);
@@ -806,7 +837,12 @@ function App() {
                       </option>
                     ))}
                   </select>
-                  <select value={effort} onChange={(e) => J(e.target.value)}>
+                  <select
+                    aria-label="推理强度"
+                    disabled={!!run || busy}
+                    value={effort}
+                    onChange={(e) => J(e.target.value)}
+                  >
                     <option value="">推理强度</option>
                     {models
                       .find((m) => (model ? m.model === model : m.default))
@@ -821,7 +857,7 @@ function App() {
                   )}
                   <button
                     className="solid round"
-                    title="发送"
+                    title={retry ? "重试" : run ? "追加指导" : "发送"}
                     disabled={
                       external ||
                       !connected ||

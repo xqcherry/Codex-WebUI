@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { secret, hash } from "./runtime.mts";
 import { authorized } from "./projects.mts";
-import { Problem, type connectNative } from "./native.mts";
+import { NativeRejection, Problem, type connectNative } from "./native.mts";
 import type { access } from "./access.mts";
 import {
   localRuntime,
@@ -73,6 +73,24 @@ export function chat(
     releasing.set(threadId, task);
     return task;
   }
+  // Only a definite initial turn rejection leaves an unsent native handle.
+  // Keep neither the original prompt nor a copy of the thread in this table.
+  type Unsent = {
+    owner: object;
+    cwd: string;
+    threadId: string;
+    policy: string;
+    sandbox: string;
+    expires: number;
+  };
+  const unsent = new Map<string, Unsent>();
+  setInterval(() => {
+    for (const [key, r] of unsent)
+      if (Date.now() > r.expires && !busy.has(r.threadId)) {
+        unsent.delete(key);
+        if (!runs.has(r.threadId)) void release(r.threadId);
+      }
+  }, 30000).unref();
   const requests = new Map<
     string,
     { id: any; kind: string; params: any; key: string }
@@ -87,6 +105,7 @@ export function chat(
   events.on("lost", () => {
     runs.clear();
     requests.clear();
+    unsent.clear();
     statuses.clear();
     usage.clear();
     for (const timeout of expires.values()) clearTimeout(timeout);
@@ -218,6 +237,7 @@ export function chat(
     return {};
   });
   const schema = z.strictObject({
+    retry: z.string().max(64).optional(),
     files: attachments.optional(),
     skill: z.string().length(64).optional(),
     key: id,
@@ -239,10 +259,27 @@ export function chat(
       .enum(["none", "minimal", "low", "medium", "high", "xhigh"])
       .optional(),
   });
-  async function execute(a: z.infer<typeof schema>) {
+  async function execute(a: z.infer<typeof schema>, owner: object) {
     const generation = native.state().generation;
     if (a.threadId) await releasing.get(a.threadId);
-    const t = a.threadId ? await visible(a.threadId) : null;
+    const pending = a.retry ? unsent.get(a.retry) : undefined;
+    if (
+      a.retry !== undefined &&
+      (!pending ||
+        pending.owner !== owner ||
+        pending.cwd !== a.cwd ||
+        pending.threadId !== a.threadId ||
+        pending.expires <= Date.now() ||
+        a.op !== "send")
+    )
+      throw new Problem("重试句柄失效，请核对历史后再决定是否新建");
+    if (
+      a.threadId &&
+      !pending &&
+      [...unsent.values()].some((v) => v.threadId === a.threadId)
+    )
+      throw new Problem("首条消息未发送，请回到原标签重试");
+    const t = a.threadId && !pending ? await visible(a.threadId) : null;
     const run = t && runs.get(t.id);
     const input: UserInput[] = [
       { type: "text", text: a.text ?? "", text_elements: [] },
@@ -262,6 +299,7 @@ export function chat(
       else if (a.text)
         await call("turn/steer", {
           threadId: run.threadId,
+          clientUserMessageId: a.key,
           expectedTurnId: a.turnId,
           input,
         });
@@ -295,50 +333,88 @@ export function chat(
     const fork = a.op === "fork";
     if (generation !== native.state().generation || draining)
       throw new Problem("服务正在切换，请检查线程状态");
-    const state = await call(
-      fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
-      {
-        approvalsReviewer: "user",
-        ...(t ? { threadId: t.id } : {}),
-        ...(t && !fork ? { excludeTurns: true } : {}),
-        ...(fork || !t ? NATIVE_CREATION : {}),
-        cwd,
-      },
-    );
-    const thread = state.thread,
+    let threadId: string, sandbox: string, policy: string;
+    if (pending) {
+      threadId = pending.threadId;
+      sandbox = pending.sandbox;
+      policy = pending.policy;
+      const { thread } = await call("thread/read", { threadId });
+      if (
+        thread &&
+        (!localRuntime(thread, threadId, cwd) ||
+          classifyOrigin(thread) !== "web" ||
+          thread.forkedFromId ||
+          thread.preview)
+      )
+        throw new Problem("线程状态已变化，请核对历史");
+      if (thread?.path) {
+        const row = await visible(threadId);
+        if (row.archived || row.cwd !== cwd)
+          throw new Problem("原生线程已不可用");
+      }
+    } else {
+      const state = await call(
+        fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
+        {
+          approvalsReviewer: "user",
+          ...(t ? { threadId: t.id } : {}),
+          ...(t && !fork ? { excludeTurns: true } : {}),
+          ...(fork || !t ? NATIVE_CREATION : {}),
+          cwd,
+        },
+      );
+      const thread = state.thread;
       threadId = thread.id;
-    if (
-      !localRuntime(thread, threadId, cwd) ||
-      !classifyOrigin(thread) ||
-      (!fork && t && threadId !== t.id)
-    )
-      throw new Problem("本地运行环境核验失败");
-    if (fork) {
-      await release(threadId);
-      await visible(threadId);
-      emit("refresh", threadId);
-      return { threadId };
+      if (
+        !localRuntime(thread, threadId, cwd) ||
+        !classifyOrigin(thread) ||
+        (!fork && t && threadId !== t.id)
+      )
+        throw new Problem("本地运行环境核验失败");
+      if (fork) {
+        await release(threadId);
+        await visible(threadId);
+        emit("refresh", threadId);
+        return { threadId };
+      }
+      if (state.approvalsReviewer !== "user") {
+        void release(threadId);
+        throw new Problem("当前原生审批未交由用户处理");
+      }
+      if (!["readOnly", "workspaceWrite"].includes(state.sandbox?.type)) {
+        void release(threadId);
+        throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
+      }
+
+      sandbox = state.sandbox.type;
+      policy =
+        typeof state.approvalPolicy === "string"
+          ? state.approvalPolicy
+          : "granular";
     }
-    if (state.approvalsReviewer !== "user")
-      throw new Problem("当前原生审批未交由用户处理");
-    if (!["readOnly", "workspaceWrite"].includes(state.sandbox?.type))
-      throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
-    if (runs.size >= 3) throw new Problem("任务并发已满");
+    if (
+      generation !== native.state().generation ||
+      draining ||
+      runs.size >= 3
+    ) {
+      if (!pending && generation === native.state().generation)
+        void release(threadId);
+      throw new Problem("服务正在切换或并发已满，请核对线程状态");
+    }
+    if (a.retry) unsent.delete(a.retry);
     const next = {
       threadId,
       cwd,
       turnId: "",
       items: [],
       title: t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
-      sandbox: state.sandbox.type,
-      policy:
-        typeof state.approvalPolicy === "string"
-          ? state.approvalPolicy
-          : "granular",
+      sandbox,
+      policy,
     };
     runs.set(threadId, next);
     try {
       const result = await call("turn/start", {
+        clientUserMessageId: a.key,
         threadId,
         input,
         model: a.model,
@@ -348,17 +424,42 @@ export function chat(
       if (runs.has(threadId)) emit("run", next);
       return { threadId };
     } catch (e) {
-      if (!next.turnId) runs.delete(threadId);
+      if (next.turnId) return { threadId };
+      if (runs.get(threadId) === next) runs.delete(threadId);
+      if (
+        e instanceof NativeRejection &&
+        generation === native.state().generation
+      ) {
+        if (t) void release(threadId);
+        else {
+          const retry = secret();
+          unsent.set(retry, {
+            owner,
+            cwd,
+            threadId,
+            sandbox,
+            policy,
+            expires: Date.now() + 600000,
+          });
+          return { threadId, retry, failure: e.message };
+        }
+      }
       return {
         threadId,
-        failure: e instanceof Problem ? e.message : "发送失败",
+        failure: e instanceof Problem ? e.message : "发送结果未知，请核对历史",
       };
     }
   }
   const records = new Map<
     string,
-    { digest: string; result: Promise<unknown> }
+    { owner: object; digest: string; result: Promise<unknown> }
   >();
+  app.post("/api/v1/receipt", async (r) => {
+    const record = records.get(z.strictObject({ key: id }).parse(r.body).key);
+    if (!record || record.owner !== session(r))
+      throw new Problem("没有可确认的回执，请核对历史，未自动重发");
+    return record.result;
+  });
   app.post("/api/v1/action", { bodyLimit: 36 * 1024 * 1024 }, async (r) => {
     if (draining || !native.state().online)
       throw new Problem("本机服务暂停接收任务");
@@ -366,15 +467,17 @@ export function chat(
       digest = hash(JSON.stringify(a)),
       old = records.get(a.key);
     if (old) {
-      if (old.digest !== digest) throw new Problem("请求键冲突");
+      if (old.owner !== session(r) || old.digest !== digest)
+        throw new Problem("请求键冲突");
       return old.result;
     }
     const k = a.threadId || a.key;
     if (busy.has(k)) throw new Problem("当前操作尚未完成");
     busy.add(k);
-    const result = execute(a).finally(() => busy.delete(k));
+    const owner = session(r);
+    const result = execute(a, owner).finally(() => busy.delete(k));
     if (records.size >= 2000) records.delete(records.keys().next().value!);
-    records.set(a.key, { digest, result });
+    records.set(a.key, { owner, digest, result });
     return result;
   });
 

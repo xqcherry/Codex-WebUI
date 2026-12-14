@@ -82,3 +82,19 @@ export function listen(receive: (type: string, data: any) => void) {
   void connect();
   return () => controller.abort();
 }
+
+// On transport loss ask about the original request key; never repeat a write.
+export async function writeAction(body: Record<string, unknown>) {
+  const key = crypto.randomUUID();
+  try {
+    return await post("action", { ...body, key });
+  } catch (error) {
+    if (!(error instanceof TypeError || error instanceof SyntaxError))
+      throw error;
+    try {
+      return await post("receipt", { key });
+    } catch {
+      throw Error("提交结果未知，请核对原生历史。没有自动重发。");
+    }
+  }
+}
