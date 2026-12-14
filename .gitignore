@@ -1,0 +1,4 @@
+/webui-m0-*/
+/codex-webui-*.bundle
+__pycache__/
+node_modules/
