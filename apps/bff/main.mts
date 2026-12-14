@@ -1,3 +1,4 @@
+import { chat } from "./chat.mts";
 import Fastify from "fastify";
 import assets from "@fastify/static";
 import { fileURLToPath } from "node:url";
@@ -90,6 +91,7 @@ app.post("/api/v1/models", async () => {
     default: m.isDefault,
   }));
 });
+chat(app, native, session, visible);
 try {
   await app.listen({ host: "127.0.0.1", port });
 } catch (e) {
@@ -98,7 +100,9 @@ try {
 }
 const launcher = control(origin);
 console.log(origin + "  •  请另开终端运行 pnpm open 获取配对码");
+let stopping = false;
 function shutdown() {
+  stopping = true;
   launcher.close();
   native.stop();
   void app.close();
@@ -106,6 +110,7 @@ function shutdown() {
 process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);
 native.events.once("closed", () => {
+  if (stopping) return;
   process.exitCode = 1;
   launcher.close();
   void app.close();

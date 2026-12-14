@@ -1,0 +1,293 @@
+import type { FastifyInstance } from "fastify";
+import { PassThrough } from "node:stream";
+import { z } from "zod";
+import { secret, hash } from "./runtime.mts";
+import { authorized } from "./projects.mts";
+import { Problem, type connectNative } from "./native.mts";
+import type { access } from "./access.mts";
+import {
+  localRuntime,
+  type Summary,
+} from "../../packages/protocol/src/local-threads.mts";
+import {
+  NATIVE_CREATION,
+  classifyOrigin,
+} from "../../packages/protocol/src/origin.mts";
+type Run = {
+  threadId: string;
+  cwd: string;
+  turnId: string;
+  items: any[];
+  plan?: any;
+  diff?: string;
+  usage?: any;
+};
+export function chat(
+  app: FastifyInstance,
+  native: Awaited<ReturnType<typeof connectNative>>,
+  session: ReturnType<typeof access>,
+  visible: (id: string) => Promise<Summary>,
+) {
+  const { events, call, send } = native;
+  const runs = new Map<string, Run>(),
+    busy = new Set<string>();
+  const requests = new Map<
+    string,
+    { id: any; kind: string; params: any; key: string }
+  >();
+  const listeners = new Set<PassThrough>();
+  let seq = 0;
+  function emit(type: string, payload: unknown) {
+    const frame =
+      "data: " + JSON.stringify({ seq: ++seq, type, payload }) + "\n\n";
+    for (const stream of listeners)
+      if (!stream.write(frame) && stream.writableLength > 8 * 1024 * 1024)
+        stream.destroy();
+  }
+  const beat = setInterval(() => {
+    for (const s of listeners) s.write(": ping\n\n");
+  }, 15000);
+  beat.unref();
+  events.on("closed", () => {
+    for (const s of listeners) s.end();
+  });
+  app.post("/api/v1/events", async (r, res) => {
+    const s = session(r),
+      stream = new PassThrough();
+    const end = () => {
+      stream.end();
+      listeners.delete(stream);
+      s.close.delete(end);
+    };
+    s.close.add(end);
+    res.raw.once("close", end);
+    listeners.add(stream);
+    stream.write(
+      "data: " +
+        JSON.stringify({
+          seq,
+          type: "sync",
+          payload: {
+            runs: [...runs.values()],
+            requests: [...requests.values()],
+          },
+        }) +
+        "\n\n",
+    );
+    return res.type("text/event-stream").send(stream);
+  });
+  function clear(key: string) {
+    requests.delete(key);
+    emit("resolved", key);
+  }
+  events.on("request", ({ method, params: p, id }) => {
+    const run = runs.get(p?.threadId);
+    const kind =
+      method === "item/commandExecution/requestApproval"
+        ? "command"
+        : method === "item/fileChange/requestApproval"
+          ? "file"
+          : method === "item/tool/requestUserInput"
+            ? "input"
+            : null;
+    if (!kind || !run || !run.turnId || run.turnId !== p.turnId)
+      return send({
+        id,
+        error: { code: -32601, message: "Unsupported or expired" },
+      });
+    const key = secret(),
+      req = { key, id, kind, params: p };
+    requests.set(key, req);
+    emit("request", req);
+  });
+  events.on("notice", ({ method, params: p }) => {
+    if (method === "serverRequest/resolved") {
+      for (const [k, q] of requests) if (q.id === p.requestId) clear(k);
+      return;
+    }
+    const run = runs.get(p?.threadId);
+    if (!run) return;
+    if (method === "turn/started") run.turnId = p.turn.id;
+    if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
+    if (method === "turn/completed") {
+      runs.delete(run.threadId);
+      for (const [k, q] of requests)
+        if (q.params.threadId === run.threadId) clear(k);
+      emit("done", { threadId: run.threadId, status: p.turn.status });
+      return;
+    }
+    if (method === "item/started" || method === "item/completed") {
+      const i = run.items.findIndex((v) => v.id === p.item.id);
+      if (i < 0) run.items.push(p.item);
+      else run.items[i] = p.item;
+    } else if (
+      method === "item/agentMessage/delta" ||
+      method === "item/commandExecution/outputDelta" ||
+      method === "item/plan/delta"
+    ) {
+      const item = run.items.find((v) => v.id === p.itemId);
+      if (!item) return;
+      const k = method.includes("commandExecution")
+        ? "aggregatedOutput"
+        : "text";
+      item[k] = (item[k] ?? "") + p.delta;
+    } else if (method === "turn/plan/updated") run.plan = p.plan;
+    else if (method === "turn/diff/updated") run.diff = p.diff;
+    else if (method === "thread/tokenUsage/updated") run.usage = p.tokenUsage;
+    else if (method !== "turn/started") return;
+    emit("run", run);
+  });
+  const id = z.string().uuid();
+  app.post("/api/v1/answer", async (r) => {
+    const a = z
+      .strictObject({
+        key: z.string(),
+        approve: z.boolean(),
+        answers: z.record(z.string(), z.string().max(8000)).optional(),
+      })
+      .parse(r.body);
+    const q = requests.get(a.key);
+    if (!q) throw new Problem("请求已处理或过期");
+    const t = await visible(q.params.threadId);
+    if (
+      t.archived ||
+      !requests.has(a.key) ||
+      runs.get(t.id)?.turnId !== q.params.turnId
+    )
+      throw new Problem("请求已失效");
+    const answers = Object.fromEntries(
+      (q.kind === "input" ? q.params.questions : []).map((x: any) => [
+        x.id,
+        { answers: a.approve ? [a.answers?.[x.id] || ""] : [] },
+      ]),
+    );
+    clear(a.key);
+    send({
+      id: q.id,
+      result:
+        q.kind === "input"
+          ? { answers }
+          : { decision: a.approve ? "accept" : "decline" },
+    });
+    return {};
+  });
+  const schema = z.strictObject({
+    key: id,
+    threadId: id.optional(),
+    cwd: z.string().optional(),
+    op: z.enum([
+      "send",
+      "interrupt",
+      "steer",
+      "rename",
+      "archive",
+      "unarchive",
+      "fork",
+    ]),
+    text: z.string().trim().min(1).max(120000).optional(),
+    turnId: z.string().optional(),
+    model: z.string().max(128).optional(),
+    effort: z
+      .enum(["none", "minimal", "low", "medium", "high", "xhigh"])
+      .optional(),
+  });
+  async function execute(a: z.infer<typeof schema>) {
+    const t = a.threadId ? await visible(a.threadId) : null;
+    const run = t && runs.get(t.id);
+    const input = [{ type: "text", text: a.text }];
+    if (a.op === "interrupt" || a.op === "steer") {
+      if (!run || run.turnId !== a.turnId) throw new Problem("轮次已改变");
+      if (a.op === "interrupt")
+        await call("turn/interrupt", {
+          threadId: run.threadId,
+          turnId: a.turnId,
+        });
+      else if (a.text)
+        await call("turn/steer", {
+          threadId: run.threadId,
+          expectedTurnId: a.turnId,
+          input,
+        });
+      else throw new Problem("缺少内容");
+      return {};
+    }
+    if (run || (t?.archived && a.op !== "unarchive"))
+      throw new Problem("线程正在执行或已归档");
+    if (a.op !== "send" && a.op !== "fork") {
+      if (!t) throw new Problem("缺少线程");
+      if (a.op === "rename") {
+        if (!a.text) throw new Problem("请输入标题");
+        await call("thread/name/set", { threadId: t.id, name: a.text });
+      } else await call("thread/" + a.op, { threadId: t.id });
+      emit("refresh", t.id);
+      return {};
+    }
+    if (a.op === "fork" ? !t : !a.text) throw new Problem("缺少线程或内容");
+    if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
+    const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
+    const fork = a.op === "fork";
+    const state = await call(
+      fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
+      {
+        ...(t ? { threadId: t.id } : {}),
+        ...(fork || !t ? NATIVE_CREATION : {}),
+        cwd,
+      },
+    );
+    const thread = state.thread,
+      threadId = thread.id;
+    if (
+      !localRuntime(thread, threadId, cwd) ||
+      !classifyOrigin(thread) ||
+      (!fork && t && threadId !== t.id)
+    )
+      throw new Problem("本地运行环境核验失败");
+    if (fork) {
+      await visible(threadId);
+      emit("refresh", threadId);
+      return { threadId };
+    }
+    if (!["readOnly", "workspaceWrite"].includes(state.sandbox?.type))
+      throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
+    if (runs.size >= 3) throw new Problem("任务并发已满");
+    const next = { threadId, cwd, turnId: "", items: [] };
+    runs.set(threadId, next);
+    try {
+      const result = await call("turn/start", {
+        threadId,
+        input,
+        model: a.model,
+        effort: a.effort,
+      });
+      next.turnId = result.turn.id;
+      if (runs.has(threadId)) emit("run", next);
+      return { threadId };
+    } catch (e) {
+      if (!next.turnId) runs.delete(threadId);
+      return {
+        threadId,
+        failure: e instanceof Problem ? e.message : "发送失败",
+      };
+    }
+  }
+  const records = new Map<
+    string,
+    { digest: string; result: Promise<unknown> }
+  >();
+  app.post("/api/v1/action", async (r) => {
+    const a = schema.parse(r.body),
+      digest = hash(JSON.stringify(a)),
+      old = records.get(a.key);
+    if (old) {
+      if (old.digest !== digest) throw new Problem("请求键冲突");
+      return old.result;
+    }
+    const k = a.threadId || a.key;
+    if (busy.has(k)) throw new Problem("当前操作尚未完成");
+    busy.add(k);
+    const result = execute(a).finally(() => busy.delete(k));
+    if (records.size >= 2000) records.delete(records.keys().next().value!);
+    records.set(a.key, { digest, result });
+    return result;
+  });
+}
