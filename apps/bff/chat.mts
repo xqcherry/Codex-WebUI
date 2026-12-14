@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import { checkModel } from "./models.mts";
 import { kinds, decision, reviewable, publicItem } from "./review.mts";
 import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
@@ -180,7 +181,11 @@ export function chat(
       void release(run.threadId);
       for (const [k, q] of requests)
         if (q.params.threadId === run.threadId) clear(k);
-      emit("done", { threadId: run.threadId, status: p.turn.status });
+      emit("done", {
+        threadId: run.threadId,
+        cwd: run.cwd,
+        status: p.turn.status,
+      });
       return;
     }
     if (method === "item/started" || method === "item/completed") {
@@ -358,7 +363,15 @@ export function chat(
           thread.preview)
       )
         throw new Problem("线程状态已变化，请核对历史");
-      if (thread?.path) {
+      // A newly allocated rollout can have a path before its first write.
+      // Only an absent file may use the session-bound unsent handle directly.
+      const persisted =
+        thread?.path &&
+        (await lstat(thread.path).catch((error) => {
+          if (error.code === "ENOENT") return null;
+          throw new Problem("原生线程路径不可用");
+        }));
+      if (persisted) {
         const row = await visible(threadId);
         if (row.archived || row.cwd !== cwd)
           throw new Problem("原生线程已不可用");

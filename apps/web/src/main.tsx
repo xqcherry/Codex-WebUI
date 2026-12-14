@@ -175,7 +175,20 @@ function App({
     );
     return () => clearTimeout(t);
   }, [theme, sizes, loaded]);
-  useDesktop(requests.length);
+  const [finished, setFinished] = useState<{ threadId: string; cwd: string }[]>(
+    [],
+  );
+  const [occupied, setOccupied] = useState<string[]>([]);
+  useEffect(() => {
+    function acknowledge() {
+      if (document.hasFocus() && finished.some((t) => t.threadId === id))
+        setFinished((old) => old.filter((t) => t.threadId !== id));
+    }
+    acknowledge();
+    window.addEventListener("focus", acknowledge);
+    return () => window.removeEventListener("focus", acknowledge);
+  }, [id, finished]);
+  useDesktop(requests.length + finished.length);
   const bottom = useRef<HTMLDivElement>(null),
     follow = useRef(true),
     dialog = useRef<HTMLDialogElement>(null),
@@ -348,6 +361,9 @@ function App({
       }
       if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
       if (type === "done") {
+        setFinished((old) =>
+          [...old.filter((t) => t.threadId !== p.threadId), p].slice(-50),
+        );
         notify(p.status === "completed" ? "任务已完成" : "任务已结束");
         R((old) => {
           const next = { ...old };
@@ -391,14 +407,16 @@ function App({
       live = false;
     };
   }, [id, refresh, connected]);
-  const external = !run && history.turns?.at(-1)?.status === "inProgress";
+  const locked = !run && occupied.includes(id);
+  const inProgress = !run && history.turns?.at(-1)?.status === "inProgress";
   useEffect(() => {
-    if (!external) return;
+    if (!inProgress) return;
     const t = setInterval(() => {
       if (!document.hidden) reload();
     }, 5000);
     return () => clearInterval(t);
-  }, [external]);
+  }, [inProgress]);
+  const external = locked || inProgress;
   useEffect(() => {
     if (!follow.current && run) count((n) => n + 1);
   }, [run?.items?.length]);
@@ -543,7 +561,10 @@ function App({
       M("");
       reload();
     } catch (e) {
-      fail(e as Error);
+      if (id && e instanceof Error && e.message === "线程由其他客户端占用") {
+        setOccupied((old) => [...new Set([...old, id])]);
+        if (at === view.current) M("");
+      } else fail(e as Error);
     } finally {
       U(false);
     }
@@ -569,10 +590,12 @@ function App({
           ? "待处理"
           : runs[t.id]
             ? "执行中"
-            : new Date(t.updatedAt).toLocaleDateString("zh-CN", {
-                month: "numeric",
-                day: "numeric",
-              })}
+            : finished.some((q) => q.threadId === t.id)
+              ? "已结束"
+              : new Date(t.updatedAt).toLocaleDateString("zh-CN", {
+                  month: "numeric",
+                  day: "numeric",
+                })}
       </small>
     </button>
   );
@@ -732,6 +755,14 @@ function App({
               {requests.length} 待处理
             </button>
           )}
+          {!requests.length && finished.length > 0 && (
+            <button
+              className="attention"
+              onClick={() => select(finished[0].cwd, finished[0].threadId)}
+            >
+              {finished.length} 已结束
+            </button>
+          )}
           <button onClick={reload} title="刷新">
             <RefreshCw />
           </button>
@@ -838,7 +869,21 @@ function App({
               项目目录已失效 · 当前只读，点击重新确认
             </button>
           )}
-          {external && (
+          {locked && !inProgress && (
+            <div role="status">
+              其他客户端占用 · 当前只读
+              <button
+                onClick={() => {
+                  setOccupied((old) => old.filter((t) => t !== id));
+                  reload();
+                  E("");
+                }}
+              >
+                已释放，刷新后重试
+              </button>
+            </div>
+          )}
+          {inProgress && (
             <small role="status">原生轮次进行中或状态待核对 · 当前只读</small>
           )}
           {requests
@@ -854,7 +899,9 @@ function App({
             ))}
           <Plan steps={run?.plan} />
           {current?.archived ? (
-            <button onClick={() => action("unarchive")}>恢复归档</button>
+            <button disabled={external} onClick={() => action("unarchive")}>
+              恢复归档
+            </button>
           ) : (
             <>
               {account.loginRequired && (
