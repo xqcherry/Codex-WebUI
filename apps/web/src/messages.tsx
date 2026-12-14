@@ -1,24 +1,10 @@
+import { Code, Diff } from "./code";
+export { Diff } from "./code";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import { useState } from "react";
 import { Check, Copy, Terminal, FileDiff } from "lucide-react";
 import { post } from "./api";
-export function Diff({ text }: { text: string }) {
-  return (
-    <pre>
-      {text.split("\n").map((s, i) => (
-        <div
-          key={i}
-          className={
-            s.startsWith("+") ? "plus" : s.startsWith("-") ? "minus" : ""
-          }
-        >
-          {s || " "}
-        </div>
-      ))}
-    </pre>
-  );
-}
 export function Item({ item: i }: { item: any }) {
   const [copied, copy] = useState(false);
   if (i.type === "userMessage")
@@ -38,6 +24,20 @@ export function Item({ item: i }: { item: any }) {
               <a {...props} target="_blank" rel="noopener noreferrer" />
             ),
             img: () => null,
+            pre: ({ node, children }) => {
+              const code = node?.children[0];
+              if (code?.type !== "element" || code.children[0]?.type !== "text")
+                return <pre>{children}</pre>;
+              return (
+                <Code
+                  language={String(code.properties.className ?? "").replace(
+                    /^language-/,
+                    "",
+                  )}
+                  text={code.children[0].value.replace(/\n$/, "")}
+                />
+              );
+            },
           }}
         >
           {i.text}

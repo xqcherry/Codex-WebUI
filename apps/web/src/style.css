@@ -494,3 +494,57 @@ h1 {
     max-width: 29%;
   }
 }
+.source,
+.patch {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 10px 0 16px;
+}
+.source > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--side);
+  padding: 2px 8px 2px 14px;
+}
+.source pre {
+  margin: 0;
+  background: var(--bg);
+  border-radius: 0;
+}
+.patch {
+  overflow: auto;
+  padding: 0;
+  background: var(--bg);
+  font-size: 12px;
+}
+.patch > div {
+  min-width: 100%;
+  width: max-content;
+  padding-right: 10px;
+}
+.patch i {
+  display: inline-block;
+  text-align: right;
+  min-width: 26px;
+  margin-right: 8px;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: var(--muted);
+  user-select: none;
+}
+.patch .hunk,
+.patch .filename {
+  background: var(--side);
+  color: var(--muted);
+  padding: 5px 10px;
+}
+.patch .filename {
+  font-weight: 600;
+  color: var(--fg);
+}
+.right .thread {
+  padding-left: 4px;
+}

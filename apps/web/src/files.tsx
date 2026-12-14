@@ -1,3 +1,4 @@
+import { Code } from "./code";
 import { useState, useEffect } from "react";
 import { Folder, File, ArrowLeft } from "lucide-react";
 import { post } from "./api";
@@ -46,7 +47,9 @@ export function Files({ cwd }: { cwd: string }) {
       {result.entries?.length === 0 && <small>空目录</small>}
       {result.binary && <small>二进制文件</small>}
       {result.truncated && <small>仅显示前 1 MiB</small>}
-      {result.text !== undefined && <pre>{result.text}</pre>}
+      {result.text !== undefined && (
+        <Code text={result.text} language={path.split(".").pop() || ""} />
+      )}
     </div>
   );
 }
