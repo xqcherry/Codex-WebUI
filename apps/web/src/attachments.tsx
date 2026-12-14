@@ -4,6 +4,14 @@ import { post } from "./api";
 type Skill = { id: string; name: string; description: string; scope: string };
 export type Extras = { files?: File[]; skill?: Skill };
 export async function encodeFiles(files: File[] = []) {
+  for (const file of files) {
+    if (/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      const image = await createImageBitmap(file).catch(() => {
+        throw Error(file.name + " 无法解码，请更换图片");
+      });
+      image.close();
+    }
+  }
   return Promise.all(
     files.map(
       (file) =>
@@ -22,6 +30,44 @@ export async function encodeFiles(files: File[] = []) {
         ),
     ),
   );
+}
+export function attach(
+  extras: Extras,
+  added: File[],
+  update: (v: Extras) => void,
+  fail: (s: string) => void,
+) {
+  const files = [...(extras.files ?? []), ...added];
+  if (
+    files.length > 8 ||
+    files.some((f) => !f.size || f.size > 10485760) ||
+    files.reduce((sum, f) => sum + f.size, 0) > 26214400
+  )
+    return fail("最多 8 个非空附件，每个不超过 10 MiB，合计不超过 25 MiB");
+  update({ ...extras, files });
+  fail("");
+}
+function Thumbnail({ file }: { file: File }) {
+  const [url, show] = useState("");
+  useEffect(() => {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return;
+    const reader = new FileReader();
+    reader.onload = () => show(String(reader.result));
+    reader.readAsDataURL(file);
+    return () => {
+      reader.abort();
+      show("");
+    };
+  }, [file]);
+  return url ? (
+    <img
+      alt=""
+      width="30"
+      height="30"
+      style={{ objectFit: "cover", borderRadius: 4 }}
+      src={url}
+    />
+  ) : null;
 }
 export function Picker({
   extras,
@@ -52,21 +98,8 @@ export function Picker({
         multiple
         ref={input}
         onChange={(e) => {
-          const files = [
-            ...(extras.files ?? []),
-            ...Array.from(e.target.files ?? []),
-          ];
+          attach(extras, Array.from(e.target.files ?? []), update, fail);
           e.target.value = "";
-          if (
-            files.length > 8 ||
-            files.some((f) => !f.size || f.size > 10485760) ||
-            files.reduce((sum, f) => sum + f.size, 0) > 26214400
-          )
-            return fail(
-              "最多 8 个非空附件，每个不超过 10 MiB，合计不超过 25 MiB",
-            );
-          update({ ...extras, files });
-          fail("");
         }}
       />
       <button disabled={busy} title="Skills 与 MCP" onClick={open}>
@@ -107,6 +140,7 @@ export function Chips({
             })
           }
         >
+          <Thumbnail file={file} />
           <span>{file.name}</span>
           <small>
             {file.type || "自动识别"} · {Math.ceil(file.size / 1024)} KB

@@ -1,3 +1,4 @@
+import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
 import { settings } from "./settings.mts";
 import { git, gitRequest } from "./git.mts";
@@ -119,21 +120,17 @@ app.post("/api/v1/project", async (r) => {
 });
 app.post("/api/v1/account", async () => {
   const a = await call("account/read", { refreshToken: false });
-  return { type: a.account?.type ?? null, plan: a.account?.planType ?? null };
+  return {
+    type: a.account?.type ?? null,
+    plan: a.account?.planType ?? null,
+    loginRequired: !!a.requiresOpenaiAuth && !a.account,
+  };
 });
 app.post("/api/v1/limits", async () => {
   const { rateLimits: l } = await call("account/rateLimits/read");
   return { primary: l?.primary, secondary: l?.secondary };
 });
-app.post("/api/v1/models", async () => {
-  const { data } = await call("model/list");
-  return data.map((m: any) => ({
-    model: m.model,
-    label: m.displayName,
-    efforts: m.supportedReasoningEfforts.map((x: any) => x.reasoningEffort),
-    default: m.isDefault,
-  }));
-});
+app.post("/api/v1/models", async () => catalog(native));
 app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body)));
 app.post("/api/v1/git", async (r) => git(gitRequest.parse(r.body)));
 const tasks = chat(app, native, session, visible);

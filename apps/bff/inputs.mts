@@ -30,23 +30,36 @@ export function decodeFiles(files: z.infer<typeof attachments>): UserInput[] {
     )
       throw new Problem("附件过大或格式无效");
     const format =
+      bytes.length >= 57 &&
+      bytes.readUInt32BE(8) === 13 &&
+      bytes.readUInt32BE(16) > 0 &&
+      bytes.readUInt32BE(20) > 0 &&
+      bytes.toString("latin1", bytes.length - 8, bytes.length - 4) === "IEND" &&
       bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) &&
-      bytes.toString("ascii", 12, 16) === "IHDR"
+      bytes.toString("latin1", 12, 16) === "IHDR"
         ? "image/png"
-        : bytes[0] === 255 &&
+        : bytes.length >= 32 &&
+            bytes.includes(Buffer.from([255, 218])) &&
+            bytes[0] === 255 &&
             bytes[1] === 216 &&
             bytes[2] === 255 &&
             bytes.at(-2) === 255 &&
             bytes.at(-1) === 217
           ? "image/jpeg"
-          : bytes.toString("ascii", 0, 4) === "RIFF" &&
-              bytes.toString("ascii", 8, 12) === "WEBP" &&
-              bytes.toString("ascii", 12, 15) === "VP8"
+          : bytes.length >= 30 &&
+              bytes.readUInt32LE(4) + 8 === bytes.length &&
+              bytes.toString("latin1", 0, 4) === "RIFF" &&
+              bytes.toString("latin1", 8, 12) === "WEBP" &&
+              bytes.toString("latin1", 12, 15) === "VP8"
             ? "image/webp"
             : null;
     if (format && (!type || type === format))
       return { type: "image", url: "data:" + format + ";base64," + data };
-    if (type.startsWith("image/") || bytes.includes(0))
+    if (
+      type.startsWith("image/") ||
+      /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i.test(name) ||
+      bytes.includes(0)
+    )
       throw new Problem(name + " 不是支持的图片或文本");
     let body;
     try {

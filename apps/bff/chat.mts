@@ -1,3 +1,4 @@
+import { checkModel } from "./models.mts";
 import { kinds, decision, reviewable, publicItem } from "./review.mts";
 import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
 import type { UserInput } from "../../packages/protocol/generated/v2/UserInput";
@@ -25,6 +26,7 @@ type Run = {
   plan?: any;
   diff?: string;
   usage?: any;
+  model?: string;
 };
 export function chat(
   app: FastifyInstance,
@@ -287,6 +289,12 @@ export function chat(
     if (a.op === "send" || a.op === "steer") {
       const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
       input.push(...decodeFiles(a.files ?? []));
+      await checkModel(
+        native,
+        run?.model ?? a.model,
+        run ? undefined : a.effort,
+        input.some((c) => c.type === "image"),
+      );
       if (a.skill) input.push(await skillInput(native, cwd, a.skill));
     }
     if (a.op === "interrupt" || a.op === "steer") {
@@ -333,7 +341,10 @@ export function chat(
     const fork = a.op === "fork";
     if (generation !== native.state().generation || draining)
       throw new Problem("服务正在切换，请检查线程状态");
-    let threadId: string, sandbox: string, policy: string;
+    let threadId: string,
+      sandbox: string,
+      policy: string,
+      model = a.model;
     if (pending) {
       threadId = pending.threadId;
       sandbox = pending.sandbox;
@@ -386,6 +397,7 @@ export function chat(
         throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
       }
 
+      model ??= state.model;
       sandbox = state.sandbox.type;
       policy =
         typeof state.approvalPolicy === "string"
@@ -407,6 +419,7 @@ export function chat(
       cwd,
       turnId: "",
       items: [],
+      model,
       title: t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox,
       policy,

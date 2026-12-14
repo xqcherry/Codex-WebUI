@@ -4,6 +4,7 @@ import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
 import {
+  attach,
   Chips,
   Picker,
   Integrations,
@@ -272,8 +273,15 @@ function App() {
   }, [refresh]);
 
   useEffect(() => {
-    post("account").then(K).catch(fail);
-    post("models").then(F).catch(fail);
+    function capabilities() {
+      post("account")
+        .then(K)
+        .catch(() => K({ unavailable: true }));
+      post("models")
+        .then(F)
+        .catch(() => F([]));
+    }
+    capabilities();
     const timer = setInterval(() => {
       if (!document.hidden) reload();
     }, 15000);
@@ -293,6 +301,7 @@ function App() {
       if (type === "sync" || type === "caughtUp") {
         connection(p.state);
         N(p.state.online);
+        if (generation && generation !== p.state.generation) capabilities();
         if (generation && generation !== p.state.generation)
           E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发。");
         generation = p.state.generation;
@@ -535,6 +544,7 @@ function App() {
   const send = () => {
     if (
       !external &&
+      !account.loginRequired &&
       connected &&
       registered &&
       text.trim() &&
@@ -808,9 +818,44 @@ function App() {
             <button onClick={() => action("unarchive")}>恢复归档</button>
           ) : (
             <>
-              <div className="editor">
+              {account.loginRequired && (
+                <small>
+                  请在本机终端运行 codex login，登录后刷新。历史仍可查看。
+                </small>
+              )}
+              <div
+                className="editor"
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes("Files"))
+                    e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  if (e.dataTransfer.files.length) {
+                    e.preventDefault();
+                    if (!busy)
+                      attach(
+                        extras,
+                        Array.from(e.dataTransfer.files),
+                        update,
+                        E,
+                      );
+                  }
+                }}
+              >
                 <Chips {...{ extras, update, busy }} />
                 <textarea
+                  onPaste={(e) => {
+                    if (e.clipboardData.files.length) {
+                      e.preventDefault();
+                      if (!busy)
+                        attach(
+                          extras,
+                          Array.from(e.clipboardData.files),
+                          update,
+                          E,
+                        );
+                    }
+                  }}
                   aria-label="消息"
                   rows={2}
                   value={text}
@@ -846,10 +891,13 @@ function App() {
                       J("");
                     }}
                   >
-                    <option value="">默认模型</option>
+                    <option value="">
+                      {models.length ? "默认模型" : "CLI 默认"}
+                    </option>
                     {models.map((m) => (
                       <option key={m.model} value={m.model}>
                         {m.label}
+                        {!m.images ? " · 仅文本" : ""}
                       </option>
                     ))}
                   </select>
@@ -876,6 +924,7 @@ function App() {
                     title={retry ? "重试" : run ? "追加指导" : "发送"}
                     disabled={
                       external ||
+                      account.loginRequired ||
                       !connected ||
                       busy ||
                       !text.trim() ||
@@ -1072,8 +1121,16 @@ function App() {
               </select>
             </p>
             <p>
-              Codex CLI · {account.type || "请在终端登录"} {account.plan}
+              Codex CLI ·{" "}
+              {account.type ||
+                (account.unavailable
+                  ? "状态暂不可用"
+                  : account.loginRequired
+                    ? "请在终端登录"
+                    : "本地提供商")}{" "}
+              {account.plan}
             </p>
+            {!models.length && <p>模型目录暂不可用。发送时将沿用 CLI 配置。</p>}
             <button onClick={() => M("使用额度")}>
               <Gauge />
               查看使用额度
