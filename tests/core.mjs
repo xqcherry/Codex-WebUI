@@ -36,3 +36,16 @@ test("hide unknown origins including fork ancestors", async () => {
     null,
   );
 });
+
+import { decodeFiles } from "../apps/bff/inputs.mts";
+test("attachment content and names are checked before native input", () => {
+  const text = {
+    name: "notes.md",
+    type: "text/markdown",
+    data: Buffer.from("中文").toString("base64"),
+  };
+  assert.match(decodeFiles([text])[0].text, /中文/);
+  assert.throws(() => decodeFiles([{ ...text, type: "image/png" }]));
+  assert.throws(() => decodeFiles([{ ...text, name: "auth.json" }]));
+  assert.throws(() => decodeFiles([{ ...text, data: "/w==" }]));
+});

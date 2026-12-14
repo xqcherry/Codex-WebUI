@@ -454,3 +454,43 @@ h1 {
     padding-bottom: 0;
   }
 }
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.chips button {
+  max-width: 100%;
+  background: var(--side);
+}
+.chips small {
+  white-space: normal;
+}
+.skill {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.skill b {
+  display: block;
+  color: var(--fg);
+}
+.editor select {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.editor button {
+  flex-shrink: 0;
+}
+.editor .chips button {
+  flex-shrink: 1;
+}
+@media (max-width: 540px) {
+  .editor footer button,
+  .editor select {
+    padding-inline: 5px;
+  }
+  .editor select {
+    max-width: 29%;
+  }
+}

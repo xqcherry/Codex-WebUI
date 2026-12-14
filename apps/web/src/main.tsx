@@ -1,3 +1,10 @@
+import {
+  Chips,
+  Picker,
+  Integrations,
+  encodeFiles,
+  type Extras,
+} from "./attachments";
 import { Git } from "./git";
 import { Files } from "./files";
 import { usePanels } from "./panels";
@@ -115,6 +122,11 @@ function App() {
     run = runs[id],
     current = history.thread || list.find((t) => t.id === id),
     title = label(current);
+  const [extraMap, setMap] = useState<Record<string, Extras>>({});
+  const extras = extraMap[key] ?? {};
+  function update(v: Extras) {
+    setMap((old) => ({ ...old, [key]: v }));
+  }
   const fail = (e: Error) => E(e.message),
     reload = () => Z((x) => x + 1);
   function select(path = "", threadId = "") {
@@ -123,6 +135,12 @@ function App() {
         const target = "draft:" + path;
         if (!old["draft:"] || old[target]) return old;
         return { ...old, [target]: old["draft:"], "draft:": "" };
+      });
+    if (!id && !cwd && path && !threadId)
+      setMap((old) => {
+        const target = "draft:" + path;
+        if (!old["draft:"] || old[target]) return old;
+        return { ...old, [target]: old["draft:"], "draft:": {} };
       });
     D(path);
     I(threadId);
@@ -239,7 +257,10 @@ function App() {
       }
     }
     function unload(e: BeforeUnloadEvent) {
-      if (Object.values(drafts).some(Boolean)) {
+      if (
+        Object.values(drafts).some(Boolean) ||
+        Object.values(extraMap).some((v) => v.files?.length || v.skill)
+      ) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -250,7 +271,7 @@ function App() {
       removeEventListener("keydown", keys);
       removeEventListener("beforeunload", unload);
     };
-  }, [modal, right, cwd, drafts]);
+  }, [modal, right, cwd, drafts, extraMap, narrow]);
   async function project(path: string, op = "add") {
     try {
       if (op === "add") {
@@ -271,7 +292,10 @@ function App() {
     U(true);
     E("");
     try {
+      const sending = op === "send" || op === "steer";
       const out = await post("action", {
+        files: sending ? await encodeFiles(extras.files) : undefined,
+        skill: sending ? extras.skill?.id : undefined,
         key: crypto.randomUUID(),
         threadId: id || undefined,
         turnId: run?.turnId,
@@ -284,8 +308,10 @@ function App() {
       if (out.threadId && out.threadId !== id) select(cwd, out.threadId);
       if (out.failure) {
         B((old) => ({ ...old, [out.threadId]: value || "" }));
+        setMap((old) => ({ ...old, [key]: {}, [out.threadId]: extras }));
         throw Error(out.failure);
       }
+      if (sending) update({});
       if (op === "send" || op === "steer")
         B((old) => ({ ...old, [key]: old[key] === value ? "" : old[key] }));
       if (op.includes("archive")) select(cwd);
@@ -543,6 +569,7 @@ function App() {
           ) : (
             <>
               <div className="editor">
+                <Chips {...{ extras, update, busy }} />
                 <textarea
                   rows={2}
                   value={text}
@@ -562,6 +589,13 @@ function App() {
                   }}
                 />
                 <footer>
+                  <Picker
+                    {...{ extras, update, busy }}
+                    fail={E}
+                    open={() =>
+                      registered ? M("Skills 与 MCP") : E("请先确认项目目录")
+                    }
+                  />
                   <select
                     value={model}
                     onChange={(e) => {
@@ -679,6 +713,16 @@ function App() {
             <X />
           </button>
         </div>
+        {modal === "Skills 与 MCP" && (
+          <Integrations
+            cwd={cwd}
+            id={id}
+            select={(skill) => {
+              update({ ...extras, skill });
+              M("");
+            }}
+          />
+        )}
         {modal === "搜索" && (
           <>
             <input

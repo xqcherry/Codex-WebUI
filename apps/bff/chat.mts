@@ -1,3 +1,5 @@
+import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
+import type { UserInput } from "../../packages/protocol/generated/v2/UserInput";
 import type { FastifyInstance } from "fastify";
 import { PassThrough } from "node:stream";
 import { z } from "zod";
@@ -29,6 +31,33 @@ export function chat(
   visible: (id: string) => Promise<Summary>,
 ) {
   const { events, call, send } = native;
+  const statuses = new Map<string, Map<string, string>>();
+  app.post("/api/v1/integrations", async (r) => {
+    const { cwd, threadId } = z
+      .strictObject({ cwd: z.string(), threadId: z.string().uuid().optional() })
+      .parse(r.body);
+    await authorized(cwd);
+    if (threadId && (await visible(threadId)).cwd !== cwd)
+      throw new Problem("线程目录不符");
+    const local = await skills(native, cwd);
+    const { config } = await call("config/read", { cwd, includeLayers: false });
+    const mcp = new Map<string, string>();
+    for (const [name, c] of Object.entries<any>(config.mcp_servers ?? {}))
+      mcp.set(name, c?.enabled === false ? "disabled" : "configured");
+    for (const [name, status] of statuses.get("") ?? []) mcp.set(name, status);
+    if (threadId)
+      for (const [name, status] of statuses.get(threadId) ?? [])
+        mcp.set(name, status);
+    return {
+      skills: local.map(({ name, description, scope, id }) => ({
+        name,
+        description,
+        scope,
+        id,
+      })),
+      servers: Array.from(mcp, ([name, status]) => ({ name, status })),
+    };
+  });
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
   const requests = new Map<
@@ -101,6 +130,12 @@ export function chat(
     emit("request", req);
   });
   events.on("notice", ({ method, params: p }) => {
+    if (method === "mcpServer/startupStatus/updated") {
+      const key = p.threadId ?? "";
+      if (!statuses.has(key)) statuses.set(key, new Map());
+      statuses.get(key)!.set(p.name, p.status);
+      return;
+    }
     if (method === "serverRequest/resolved") {
       for (const [k, q] of requests) if (q.id === p.requestId) clear(k);
       return;
@@ -172,6 +207,8 @@ export function chat(
     return {};
   });
   const schema = z.strictObject({
+    files: attachments.optional(),
+    skill: z.string().length(64).optional(),
     key: id,
     threadId: id.optional(),
     cwd: z.string().optional(),
@@ -194,7 +231,14 @@ export function chat(
   async function execute(a: z.infer<typeof schema>) {
     const t = a.threadId ? await visible(a.threadId) : null;
     const run = t && runs.get(t.id);
-    const input = [{ type: "text", text: a.text }];
+    const input: UserInput[] = [
+      { type: "text", text: a.text ?? "", text_elements: [] },
+    ];
+    if (a.op === "send" || a.op === "steer") {
+      const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
+      input.push(...decodeFiles(a.files ?? []));
+      if (a.skill) input.push(await skillInput(native, cwd, a.skill));
+    }
     if (a.op === "interrupt" || a.op === "steer") {
       if (!run || run.turnId !== a.turnId) throw new Problem("轮次已改变");
       if (a.op === "interrupt")
@@ -274,7 +318,7 @@ export function chat(
     string,
     { digest: string; result: Promise<unknown> }
   >();
-  app.post("/api/v1/action", async (r) => {
+  app.post("/api/v1/action", { bodyLimit: 36 * 1024 * 1024 }, async (r) => {
     const a = schema.parse(r.body),
       digest = hash(JSON.stringify(a)),
       old = records.get(a.key);
