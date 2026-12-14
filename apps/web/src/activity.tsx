@@ -1,0 +1,197 @@
+import {
+  Bot,
+  ChevronRight,
+  CircleCheck,
+  FileDiff,
+  Search,
+  Terminal,
+  Wrench,
+  Brain,
+  ListChecks,
+} from "lucide-react";
+import { Diff } from "./code";
+
+const status: Record<string, string> = {
+  inProgress: "执行中",
+  running: "运行中",
+  started: "已启动",
+  completed: "已完成",
+  interacted: "已交互",
+  pending: "等待中",
+  pendingInit: "正在初始化",
+  declined: "已拒绝",
+  interrupted: "已中断",
+  failed: "失败",
+  errored: "发生错误",
+  shutdown: "已关闭",
+  notFound: "未找到",
+  cancelled: "已取消",
+};
+function state(value: string) {
+  return typeof value === "string"
+    ? Object.hasOwn(status, value)
+      ? status[value]
+      : value
+    : "";
+}
+const operations: Record<string, string> = {
+  add: "新增",
+  delete: "删除",
+  update: "修改",
+};
+export function Change({ change: c }: { change: any }) {
+  const kind = c.kind?.type;
+  const prefix = kind === "add" ? "+" : kind === "delete" ? "-" : "";
+  const raw = String(c.diff ?? "");
+  const text =
+    prefix && raw
+      ? raw
+          .replace(/\n$/, "")
+          .split("\n")
+          .map((line) => prefix + line)
+          .join("\n")
+      : raw;
+  return (
+    <section className="change">
+      <strong>
+        {operations[kind] || kind} · {c.path}
+        {c.kind?.move_path ? " → " + c.kind.move_path : ""}
+      </strong>
+      {text ? <Diff text={text} /> : <small>无文本差异</small>}
+    </section>
+  );
+}
+export function Activity({ item: i }: { item: any }) {
+  const file = i.type === "fileChange",
+    agent = i.type === "collabAgentToolCall",
+    sub = i.type === "subAgentActivity",
+    reason = i.type === "reasoning";
+  if (reason && !i.summary?.length) return null;
+  const states = Object.values(i.agentsStates ?? {}) as {
+    status: string;
+    message?: string;
+  }[];
+  const broken =
+    ["failed", "errored", "declined"].includes(i.status) || i.exitCode > 0;
+  const title = file
+    ? "文件变更 · " + i.changes.length + " 项"
+    : agent
+      ? "子代理 · " + i.tool
+      : sub
+        ? "子代理 · " + i.agentPath
+        : reason
+          ? "思考摘要"
+          : i.type === "mcpToolCall"
+            ? i.server + " / " + i.tool
+            : i.type === "webSearch"
+              ? "搜索 · " + i.query
+              : i.type === "contextCompaction"
+                ? "已压缩上下文"
+                : i.command || i.tool || i.type;
+  const Icon = file
+    ? FileDiff
+    : agent || sub
+      ? Bot
+      : reason
+        ? Brain
+        : i.type === "webSearch"
+          ? Search
+          : i.command
+            ? Terminal
+            : Wrench;
+  const output = i.aggregatedOutput ?? JSON.stringify(i, null, 2);
+  return (
+    <details className={"activity" + (broken ? " broken" : "")} open={broken}>
+      <summary>
+        <Icon />
+        <span>{title}</span>
+        <small>
+          {state(i.status ?? i.kind)}
+          {i.durationMs != null &&
+            " · " + (i.durationMs / 1000).toFixed(1) + "s"}
+        </small>
+        <ChevronRight />
+      </summary>
+      {file ? (
+        i.changes.map((c: any, n: number) => <Change key={n} change={c} />)
+      ) : reason ? (
+        <p>{i.summary.join("\n")}</p>
+      ) : agent || sub ? (
+        <div className="agents">
+          {i.model && (
+            <small>
+              {i.model} · {i.reasoningEffort}
+            </small>
+          )}
+          {states.map((s, n) => (
+            <p key={n}>
+              <b>
+                代理 {n + 1} · {state(s.status)}
+              </b>
+              {s.message && "\n" + s.message}
+            </p>
+          ))}
+          <details>
+            <summary>原始工具输出</summary>
+            <pre>{output}</pre>
+          </details>
+        </div>
+      ) : (
+        <>
+          {i.command && (
+            <>
+              <pre>{i.command}</pre>
+              <small>
+                {i.cwd}
+                {i.exitCode != null && " · 退出码 " + i.exitCode}
+              </small>
+            </>
+          )}
+          {output && <pre>{output}</pre>}
+        </>
+      )}
+    </details>
+  );
+}
+export function Plan({ steps }: { steps: { step: string; status: string }[] }) {
+  if (!steps?.length) return null;
+  const done = steps.filter((p) => p.status === "completed").length;
+  return (
+    <details className="steps" open={steps.length < 5 && done < steps.length}>
+      <summary>
+        <ListChecks />
+        执行计划 · {done}/{steps.length}
+        <ChevronRight />
+      </summary>
+      {steps.map((p, n) => (
+        <div key={n}>
+          {p.status === "completed" ? <CircleCheck /> : <span>{n + 1}</span>}
+          <span>{p.step}</span>
+          <small>{state(p.status)}</small>
+        </div>
+      ))}
+    </details>
+  );
+}
+export function Usage({ usage: u }: any) {
+  const used = u?.last?.totalTokens,
+    window = u?.modelContextWindow;
+  if (!used) return null;
+  return (
+    <small
+      title={
+        "本次输入 " +
+        u.last.inputTokens +
+        " · 输出 " +
+        u.last.outputTokens +
+        " · 累计 " +
+        u.total.totalTokens +
+        " tokens"
+      }
+    >
+      {window && <progress aria-label="上下文占用" value={used} max={window} />}{" "}
+      {used.toLocaleString()} {window ? " / " + window.toLocaleString() : ""}{" "}
+      tokens
+    </small>
+  );
+}

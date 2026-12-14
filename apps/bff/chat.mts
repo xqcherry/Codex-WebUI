@@ -59,6 +59,7 @@ export function chat(
       servers: Array.from(mcp, ([name, status]) => ({ name, status })),
     };
   });
+  const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
   // Leave the native writer free for a terminal after the active turn.
@@ -86,6 +87,7 @@ export function chat(
     runs.clear();
     requests.clear();
     statuses.clear();
+    usage.clear();
     for (const timeout of expires.values()) clearTimeout(timeout);
     expires.clear();
     reset();
@@ -162,6 +164,10 @@ export function chat(
     if (method === "turn/started") run.turnId = p.turn.id;
     if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
     if (method === "turn/completed") {
+      if (run.usage) {
+        if (usage.size >= 256) usage.delete(usage.keys().next().value!);
+        usage.set(run.threadId, { turnId: run.turnId, usage: run.usage });
+      }
       runs.delete(run.threadId);
       void release(run.threadId);
       for (const [k, q] of requests)
@@ -346,6 +352,7 @@ export function chat(
       cwd,
       turnId: "",
       items: [],
+      title: t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox: state.sandbox.type,
       policy:
         typeof state.approvalPolicy === "string"
@@ -395,6 +402,10 @@ export function chat(
   });
 
   return {
+    usage(threadId: string, turnId: string) {
+      const record = usage.get(threadId);
+      return record?.turnId === turnId ? record?.usage : undefined;
+    },
     async drain(interactive: boolean) {
       draining = true;
       console.log(

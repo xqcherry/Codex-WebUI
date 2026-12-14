@@ -71,7 +71,12 @@ app.post("/api/v1/history", async (r) => {
     limit: 15,
     cursor,
   });
-  return { thread, turns: data.reverse(), nextCursor };
+  return {
+    thread,
+    usage: tasks.usage(threadId, data[0]?.id),
+    turns: data.reverse(),
+    nextCursor,
+  };
 });
 app.post("/api/v1/preferences", async (r) => settings(r.body));
 app.post("/api/v1/projects", async () => projects());

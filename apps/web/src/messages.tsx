@@ -1,16 +1,24 @@
-import { Code, Diff } from "./code";
+import { Activity, Change } from "./activity";
+import { Code } from "./code";
 export { Diff } from "./code";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import { useState } from "react";
-import { Check, Copy, Terminal, FileDiff } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { post } from "./api";
 export function Item({ item: i }: { item: any }) {
   const [copied, copy] = useState(false);
   if (i.type === "userMessage")
     return (
       <div className="user">
-        {i.content.map((c: any) => c.text || c.name || "[附件]").join("\n")}
+        {i.content.map((c: any, n: number) =>
+          c.type === "image" &&
+          /^data:image\/(png|jpeg|webp);base64,/.test(c.url) ? (
+            <img key={n} src={c.url} alt="图片附件" loading="lazy" />
+          ) : (
+            <span key={n}>{c.text ?? c.name ?? "[附件]"}</span>
+          ),
+        )}
       </div>
     );
   if (i.type === "agentMessage" || i.type === "plan")
@@ -55,33 +63,7 @@ export function Item({ item: i }: { item: any }) {
         </button>
       </article>
     );
-  if (i.type === "reasoning" && !i.summary?.length) return null;
-  const file = i.type === "fileChange";
-  return (
-    <details open={i.status === "failed"}>
-      <summary>
-        {file ? <FileDiff /> : <Terminal />}
-        {i.command ||
-          i.tool ||
-          i.summary?.join(" ") ||
-          (file ? "文件修改" : i.type)}{" "}
-        · {i.status}
-      </summary>
-      {file ? (
-        i.changes.map((c: any) => (
-          <section key={c.path}>
-            {c.path}
-            <Diff text={c.diff || ""} />
-          </section>
-        ))
-      ) : (
-        <pre>
-          {i.aggregatedOutput ??
-            JSON.stringify(i.type === "reasoning" ? i.summary : i, null, 2)}
-        </pre>
-      )}
-    </details>
-  );
+  return <Activity item={i} />;
 }
 export function Request({ req, cwd, title, fail }: any) {
   const [pending, wait] = useState(false);
@@ -137,14 +119,8 @@ export function Request({ req, cwd, title, fail }: any) {
               {p.networkApprovalContext.host}
             </p>
           )}
-          {p.changes?.map((c: any) => (
-            <section key={c.path}>
-              <strong>
-                {c.kind.type} · {c.path}
-                {c.kind.move_path ? " → " + c.kind.move_path : ""}
-              </strong>
-              <Diff text={c.diff} />
-            </section>
+          {p.changes?.map((c: any, n: number) => (
+            <Change key={n} change={c} />
           ))}
           {p.reason}
         </>

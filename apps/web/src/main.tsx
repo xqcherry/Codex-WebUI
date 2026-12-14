@@ -1,3 +1,4 @@
+import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
 import {
@@ -156,12 +157,18 @@ function App() {
   const key = id || "draft:" + cwd,
     text = drafts[key] || "",
     run = runs[id],
+    changes = (run?.items ?? history.turns?.at(-1)?.items ?? []).filter(
+      (i: any) => i.type === "fileChange",
+    ),
     current = history.thread || list.find((t) => t.id === id),
-    title = current
-      ? label(current)
-      : run?.items
-          .find((i: any) => i.type === "userMessage")
-          ?.content?.[0]?.text?.split("\n")[0] || "新对话";
+    title =
+      current?.name || current?.preview
+        ? label(current)
+        : run?.items
+            .find((i: any) => i.type === "userMessage")
+            ?.content?.[0]?.text?.split("\n")[0] ||
+          run?.title ||
+          "新对话";
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
   const extras = extraMap[key] ?? {};
   function update(v: Extras) {
@@ -679,7 +686,8 @@ function App() {
                       {t.items.map((i: any) => (
                         <Item item={i} key={i.id} />
                       ))}
-                      {t.error && <p>{t.error.message}</p>}
+                      {t.status === "interrupted" && <small>已中断</small>}
+                      {t.error && <p role="alert">{t.error.message}</p>}
                     </section>
                   ))}
                 {run?.items.map((i: any) => (
@@ -726,11 +734,7 @@ function App() {
                 fail={fail}
               />
             ))}
-          {run?.plan?.map((p: any) => (
-            <small key={p.step}>
-              {p.status} · {p.step}
-            </small>
-          ))}
+          <Plan steps={run?.plan} />
           {current?.archived ? (
             <button onClick={() => action("unarchive")}>恢复归档</button>
           ) : (
@@ -817,9 +821,7 @@ function App() {
                   {base(cwd) || "选择项目"}
                   <ChevronDown />
                 </button>
-                <small>
-                  {run?.usage?.last?.totalTokens} {run?.usage ? "tokens" : ""}
-                </small>
+                <Usage usage={run?.usage ?? history.usage} />
               </footer>
             </>
           )}
@@ -860,15 +862,10 @@ function App() {
               )
             ) : run?.diff ? (
               <Diff text={run.diff} />
-            ) : !history.turns
-                ?.at(-1)
-                ?.items.some((i: any) => i.type === "fileChange") ? (
+            ) : !changes.length ? (
               <small>本轮未报告文件变更</small>
             ) : (
-              history.turns
-                ?.at(-1)
-                ?.items.filter((i: any) => i.type === "fileChange")
-                .map((i: any) => <Item key={i.id} item={i} />)
+              changes.map((i: any) => <Item key={i.id} item={i} />)
             )}
           </nav>
         </aside>
