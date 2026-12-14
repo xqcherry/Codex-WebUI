@@ -1,3 +1,4 @@
+import { Timeline } from "./timeline";
 import { AddProject, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
@@ -11,7 +12,7 @@ import {
 } from "./attachments";
 import { Git } from "./git";
 import { Files } from "./files";
-import { usePanels } from "./panels";
+import { useDrawer, usePanels } from "./panels";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -126,6 +127,11 @@ function App() {
     [fold, Y] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
   const { sizes, handle, narrow, overlay, restoreSizes } = usePanels(left);
+  const drawer = right && overlay ? "right" : narrow && left ? "left" : null;
+  useDrawer(drawer);
+  useEffect(() => {
+    if (narrow && left && right) S(false);
+  }, [narrow, left, right]);
   const [loaded, preferencesReady] = useState(false);
   useEffect(() => {
     post("preferences")
@@ -371,7 +377,9 @@ function App() {
     const scroller = scroll.current;
     if (!scroller) return;
     const cursor = history.nextCursor;
+    const v = view.current;
     const p = await post("history", { threadId: id, cursor });
+    if (v !== view.current) return;
     const top = scroller.scrollTop,
       height = scroller.scrollHeight;
     follow.current = false;
@@ -540,6 +548,7 @@ function App() {
       {((left && narrow) || (right && overlay)) && (
         <button
           className="shade"
+          tabIndex={-1}
           aria-label="关闭抽屉"
           onClick={() => {
             if (narrow) S(false);
@@ -548,7 +557,13 @@ function App() {
         />
       )}
       {left && (
-        <aside style={{ width: sizes.left }} className={narrow ? "drawer" : ""}>
+        <aside
+          data-panel="left"
+          aria-label="项目和对话"
+          inert={drawer === "right"}
+          style={{ width: sizes.left }}
+          className={narrow ? "drawer" : ""}
+        >
           {handle("left")}
           <div className="bar">
             <b className="brand">
@@ -622,10 +637,12 @@ function App() {
           </button>
         </aside>
       )}
-      <main className={id ? "" : "welcome"}>
+      <main inert={!!drawer} className={id ? "" : "welcome"}>
         <header>
           {!left && (
             <button
+              title="展开侧栏"
+              data-opener="left"
               onClick={() => {
                 if (narrow) T(false);
                 S(true);
@@ -641,7 +658,7 @@ function App() {
           )}
           <strong>{title}</strong>
           {id && (
-            <button onClick={() => M("对话操作")}>
+            <button title="对话操作" onClick={() => M("对话操作")}>
               <MoreHorizontal />
             </button>
           )}
@@ -671,6 +688,8 @@ function App() {
           </button>
           <button
             title="变更"
+            data-opener="right"
+            aria-expanded={right}
             onClick={() => {
               if (narrow) S(false);
               T(!right);
@@ -682,7 +701,7 @@ function App() {
         {error && (
           <div className="error" role="alert">
             {error}
-            <button onClick={() => E("")}>
+            <button title="关闭提示" onClick={() => E("")}>
               <X />
             </button>
           </div>
@@ -722,17 +741,13 @@ function App() {
                     查看更早的消息
                   </button>
                 )}
-                {history.turns
-                  ?.filter((t: any) => t.id !== run?.turnId)
-                  .map((t: any) => (
-                    <section key={t.id}>
-                      {t.items.map((i: any) => (
-                        <Item item={i} key={i.id} />
-                      ))}
-                      {t.status === "interrupted" && <small>已中断</small>}
-                      {t.error && <p role="alert">{t.error.message}</p>}
-                    </section>
-                  ))}
+                <Timeline
+                  key={id}
+                  turns={history.turns}
+                  active={run?.turnId}
+                  scroll={scroll}
+                  follow={follow}
+                />
                 {run?.items.map((i: any) => (
                   <Item item={i} key={i.id} />
                 ))}
@@ -796,6 +811,7 @@ function App() {
               <div className="editor">
                 <Chips {...{ extras, update, busy }} />
                 <textarea
+                  aria-label="消息"
                   rows={2}
                   value={text}
                   placeholder={
@@ -890,6 +906,8 @@ function App() {
       </main>
       {right && (
         <aside
+          data-panel="right"
+          aria-label="文件和变更"
           style={{ width: sizes.right }}
           className={"right " + (overlay ? "drawer" : "")}
         >
@@ -904,7 +922,7 @@ function App() {
                 {t}
               </button>
             ))}
-            <button onClick={() => T(false)}>
+            <button title="关闭变更面板" onClick={() => T(false)}>
               <X />
             </button>
           </div>
@@ -947,7 +965,7 @@ function App() {
         {error && modal && (
           <div className="error" role="alert">
             {error}
-            <button onClick={() => E("")}>
+            <button title="关闭提示" onClick={() => E("")}>
               <X />
             </button>
           </div>

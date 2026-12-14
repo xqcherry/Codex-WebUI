@@ -48,3 +48,46 @@ export function usePanels(left: boolean) {
   }
   return { sizes, handle, narrow, overlay, restoreSizes: change };
 }
+
+// Keep keyboard navigation inside the visible drawer. Modal dialogs use
+// the browser's own focus management and always take precedence.
+export function useDrawer(drawer: "left" | "right" | null) {
+  useEffect(() => {
+    if (!drawer) return;
+    const panel = document.querySelector<HTMLElement>(
+      '[data-panel="' + drawer + '"]',
+    );
+    if (!panel) return;
+    const previous = document.activeElement;
+    const selector =
+      'button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]';
+    const controls = () =>
+      Array.from(panel.querySelectorAll<HTMLElement>(selector)).filter(
+        (e) => e.getClientRects().length > 0,
+      );
+    panel.querySelector<HTMLElement>("button")?.focus();
+    function key(e: KeyboardEvent) {
+      if (e.key !== "Tab" || document.querySelector("dialog[open]")) return;
+      const all = controls();
+      const idx = all.indexOf(document.activeElement as HTMLElement);
+      if (idx < 0 || (e.shiftKey ? idx === 0 : idx === all.length - 1)) {
+        e.preventDefault();
+        all.at(e.shiftKey ? -1 : 0)?.focus();
+      }
+    }
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      const target =
+        previous instanceof HTMLElement &&
+        previous.isConnected &&
+        previous !== document.body
+          ? previous
+          : document.querySelector<HTMLElement>(
+              '[data-opener="' + drawer + '"]',
+            );
+      if (!document.querySelector("dialog[open]"))
+        target?.focus({ preventScroll: true });
+    };
+  }, [drawer]);
+}
