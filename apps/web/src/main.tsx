@@ -122,7 +122,29 @@ function App() {
     [refresh, Z] = useState(0),
     [fold, Y] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
-  const { sizes, handle, narrow, overlay } = usePanels(left);
+  const { sizes, handle, narrow, overlay, restoreSizes } = usePanels(left);
+  const [loaded, preferencesReady] = useState(false);
+  useEffect(() => {
+    post("preferences")
+      .then((p) => {
+        if (p.locked) {
+          E("偏好版本不兼容或文件损坏，已保留原件");
+          return;
+        }
+        setTheme(p.theme);
+        restoreSizes({ left: p.left, right: p.right });
+        preferencesReady(true);
+      })
+      .catch((e) => E(e.message));
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(
+      () => post("preferences", { theme, ...sizes }).catch((e) => E(e.message)),
+      400,
+    );
+    return () => clearTimeout(t);
+  }, [theme, sizes, loaded]);
   useDesktop(requests.length);
   const bottom = useRef<HTMLDivElement>(null),
     follow = useRef(true),

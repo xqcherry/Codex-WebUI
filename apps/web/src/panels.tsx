@@ -19,7 +19,7 @@ export function usePanels(left: boolean) {
   const overlay = width < 560 + sizes.right + (left ? sizes.left : 0);
   function handle(side: "left" | "right") {
     const update = (w: number) => {
-      const size = clamp(side, w);
+      const size = Math.round(clamp(side, w));
       change((old) => ({ ...old, [side]: size }));
       localStorage.setItem(side + "Width", String(size));
     };
@@ -46,5 +46,5 @@ export function usePanels(left: boolean) {
       />
     );
   }
-  return { sizes, handle, narrow, overlay };
+  return { sizes, handle, narrow, overlay, restoreSizes: change };
 }

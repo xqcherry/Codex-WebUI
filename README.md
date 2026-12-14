@@ -6,7 +6,7 @@ Web UI 与终端里的 Codex 使用同一份本机会话。浏览器可以换，
 
 ## 本地启动（开发中）
 
-使用当前 Linux 系统用户，在已登录 Codex CLI 0.177.4 的环境中运行，要求 Node.js ≥ 24.12 和 pnpm。请勿使用 sudo。
+使用当前 Linux 系统用户，在已登录 Codex CLI 0.177.4 的环境中运行，要求 Node.js ≥ 24.12、pnpm 12.9.1、flock 与系统 Python 3。请勿使用 sudo。
 
 ```sh
 pnpm install --frozen-lockfile

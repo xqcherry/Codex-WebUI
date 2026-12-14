@@ -1,3 +1,4 @@
+import { settings } from "./settings.mts";
 import { git, gitRequest } from "./git.mts";
 import { browse, fileRequest } from "./files.mts";
 import { chat } from "./chat.mts";
@@ -72,6 +73,7 @@ app.post("/api/v1/history", async (r) => {
   });
   return { thread, turns: data.reverse(), nextCursor };
 });
+app.post("/api/v1/preferences", async (r) => settings(r.body));
 app.post("/api/v1/projects", async () => projects());
 app.post("/api/v1/resolve", async (r) => ({
   cwd: (await resolveProject(z.strictObject({ cwd }).parse(r.body).cwd)).cwd,

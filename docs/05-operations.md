@@ -4,7 +4,7 @@
 
 ### 当前运行入口
 
-Linux x86_64，普通用户，Node 24.12+，codex-cli 0.177.4，util-linux 的 flock。Git 工作区需要 /usr/bin/git 和 /usr/bin/bwrap 可用，且允许非特权用户命名空间；不满足时只关闭 Git 视图。项目预览依赖 Linux /proc/self/fd。请先在同一系统用户下完成正常的 CLI 登录。
+Linux x86_64，普通用户，Node 24.12+，codex-cli 0.177.4，util-linux 的 flock、系统 Python 3（/usr/bin/python3，仅标准库，用于 Linux 对端 UID 校验）。Git 工作区需要 /usr/bin/git 和 /usr/bin/bwrap 可用，且允许非特权用户命名空间；不满足时只关闭 Git 视图。项目预览依赖 Linux /proc/self/fd。请先在同一系统用户下完成正常的 CLI 登录。
 
 源码构建使用 pnpm 12.9.1，执行 `pnpm install --frozen-lockfile`、`pnpm verify`、`pnpm release`。release 仅从包存储离线提取运行依赖。以下从 release 目录安装，先比对可信发布方提供的摘要，解包到私有且全新的版本目录，不覆盖旧版。
 

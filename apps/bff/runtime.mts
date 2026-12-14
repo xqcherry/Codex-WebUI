@@ -1,13 +1,23 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, isAbsolute } from "node:path";
 import { realpath, lstat, mkdir, open, unlink, chmod } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
-import { createServer } from "node:net";
+import { createServer, type Socket } from "node:net";
 import { spawnSync } from "node:child_process";
 process.umask(0o077);
-export const home = await realpath(
-  process.env.CODEX_HOME || join(homedir(), ".codex"),
-);
+const location = process.env.CODEX_HOME || join(homedir(), ".codex");
+if (!isAbsolute(location) || !process.getuid?.())
+  throw Error("请使用普通 Linux 用户和绝对 CODEX_HOME 路径");
+export const home = await realpath(location);
+const owner = await lstat(home);
+if (
+  home === "/" ||
+  !owner.isDirectory() ||
+  owner.uid !== process.getuid() ||
+  owner.mode & 0o002
+)
+  throw Error("CODEX_HOME 所有者或权限异常");
+
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export const secret = () => randomBytes(32).toString("base64url");
 const dir =
@@ -36,8 +46,31 @@ export function consume(code: string) {
   ticket = "";
   return true;
 }
+// Node's net.Socket does not expose Linux SO_PEERCRED. Pass only the connected
+// descriptor to an isolated, fixed standard-library helper. No credentials
+// or paths are passed through its command line.
+export function sameUser(c: Socket) {
+  const fd = (c as Socket & { _handle?: { fd?: number } })._handle?.fd;
+  if (fd == null || fd < 0) return false;
+  return (
+    spawnSync(
+      "/usr/bin/python3",
+      [
+        "-I",
+        "-S",
+        "-c",
+        'import os,socket,struct,sys; s=socket.socket(fileno=3); uid=struct.unpack("3i",s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1];sys.exit(uid!=os.getuid())',
+      ],
+      { timeout: 1500, env: {}, stdio: ["ignore", "ignore", "ignore", fd] },
+    ).status === 0
+  );
+}
 export function control(origin: string) {
   const srv = createServer((c) => {
+    if (!sameUser(c)) {
+      c.destroy();
+      return;
+    }
     const code = secret();
     ticket = hash(code);
     until = Date.now() + 60000;

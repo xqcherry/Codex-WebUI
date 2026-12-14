@@ -1,23 +1,10 @@
-import {
-  realpath,
-  stat,
-  mkdir,
-  readFile,
-  rename,
-  writeFile,
-  lstat,
-} from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
+import { store } from "./settings.mts";
 import { homedir } from "node:os";
-import { join, isAbsolute } from "node:path";
+import { isAbsolute } from "node:path";
 import { z } from "zod";
-import { home, secret } from "./runtime.mts";
+import { home } from "./runtime.mts";
 import { Problem } from "./native.mts";
-const dir = join(home, "webui"),
-  file = join(dir, "projects.json");
-await mkdir(dir, { recursive: true, mode: 0o700 });
-const st = await lstat(dir);
-if (!st.isDirectory() || st.uid !== process.getuid!() || st.mode & 0o077)
-  throw Error("项目配置目录权限异常");
 const schema = z.array(
   z.strictObject({
     cwd: z.string(),
@@ -26,14 +13,8 @@ const schema = z.array(
     ino: z.number(),
   }),
 );
-let rows = schema.parse(
-  JSON.parse(
-    await readFile(file, "utf8").catch((e) => {
-      if (e.code === "ENOENT") return "[]";
-      throw e;
-    }),
-  ),
-);
+const projectStore = await store("projects", schema, []);
+let rows = projectStore.get();
 export async function resolveProject(path: string) {
   if (!isAbsolute(path)) throw new Problem("请输入绝对路径");
   const cwd = await realpath(path).catch(() => null);
@@ -77,9 +58,7 @@ export async function change(cwd: string, op: string) {
       if (op === "pin") next[i].pinned = !next[i].pinned;
       if (op === "up" && i > 0) next.splice(i - 1, 0, ...next.splice(i, 1));
     }
-    const tmp = file + "." + secret();
-    await writeFile(tmp, JSON.stringify(next), { flag: "wx" });
-    await rename(tmp, file);
+    await projectStore.update(() => next);
     rows = next;
     return projects();
   } finally {
