@@ -1,3 +1,4 @@
+import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
 import {
   Chips,
@@ -97,7 +98,8 @@ function App() {
   const [tab, setTab] = useState("本轮变更");
   const [projects, P] = useState<any[]>([]),
     [list, L] = useState<Thread[]>([]),
-    [query, Q] = useState(""),
+    [jump, showJump] = useState(false),
+    [unread, count] = useState(0),
     [archive, A] = useState(false),
     [cursor, C] = useState(""),
     [cwd, D] = useState(""),
@@ -125,7 +127,10 @@ function App() {
   const bottom = useRef<HTMLDivElement>(null),
     follow = useRef(true),
     dialog = useRef<HTMLDialogElement>(null),
-    page = useRef(0);
+    page = useRef(0),
+    scroll = useRef<HTMLDivElement>(null),
+    view = useRef(0),
+    depth = useRef(1);
   const key = id || "draft:" + cwd,
     text = drafts[key] || "",
     run = runs[id],
@@ -155,6 +160,9 @@ function App() {
         if (!old["draft:"] || old[target]) return old;
         return { ...old, [target]: old["draft:"], "draft:": {} };
       });
+    view.current++;
+    showJump(false);
+    count(0);
     D(path);
     I(threadId);
     H({});
@@ -166,32 +174,43 @@ function App() {
   function edit(v: string) {
     B((old) => ({ ...old, [key]: v }));
   }
-  function more(after?: string) {
+  async function more(after?: string) {
     const n = ++page.current;
-    post("list", { query, archived: archive, cursor: after })
-      .then((p) => {
+    const rows: Thread[] = [];
+    let next = after;
+    try {
+      for (let i = 0; i < (after ? 1 : depth.current); i++) {
+        const p = await post("list", { archived: archive, cursor: next });
         if (page.current !== n) return;
-        L((old) =>
-          after
-            ? [
-                ...old,
-                ...p.items.filter(
-                  (t: Thread) => !old.some((x) => x.id === t.id),
-                ),
-              ]
-            : p.items,
-        );
-        C(p.nextCursor);
-      })
-      .catch(fail);
+        rows.push(...p.items);
+        next = p.nextCursor;
+        if (!next) break;
+      }
+      if (after) depth.current++;
+      L((old) =>
+        Array.from(
+          new Map(
+            [...(after ? old : []), ...rows].map((t) => [t.id, t]),
+          ).values(),
+        ),
+      );
+      C(next || "");
+    } catch (e) {
+      if (page.current === n) fail(e as Error);
+    }
   }
   useEffect(() => {
-    const t = setTimeout(() => more(), 150);
+    depth.current = 1;
+    L([]);
+    C("");
+  }, [archive]);
+  useEffect(() => {
+    const t = setTimeout(() => more(), 120);
     return () => {
       clearTimeout(t);
       page.current++;
     };
-  }, [query, archive, refresh]);
+  }, [archive, refresh]);
   useEffect(() => {
     post("projects").then(P).catch(fail);
     post("account").then(K).catch(fail);
@@ -257,11 +276,24 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (!id) return;
+    if (!id || !connected) return;
     let live = true;
     post("history", { threadId: id })
       .then((p) => {
-        if (live) H(p);
+        if (live)
+          H((h: any) => {
+            if (!h.expanded || h.thread?.id !== id) return p;
+            const offset = h.turns.findIndex(
+              (t: any) => t.id === p.turns[0]?.id,
+            );
+            if (offset < 0) return p;
+            return {
+              ...p,
+              expanded: true,
+              turns: [...h.turns.slice(0, offset), ...p.turns],
+              nextCursor: h.nextCursor,
+            };
+          });
       })
       .catch((e) => {
         if (live && !run) fail(e);
@@ -269,7 +301,36 @@ function App() {
     return () => {
       live = false;
     };
-  }, [id, refresh]);
+  }, [id, refresh, connected]);
+  const external = !run && history.turns?.at(-1)?.status === "inProgress";
+  useEffect(() => {
+    if (!external) return;
+    const t = setInterval(() => {
+      if (!document.hidden) reload();
+    }, 5000);
+    return () => clearInterval(t);
+  }, [external]);
+  useEffect(() => {
+    if (!follow.current && run) count((n) => n + 1);
+  }, [run?.items?.length]);
+  async function earlier() {
+    const scroller = scroll.current;
+    if (!scroller) return;
+    const cursor = history.nextCursor;
+    const p = await post("history", { threadId: id, cursor });
+    const top = scroller.scrollTop,
+      height = scroller.scrollHeight;
+    follow.current = false;
+    H((h: any) =>
+      h.thread?.id === id && h.nextCursor === cursor
+        ? { ...p, expanded: true, turns: [...p.turns, ...h.turns] }
+        : h,
+    );
+    requestAnimationFrame(() => {
+      if (scroller.isConnected)
+        scroller.scrollTop = top + scroller.scrollHeight - height;
+    });
+  }
   useEffect(() => {
     if (follow.current) bottom.current?.scrollIntoView();
   }, [run, history]);
@@ -331,6 +392,7 @@ function App() {
   }
   async function action(op: string, value?: string) {
     if (busy) return;
+    const at = view.current;
     U(true);
     E("");
     try {
@@ -347,7 +409,8 @@ function App() {
         model: model || undefined,
         effort: effort || undefined,
       });
-      if (out.threadId && out.threadId !== id) select(cwd, out.threadId);
+      if (at === view.current && out.threadId && out.threadId !== id)
+        select(cwd, out.threadId);
       if (out.failure) {
         B((old) => ({ ...old, [out.threadId]: value || "" }));
         setMap((old) => ({ ...old, [key]: {}, [out.threadId]: extras }));
@@ -356,7 +419,7 @@ function App() {
       if (sending) update({});
       if (op === "send" || op === "steer")
         B((old) => ({ ...old, [key]: old[key] === value ? "" : old[key] }));
-      if (op.includes("archive")) select(cwd);
+      if (at === view.current && op.includes("archive")) select(cwd);
       M("");
       reload();
     } catch (e) {
@@ -394,7 +457,14 @@ function App() {
   );
   const add = () => project(prompt("输入本机项目绝对路径") || "");
   const send = () => {
-    if (connected && registered && text.trim() && !busy && !current?.archived)
+    if (
+      !external &&
+      connected &&
+      registered &&
+      text.trim() &&
+      !busy &&
+      !current?.archived
+    )
       action(run ? "steer" : "send", text);
   };
   return (
@@ -453,7 +523,12 @@ function App() {
                     ) : (
                       <Folder />
                     )}
-                    <span>{base(path)}</span>
+                    <span>
+                      {base(path)}
+                      {paths.some((p) => p !== path && base(p) === base(path))
+                        ? " · " + path.split("/").at(-2)
+                        : ""}
+                    </span>
                   </button>
                   <button title="新建项目对话" onClick={() => select(path)}>
                     <SquarePen />
@@ -542,9 +617,12 @@ function App() {
         )}
         <div
           className="scroll"
+          ref={scroll}
           onScroll={(e) => {
             const v = e.currentTarget;
             follow.current = v.scrollTop + v.clientHeight > v.scrollHeight - 80;
+            showJump(!follow.current);
+            if (follow.current) count(0);
           }}
         >
           <div className="column">
@@ -568,22 +646,7 @@ function App() {
             ) : (
               <>
                 {history.nextCursor && (
-                  <button
-                    onClick={() =>
-                      post("history", {
-                        threadId: id,
-                        cursor: history.nextCursor,
-                      })
-                        .then((p) =>
-                          H((h: any) =>
-                            h.thread?.id === id
-                              ? { ...p, turns: [...p.turns, ...h.turns] }
-                              : h,
-                          ),
-                        )
-                        .catch(fail)
-                    }
-                  >
+                  <button onClick={() => earlier().catch(fail)}>
                     查看更早的消息
                   </button>
                 )}
@@ -615,6 +678,21 @@ function App() {
           </div>
         </div>
         <div className="column compose">
+          {jump && id && (
+            <button
+              className="latest"
+              onClick={() => {
+                follow.current = true;
+                bottom.current?.scrollIntoView();
+              }}
+            >
+              <ChevronDown />
+              跳至最新{unread > 0 ? " · " + unread : ""}
+            </button>
+          )}
+          {external && (
+            <small role="status">原生轮次进行中或状态待核对 · 当前只读</small>
+          )}
           {requests
             .filter((q) => q.params.threadId === id)
             .map((q) => (
@@ -693,7 +771,13 @@ function App() {
                   <button
                     className="solid round"
                     title="发送"
-                    disabled={!connected || busy || !text.trim() || !registered}
+                    disabled={
+                      external ||
+                      !connected ||
+                      busy ||
+                      !text.trim() ||
+                      !registered
+                    }
                     onClick={send}
                   >
                     <ArrowUp />
@@ -771,7 +855,6 @@ function App() {
         ref={dialog}
         onClose={() => {
           M("");
-          Q("");
         }}
       >
         <div className="bar">
@@ -791,21 +874,17 @@ function App() {
           />
         )}
         {modal === "搜索" && (
-          <>
-            <input
-              autoFocus
-              placeholder="搜索标题、预览或项目路径"
-              value={query}
-              onChange={(e) => Q(e.target.value)}
-            />
-            {list.map(row)}
-            {cursor && <button onClick={() => more(cursor)}>继续搜索</button>}
-          </>
+          <Finder
+            paths={paths}
+            choose={select}
+            settings={() => M("设置")}
+            archived={archive}
+          />
         )}
         {modal === "对话操作" && (
           <>
             <button
-              disabled={!!run}
+              disabled={!!run || external}
               onClick={() => {
                 const v = prompt("重命名", title);
                 if (v) action("rename", v);
@@ -813,11 +892,11 @@ function App() {
             >
               重命名
             </button>
-            <button disabled={!!run} onClick={() => action("fork")}>
+            <button disabled={!!run || external} onClick={() => action("fork")}>
               从末尾创建分支
             </button>
             <button
-              disabled={!!run}
+              disabled={!!run || external}
               onClick={() =>
                 action(current?.archived ? "unarchive" : "archive")
               }

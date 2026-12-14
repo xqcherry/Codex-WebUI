@@ -61,6 +61,16 @@ export function chat(
   });
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
+  // Leave the native writer free for a terminal after the active turn.
+  const releasing = new Map<string, Promise<void>>();
+  function release(threadId: string) {
+    const task = call("thread/unsubscribe", { threadId })
+      .then(() => {})
+      .catch(() => {})
+      .finally(() => releasing.delete(threadId));
+    releasing.set(threadId, task);
+    return task;
+  }
   const requests = new Map<
     string,
     { id: any; kind: string; params: any; key: string }
@@ -153,6 +163,7 @@ export function chat(
     if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
     if (method === "turn/completed") {
       runs.delete(run.threadId);
+      void release(run.threadId);
       for (const [k, q] of requests)
         if (q.params.threadId === run.threadId) clear(k);
       emit("done", { threadId: run.threadId, status: p.turn.status });
@@ -247,6 +258,7 @@ export function chat(
   });
   async function execute(a: z.infer<typeof schema>) {
     const generation = native.state().generation;
+    if (a.threadId) await releasing.get(a.threadId);
     const t = a.threadId ? await visible(a.threadId) : null;
     const run = t && runs.get(t.id);
     const input: UserInput[] = [
@@ -275,6 +287,16 @@ export function chat(
     }
     if (run || (t?.archived && a.op !== "unarchive"))
       throw new Problem("线程正在执行或已归档");
+    if (t && !t.archived) {
+      const { data } = await call("thread/turns/list", {
+        threadId: t.id,
+        itemsView: "full",
+        sortDirection: "desc",
+        limit: 1,
+      });
+      if (data[0]?.status === "inProgress")
+        throw new Problem("原生轮次尚未结束，当前只读");
+    }
     if (a.op !== "send" && a.op !== "fork") {
       if (!t) throw new Problem("缺少线程");
       if (a.op === "rename") {
@@ -295,6 +317,7 @@ export function chat(
       {
         approvalsReviewer: "user",
         ...(t ? { threadId: t.id } : {}),
+        ...(t && !fork ? { excludeTurns: true } : {}),
         ...(fork || !t ? NATIVE_CREATION : {}),
         cwd,
       },
@@ -308,6 +331,7 @@ export function chat(
     )
       throw new Problem("本地运行环境核验失败");
     if (fork) {
+      await release(threadId);
       await visible(threadId);
       emit("refresh", threadId);
       return { threadId };
