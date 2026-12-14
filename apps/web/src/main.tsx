@@ -1,3 +1,4 @@
+import { Files } from "./files";
 import { usePanels } from "./panels";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -77,6 +78,7 @@ type Thread = {
 const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
 const base = (p: string) => p.split("/").pop();
 function App() {
+  const [files, showFiles] = useState(false);
   const [projects, P] = useState<any[]>([]),
     [list, L] = useState<Thread[]>([]),
     [query, Q] = useState(""),
@@ -622,14 +624,37 @@ function App() {
         >
           {handle("right")}
           <div className="bar">
-            本轮变更
+            <button
+              className={!files ? "active" : ""}
+              onClick={() => showFiles(false)}
+            >
+              本轮变更
+            </button>
+            <button
+              className={files ? "active" : ""}
+              onClick={() => showFiles(true)}
+            >
+              文件
+            </button>
             <button onClick={() => T(false)}>
               <X />
             </button>
           </div>
           <nav>
-            {run?.diff ? (
+            {files ? (
+              registered ? (
+                <Files key={cwd} cwd={cwd} />
+              ) : (
+                <button onClick={() => (cwd ? project(cwd) : M("选择项目"))}>
+                  选择并确认项目
+                </button>
+              )
+            ) : run?.diff ? (
               <Diff text={run.diff} />
+            ) : !history.turns
+                ?.at(-1)
+                ?.items.some((i: any) => i.type === "fileChange") ? (
+              <small>本轮未报告文件变更</small>
             ) : (
               history.turns
                 ?.at(-1)
