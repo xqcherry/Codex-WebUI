@@ -1,0 +1,63 @@
+let page = "";
+export function lock() {
+  sessionStorage.removeItem("factor");
+  location.reload();
+}
+export async function post(
+  path: string,
+  body: unknown = {},
+  signal?: AbortSignal,
+) {
+  const res = await fetch("/api/v1/" + path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Webui": "1",
+      "X-Page": page,
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (res.status === 401 && path !== "session") lock();
+  if (!res.ok)
+    throw Error((await res.json()).error || "配对已失效，请重新获取配对码");
+  if (path === "events") return res.body;
+  const data = await res.json();
+  if (path === "session") {
+    page = data.page;
+    sessionStorage.setItem("factor", data.factor);
+  }
+  return data;
+}
+export function listen(receive: (type: string, data: any) => void) {
+  const controller = new AbortController();
+  async function connect() {
+    while (!controller.signal.aborted) {
+      try {
+        const stream: ReadableStream<Uint8Array<ArrayBuffer>> = await post(
+          "events",
+          {},
+          controller.signal,
+        );
+        const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += value;
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop()!;
+          for (const line of parts)
+            if (line.startsWith("data: ")) {
+              const e = JSON.parse(line.slice(6));
+              receive(e.type, e.payload);
+            }
+        }
+      } catch {}
+      receive("offline", null);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  void connect();
+  return () => controller.abort();
+}

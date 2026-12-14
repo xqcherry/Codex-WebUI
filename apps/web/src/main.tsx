@@ -1,0 +1,698 @@
+import { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Archive,
+  ArrowUp,
+  ChevronDown,
+  Folder,
+  FolderPlus,
+  Monitor,
+  MoreHorizontal,
+  PanelLeft,
+  PanelRight,
+  Search,
+  Settings,
+  Square,
+  SquarePen,
+  X,
+  Pin,
+  RefreshCw,
+  CodeXml,
+} from "lucide-react";
+import { post, listen, lock } from "./api";
+import { Item, Request, Diff } from "./messages";
+import "./style.css";
+function Gate() {
+  const [ready, set] = useState(false),
+    [error, fail] = useState("");
+  function login(data: object) {
+    post("session", data)
+      .then(() => set(true))
+      .catch((e) => fail(e.message));
+  }
+  useEffect(() => {
+    const factor = sessionStorage.getItem("factor");
+    if (factor) login({ factor });
+  }, []);
+  return ready ? (
+    <App />
+  ) : (
+    <div className="gate">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          login({
+            code: String(new FormData(e.currentTarget).get("code")).trim(),
+          });
+        }}
+      >
+        <CodeXml size={34} />
+        <h2>连接本机 Codex</h2>
+        <p>
+          在项目终端运行 <code>pnpm open</code>，输入一次性配对码。
+        </p>
+        <input
+          autoFocus
+          type="password"
+          name="code"
+          required
+          placeholder="配对码"
+          autoComplete="off"
+        />
+        <small>{error}</small>
+        <button className="solid">连接</button>
+      </form>
+    </div>
+  );
+}
+type Thread = {
+  id: string;
+  cwd: string;
+  preview: string;
+  name: string;
+  archived: boolean;
+  updatedAt: string;
+};
+const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
+const base = (p: string) => p.split("/").pop();
+function App() {
+  const [projects, P] = useState<any[]>([]),
+    [list, L] = useState<Thread[]>([]),
+    [query, Q] = useState(""),
+    [archive, A] = useState(false),
+    [cursor, C] = useState(""),
+    [cwd, D] = useState(""),
+    [id, I] = useState(""),
+    [history, H] = useState<any>({}),
+    [drafts, B] = useState<Record<string, string>>({}),
+    [runs, R] = useState<Record<string, any>>({}),
+    [requests, W] = useState<any[]>([]),
+    [connected, N] = useState(false),
+    [error, E] = useState(""),
+    [busy, U] = useState(false);
+  const [left, S] = useState(innerWidth >= 760),
+    [right, T] = useState(false),
+    [modal, M] = useState(""),
+    [models, F] = useState<any[]>([]),
+    [model, G] = useState(""),
+    [effort, J] = useState(""),
+    [account, K] = useState<any>({}),
+    [limits, V] = useState<any>({}),
+    [refresh, Z] = useState(0),
+    [fold, Y] = useState<string[]>([]),
+    [theme, setTheme] = useState(localStorage.theme || "system");
+  const bottom = useRef<HTMLDivElement>(null),
+    follow = useRef(true),
+    dialog = useRef<HTMLDialogElement>(null),
+    page = useRef(0);
+  const key = id || "draft:" + cwd,
+    text = drafts[key] || "",
+    run = runs[id],
+    current = history.thread || list.find((t) => t.id === id),
+    title = label(current);
+  const fail = (e: Error) => E(e.message),
+    reload = () => Z((x) => x + 1);
+  function select(path = "", threadId = "") {
+    D(path);
+    I(threadId);
+    H({});
+    M("");
+    E("");
+    follow.current = true;
+    if (innerWidth < 760) S(false);
+  }
+  function edit(v: string) {
+    B((old) => ({ ...old, [key]: v }));
+  }
+  function more(after?: string) {
+    const n = ++page.current;
+    post("list", { query, archived: archive, cursor: after })
+      .then((p) => {
+        if (page.current !== n) return;
+        L((old) =>
+          after
+            ? [
+                ...old,
+                ...p.items.filter(
+                  (t: Thread) => !old.some((x) => x.id === t.id),
+                ),
+              ]
+            : p.items,
+        );
+        C(p.nextCursor);
+      })
+      .catch(fail);
+  }
+  useEffect(() => {
+    const t = setTimeout(() => more(), 150);
+    return () => {
+      clearTimeout(t);
+      page.current++;
+    };
+  }, [query, archive, refresh]);
+  useEffect(() => {
+    post("projects").then(P).catch(fail);
+    post("account").then(K).catch(fail);
+    post("models").then(F).catch(fail);
+    const timer = setInterval(() => {
+      if (!document.hidden) reload();
+    }, 15000);
+    window.addEventListener("focus", reload);
+    const stop = listen((type, p) => {
+      if (type === "offline") N(false);
+      if (type === "sync") {
+        N(true);
+        R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
+        W(p.requests);
+        reload();
+      }
+      if (type === "run") R((old) => ({ ...old, [p.threadId]: p }));
+      if (type === "request") W((old) => [...old, p]);
+      if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
+      if (type === "done") {
+        R((old) => {
+          const next = { ...old };
+          delete next[p.threadId];
+          return next;
+        });
+        reload();
+      }
+      if (type === "refresh") reload();
+    });
+    return () => {
+      stop();
+      clearInterval(timer);
+      window.removeEventListener("focus", reload);
+    };
+  }, []);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    post("history", { threadId: id })
+      .then((p) => {
+        if (live) H(p);
+      })
+      .catch((e) => {
+        if (live && !run) fail(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, refresh]);
+  useEffect(() => {
+    if (follow.current) bottom.current?.scrollIntoView();
+  }, [run, history]);
+  useEffect(() => {
+    if (modal) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [modal]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.theme = theme;
+  }, [theme]);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          M("搜索");
+        }
+        if (e.shiftKey && e.key.toLowerCase() === "o") {
+          e.preventDefault();
+          select(cwd);
+        }
+      }
+      if (e.key === "Escape" && !modal) {
+        if (right) T(false);
+        else if (innerWidth < 760) S(false);
+      }
+    }
+    function unload(e: BeforeUnloadEvent) {
+      if (Object.values(drafts).some(Boolean)) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    addEventListener("keydown", keys);
+    addEventListener("beforeunload", unload);
+    return () => {
+      removeEventListener("keydown", keys);
+      removeEventListener("beforeunload", unload);
+    };
+  }, [modal, right, cwd, drafts]);
+  async function project(path: string, op = "add") {
+    try {
+      if (op === "add") {
+        if (!path) return;
+        path = (await post("resolve", { cwd: path })).cwd;
+        if (!confirm("允许 Codex 在此项目执行任务和浏览文件？\n" + path))
+          return;
+      }
+      P(await post("project", { cwd: path, op }));
+      if (op === "add" && !id) select(path);
+      M("");
+    } catch (e) {
+      fail(e as Error);
+    }
+  }
+  async function action(op: string, value?: string) {
+    if (busy) return;
+    U(true);
+    E("");
+    try {
+      const out = await post("action", {
+        key: crypto.randomUUID(),
+        threadId: id || undefined,
+        turnId: run?.turnId,
+        cwd,
+        op,
+        text: value,
+        model: model || undefined,
+        effort: effort || undefined,
+      });
+      if (out.threadId && out.threadId !== id) select(cwd, out.threadId);
+      if (out.failure) {
+        B((old) => ({ ...old, [out.threadId]: value || "" }));
+        throw Error(out.failure);
+      }
+      if (op === "send" || op === "steer")
+        B((old) => ({ ...old, [key]: old[key] === value ? "" : old[key] }));
+      if (op.includes("archive")) select(cwd);
+      M("");
+      reload();
+    } catch (e) {
+      fail(e as Error);
+    } finally {
+      U(false);
+    }
+  }
+  const paths = [
+    ...new Set([
+      ...projects.filter((p) => p.pinned).map((p) => p.cwd),
+      ...list.map((t) => t.cwd),
+      ...projects.map((p) => p.cwd),
+    ]),
+  ] as string[];
+  const registered = projects.some((p) => p.cwd === cwd);
+  const row = (t: Thread) => (
+    <button
+      className={"thread " + (id === t.id ? "active" : "")}
+      key={t.id}
+      onClick={() => select(t.cwd, t.id)}
+    >
+      <span>{label(t)}</span>
+      <small>
+        {requests.some((q) => q.params.threadId === t.id)
+          ? "待处理"
+          : runs[t.id]
+            ? "执行中"
+            : new Date(t.updatedAt).toLocaleDateString("zh-CN", {
+                month: "numeric",
+                day: "numeric",
+              })}
+      </small>
+    </button>
+  );
+  const add = () => project(prompt("输入本机项目绝对路径") || "");
+  const send = () => {
+    if (connected && registered && text.trim() && !busy && !current?.archived)
+      action(run ? "steer" : "send", text);
+  };
+  return (
+    <div className="layout">
+      {left && (
+        <aside>
+          <div className="bar">
+            <b>Codex</b>
+            <button title="收起侧栏" onClick={() => S(false)}>
+              <PanelLeft />
+            </button>
+          </div>
+          <button onClick={() => select(cwd)}>
+            <SquarePen />
+            新对话
+          </button>
+          <button onClick={() => M("搜索")}>
+            <Search />
+            搜索对话<small>Ctrl K</small>
+          </button>
+          <div className="bar">
+            <small>{archive ? "已归档" : "项目"}</small>
+            <button title="添加项目" onClick={add}>
+              <FolderPlus />
+            </button>
+          </div>
+          <nav>
+            {paths.map((path) => (
+              <section key={path}>
+                <div className="folder">
+                  <button
+                    title={path}
+                    onClick={() =>
+                      Y((old) =>
+                        old.includes(path)
+                          ? old.filter((v) => v !== path)
+                          : [...old, path],
+                      )
+                    }
+                  >
+                    {projects.find((p) => p.cwd === path)?.pinned ? (
+                      <Pin />
+                    ) : (
+                      <Folder />
+                    )}
+                    <span>{base(path)}</span>
+                  </button>
+                  <button title="新建项目对话" onClick={() => select(path)}>
+                    <SquarePen />
+                  </button>
+                </div>
+                {!fold.includes(path) &&
+                  list.filter((t) => t.cwd === path).map(row)}
+              </section>
+            ))}
+            {cursor && <button onClick={() => more(cursor)}>加载更多</button>}
+          </nav>
+          <button onClick={() => A(!archive)}>
+            <Archive />
+            {archive ? "返回最近对话" : "已归档"}
+          </button>
+          <button onClick={() => M("设置")}>
+            <Settings />
+            设置<small>{account.plan || account.type || "未登录"}</small>
+          </button>
+        </aside>
+      )}
+      <main>
+        <header>
+          {!left && (
+            <button onClick={() => S(true)}>
+              <PanelLeft />
+            </button>
+          )}
+          <strong>{title}</strong>
+          {id && (
+            <button onClick={() => M("对话操作")}>
+              <MoreHorizontal />
+            </button>
+          )}
+          <small title="会话和执行在本机，推理需要联网">
+            <Monitor />
+            {connected ? "Local" : "正在重连"}
+          </small>
+          <button onClick={reload} title="刷新">
+            <RefreshCw />
+          </button>
+          <button title="变更" onClick={() => T(!right)}>
+            <PanelRight />
+          </button>
+        </header>
+        {error && (
+          <div className="error" role="alert">
+            {error}
+            <button onClick={() => E("")}>
+              <X />
+            </button>
+          </div>
+        )}
+        <div
+          className="scroll"
+          onScroll={(e) => {
+            const v = e.currentTarget;
+            follow.current = v.scrollTop + v.clientHeight > v.scrollHeight - 80;
+          }}
+        >
+          <div className="column">
+            {!id ? (
+              <div className="empty">
+                <CodeXml size={38} />
+                <h1>我们从哪里开始？</h1>
+                <button onClick={() => (paths.length ? M("选择项目") : add())}>
+                  {base(cwd) || "选择项目"}
+                  <ChevronDown />
+                </button>
+              </div>
+            ) : (
+              <>
+                {history.nextCursor && (
+                  <button
+                    onClick={() =>
+                      post("history", {
+                        threadId: id,
+                        cursor: history.nextCursor,
+                      })
+                        .then((p) =>
+                          H((h: any) =>
+                            h.thread?.id === id
+                              ? { ...p, turns: [...p.turns, ...h.turns] }
+                              : h,
+                          ),
+                        )
+                        .catch(fail)
+                    }
+                  >
+                    查看更早的消息
+                  </button>
+                )}
+                {history.turns
+                  ?.filter((t: any) => t.id !== run?.turnId)
+                  .map((t: any) => (
+                    <section key={t.id}>
+                      {t.items.map((i: any) => (
+                        <Item item={i} key={i.id} />
+                      ))}
+                      {t.error && <p>{t.error.message}</p>}
+                    </section>
+                  ))}
+                {run?.items.map((i: any) => (
+                  <Item item={i} key={i.id} />
+                ))}
+                {run && <small role="status">正在执行…</small>}
+              </>
+            )}
+            <div ref={bottom} />
+          </div>
+        </div>
+        <div className="column compose">
+          {requests
+            .filter((q) => q.params.threadId === id)
+            .map((q) => (
+              <Request
+                key={q.key}
+                req={q}
+                cwd={cwd}
+                title={title}
+                fail={fail}
+              />
+            ))}
+          {run?.plan?.map((p: any) => (
+            <small key={p.step}>
+              {p.status} · {p.step}
+            </small>
+          ))}
+          {current?.archived ? (
+            <button onClick={() => action("unarchive")}>恢复归档</button>
+          ) : (
+            <>
+              <div className="editor">
+                <textarea
+                  rows={2}
+                  value={text}
+                  placeholder={
+                    run ? "追加指导…" : "向 Codex 提问，或描述一项任务"
+                  }
+                  onChange={(e) => edit(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                />
+                <footer>
+                  <select
+                    value={model}
+                    onChange={(e) => {
+                      G(e.target.value);
+                      J("");
+                    }}
+                  >
+                    <option value="">默认模型</option>
+                    {models.map((m) => (
+                      <option key={m.model} value={m.model}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select value={effort} onChange={(e) => J(e.target.value)}>
+                    <option value="">推理强度</option>
+                    {models
+                      .find((m) => (model ? m.model === model : m.default))
+                      ?.efforts.map((s: string) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                  </select>
+                  {run && (
+                    <button title="停止" onClick={() => action("interrupt")}>
+                      <Square />
+                    </button>
+                  )}
+                  <button
+                    className="solid round"
+                    title="发送"
+                    disabled={!connected || busy || !text.trim() || !registered}
+                    onClick={send}
+                  >
+                    <ArrowUp />
+                  </button>
+                </footer>
+              </div>
+              <footer>
+                <button onClick={() => (id ? project(cwd) : M("选择项目"))}>
+                  <Folder />
+                  {!registered && cwd ? "确认项目 · " : ""}
+                  {base(cwd) || "选择项目"}
+                  <ChevronDown />
+                </button>
+                <small>
+                  {run?.usage?.last?.totalTokens} {run?.usage ? "tokens" : ""}
+                </small>
+              </footer>
+            </>
+          )}
+        </div>
+      </main>
+      {right && (
+        <aside className="right">
+          <div className="bar">
+            本轮变更
+            <button onClick={() => T(false)}>
+              <X />
+            </button>
+          </div>
+          <nav>
+            {run?.diff ? (
+              <Diff text={run.diff} />
+            ) : (
+              history.turns
+                ?.at(-1)
+                ?.items.filter((i: any) => i.type === "fileChange")
+                .map((i: any) => <Item key={i.id} item={i} />)
+            )}
+          </nav>
+        </aside>
+      )}
+      <dialog ref={dialog} onClose={() => M("")}>
+        <div className="bar">
+          <b>{modal}</b>
+          <button onClick={() => M("")}>
+            <X />
+          </button>
+        </div>
+        {modal === "搜索" && (
+          <>
+            <input
+              autoFocus
+              placeholder="搜索标题、预览或项目路径"
+              value={query}
+              onChange={(e) => Q(e.target.value)}
+            />
+            {list.map(row)}
+            {cursor && <button onClick={() => more(cursor)}>继续搜索</button>}
+          </>
+        )}
+        {modal === "对话操作" && (
+          <>
+            <button
+              disabled={!!run}
+              onClick={() => {
+                const v = prompt("重命名", title);
+                if (v) action("rename", v);
+              }}
+            >
+              重命名
+            </button>
+            <button disabled={!!run} onClick={() => action("fork")}>
+              从末尾创建分支
+            </button>
+            <button
+              disabled={!!run}
+              onClick={() =>
+                action(current?.archived ? "unarchive" : "archive")
+              }
+            >
+              {current?.archived ? "恢复归档" : "归档"}
+            </button>
+          </>
+        )}
+        {modal === "选择项目" && (
+          <>
+            {paths.map((path) => (
+              <button
+                key={path}
+                onClick={() =>
+                  projects.some((p) => p.cwd === path)
+                    ? select(path)
+                    : project(path)
+                }
+              >
+                {path}
+              </button>
+            ))}
+            <button onClick={add}>
+              <FolderPlus />
+              添加项目
+            </button>
+          </>
+        )}
+        {modal === "设置" && (
+          <>
+            <p>
+              外观{" "}
+              <select value={theme} onChange={(e) => setTheme(e.target.value)}>
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+            </p>
+            <p>
+              Codex CLI · {account.type || "请在终端登录"} {account.plan}
+            </p>
+            <button onClick={() => post("limits").then(V).catch(fail)}>
+              查询额度
+            </button>
+            {Object.values(limits).map(
+              (v: any, i) =>
+                v && (
+                  <p key={i}>
+                    {v.windowDurationMins} 分钟 · 已用 {v.usedPercent}%
+                  </p>
+                ),
+            )}
+            <h4>已授权项目</h4>
+            {projects.map((p) => (
+              <div key={p.cwd}>
+                {p.cwd}
+                <footer>
+                  {["pin", "up", "remove"].map((op, i) => (
+                    <button key={op} onClick={() => project(p.cwd, op)}>
+                      {[p.pinned ? "取消固定" : "固定", "上移", "移除"][i]}
+                    </button>
+                  ))}
+                </footer>
+              </div>
+            ))}
+            <button onClick={() => post("logout").finally(lock)}>
+              锁定并断开
+            </button>
+          </>
+        )}
+      </dialog>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<Gate />);
