@@ -69,7 +69,9 @@ export function Request({ req, cwd, title, fail }: any) {
   const [pending, wait] = useState(false);
   const [answers, set] = useState<Record<string, string>>({});
   const p = req.params,
-    input = req.kind === "input";
+    input = req.kind === "input",
+    permissions = req.kind === "permissions",
+    fs = p.permissions?.fileSystem;
   function submit(approve: boolean) {
     wait(true);
     post("answer", { key: req.key, approve, answers }).catch((e) => {
@@ -82,35 +84,65 @@ export function Request({ req, cwd, title, fail }: any) {
       <b>
         {input
           ? "需要回答"
-          : req.kind === "file"
-            ? "允许修改文件？"
-            : "允许执行命令？"}
+          : permissions
+            ? "仅在本轮授予以下权限？"
+            : req.kind === "file"
+              ? "允许修改文件？"
+              : "允许执行命令？"}
       </b>
       <p>
         {title} · {p.cwd || cwd}
       </p>
       {input ? (
         p.questions.map((q: any) => (
-          <label key={q.id}>
+          <fieldset key={q.id}>
+            <legend>{q.header}</legend>
             {q.question}
             {q.options?.map((o: any) => (
               <button
                 key={o.label}
+                aria-pressed={answers[q.id] === o.label}
+                className={answers[q.id] === o.label ? "active" : ""}
                 onClick={() => set({ ...answers, [q.id]: o.label })}
               >
                 {o.label} · {o.description}
               </button>
             ))}
-            <input
-              type={q.isSecret ? "password" : "text"}
-              autoComplete="off"
-              value={answers[q.id] || ""}
-              onChange={(e) => set({ ...answers, [q.id]: e.target.value })}
-            />
-          </label>
+            {(!q.options?.length || q.isOther) && (
+              <input
+                aria-label={q.question}
+                type={q.isSecret ? "password" : "text"}
+                autoComplete="off"
+                value={answers[q.id] || ""}
+                onChange={(e) => set({ ...answers, [q.id]: e.target.value })}
+              />
+            )}
+          </fieldset>
         ))
       ) : (
         <>
+          {permissions && (
+            <div className="permissions">
+              {p.permissions.network?.enabled && <strong>允许访问网络</strong>}
+              {fs?.read?.map((path: string) => (
+                <div key={path}>读取 · {path}</div>
+              ))}
+              {fs?.write?.map((path: string) => (
+                <div key={path}>写入 · {path}</div>
+              ))}
+              {fs?.entries?.map((e: any, i: number) => (
+                <div key={i}>
+                  {e.access === "read"
+                    ? "读取"
+                    : e.access === "write"
+                      ? "写入"
+                      : "禁止"}{" "}
+                  · {e.path.path}
+                </div>
+              ))}
+              <p>授权会影响本轮内后续操作，轮次结束即失效。</p>
+            </div>
+          )}
           {p.command && <pre>{p.command}</pre>}
           {p.kind === "writeStdin" && <strong>向运行中的进程发送输入</strong>}
           {p.networkApprovalContext && (
@@ -137,7 +169,7 @@ export function Request({ req, cwd, title, fail }: any) {
           className="solid"
           onClick={() => submit(true)}
         >
-          {input ? "提交" : "仅允许一次"}
+          {input ? "提交" : permissions ? "仅本轮允许" : "仅允许一次"}
         </button>
       </footer>
     </div>

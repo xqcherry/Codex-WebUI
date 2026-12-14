@@ -1,0 +1,117 @@
+import { z } from "zod";
+import { isAbsolute, resolve } from "node:path";
+import { Problem } from "./native.mts";
+
+const path = z
+  .string()
+  .refine((p) => isAbsolute(p) && p === resolve(p) && !/[\x00-\x1f]/.test(p));
+const rules = z
+  .strictObject({
+    network: z.strictObject({ enabled: z.literal(true) }).nullish(),
+    fileSystem: z
+      .strictObject({
+        read: z.array(path).nullish(),
+        write: z.array(path).nullish(),
+        entries: z
+          .array(
+            z.strictObject({
+              access: z.enum(["read", "write", "deny"]),
+              path: z.strictObject({ type: z.literal("path"), path }),
+            }),
+          )
+          .optional(),
+        globScanMaxDepth: z.number().int().nonnegative().optional(),
+      })
+      .nullish(),
+  })
+  .refine(
+    (p) =>
+      !!(
+        p.network ||
+        p.fileSystem?.read?.length ||
+        p.fileSystem?.write?.length ||
+        p.fileSystem?.entries?.length
+      ),
+  );
+
+export const kinds = new Map([
+  ["item/commandExecution/requestApproval", "command"],
+  ["item/fileChange/requestApproval", "file"],
+  ["item/tool/requestUserInput", "input"],
+  ["item/permissions/requestApproval", "permissions"],
+]);
+export function reviewable(kind: string, p: any) {
+  if (!p.itemId || (p.environmentId && p.environmentId !== "local"))
+    return false;
+  switch (kind) {
+    case "command":
+      return (
+        (!p.kind ||
+          ["command", "humanCommand", "writeStdin"].includes(p.kind)) &&
+        !!(p.command || p.networkApprovalContext?.host)
+      );
+    case "file":
+      return (
+        !p.grantRoot &&
+        !!p.changes?.length &&
+        p.changes.every(
+          (c: any) =>
+            c.path && ["add", "delete", "update"].includes(c.kind?.type),
+        )
+      );
+    case "input":
+      return (
+        Array.isArray(p.questions) &&
+        p.questions.length > 0 &&
+        p.questions.every((q: any) => q.id && q.question)
+      );
+    case "permissions":
+      return rules.safeParse(p.permissions).success;
+    default:
+      return false;
+  }
+}
+// Browser supplies an answer, never a JSON-RPC id, command or permission profile.
+export function decision(
+  kind: string,
+  p: any,
+  approve: boolean,
+  answers?: Record<string, string>,
+) {
+  if (approve && !reviewable(kind, p)) throw new Problem("请求范围无效");
+  if (kind === "permissions") {
+    const permissions: Record<string, unknown> = {};
+    if (approve) {
+      const requested = rules.parse(p.permissions);
+      if (requested.network) permissions.network = requested.network;
+      if (requested.fileSystem) permissions.fileSystem = requested.fileSystem;
+    }
+    return { permissions, scope: "turn" };
+  }
+  if (kind === "input") {
+    if (!approve) return { answers: {} };
+    return {
+      answers: Object.fromEntries(
+        p.questions.map((q: any) => {
+          const value = answers?.[q.id];
+          if (
+            typeof value !== "string" ||
+            !value.trim() ||
+            (q.options?.length &&
+              !q.isOther &&
+              !q.options.some((o: any) => o.label === value))
+          )
+            throw new Problem("请回答所有问题，并从给定选项中选择");
+          return [q.id, { answers: [value] }];
+        }),
+      ),
+    };
+  }
+  return { decision: approve ? "accept" : "decline" };
+}
+
+export function publicItem(item: any) {
+  if (item.type === "reasoning")
+    return { id: item.id, type: item.type, summary: item.summary ?? [] };
+  return item;
+}

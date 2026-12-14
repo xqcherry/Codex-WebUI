@@ -1,3 +1,4 @@
+import { publicItem } from "./review.mts";
 import { settings } from "./settings.mts";
 import { git, gitRequest } from "./git.mts";
 import { browse, fileRequest } from "./files.mts";
@@ -74,7 +75,9 @@ app.post("/api/v1/history", async (r) => {
   return {
     thread,
     usage: tasks.usage(threadId, data[0]?.id),
-    turns: data.reverse(),
+    turns: data
+      .reverse()
+      .map((turn: any) => ({ ...turn, items: turn.items.map(publicItem) })),
     nextCursor,
   };
 });

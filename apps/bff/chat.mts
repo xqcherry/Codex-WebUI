@@ -1,3 +1,4 @@
+import { kinds, decision, reviewable, publicItem } from "./review.mts";
 import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
 import type { UserInput } from "../../packages/protocol/generated/v2/UserInput";
 import type { FastifyInstance } from "fastify";
@@ -80,7 +81,7 @@ export function chat(
   let draining = false;
   const { emit, reset } = channel(app, session, () => ({
     runs: [...runs.values()],
-    requests: [...requests.values()],
+    requests: [...requests.values()].map(({ id, ...view }) => view),
     state: native.state(),
   }));
   events.on("lost", () => {
@@ -103,14 +104,7 @@ export function chat(
   }
   events.on("request", ({ method, params: p, id }) => {
     const run = runs.get(p?.threadId);
-    const kind =
-      method === "item/commandExecution/requestApproval"
-        ? "command"
-        : method === "item/fileChange/requestApproval"
-          ? "file"
-          : method === "item/tool/requestUserInput"
-            ? "input"
-            : null;
+    const kind = kinds.get(method);
     if (!kind || !run || !run.turnId || run.turnId !== p.turnId)
       return send({
         id,
@@ -118,14 +112,8 @@ export function chat(
       });
     const item = run.items.find((i) => i.id === p.itemId);
     const params = kind === "file" ? { ...p, changes: item?.changes ?? [] } : p;
-    // A session-wide root grant cannot be presented as one-time consent.
-    if (
-      (kind === "file" && (p.grantRoot || !params.changes.length)) ||
-      (kind === "command" &&
-        ((!p.command && !p.networkApprovalContext) ||
-          (p.environmentId && p.environmentId !== "local")))
-    ) {
-      send({ id, result: { decision: "decline" } });
+    if (!reviewable(kind, params)) {
+      send({ id, result: decision(kind, params, false) });
       emit("refused", { threadId: run.threadId });
       return;
     }
@@ -138,15 +126,14 @@ export function chat(
           clear(key);
           send({
             id,
-            result:
-              kind === "input" ? { answers: {} } : { decision: "decline" },
+            result: decision(kind, params, false),
           });
         },
         10 * 60 * 1000,
       ).unref(),
     );
     requests.set(key, req);
-    emit("request", req);
+    emit("request", { key, kind, params });
   });
   events.on("notice", ({ method, params: p }) => {
     if (method === "mcpServer/startupStatus/updated") {
@@ -176,6 +163,7 @@ export function chat(
       return;
     }
     if (method === "item/started" || method === "item/completed") {
+      p.item = publicItem(p.item);
       const i = run.items.findIndex((v) => v.id === p.item.id);
       if (i < 0) run.items.push(p.item);
       else run.items[i] = p.item;
@@ -224,20 +212,9 @@ export function chat(
       throw new Problem("请求已失效");
     if (a.approve) await authorized(t.cwd);
     if (!requests.has(a.key)) throw new Problem("请求已失效");
-    const answers = Object.fromEntries(
-      (q.kind === "input" ? q.params.questions : []).map((x: any) => [
-        x.id,
-        { answers: a.approve ? [a.answers?.[x.id] || ""] : [] },
-      ]),
-    );
+    const result = decision(q.kind, q.params, a.approve, a.answers);
     clear(a.key);
-    send({
-      id: q.id,
-      result:
-        q.kind === "input"
-          ? { answers }
-          : { decision: a.approve ? "accept" : "decline" },
-    });
+    send({ id: q.id, result });
     return {};
   });
   const schema = z.strictObject({

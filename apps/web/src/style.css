@@ -715,3 +715,27 @@ progress {
   margin: 10px 0;
   accent-color: var(--fg);
 }
+.approval fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 0;
+}
+.approval legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.approval fieldset button {
+  margin-top: 5px;
+  width: 100%;
+  border: 1px solid var(--line);
+}
+.approval fieldset button.active {
+  border-color: var(--fg);
+}
+.permissions {
+  border-left: 2px solid var(--muted);
+  padding-left: 10px;
+  overflow-wrap: anywhere;
+}

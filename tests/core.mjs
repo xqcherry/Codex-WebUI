@@ -49,3 +49,59 @@ test("attachment content and names are checked before native input", () => {
   assert.throws(() => decodeFiles([{ ...text, name: "auth.json" }]));
   assert.throws(() => decodeFiles([{ ...text, data: "/w==" }]));
 });
+
+import { reviewable, decision, publicItem } from "../apps/bff/review.mts";
+test("only show public reasoning summaries and grant declared turn scopes", () => {
+  const p = {
+    itemId: "item",
+    permissions: {
+      network: null,
+      fileSystem: { write: ["/project/file"], read: null },
+    },
+  };
+  assert.deepEqual(decision("permissions", p, true), {
+    permissions: { fileSystem: p.permissions.fileSystem },
+    scope: "turn",
+  });
+  assert.deepEqual(decision("permissions", p, false), {
+    permissions: {},
+    scope: "turn",
+  });
+  assert.equal(
+    reviewable("permissions", { ...p, environmentId: "remote" }),
+    false,
+  );
+  assert.equal(
+    reviewable("permissions", { ...p, permissions: { unexpected: true } }),
+    false,
+  );
+  assert.equal(
+    reviewable("file", {
+      itemId: "i",
+      grantRoot: "/project",
+      changes: [{ kind: { type: "add" }, path: "x" }],
+    }),
+    false,
+  );
+  assert.equal(
+    publicItem({ type: "reasoning", content: ["private"] }).content,
+    undefined,
+  );
+});
+test("question answers cannot grant permissions", () => {
+  const p = {
+    itemId: "item",
+    questions: [
+      {
+        id: "q",
+        question: "Pick one",
+        isOther: false,
+        options: [{ label: "a" }],
+      },
+    ],
+  };
+  assert.throws(() => decision("input", p, true, { q: "b" }));
+  assert.deepEqual(decision("input", p, true, { q: "a" }), {
+    answers: { q: { answers: ["a"] } },
+  });
+});
