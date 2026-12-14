@@ -20,6 +20,10 @@ pnpm start
 
 构建和基本检查：`pnpm verify`。服务启动后的 Chromium 只读检查：`pnpm test:e2e`（可用 `CHROMIUM` 指定本机 Chromium 可执行文件；检查会领取新配对码，替换之前尚未兑换的码）。
 
+## 生产部署
+
+`pnpm release` 构建含运行依赖的 Linux x64 压缩包及校验文件。解包后可直接运行 `node apps/bff/main.mts` 和 `node apps/bff/open.mts`。Git 视图要求 Git 和 bubblewrap；用户级 systemd 服务、升级与回滚见[运维说明](docs/05-operations.md)。当前构建为开发候选，版本号不表示已完成正式验收。
+
 ## 阅读顺序
 
 | 文档 | 回答的问题 |

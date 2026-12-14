@@ -1,0 +1,21 @@
+[Unit]
+Description=Codex Web UI (local)
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+Environment="PATH=@PATH@"
+Environment="CODEX_HOME=@HOME@"
+Environment="CODEX_BIN=@CODEX@"
+Environment=PORT=@PORT@
+ExecStart="@NODE@" apps/bff/main.mts
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+TimeoutStopSec=36s
+KillMode=mixed
+
+[Install]
+WantedBy=default.target

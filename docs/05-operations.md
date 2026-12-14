@@ -2,7 +2,37 @@
 
 [总览](../README.md) · [安全边界](03-security.md) · [发布验收](04-delivery.md)
 
-本文是最终版运行手册的交付规格。下列命令名是将来应提供的入口，当前仓库尚无可执行程序。
+### 当前运行入口
+
+Linux x86_64，普通用户，Node 24.12+，codex-cli 0.177.4，util-linux 的 flock。Git 工作区需要 /usr/bin/git 和 /usr/bin/bwrap 可用，且允许非特权用户命名空间；不满足时只关闭 Git 视图。项目预览依赖 Linux /proc/self/fd。请先在同一系统用户下完成正常的 CLI 登录。
+
+源码构建使用 pnpm 12.9.1，执行 `pnpm install --frozen-lockfile`、`pnpm verify`、`pnpm release`。release 仅从包存储离线提取运行依赖。以下从 release 目录安装，先比对可信发布方提供的摘要，解包到私有且全新的版本目录，不覆盖旧版。
+
+```sh
+sha256sum -c codex-webui-1.0.0-linux-x64.tar.gz.sha256
+dir=$(mktemp -d "$HOME/codex-webui.XXXXXXXX")
+tar -xzf codex-webui-1.0.0-linux-x64.tar.gz -C "$dir"
+cd "$dir/codex-webui-1.0.0-linux-x64"
+sha256sum -c --quiet SHA256SUMS
+node apps/bff/main.mts
+# 另一终端，在同一发行目录：
+node apps/bff/open.mts
+```
+
+发行包无需安装 pnpm 或 npm 依赖。默认端口 43101；同机第二个系统用户必须选另一端口，示例见下。每人独立安装并执行自己的启动器。不要将票据复制到 URL、脚本或日志。
+
+```sh
+# 先结束前台进程；以下命令仅在希望持久部署时执行
+PORT=43102 node deploy/service.mjs print
+PORT=43102 node deploy/service.mjs install
+systemctl --user enable --now codex-webui.service
+systemctl --user status codex-webui.service
+node apps/bff/open.mts
+```
+
+升级前停止接收新任务，待界面中运行数归零后执行 `systemctl --user stop codex-webui.service`。只备份 Web UI 自有的 projects.json、preferences.json（如存在）。按上述步骤解包新目录，运行新目录的 install 和 start。回滚时停服务，回到保留的旧目录重新执行 install，保持相同 PORT 与 CODEX_HOME，执行 `systemctl --user start codex-webui.service`。卸载执行 `node deploy/service.mjs uninstall`，核实已停止后仅移除该版本解包目录。不修改原生会话、账号文件、项目和偏好。
+
+以下保留原运行规范；当前实测以 06 为准。
 
 ## 1. 构建与交付物
 
