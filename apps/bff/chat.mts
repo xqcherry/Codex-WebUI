@@ -1,7 +1,8 @@
 import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
 import type { UserInput } from "../../packages/protocol/generated/v2/UserInput";
 import type { FastifyInstance } from "fastify";
-import { PassThrough } from "node:stream";
+import { channel } from "./events.mts";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { secret, hash } from "./runtime.mts";
 import { authorized } from "./projects.mts";
@@ -65,48 +66,23 @@ export function chat(
     { id: any; kind: string; params: any; key: string }
   >();
   const expires = new Map<string, NodeJS.Timeout>();
-  const listeners = new Set<PassThrough>();
-  let seq = 0;
-  function emit(type: string, payload: unknown) {
-    const frame =
-      "data: " + JSON.stringify({ seq: ++seq, type, payload }) + "\n\n";
-    for (const stream of listeners)
-      if (!stream.write(frame) && stream.writableLength > 8 * 1024 * 1024)
-        stream.destroy();
-  }
-  const beat = setInterval(() => {
-    for (const s of listeners) s.write(": ping\n\n");
-  }, 15000);
-  beat.unref();
-  events.on("closed", () => {
-    for (const s of listeners) s.end();
+  let draining = false;
+  const { emit, reset } = channel(app, session, () => ({
+    runs: [...runs.values()],
+    requests: [...requests.values()],
+    state: native.state(),
+  }));
+  events.on("lost", () => {
+    runs.clear();
+    requests.clear();
+    statuses.clear();
+    for (const timeout of expires.values()) clearTimeout(timeout);
+    expires.clear();
+    reset();
   });
-  app.post("/api/v1/events", async (r, res) => {
-    const s = session(r),
-      stream = new PassThrough();
-    const end = () => {
-      if (!stream.destroyed && !stream.writableEnded)
-        stream.end('data: {"type":"locked"}\n\n');
-      listeners.delete(stream);
-      s.close.delete(end);
-    };
-    s.close.add(end);
-    res.raw.once("close", end);
-    listeners.add(stream);
-    stream.write(
-      "data: " +
-        JSON.stringify({
-          seq,
-          type: "sync",
-          payload: {
-            runs: [...runs.values()],
-            requests: [...requests.values()],
-          },
-        }) +
-        "\n\n",
-    );
-    return res.type("text/event-stream").send(stream);
-  });
+  events.on("state", (state) => emit("state", state));
+  events.on("ready", reset);
+  events.on("closed", reset);
   function clear(key: string) {
     clearTimeout(expires.get(key));
     expires.delete(key);
@@ -197,6 +173,14 @@ export function chat(
         ? "aggregatedOutput"
         : "text";
       item[k] = (item[k] ?? "") + p.delta;
+      emit("delta", {
+        threadId: p.threadId,
+        turnId: p.turnId,
+        itemId: item.id,
+        k,
+        delta: p.delta,
+      });
+      return;
     } else if (method === "turn/plan/updated") run.plan = p.plan;
     else if (method === "turn/diff/updated") run.diff = p.diff;
     else if (method === "thread/tokenUsage/updated") run.usage = p.tokenUsage;
@@ -262,6 +246,7 @@ export function chat(
       .optional(),
   });
   async function execute(a: z.infer<typeof schema>) {
+    const generation = native.state().generation;
     const t = a.threadId ? await visible(a.threadId) : null;
     const run = t && runs.get(t.id);
     const input: UserInput[] = [
@@ -303,6 +288,8 @@ export function chat(
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
     const fork = a.op === "fork";
+    if (generation !== native.state().generation || draining)
+      throw new Problem("服务正在切换，请检查线程状态");
     const state = await call(
       fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
       {
@@ -365,6 +352,8 @@ export function chat(
     { digest: string; result: Promise<unknown> }
   >();
   app.post("/api/v1/action", { bodyLimit: 36 * 1024 * 1024 }, async (r) => {
+    if (draining || !native.state().online)
+      throw new Problem("本机服务暂停接收任务");
     const a = schema.parse(r.body),
       digest = hash(JSON.stringify(a)),
       old = records.get(a.key);
@@ -380,4 +369,30 @@ export function chat(
     records.set(a.key, { digest, result });
     return result;
   });
+
+  return {
+    async drain(interactive: boolean) {
+      draining = true;
+      console.log(
+        "停止接收任务，运行中：" + runs.size + "，待处理：" + requests.size,
+      );
+      const until = Date.now() + 26000;
+      while ((runs.size || busy.size) && (interactive || Date.now() < until))
+        await delay(200);
+      if (runs.size) {
+        console.log("请求中断未完成任务，请在重启后核对原生状态");
+        await Promise.race([
+          delay(3000),
+          Promise.allSettled(
+            [...runs.values()].map((r) =>
+              call("turn/interrupt", {
+                threadId: r.threadId,
+                turnId: r.turnId,
+              }),
+            ),
+          ),
+        ]);
+      }
+    },
+  };
 }

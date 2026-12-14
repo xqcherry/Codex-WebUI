@@ -1,3 +1,6 @@
+import { realpath, access } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { EventEmitter } from "node:events";
@@ -5,9 +8,25 @@ import { home } from "./runtime.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 export class Problem extends Error {}
-export async function connectNative() {
+async function binary() {
+  const paths = process.env.CODEX_BIN
+    ? [process.env.CODEX_BIN]
+    : (process.env.PATH ?? "")
+        .split(":")
+        .filter(isAbsolute)
+        .map((d) => join(d, "codex"));
+  for (const p of paths) {
+    if (!isAbsolute(p)) throw Error("CODEX_BIN 必须为绝对路径");
+    try {
+      await access(p, 1);
+      return await realpath(p);
+    } catch {}
+  }
+  throw Error("找不到可执行的 Codex CLI");
+}
+async function start(exe: string) {
   if (
-    execFileSync("codex", ["--version"], { encoding: "utf8" }).trim() !==
+    execFileSync(exe, ["--version"], { encoding: "utf8" }).trim() !==
     "codex-cli 0.177.4"
   )
     throw Error("需要 codex-cli 0.177.4");
@@ -19,10 +38,11 @@ export async function connectNative() {
     "CODEX_SANDBOX",
   ])
     Reflect.deleteProperty(env, k);
-  const child = spawn("codex", ["app-server", "--stdio"], {
+  const child = spawn(exe, ["app-server", "--stdio"], {
     cwd: home,
     env,
     stdio: ["pipe", "pipe", "ignore"],
+    detached: true,
   });
   const events = new EventEmitter();
   let seq = 0,
@@ -32,7 +52,10 @@ export async function connectNative() {
     if (closed) return;
     closed = true;
     for (const cb of pending.values()) cb(null);
-    child.kill();
+    if (child.pid)
+      try {
+        process.kill(-child.pid, "SIGTERM");
+      } catch {}
     events.emit("closed");
   }
   child.once("exit", stop).once("error", stop);
@@ -96,9 +119,86 @@ export async function connectNative() {
         list: (params) => call("thread/list", params),
       });
     await threads();
-    return { threads, call, stop, send, events };
+    return { threads, call, stop, send, events, alive: () => !closed };
   } catch (e) {
     stop();
     throw e;
   }
+}
+
+// The HTTP process and authenticated pages survive a native generation change.
+// Never queue calls while unavailable or retry a possibly committed operation.
+export async function connectNative() {
+  const exe = await binary();
+  const events = new EventEmitter();
+  type Child = Awaited<ReturnType<typeof start>>;
+  let child: Child | undefined,
+    stopped = false,
+    generation = 0,
+    attempt = 0;
+  function live() {
+    if (!child?.alive())
+      throw new Problem("app-server 不可用，请检查本机连接状态");
+    return child;
+  }
+  function state() {
+    return {
+      generation,
+      online: !!child?.alive(),
+      attempt,
+      version: "0.177.4",
+    };
+  }
+  function attach(c: Child) {
+    if (stopped) {
+      c.stop();
+      return;
+    }
+    if (!c.alive()) throw new Problem("初始化失败");
+    child = c;
+    generation++;
+    attempt = 0;
+    for (const type of ["request", "notice"])
+      c.events.on(type, (msg) => {
+        if (child === c) events.emit(type, msg);
+      });
+    c.events.once("closed", () => {
+      if (child !== c) return;
+      child = undefined;
+      if (!stopped) {
+        events.emit("lost");
+        void recover();
+      }
+    });
+    events.emit("ready");
+  }
+  async function recover() {
+    for (const backoff of [1000, 2000, 4000]) {
+      if (stopped) return;
+      attempt++;
+      events.emit("state", state());
+      await delay(backoff);
+      if (stopped) return;
+      try {
+        attach(await start(exe));
+        return;
+      } catch {}
+    }
+    attempt = -1;
+    events.emit("state", state());
+  }
+  attach(await start(exe));
+  return {
+    events,
+    state,
+    call: async (method: string, params: unknown = {}) =>
+      live().call(method, params),
+    send: (message: unknown) => live().send(message),
+    threads: async () => live().threads(),
+    stop: () => {
+      stopped = true;
+      child?.stop();
+      events.emit("closed");
+    },
+  };
 }

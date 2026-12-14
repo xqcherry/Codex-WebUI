@@ -29,10 +29,11 @@ app.setErrorHandler((e, resReq, res) => {
 });
 const native = await connectNative();
 const { call } = native;
-const indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
+let indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
 const id = z.string().uuid(),
   cwd = z.string().max(4096);
 app.post("/api/v1/list", async (r) => {
+  if (!native.state().online) throw new Problem("本机服务正在恢复");
   const s = session(r);
   if (!indexes.has(s)) indexes.set(s, native.threads());
   return (await indexes.get(s)!).page(
@@ -46,9 +47,14 @@ app.post("/api/v1/list", async (r) => {
       .parse(r.body),
   );
 });
-const index = await native.threads();
+let index = native.threads();
+native.events.on("ready", () => {
+  indexes = new WeakMap();
+  index = native.threads();
+});
+app.post("/api/v1/status", async () => native.state());
 async function visible(threadId: string) {
-  const t = await index.find(threadId);
+  const t = await (await index).find(threadId);
   if (!t) throw new Problem("线程不可用");
   return t;
 }
@@ -95,7 +101,7 @@ app.post("/api/v1/models", async () => {
 });
 app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body)));
 app.post("/api/v1/git", async (r) => git(gitRequest.parse(r.body)));
-chat(app, native, session, visible);
+const tasks = chat(app, native, session, visible);
 try {
   await app.listen({ host: "127.0.0.1", port });
 } catch (e) {
@@ -105,17 +111,13 @@ try {
 const launcher = control(origin);
 console.log(origin + "  •  请另开终端运行 pnpm open 获取配对码");
 let stopping = false;
-function shutdown() {
+async function shutdown(signal: string) {
+  if (stopping) return;
   stopping = true;
   launcher.close();
+  await tasks.drain(signal === "SIGINT");
   native.stop();
-  void app.close();
+  await app.close();
 }
-process.once("SIGINT", shutdown);
-process.once("SIGTERM", shutdown);
-native.events.once("closed", () => {
-  if (stopping) return;
-  process.exitCode = 1;
-  launcher.close();
-  void app.close();
-});
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));

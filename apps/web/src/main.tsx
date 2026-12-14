@@ -93,6 +93,7 @@ type Thread = {
 const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
 const base = (p: string) => p.split("/").pop();
 function App() {
+  const [status, connection] = useState<any>({});
   const [tab, setTab] = useState("本轮变更");
   const [projects, P] = useState<any[]>([]),
     [list, L] = useState<Thread[]>([]),
@@ -199,18 +200,39 @@ function App() {
       if (!document.hidden) reload();
     }, 15000);
     window.addEventListener("focus", reload);
+    let generation = 0;
     const stop = listen((type, p) => {
+      if (type === "state") {
+        connection(p);
+        N(p.online);
+      }
       if (type === "offline") {
         N(false);
         W([]);
       }
       if (type === "refused") E("已拒绝范围不明或需要会话级授权的请求");
-      if (type === "sync") {
-        N(true);
-        R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
+      if (type === "sync" || type === "caughtUp") {
+        connection(p.state);
+        N(p.state.online);
+        if (generation && generation !== p.state.generation)
+          E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发。");
+        generation = p.state.generation;
+        if (type === "sync")
+          R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
         W(p.requests);
         reload();
       }
+      if (type === "delta")
+        R((old) => {
+          const run = old[p.threadId];
+          if (!run || run.turnId !== p.turnId) return old;
+          const items = run.items.map((item: any) =>
+            item.id === p.itemId
+              ? { ...item, [p.k]: (item[p.k] ?? "") + p.delta }
+              : item,
+          );
+          return { ...old, [p.threadId]: { ...run, items } };
+        });
       if (type === "run") R((old) => ({ ...old, [p.threadId]: p }));
       if (type === "request") {
         W((old) => [...old, p]);
@@ -476,9 +498,13 @@ function App() {
               <MoreHorizontal />
             </button>
           )}
-          <small title="会话和执行在本机，推理需要联网">
+          <small title="会话和执行在本机，推理需要联网" role="status">
             <Monitor />
-            {connected ? "Local" : "正在重连"}
+            {connected
+              ? "Local"
+              : status.attempt === -1
+                ? "连接失败，请重启服务"
+                : "正在重连"}
           </small>
           {requests.length > 0 && (
             <button
@@ -845,6 +871,19 @@ function App() {
                 ),
             )}
             <DesktopSettings />
+            <h4>本机诊断</h4>
+            <p>
+              Codex CLI {status.version} ·{" "}
+              {connected
+                ? "已连接"
+                : status.attempt === -1
+                  ? "恢复失败，请重启服务"
+                  : "正在重新连接"}{" "}
+              · 进程代次 {status.generation}
+            </p>
+            <p>
+              运行中 {Object.keys(runs).length} · 等待处理 {requests.length}
+            </p>
             <h4>已授权项目</h4>
             {projects.map((p) => (
               <div key={p.cwd}>

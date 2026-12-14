@@ -32,12 +32,13 @@ export async function post(
 }
 export function listen(receive: (type: string, data: any) => void) {
   const controller = new AbortController();
+  let last: { seq: number; generation: string; token: string } | undefined;
   async function connect() {
     while (!controller.signal.aborted) {
       try {
         const stream: ReadableStream<Uint8Array<ArrayBuffer>> = await post(
           "events",
-          {},
+          { last },
           controller.signal,
         );
         const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
@@ -55,6 +56,21 @@ export function listen(receive: (type: string, data: any) => void) {
                 lock();
                 return;
               }
+              if (e.type === "sync" || e.type === "caughtUp") {
+                last = {
+                  seq: e.seq,
+                  generation: e.generation,
+                  token: e.payload.token,
+                };
+              } else if (
+                !last ||
+                e.generation !== last.generation ||
+                e.seq !== last.seq + 1
+              ) {
+                last = undefined;
+                await reader.cancel();
+                throw Error("重新同步");
+              } else last.seq = e.seq;
               receive(e.type, e.payload);
             }
         }
