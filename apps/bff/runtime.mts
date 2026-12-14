@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join, isAbsolute } from "node:path";
 import { realpath, lstat, mkdir, open, unlink, chmod } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
@@ -18,6 +18,11 @@ if (
 )
   throw Error("CODEX_HOME 所有者或权限异常");
 
+export const profile = {
+  username: userInfo().username,
+  uid: process.getuid(),
+  widePermissions: Boolean(owner.mode & 0o077),
+};
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export const secret = () => randomBytes(32).toString("base64url");
 const dir =

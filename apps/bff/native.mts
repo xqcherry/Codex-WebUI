@@ -8,6 +8,7 @@ import { home } from "./runtime.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 export class Problem extends Error {}
+export class SetupProblem extends Error {}
 export class NativeRejection extends Problem {}
 async function binary() {
   const paths = process.env.CODEX_BIN
@@ -17,20 +18,23 @@ async function binary() {
         .filter(isAbsolute)
         .map((d) => join(d, "codex"));
   for (const p of paths) {
-    if (!isAbsolute(p)) throw Error("CODEX_BIN 必须为绝对路径");
+    if (!isAbsolute(p)) throw new SetupProblem("CODEX_BIN 必须为绝对路径");
     try {
       await access(p, 1);
       return await realpath(p);
     } catch {}
   }
-  throw Error("找不到可执行的 Codex CLI");
+  throw new SetupProblem("找不到可执行的 Codex CLI");
 }
 async function start(exe: string) {
   if (
-    execFileSync(exe, ["--version"], { encoding: "utf8" }).trim() !==
-    "codex-cli 0.177.4"
+    execFileSync(exe, ["--version"], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim() !== "codex-cli 0.177.4"
   )
-    throw Error("需要 codex-cli 0.177.4");
+    throw new SetupProblem("需要 codex-cli 0.177.4");
   const env = { ...process.env, CODEX_HOME: home };
   for (const k of [
     "CODEX_THREAD_ID",
@@ -48,6 +52,8 @@ async function start(exe: string) {
   const events = new EventEmitter();
   let seq = 0,
     closed = false;
+  let lastSync = Date.now(),
+    failure: string | null = null;
   const pending = new Map<number, (msg: any) => void>();
   function stop() {
     if (closed) return;
@@ -72,8 +78,10 @@ async function start(exe: string) {
       pending.set(id, (msg) => {
         clearTimeout(timeout);
         pending.delete(id);
-        if (!msg)
+        if (!msg) {
+          failure = "本机请求中断或超时";
           return fail(new Problem("请求结果未知，请刷新核对，不要重复提交"));
+        }
         if (msg.error) {
           const m = String(msg.error.message);
           if (
@@ -81,6 +89,9 @@ async function start(exe: string) {
             /no rollout found|thread not found/i.test(m)
           )
             return ok({ thread: null });
+          failure = /active writer/.test(m)
+            ? "线程占用"
+            : method + " (" + msg.error.code + ")";
           return fail(
             new NativeRejection(
               /active writer/.test(m)
@@ -89,6 +100,7 @@ async function start(exe: string) {
             ),
           );
         }
+        lastSync = Date.now();
         ok(msg.result);
       });
       send({ id, method, params });
@@ -120,7 +132,15 @@ async function start(exe: string) {
         list: (params) => call("thread/list", params),
       });
     await threads();
-    return { threads, call, stop, send, events, alive: () => !closed };
+    return {
+      threads,
+      call,
+      stop,
+      send,
+      events,
+      alive: () => !closed,
+      metrics: () => ({ pending: pending.size, lastSync, failure }),
+    };
   } catch (e) {
     stop();
     throw e;
@@ -145,6 +165,7 @@ export async function connectNative() {
   function state() {
     return {
       generation,
+      ...child?.metrics(),
       online: !!child?.alive(),
       attempt,
       version: "0.177.4",

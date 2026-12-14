@@ -40,11 +40,12 @@ import { post, listen, lock, writeAction } from "./api";
 import { Item, Request, Diff } from "./messages";
 import "./style.css";
 function Gate() {
-  const [ready, set] = useState(false),
+  const [ready, set] = useState<any>(null),
     [error, fail] = useState("");
   function login(data: object) {
     post("session", data)
-      .then(() => set(true))
+      .then(() => post("status"))
+      .then(set)
       .catch((e) => fail(e.message));
   }
   useEffect(() => {
@@ -57,8 +58,20 @@ function Gate() {
     if (factor) login({ factor });
     return () => removeEventListener("webui-lock", reset);
   }, []);
+  if (ready?.startupFault)
+    return (
+      <div className="gate">
+        <div className="diagnosis">
+          <Monitor />
+          <h2>本机诊断</h2>
+          <p>{ready.startupFault}</p>
+          <p>请修复后重新启动服务。未开放历史、文件或执行接口。</p>
+          <button onClick={() => post("logout").finally(lock)}>断开连接</button>
+        </div>
+      </div>
+    );
   return ready ? (
-    <App />
+    <App profile={ready.profile} />
   ) : (
     <div className="gate">
       <form
@@ -72,7 +85,9 @@ function Gate() {
         <CodeXml size={34} />
         <h2>连接本机 Codex</h2>
         <p>
-          在项目终端运行 <code>pnpm open</code>，输入一次性配对码。
+          在项目终端运行 <code>pnpm open</code>
+          ，输入一次性配对码。发行包可直接运行{" "}
+          <code>node apps/bff/open.mts</code>。
         </p>
         <input
           autoFocus
@@ -98,7 +113,11 @@ type Thread = {
 };
 const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
 const base = (p: string) => p.split("/").pop();
-function App() {
+function App({
+  profile,
+}: {
+  profile: { username: string; uid: number; widePermissions: boolean };
+}) {
   const [status, connection] = useState<any>({});
   const [tab, setTab] = useState("本轮变更");
   const [projects, P] = useState<Project[]>([]),
@@ -406,6 +425,22 @@ function App() {
     if (follow.current) bottom.current?.scrollIntoView();
   }, [run, history]);
   useEffect(() => {
+    if (modal !== "设置") return;
+    let active = true;
+    const refresh = () =>
+      post("status")
+        .then((p) => {
+          if (active) connection(p);
+        })
+        .catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [modal]);
+  useEffect(() => {
     if (modal) {
       dialog.current?.showModal();
       dialog.current
@@ -672,7 +707,10 @@ function App() {
               <MoreHorizontal />
             </button>
           )}
-          <small title="会话和执行在本机，推理需要联网" role="status">
+          <small
+            title={profile.username + " · 会话和执行在本机，推理需要联网"}
+            role="status"
+          >
             <Monitor />
             {connected
               ? "Local"
@@ -1138,6 +1176,15 @@ function App() {
             <DesktopSettings />
             <h4>本机诊断</h4>
             <p>
+              {profile.username} · UID {profile.uid}
+            </p>
+            {profile.widePermissions && (
+              <p className="warning">
+                CODEX_HOME
+                允许组或其他用户的部分访问。请核对系统权限和父目录；应用未改动原目录权限。
+              </p>
+            )}
+            <p>
               Codex CLI {status.version} ·{" "}
               {connected
                 ? "已连接"
@@ -1148,6 +1195,17 @@ function App() {
             </p>
             <p>
               运行中 {Object.keys(runs).length} · 等待处理 {requests.length}
+            </p>
+            <p>
+              在途请求 {status.pending ?? 0} · 重连{" "}
+              {Math.max(0, status.generation - 1)} 次 · 可选模型 {models.length}
+            </p>
+            <p>
+              最近同步{" "}
+              {status.lastSync
+                ? new Date(status.lastSync).toLocaleString("zh-CN")
+                : "暂无"}{" "}
+              · 最近异常 {status.failure || "无"}
             </p>
             <h4>已授权项目</h4>
             {projects.map((p) => (
