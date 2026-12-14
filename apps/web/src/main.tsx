@@ -17,6 +17,7 @@ import { useDrawer, usePanels } from "./panels";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Lock,
   Gauge,
   Archive,
   ArrowUp,
@@ -1174,63 +1175,81 @@ function App({
               查看使用额度
             </button>
             <DesktopSettings />
-            <h4>本机诊断</h4>
-            <p>
-              {profile.username} · UID {profile.uid}
-            </p>
-            {profile.widePermissions && (
-              <p className="warning">
-                CODEX_HOME
-                允许组或其他用户的部分访问。请核对系统权限和父目录；应用未改动原目录权限。
-              </p>
-            )}
-            <p>
-              Codex CLI {status.version} ·{" "}
-              {connected
-                ? "已连接"
-                : status.attempt === -1
-                  ? "恢复失败，请重启服务"
-                  : "正在重新连接"}{" "}
-              · 进程代次 {status.generation}
-            </p>
-            <p>
-              运行中 {Object.keys(runs).length} · 等待处理 {requests.length}
-            </p>
-            <p>
-              在途请求 {status.pending ?? 0} · 重连{" "}
-              {Math.max(0, status.generation - 1)} 次 · 可选模型 {models.length}
-            </p>
-            <p>
-              最近同步{" "}
-              {status.lastSync
-                ? new Date(status.lastSync).toLocaleString("zh-CN")
-                : "暂无"}{" "}
-              · 最近异常 {status.failure || "无"}
-            </p>
-            <h4>已授权项目</h4>
-            {projects.map((p) => (
-              <div key={p.cwd}>
-                {p.cwd}
-                {!p.available && <small>目录已失效</small>}
-                <footer>
-                  {["pin", "up", "down", "remove"].map((op, i) => (
-                    <button key={op} onClick={() => project(p.cwd, op)}>
-                      {
-                        [
-                          p.pinned ? "取消固定" : "固定",
-                          "上移",
-                          "下移",
-                          "移除",
-                        ][i]
-                      }
-                    </button>
-                  ))}
-                </footer>
-              </div>
-            ))}
             <button onClick={() => post("logout").finally(lock)}>
+              <Lock />
               锁定并断开
-            </button>
+            </button>{" "}
+            <details className="settings-group">
+              <summary>
+                本机诊断
+                {profile.widePermissions && (
+                  <small className="warning">请核对目录权限</small>
+                )}
+                <ChevronDown />
+              </summary>
+              <p>
+                {profile.username} · UID {profile.uid}
+              </p>
+              {profile.widePermissions && (
+                <p className="warning">
+                  CODEX_HOME
+                  允许组或其他用户的部分访问。请核对系统权限和父目录；应用未改动原目录权限。
+                </p>
+              )}
+              <p>
+                Codex CLI {status.version} ·{" "}
+                {connected
+                  ? "已连接"
+                  : status.attempt === -1
+                    ? "恢复失败，请重启服务"
+                    : "正在重新连接"}{" "}
+                · 进程代次 {status.generation}
+              </p>
+              <p>
+                运行中 {Object.keys(runs).length} · 等待处理 {requests.length}
+              </p>
+              <p>
+                在途请求 {status.pending ?? 0} · 重连{" "}
+                {Math.max(0, status.generation - 1)} 次 · 可选模型{" "}
+                {models.length}
+              </p>
+              <p>
+                最近同步{" "}
+                {status.lastSync
+                  ? new Date(status.lastSync).toLocaleString("zh-CN")
+                  : "暂无"}{" "}
+                · 最近异常 {status.failure || "无"}
+              </p>
+            </details>
+            <details className="settings-group">
+              <summary>
+                已授权项目 · {projects.length}
+                <ChevronDown />
+              </summary>
+              {!projects.length && (
+                <p>在侧栏添加项目后，可在这里调整顺序或移除授权。</p>
+              )}
+              {projects.map((p) => (
+                <div key={p.cwd}>
+                  {p.cwd}
+                  {!p.available && <small>目录已失效</small>}
+                  <footer>
+                    {["pin", "up", "down", "remove"].map((op, i) => (
+                      <button key={op} onClick={() => project(p.cwd, op)}>
+                        {
+                          [
+                            p.pinned ? "取消固定" : "固定",
+                            "上移",
+                            "下移",
+                            "移除",
+                          ][i]
+                        }
+                      </button>
+                    ))}
+                  </footer>
+                </div>
+              ))}
+            </details>
           </>
         )}
       </dialog>

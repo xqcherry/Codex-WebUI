@@ -749,3 +749,22 @@ progress {
   line-height: 21px;
   background: light-dark(#fff6d9, #463818);
 }
+.settings-group {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.settings-group summary {
+  color: inherit;
+  font-weight: 500;
+  padding: 8px 10px;
+}
+.settings-group summary svg {
+  margin-left: auto;
+}
+.settings-group[open] summary svg {
+  transform: rotate(180deg);
+}
+.settings-group > div {
+  padding: 10px;
+}
