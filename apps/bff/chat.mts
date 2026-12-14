@@ -64,6 +64,7 @@ export function chat(
     string,
     { id: any; kind: string; params: any; key: string }
   >();
+  const expires = new Map<string, NodeJS.Timeout>();
   const listeners = new Set<PassThrough>();
   let seq = 0;
   function emit(type: string, payload: unknown) {
@@ -106,6 +107,8 @@ export function chat(
     return res.type("text/event-stream").send(stream);
   });
   function clear(key: string) {
+    clearTimeout(expires.get(key));
+    expires.delete(key);
     requests.delete(key);
     emit("resolved", key);
   }
@@ -124,8 +127,35 @@ export function chat(
         id,
         error: { code: -32601, message: "Unsupported or expired" },
       });
+    const item = run.items.find((i) => i.id === p.itemId);
+    const params = kind === "file" ? { ...p, changes: item?.changes ?? [] } : p;
+    // A session-wide root grant cannot be presented as one-time consent.
+    if (
+      (kind === "file" && (p.grantRoot || !params.changes.length)) ||
+      (kind === "command" &&
+        ((!p.command && !p.networkApprovalContext) ||
+          (p.environmentId && p.environmentId !== "local")))
+    ) {
+      send({ id, result: { decision: "decline" } });
+      emit("refused", { threadId: run.threadId });
+      return;
+    }
     const key = secret(),
-      req = { key, id, kind, params: p };
+      req = { key, id, kind, params };
+    expires.set(
+      key,
+      setTimeout(
+        () => {
+          clear(key);
+          send({
+            id,
+            result:
+              kind === "input" ? { answers: {} } : { decision: "decline" },
+          });
+        },
+        10 * 60 * 1000,
+      ).unref(),
+    );
     requests.set(key, req);
     emit("request", req);
   });
@@ -190,6 +220,8 @@ export function chat(
       runs.get(t.id)?.turnId !== q.params.turnId
     )
       throw new Problem("请求已失效");
+    if (a.approve) await authorized(t.cwd);
+    if (!requests.has(a.key)) throw new Problem("请求已失效");
     const answers = Object.fromEntries(
       (q.kind === "input" ? q.params.questions : []).map((x: any) => [
         x.id,
@@ -273,6 +305,7 @@ export function chat(
     const state = await call(
       fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
       {
+        approvalsReviewer: "user",
         ...(t ? { threadId: t.id } : {}),
         ...(fork || !t ? NATIVE_CREATION : {}),
         cwd,
@@ -291,10 +324,22 @@ export function chat(
       emit("refresh", threadId);
       return { threadId };
     }
+    if (state.approvalsReviewer !== "user")
+      throw new Problem("当前原生审批未交由用户处理");
     if (!["readOnly", "workspaceWrite"].includes(state.sandbox?.type))
       throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
     if (runs.size >= 3) throw new Problem("任务并发已满");
-    const next = { threadId, cwd, turnId: "", items: [] };
+    const next = {
+      threadId,
+      cwd,
+      turnId: "",
+      items: [],
+      sandbox: state.sandbox.type,
+      policy:
+        typeof state.approvalPolicy === "string"
+          ? state.approvalPolicy
+          : "granular",
+    };
     runs.set(threadId, next);
     try {
       const result = await call("turn/start", {

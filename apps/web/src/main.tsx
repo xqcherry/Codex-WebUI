@@ -188,7 +188,11 @@ function App() {
     }, 15000);
     window.addEventListener("focus", reload);
     const stop = listen((type, p) => {
-      if (type === "offline") N(false);
+      if (type === "offline") {
+        N(false);
+        W([]);
+      }
+      if (type === "refused") E("已拒绝范围不明或需要会话级授权的请求");
       if (type === "sync") {
         N(true);
         R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
@@ -541,7 +545,15 @@ function App() {
                 {run?.items.map((i: any) => (
                   <Item item={i} key={i.id} />
                 ))}
-                {run && <small role="status">正在执行…</small>}
+                {run && (
+                  <small role="status">
+                    {requests.some((q) => q.params.threadId === id)
+                      ? "等待处理"
+                      : "正在执行…"}{" "}
+                    · {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
+                    {run.policy}
+                  </small>
+                )}
               </>
             )}
             <div ref={bottom} />

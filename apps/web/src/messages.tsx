@@ -84,11 +84,16 @@ export function Item({ item: i }: { item: any }) {
   );
 }
 export function Request({ req, cwd, title, fail }: any) {
+  const [pending, wait] = useState(false);
   const [answers, set] = useState<Record<string, string>>({});
   const p = req.params,
     input = req.kind === "input";
   function submit(approve: boolean) {
-    post("answer", { key: req.key, approve, answers }).catch(fail);
+    wait(true);
+    post("answer", { key: req.key, approve, answers }).catch((e) => {
+      wait(false);
+      fail(e);
+    });
   }
   return (
     <div className="approval">
@@ -115,6 +120,8 @@ export function Request({ req, cwd, title, fail }: any) {
               </button>
             ))}
             <input
+              type={q.isSecret ? "password" : "text"}
+              autoComplete="off"
               value={answers[q.id] || ""}
               onChange={(e) => set({ ...answers, [q.id]: e.target.value })}
             />
@@ -122,13 +129,38 @@ export function Request({ req, cwd, title, fail }: any) {
         ))
       ) : (
         <>
-          <pre>{p.command || p.grantRoot || p.itemId}</pre>
+          {p.command && <pre>{p.command}</pre>}
+          {p.kind === "writeStdin" && <strong>向运行中的进程发送输入</strong>}
+          {p.networkApprovalContext && (
+            <p>
+              网络访问 · {p.networkApprovalContext.protocol} ·{" "}
+              {p.networkApprovalContext.host}
+            </p>
+          )}
+          {p.changes?.map((c: any) => (
+            <section key={c.path}>
+              <strong>
+                {c.kind.type} · {c.path}
+                {c.kind.move_path ? " → " + c.kind.move_path : ""}
+              </strong>
+              <Diff text={c.diff} />
+            </section>
+          ))}
           {p.reason}
         </>
       )}
       <footer>
-        <button onClick={() => submit(false)}>{input ? "取消" : "拒绝"}</button>
-        <button className="solid" onClick={() => submit(true)}>
+        <button disabled={pending} onClick={() => submit(false)}>
+          {input ? "取消" : "拒绝"}
+        </button>
+        <button
+          disabled={
+            pending ||
+            (input && p.questions.some((q: any) => !answers[q.id]?.trim()))
+          }
+          className="solid"
+          onClick={() => submit(true)}
+        >
           {input ? "提交" : "仅允许一次"}
         </button>
       </footer>
