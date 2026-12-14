@@ -1,0 +1,112 @@
+import Fastify from "fastify";
+import assets from "@fastify/static";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { exclusive, control } from "./runtime.mts";
+import { access } from "./access.mts";
+import { connectNative, Problem } from "./native.mts";
+import { projects, resolveProject, change } from "./projects.mts";
+const port = z.coerce
+  .number()
+  .int()
+  .min(1024)
+  .max(65535)
+  .parse(process.env.PORT || 43101);
+const origin = "http://127.0.0.1:" + port;
+await exclusive();
+const app = Fastify();
+const session = access(app, origin);
+app.register(assets, {
+  root: fileURLToPath(new URL("../web/dist", import.meta.url)),
+});
+app.setErrorHandler((e, resReq, res) => {
+  if (e instanceof Problem) return res.code(409).send({ error: e.message });
+  if (e instanceof z.ZodError) return res.code(400).send({ error: "参数无效" });
+  return res.code(500).send({ error: "操作失败" });
+});
+const native = await connectNative();
+const { call } = native;
+const indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
+const id = z.string().uuid(),
+  cwd = z.string().max(4096);
+app.post("/api/v1/list", async (r) => {
+  const s = session(r);
+  if (!indexes.has(s)) indexes.set(s, native.threads());
+  return (await indexes.get(s)!).page(
+    z
+      .strictObject({
+        cwd: cwd.optional(),
+        query: z.string().max(512).optional(),
+        archived: z.boolean().optional(),
+        cursor: z.string().optional(),
+      })
+      .parse(r.body),
+  );
+});
+const index = await native.threads();
+async function visible(threadId: string) {
+  const t = await index.find(threadId);
+  if (!t) throw new Problem("线程不可用");
+  return t;
+}
+app.post("/api/v1/history", async (r) => {
+  const { threadId, cursor } = z
+    .strictObject({ threadId: id, cursor: z.string().optional() })
+    .parse(r.body);
+  const thread = await visible(threadId);
+  const { data, nextCursor } = await call("thread/turns/list", {
+    threadId,
+    itemsView: "full",
+    sortDirection: "desc",
+    limit: 15,
+    cursor,
+  });
+  return { thread, turns: data.reverse(), nextCursor };
+});
+app.post("/api/v1/projects", async () => projects());
+app.post("/api/v1/resolve", async (r) => ({
+  cwd: (await resolveProject(z.strictObject({ cwd }).parse(r.body).cwd)).cwd,
+}));
+app.post("/api/v1/project", async (r) => {
+  const p = z
+    .strictObject({ cwd, op: z.enum(["add", "remove", "up", "pin"]) })
+    .parse(r.body);
+  return change(p.cwd, p.op);
+});
+app.post("/api/v1/account", async () => {
+  const a = await call("account/read", { refreshToken: false });
+  return { type: a.account?.type ?? null, plan: a.account?.planType ?? null };
+});
+app.post("/api/v1/limits", async () => {
+  const { rateLimits: l } = await call("account/rateLimits/read");
+  return { primary: l?.primary, secondary: l?.secondary };
+});
+app.post("/api/v1/models", async () => {
+  const { data } = await call("model/list");
+  return data.map((m: any) => ({
+    model: m.model,
+    label: m.displayName,
+    efforts: m.supportedReasoningEfforts.map((x: any) => x.reasoningEffort),
+    default: m.isDefault,
+  }));
+});
+try {
+  await app.listen({ host: "127.0.0.1", port });
+} catch (e) {
+  native.stop();
+  throw e;
+}
+const launcher = control(origin);
+console.log(origin + "  •  请另开终端运行 pnpm open 获取配对码");
+function shutdown() {
+  launcher.close();
+  native.stop();
+  void app.close();
+}
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+native.events.once("closed", () => {
+  process.exitCode = 1;
+  launcher.close();
+  void app.close();
+});
