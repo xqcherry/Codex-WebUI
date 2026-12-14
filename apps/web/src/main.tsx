@@ -1,3 +1,4 @@
+import { DesktopSettings, notify, useDesktop } from "./desktop";
 import {
   Chips,
   Picker,
@@ -41,8 +42,14 @@ function Gate() {
       .catch((e) => fail(e.message));
   }
   useEffect(() => {
+    function reset() {
+      set(false);
+      fail("已锁定，请重新配对");
+    }
+    addEventListener("webui-lock", reset);
     const factor = sessionStorage.getItem("factor");
     if (factor) login({ factor });
+    return () => removeEventListener("webui-lock", reset);
   }, []);
   return ready ? (
     <App />
@@ -113,6 +120,7 @@ function App() {
     [fold, Y] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
   const { sizes, handle, narrow, overlay } = usePanels(left);
+  useDesktop(requests.length);
   const bottom = useRef<HTMLDivElement>(null),
     follow = useRef(true),
     dialog = useRef<HTMLDialogElement>(null),
@@ -121,7 +129,11 @@ function App() {
     text = drafts[key] || "",
     run = runs[id],
     current = history.thread || list.find((t) => t.id === id),
-    title = label(current);
+    title = current
+      ? label(current)
+      : run?.items
+          .find((i: any) => i.type === "userMessage")
+          ?.content?.[0]?.text?.split("\n")[0] || "新对话";
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
   const extras = extraMap[key] ?? {};
   function update(v: Extras) {
@@ -200,9 +212,13 @@ function App() {
         reload();
       }
       if (type === "run") R((old) => ({ ...old, [p.threadId]: p }));
-      if (type === "request") W((old) => [...old, p]);
+      if (type === "request") {
+        W((old) => [...old, p]);
+        notify("有任务等待处理");
+      }
       if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
       if (type === "done") {
+        notify(p.status === "completed" ? "任务已完成" : "任务已结束");
         R((old) => {
           const next = { ...old };
           delete next[p.threadId];
@@ -464,6 +480,19 @@ function App() {
             <Monitor />
             {connected ? "Local" : "正在重连"}
           </small>
+          {requests.length > 0 && (
+            <button
+              className="attention"
+              onClick={() => {
+                const q =
+                  requests.find((q) => q.params.threadId !== id) ?? requests[0];
+                const run = runs[q.params.threadId];
+                if (run && run.threadId !== id) select(run.cwd, run.threadId);
+              }}
+            >
+              {requests.length} 待处理
+            </button>
+          )}
           <button onClick={reload} title="刷新">
             <RefreshCw />
           </button>
@@ -815,6 +844,7 @@ function App() {
                   </p>
                 ),
             )}
+            <DesktopSettings />
             <h4>已授权项目</h4>
             {projects.map((p) => (
               <div key={p.cwd}>

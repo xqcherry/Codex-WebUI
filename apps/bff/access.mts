@@ -3,7 +3,7 @@ import cookie from "@fastify/cookie";
 import { consume, secret, hash } from "./runtime.mts";
 import { z } from "zod";
 type Session = {
-  factor: string;
+  factors: Set<string>;
   pages: Set<string>;
   idle: number;
   end: number;
@@ -51,7 +51,12 @@ export function access(app: FastifyInstance, origin: string) {
     const s = sessions.get(key(r));
     if (!s || !active(s) || !s.pages.has(hash(String(h["x-page"]))))
       return res.code(401).send({});
-    if (r.routeOptions.url !== "/api/v1/events") s.idle = Date.now() + 1800000;
+    if (
+      ["/api/v1/activity", "/api/v1/action", "/api/v1/answer"].includes(
+        r.routeOptions.url,
+      )
+    )
+      s.idle = Date.now() + 1800000;
   });
   app.post("/api/v1/session", async (r, res) => {
     const { code, factor } = z
@@ -68,30 +73,36 @@ export function access(app: FastifyInstance, origin: string) {
         failures++;
         return res.code(401).send({});
       }
-      revoke(key(r));
-      const id = secret();
       recovery = secret();
-      s = {
-        factor: hash(recovery),
-        pages: new Set(),
-        idle: Date.now() + 1800000,
-        end: Date.now() + 43200000,
-        close: new Set(),
-      };
-      sessions.set(hash(id), s);
-      res.setCookie(name, id, {
-        httpOnly: true,
-        sameSite: "strict",
-        path: "/api/v1",
-      });
+      if (s && active(s)) {
+        if (s.factors.size >= 64)
+          s.factors.delete(s.factors.values().next().value!);
+        s.factors.add(hash(recovery));
+      } else {
+        const id = secret();
+        s = {
+          factors: new Set([hash(recovery)]),
+          pages: new Set(),
+          idle: Date.now() + 1800000,
+          end: Date.now() + 43200000,
+          close: new Set(),
+        };
+        sessions.set(hash(id), s);
+        res.setCookie(name, id, {
+          httpOnly: true,
+          sameSite: "strict",
+          path: "/api/v1",
+        });
+      }
     }
-    if (!s || !active(s) || !recovery || hash(recovery) !== s.factor)
+    if (!s || !active(s) || !recovery || !s.factors.has(hash(recovery)))
       return res.code(401).send({});
     const page = secret();
     if (s.pages.size >= 64) s.pages.delete(s.pages.values().next().value!);
     s.pages.add(hash(page));
     return { page, factor: recovery };
   });
+  app.post("/api/v1/activity", async () => ({}));
   app.post("/api/v1/logout", async (r) => {
     revoke(key(r));
     return {};

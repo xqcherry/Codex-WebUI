@@ -548,3 +548,34 @@ h1 {
 .right .thread {
   padding-left: 4px;
 }
+.attention {
+  white-space: nowrap;
+  background: light-dark(#fff1cf, #523c14);
+}
+.approval {
+  padding: 16px;
+  max-height: 42vh;
+  overflow: auto;
+}
+.approval p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 5px 0;
+}
+.approval pre {
+  margin: 8px 0;
+}
+.approval footer {
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 10px;
+}
+.approval footer button {
+  border: 1px solid var(--line);
+  padding-inline: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}

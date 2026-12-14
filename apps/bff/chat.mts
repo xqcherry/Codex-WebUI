@@ -85,7 +85,8 @@ export function chat(
     const s = session(r),
       stream = new PassThrough();
     const end = () => {
-      stream.end();
+      if (!stream.destroyed && !stream.writableEnded)
+        stream.end('data: {"type":"locked"}\n\n');
       listeners.delete(stream);
       s.close.delete(end);
     };

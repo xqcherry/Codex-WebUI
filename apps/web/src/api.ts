@@ -1,7 +1,8 @@
 let page = "";
 export function lock() {
   sessionStorage.removeItem("factor");
-  location.reload();
+  page = "";
+  dispatchEvent(new Event("webui-lock"));
 }
 export async function post(
   path: string,
@@ -50,6 +51,10 @@ export function listen(receive: (type: string, data: any) => void) {
           for (const line of parts)
             if (line.startsWith("data: ")) {
               const e = JSON.parse(line.slice(6));
+              if (e.type === "locked") {
+                lock();
+                return;
+              }
               receive(e.type, e.payload);
             }
         }

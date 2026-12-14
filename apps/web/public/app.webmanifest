@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "Codex Web UI · Local",
+  "short_name": "Codex",
+  "lang": "zh-CN",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "background_color": "#ffffff",
+  "theme_color": "#242424",
+  "icons": [{"src": "/local.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any maskable"}]
+}

@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const [url, code] = execFileSync(process.execPath, ["apps/bff/open.mts"], {
     encoding: "utf8",
@@ -42,7 +43,37 @@ try {
       .waitFor();
     console.log("native history rendered");
   }
-  console.log("errors visible:", await page.locator(".error").count());
+  assert.equal(await page.locator(".error").count(), 0);
+  const other = await page.context().newPage();
+  await other.goto(url);
+  await other.locator("form input").fill(
+    execFileSync(process.execPath, ["apps/bff/open.mts"], {
+      encoding: "utf8",
+    })
+      .trim()
+      .split("：")[1],
+  );
+  await other.locator("form button").click();
+  await other.getByText("Local", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByText("Local", { exact: true }).waitFor();
+  await other.getByRole("button", { name: /设置/ }).click();
+  await other.getByText("锁定并断开").click();
+  await Promise.all(
+    [page, other].map((p) =>
+      p.locator("form input").waitFor({ timeout: 4000 }),
+    ),
+  );
+  console.log("two tabs recovered, logout cleared both");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.enable");
+  const manifest = await cdp.send("Page.getAppManifest");
+  console.log("manifest", manifest.errors.length, manifest.data?.length);
+  assert.equal(manifest.errors.length, 0);
+  assert.deepEqual(
+    (await cdp.send("Page.getInstallabilityErrors")).installabilityErrors,
+    [],
+  );
 } finally {
   await browser.close();
 }
