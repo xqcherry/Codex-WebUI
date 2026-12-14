@@ -54,7 +54,7 @@ def manifest(root):
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix='webui-m0-') as tmp:
+    with tempfile.TemporaryDirectory(dir=Path.home(), prefix='webui-m0-') as tmp:
         observed = manifest(Path(tmp))
     if sys.argv[1:] == ['--print']:
         print(json.dumps(observed, indent=2))

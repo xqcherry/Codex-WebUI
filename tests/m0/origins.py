@@ -68,5 +68,5 @@ def run(root):
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(prefix='webui-m0-', dir=Path.cwd()) as tmp:
+    with tempfile.TemporaryDirectory(prefix='webui-m0-', dir=Path.home()) as tmp:
         run(Path(tmp))

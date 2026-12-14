@@ -1,5 +1,6 @@
 """Real Codex offline storage contract. Requires externally enforced network denial."""
 import contextlib
+import errno
 import json
 import os
 from pathlib import Path
@@ -37,8 +38,9 @@ def setup(root):
         try:
             with socket.socket(family):
                 raise RuntimeError('Run in an offline sandbox denying IP sockets')
-        except PermissionError:
-            pass
+        except OSError as error:
+            if error.errno not in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT):
+                raise
     os.umask(0o077)
     (root / 'project').mkdir()
     for slot in ['A', 'B']:
@@ -84,8 +86,8 @@ class Server:
         self.p.stdin.write(json.dumps(msg) + '\n')
         self.p.stdin.flush()
 
-    def receive(self, predicate):
-        deadline = time.monotonic() + 15
+    def receive(self, predicate, timeout=15):
+        deadline = time.monotonic() + timeout
         while True:
             msg = self.q.get(timeout=max(0, deadline - time.monotonic()))
             if msg is None:
@@ -119,9 +121,13 @@ class Server:
 
 
 @contextlib.contextmanager
-def server(root, name=WEB, slot='A', *, experimental=False):
+def server(root, name=WEB, slot='A', *, experimental=False, trace=None):
     setup_env = env(root, slot)
-    p = subprocess.Popen([CODEX, 'app-server', '--stdio'], cwd=root / 'project',
+    cmd = [CODEX, 'app-server', '--stdio']
+    if trace is not None:
+        cmd = ['strace', '-qq', '-f', '-ttt', '-e', 'trace=socket,connect',
+               '-o', str(trace), *cmd]
+    p = subprocess.Popen(cmd, cwd=root / 'project',
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, env=setup_env,
                          start_new_session=True)
@@ -143,8 +149,9 @@ def server(root, name=WEB, slot='A', *, experimental=False):
 
 
 @contextlib.contextmanager
-def terminal(root, *args):
-    p = pexpect.spawn(CODEX, ['--no-daemon', '--no-alt-screen', *args],
+def terminal(root, *args, daemon=False):
+    mode = [] if daemon else ['--no-daemon']
+    p = pexpect.spawn(CODEX, [*mode, '--no-alt-screen', *args],
                       cwd=str(root / 'project'), env=env(root), dimensions=(40, 140),
                       encoding='utf8', codec_errors='ignore')
     try:
@@ -262,5 +269,5 @@ def run(root):
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(prefix='webui-m0-', dir=Path.cwd()) as tmp:
+    with tempfile.TemporaryDirectory(prefix='webui-m0-', dir=Path.home()) as tmp:
         run(Path(tmp))

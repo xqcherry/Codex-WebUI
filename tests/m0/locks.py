@@ -50,6 +50,10 @@ def run(root):
             owner.call('thread/resume', threadId=tid)
             owner.call('turn/start', threadId=tid, input=[dict(type='text', text='M0-owner')])
             time.sleep(.8)
+            with terminal(root, 'resume', tid, 'M0-tui-conflict') as contender:
+                wait_tui(contender, 'This conversation is open in another app')
+                check(contender.isalive() and history(owner, tid) == ['M0-lock-owner', 'M0-owner'],
+                      'TUI refuses occupied Web writer without appending input')
             result = contested(other, tid, 'M0-conflict-2')
             check(result != 'accepted', 'second app-server contention rejected synchronously')
             os.killpg(owner.p.pid, signal.SIGKILL)
@@ -65,5 +69,5 @@ def run(root):
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(prefix='webui-m0-',dir=Path.cwd()) as tmp:
+    with tempfile.TemporaryDirectory(prefix='webui-m0-',dir=Path.home()) as tmp:
         run(Path(tmp))

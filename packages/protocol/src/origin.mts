@@ -6,7 +6,7 @@ export const WEB_ORIGIN = 'codex_webui_local'
 export const NATIVE_CREATION = Object.freeze({ephemeral: false, threadSource: WEB_ORIGIN})
 export type Origin = 'terminal' | 'web'
 
-type Metadata = {
+export type Metadata = {
   id: string
   source: unknown
   originator: unknown
@@ -23,6 +23,10 @@ export function classifyOrigin(t: Metadata): Origin | null {
   // originator may be inherited from the original thread even across clients.
   if (t.originator !== WEB_ORIGIN && t.originator !== 'codex-tui') return null
   if (t.source === 'cli' && t.threadSource === 'user' && (fork || t.originator === 'codex-tui'))
+    return 'terminal'
+  // The managed daemon reports vscode even for a TUI root. A fork can
+  // inherit this originator, so the same triple is ambiguous on forks.
+  if (!fork && t.source === 'vscode' && t.originator === 'codex-tui' && t.threadSource === 'user')
     return 'terminal'
   if (t.source === 'vscode' && t.threadSource === WEB_ORIGIN && (fork || t.originator === WEB_ORIGIN))
     return 'web'
