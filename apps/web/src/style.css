@@ -3002,3 +3002,16 @@ article.service-row {
   width: 24px;
   opacity: 1;
 }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .layout aside.drawer[data-panel="left"] {
+    --phone-nav-width: 100%;
+    max-width: 100%;
+    padding-right: max(10px, env(safe-area-inset-right));
+    border-right: 0;
+  }
+  .layout aside[data-panel="left"] > button,
+  .layout aside[data-panel="left"] .quick-compose > button:first-child {
+    justify-content: flex-start;
+  }
+}

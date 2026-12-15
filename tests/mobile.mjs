@@ -207,10 +207,32 @@ try {
   await page.goto(url);
   await page.locator("form input").fill("pair");
   await page.locator("form button").tap();
+  async function checkPhoneNavigation(height) {
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height });
+      const before = await box.boundingBox();
+      await title("展开侧栏").tap();
+      const panel = page.locator('aside[data-panel="left"]');
+      const edges = await panel.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const right = document.elementFromPoint(innerWidth - 1, innerHeight / 2);
+        const iconLeft = [...el.querySelectorAll(':scope > button > svg, .quick-compose button:first-child svg')]
+          .map(icon => icon.getBoundingClientRect().left);
+        return { left: rect.left, right: rect.right, width: innerWidth,
+          covered: el.contains(right), aligned: Math.max(...iconLeft) - Math.min(...iconLeft) };
+      });
+      assert.ok(edges.left === 0 && edges.right === width && edges.covered && edges.aligned <= 1, JSON.stringify(edges));
+      await title("收起侧栏").tap();
+      assert.deepEqual(await box.boundingBox(), before);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  await checkPhoneNavigation(740);
   await title("展开侧栏").tap();
   await page.locator(".folder button[aria-expanded=false]").first().tap();
   await page.locator(".thread").first().tap();
   await page.locator(".source").waitFor();
+  await checkPhoneNavigation(844);
   await page.locator(".usage summary").tap();
   await text("本次输入 888").waitFor();
   await page.locator(".usage summary").tap();

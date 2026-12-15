@@ -1899,7 +1899,7 @@ export default function App({
           data-panel="left"
           aria-label={tr("项目和对话")}
           inert={drawer === "right"}
-          style={{ width: sizes.left }}
+          style={{ width: `var(--phone-nav-width, ${sizes.left}px)` }}
           className={narrow ? "drawer" : ""}
         >
           {handle("left")}
