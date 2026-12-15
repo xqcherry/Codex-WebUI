@@ -1,3 +1,4 @@
+import { goalOperation, parseGoal, readGoal } from "./goals.mts";
 import {
   nativePermission,
   configuredReviewer,
@@ -55,6 +56,7 @@ type Run = {
   model?: string;
   compacting?: boolean;
   reviewing?: boolean;
+  goalActive?: boolean;
   queued?: number;
   issue?: NetworkIssue & { retry: boolean };
 };
@@ -226,7 +228,41 @@ export function chat(
     requests.set(key, req);
     emit("request", { key, kind, params });
   });
+  function finishGoalWhenIdle(run: Run, status: string) {
+    setTimeout(async () => {
+      if (runs.get(run.threadId) !== run || run.turnId) return;
+      // No automatic replay: check native thread state before relinquishing an
+      // idle subscription. A turn can still arrive while this read is pending.
+      const result = await call("thread/read", {
+        threadId: run.threadId,
+      }).catch(() => null);
+      if (runs.get(run.threadId) !== run || run.turnId) return;
+      const nativeStatus = result?.thread?.status?.type;
+      if (!result || nativeStatus === "active") {
+        finishGoalWhenIdle(run, status);
+        return;
+      }
+      runs.delete(run.threadId);
+      void release(run.threadId);
+      finished({ threadId: run.threadId, cwd: run.cwd, status });
+      emit("goal", { threadId: run.threadId });
+    }, 3500).unref();
+  }
   events.on("notice", ({ method, params: p }) => {
+    if (method === "thread/goal/updated" || method === "thread/goal/cleared") {
+      const run = runs.get(p?.threadId);
+      if (!run) return;
+      if (method === "thread/goal/cleared") run.goalActive = false;
+      else {
+        try {
+          run.goalActive = parseGoal(p.goal, p.threadId).status === "active";
+        } catch {
+          return;
+        }
+      }
+      emit("goal", { threadId: run.threadId });
+      return;
+    }
     if (method === "account/updated" || method === "account/login/completed") {
       invalidateCatalog();
       emit("account", {});
@@ -289,12 +325,12 @@ export function chat(
       }
       // CLI drains the queue itself. Keep the subscription and concurrency
       // slot across the gap, but never carry items/approvals into a new turn.
-      if (run.queued && p.turn.status === "completed") {
+      if ((run.queued || run.goalActive) && p.turn.status === "completed") {
         const next: Run = {
           ...run,
           turnId: "",
           items: [],
-          queued: run.queued - 1,
+          queued: Math.max(0, (run.queued ?? 0) - 1),
           plan: undefined,
           explanation: undefined,
           diff: undefined,
@@ -304,16 +340,18 @@ export function chat(
         runs.set(run.threadId, next);
         emit("run", next);
         emit("refresh", run.threadId);
-        setTimeout(() => {
-          if (runs.get(next.threadId) !== next || next.turnId) return;
-          runs.delete(next.threadId);
-          void release(next.threadId);
-          finished({
-            threadId: next.threadId,
-            cwd: next.cwd,
-            status: p.turn.status,
-          });
-        }, 3000).unref();
+        if (run.goalActive) finishGoalWhenIdle(next, p.turn.status);
+        else
+          setTimeout(() => {
+            if (runs.get(next.threadId) !== next || next.turnId) return;
+            runs.delete(next.threadId);
+            void release(next.threadId);
+            finished({
+              threadId: next.threadId,
+              cwd: next.cwd,
+              status: p.turn.status,
+            });
+          }, 3000).unref();
       } else {
         runs.delete(run.threadId);
         void release(run.threadId);
@@ -467,7 +505,15 @@ export function chat(
     await authorized(t.cwd);
     return queue(threadId);
   });
+  app.post("/api/v1/goal", async (r) => {
+    const { threadId } = z.strictObject({ threadId: id }).parse(r.body);
+    if (!native.state().goals) throw new Problem("当前 CLI 不支持 Goal");
+    const cwd = runs.get(threadId)?.cwd ?? (await visible(threadId)).cwd;
+    await authorized(cwd);
+    return { goal: await readGoal(call, threadId) };
+  });
   const schema = z.strictObject({
+    goal: goalOperation.optional(),
     queuedSubmissionId: z.string().min(1).max(256).optional(),
     retry: z.string().max(64).optional(),
     files: attachments.optional(),
@@ -477,6 +523,7 @@ export function chat(
     cwd: z.string().optional(),
     op: z.enum([
       "send",
+      "goal",
       "compact",
       "review",
       "enqueue",
@@ -508,9 +555,26 @@ export function chat(
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
     const reviewing = a.op === "review";
+    const goal = a.op === "goal" ? a.goal : undefined;
+    const activatingGoal = goal?.kind === "start" || goal?.kind === "resume";
+    if (
+      (a.op === "goal") !== !!a.goal ||
+      (goal && (!native.state().goals || bind))
+    )
+      throw new Problem("当前 CLI 不支持 Goal");
+    if (
+      goal &&
+      (a.retry ||
+        a.text ||
+        a.files ||
+        a.skill ||
+        a.mode ||
+        (!activatingGoal && (a.model || a.effort)))
+    )
+      throw new Problem("目标操作不接受聊天消息参数");
     if (
       a.permission &&
-      ((a.op !== "send" && !continuing) ||
+      ((a.op !== "send" && !continuing && !activatingGoal) ||
         a.readOnly ||
         bind ||
         !native.state().permissionProfiles)
@@ -532,7 +596,11 @@ export function chat(
     if (compacting && !native.state().compact)
       throw new Problem("当前 CLI 不支持上下文压缩");
     if (
-      (a.mode || (a.readOnly !== undefined && !compacting && !continuing)) &&
+      (a.mode ||
+        (a.readOnly !== undefined &&
+          !compacting &&
+          !continuing &&
+          !activatingGoal)) &&
       a.op !== "send"
     )
       throw new Problem("仅新轮次允许切换模式");
@@ -556,8 +624,59 @@ export function chat(
       [...unsent.values()].some((v) => v.threadId === a.threadId)
     )
       throw new Problem("首条消息未发送，请回到原标签重试");
-    const t = a.threadId && !pending ? await visible(a.threadId) : null;
-    const run = t && runs.get(t.id);
+    const localGoalRun =
+      goal && !activatingGoal && a.threadId ? runs.get(a.threadId) : undefined;
+    const t =
+      a.threadId && !pending && !localGoalRun
+        ? await visible(a.threadId)
+        : null;
+    const run = localGoalRun ?? (t && runs.get(t.id));
+    if (goal) {
+      if ((goal.kind !== "start" && !a.threadId) || t?.archived)
+        throw new Problem("请选择未归档的对话");
+      const cwd = await authorized(run?.cwd ?? t?.cwd ?? a.cwd ?? "");
+      if (cwd !== a.cwd) throw new Problem("线程目录不符");
+      const current = a.threadId ? await readGoal(call, a.threadId) : null;
+      if (goal.kind === "start" ? current : !current)
+        throw new Problem("目标已变化，请重新读取");
+      if (!activatingGoal && current && a.threadId) {
+        if (!run && current.status === "active") {
+          const { thread } = await call("thread/read", {
+            threadId: a.threadId,
+          });
+          if (thread?.status?.type === "active")
+            throw new Problem("目标正在其他客户端运行");
+        }
+        if (goal.kind === "clear") {
+          const result = await call("thread/goal/clear", {
+            threadId: a.threadId,
+            origin: "user",
+          });
+          if (result?.cleared !== true)
+            throw new Problem("目标已变化，请重新读取");
+        } else {
+          parseGoal(
+            (
+              await call("thread/goal/set", {
+                threadId: a.threadId,
+                origin: "user",
+                ...(goal.kind === "pause"
+                  ? { status: "paused" }
+                  : goal.kind === "edit"
+                    ? {
+                        objective: goal.objective,
+                        tokenBudget: goal.tokenBudget,
+                      }
+                    : {}),
+              })
+            ).goal,
+            a.threadId,
+          );
+        }
+        emit("goal", { threadId: a.threadId });
+        return { threadId: a.threadId };
+      }
+    }
     if (continuing || a.op === "enqueue" || a.op === "dequeue") {
       if (!native.state().nativeQueue || !t || t.archived)
         throw new Problem("当前线程不支持队列");
@@ -685,7 +804,11 @@ export function chat(
     if (
       t &&
       native.state().nativeQueue &&
-      (continuing || compacting || a.op === "send" || a.op === "archive")
+      (continuing ||
+        compacting ||
+        activatingGoal ||
+        a.op === "send" ||
+        a.op === "archive")
     ) {
       await authorized(t.cwd);
       const { entries, more } = await queue(t.id);
@@ -700,6 +823,7 @@ export function chat(
       !continuing &&
       !compacting &&
       a.op !== "send" &&
+      !activatingGoal &&
       a.op !== "fork"
     ) {
       if (!t) throw new Problem("缺少线程");
@@ -711,7 +835,9 @@ export function chat(
       return {};
     }
     if (
-      continuing || compacting || a.op === "fork" ? !t : !reviewing && !a.text
+      continuing || compacting || a.op === "fork"
+        ? !t
+        : !reviewing && !activatingGoal && !a.text
     )
       throw new Problem("缺少线程或内容");
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
@@ -761,6 +887,8 @@ export function chat(
           throw new Problem("原生线程已不可用");
       }
     } else {
+      if (activatingGoal)
+        await checkModel(native, a.model, a.effort, false, cwd);
       const selected = a.permission
         ? await nativePermission(call, cwd, a.permission)
         : undefined;
@@ -771,7 +899,7 @@ export function chat(
         !reviewing &&
         !compacting &&
         !fork &&
-        (a.op === "send" || continuing) &&
+        (a.op === "send" || continuing || activatingGoal) &&
         native.state().permissionProfiles
       ) {
         const { config } = await call("config/read", {
@@ -792,6 +920,10 @@ export function chat(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
           ...(selected ?? { approvalsReviewer: reviewerChoice }),
+          ...(activatingGoal && a.model ? { model: a.model } : {}),
+          ...(activatingGoal && a.effort
+            ? { config: { model_reasoning_effort: a.effort } }
+            : {}),
           ...(a.readOnly || reviewing ? { sandbox: "read-only" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
@@ -852,6 +984,14 @@ export function chat(
         void release(threadId);
         throw new Problem("CLI 未确认只读沙箱，已停止发送");
       }
+      if (
+        activatingGoal &&
+        ((a.model && state.model !== a.model) ||
+          (a.effort && state.reasoningEffort !== a.effort))
+      ) {
+        void release(threadId);
+        throw new Problem("CLI 未确认目标所选模型或推理强度");
+      }
       defaultModel = state.model;
       defaultEffort = state.reasoningEffort;
       sandbox = state.sandbox.type;
@@ -891,6 +1031,7 @@ export function chat(
       items: [],
       compacting,
       reviewing,
+      goalActive: activatingGoal,
       queued: remaining,
       mode,
       effort,
@@ -918,8 +1059,49 @@ export function chat(
         throw e;
       }
     }
+    if (
+      !activatingGoal &&
+      t &&
+      !compacting &&
+      !reviewing &&
+      native.state().goals
+    ) {
+      try {
+        next.goalActive = (await readGoal(call, threadId))?.status === "active";
+      } catch (e) {
+        void release(threadId);
+        throw e;
+      }
+    }
+    if (
+      generation !== native.state().generation ||
+      draining ||
+      runs.size >= 3
+    ) {
+      if (!pending && generation === native.state().generation)
+        void release(threadId);
+      throw new Problem("服务正在切换或并发已满，请核对线程状态");
+    }
     runs.set(threadId, next);
     try {
+      if (activatingGoal) {
+        const result = await call("thread/goal/set", {
+          threadId,
+          origin: "user",
+          status: "active",
+          ...(goal.kind === "start"
+            ? { objective: goal.objective, tokenBudget: goal.tokenBudget }
+            : {}),
+        });
+        parseGoal(result?.goal, threadId);
+        if (runs.get(threadId) === next) {
+          emit("run", next);
+          if (!next.turnId) finishGoalWhenIdle(next, "interrupted");
+        }
+        emit("goal", { threadId });
+        emit("refresh", threadId);
+        return { threadId };
+      }
       if (reviewing) {
         const result = await call("review/start", {
           threadId,
@@ -972,7 +1154,7 @@ export function chat(
         e instanceof NativeRejection &&
         generation === native.state().generation
       ) {
-        if (t || bind || reviewing) {
+        if (t || bind || reviewing || activatingGoal) {
           void release(threadId);
           return { threadId, rejected: true, failure: e.message };
         } else {

@@ -8,7 +8,7 @@
 | 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享浮层；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
 | 状态、变更 | /status 与 /diff 打开真实状态或工作区视图 | 已接通设置与本轮变更面板 |
 | 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions 已接本机四种交互预设及受允许的自定义 profile；默认设置可编辑命名 profile 和审批者 |
-| Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | **未实现**；隔离 CLI 已验证 RPC 和通知，不代表 WebUI 已接入或目标已执行 |
+| Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、改目标与预算、恢复、原生续跑、完成和清除 |
 | 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |
 | Skills、MCP、附件 | 命令、补全及设置共用目录和能力查询 | 已接入 @ 路径、$ 技能及 /skills 参数；本机 CLI 请求已核验路径、技能正文。已接入项目目录安装、原生技能启停、HTTP MCP 配置、显式握手和可展开工具清单 |
 | 提供商、登录、配置、Hooks | 图形设置 → 本机支持的配置及认证通道 | 已显示生效提供商和模型，接通原生浏览器登录与取消；已核验全局/项目默认配置、恢复、AGENTS.md、hooks/list 和 plugin/installed 启停；Hooks 按事件分组，展开时按 ID 读取执行详情，不改变信任。安装器负责 CLI 更新，设置检查安装版本、协议并空闲重载 |
@@ -32,7 +32,7 @@
 
 - 在独立终端和临时配置实测 `/permissions`：Ask for approval、Approve for me、Full Access、Read Only，另显示已配置的自定义 profile。Full Access 二次确认包含「Apply full access for this session」和取消；原配置未修改。
 - `permissionProfile/list` 返回 profile ID、描述和 `allowed`。默认可发现 `:read-only`、`:workspace`、`:danger-full-access`；同一 workspace profile 的人工审批与原生自动审批是不同菜单选项，不能只按 profile ID 生成全套选择器。显式传 `thread/start.permissions` 需协商 `experimentalApi`；成功后回读 `activePermissionProfile.id`，不能只判断旧 `sandbox.type`。隔离 RPC 已核对工作区 `on-request` 分别搭配 `user` 与 `auto_review`、完全访问搭配 `never`，返回值保持所选策略和审批者。
-- `/goal` 空状态显示命令用法。普通原生协议可读、设、清目标；显式用户变更带 `origin: "user"`。隔离回归已覆盖编辑、暂停、恢复状态、预算和通知；未启动模型回合，原生持续执行与 WebUI 刷新恢复留待 Goal 阶段验证。
+- `/goal` 空状态显示命令用法。普通原生协议可读、设、清目标；显式用户变更带 `origin: "user"`。第一批协议回归覆盖编辑、暂停、恢复状态、预算和通知；Goal 接入后的执行验证见下。
 - 复验：`node tests/native-parity.mjs`。这是第一批协议基线，尚未完成其他命令或功能开关的全量盘点。
 
 
@@ -41,3 +41,10 @@
 - `/permissions` 与输入区共用选择器。点击应用只更改当前对话的发轮权限；选「沿用 CLI」可恢复项目默认。切换时读回原生 profile、审批策略和审批者，显示在运行状态中。自定义名称、说明及是否可选由 CLI 返回，不从浏览器接收任意权限参数。
 - 设置页可预览、保存并回读全局/项目默认 profile 和审批者，也可清除本层覆盖以继承，现有只读/拒绝额外授权保存不变。默认审阅者用于后续 WebUI 交互轮次；完全访问仍须在 WebUI 对话显式确认。
 - 交互选择不写配置文件，刷新或重开页面后不自动重复使用已确认的放宽选项。独立审查、自动化沿用各自只读路径。
+
+
+### Goal 交互接入
+
+- `/goal <目标>` 创建并启动；空命令打开面板，`edit`、`pause`、`resume`、`clear` 分别进入编辑、暂停、继续和清除确认。对话输入区展示 CLI 中的状态、目标、耗用和预算。
+- 目标存储、指标和续跑由 CLI 处理；WebUI 仅提交一次原生状态变更，接收回合事件并沿用审批和停止机制。暂停阻止后续回合，不冒充中断当前回合。应用服务重启后从历史读取目标，不自动重放写请求。
+- 隔离回归 `tests/goals-browser.mjs` 使用真实 CLI 和本地模型响应夹具，覆盖暂停后重启服务、重开历史、续跑和清除后刷新；不代表所有模型的实际目标能力已实测。

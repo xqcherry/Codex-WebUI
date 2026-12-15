@@ -3024,3 +3024,24 @@ article.service-row {
     justify-content: flex-start;
   }
 }
+
+.goal-badge {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  min-width: 0;
+  max-width: 100%;
+  align-self: flex-start;
+  margin-block: 4px;
+}
+.goal-badge svg { flex: none; }
+.goal-badge strong { flex: 0 0 auto; }
+.goal-badge span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.goal-panel form, .goal-panel label { display: grid; gap: var(--gap); }
+.goal-panel form { margin-block: 12px; }
+.goal-objective { white-space: pre-wrap; overflow-wrap: anywhere; }
+.goal-actions { display: flex; flex-wrap: wrap; gap: var(--gap); margin-block: 8px; }

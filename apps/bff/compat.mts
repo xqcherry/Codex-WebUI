@@ -120,6 +120,7 @@ for (const name of [
 export async function checkSchema(dir: string) {
   const schema = async (name: string) =>
     JSON.parse(await readFile(join(dir, name + ".json"), "utf8"));
+  let goals = false;
   let compact = false,
     review = false;
   for (const [name, methods] of Object.entries(required)) {
@@ -134,6 +135,10 @@ export async function checkSchema(dir: string) {
       )
         names.add(method[0]);
     }
+    if (name === "ClientRequest")
+      goals = ["get", "set", "clear"].every((op) =>
+        names.has("thread/goal/" + op),
+      );
     if (name === "ClientRequest") review = names.has("review/start");
     if (name === "ClientRequest") compact = names.has("thread/compact/start");
     for (const m of methods)
@@ -159,7 +164,7 @@ export async function checkSchema(dir: string) {
     "forkedFromId",
   ])
     if (!thread?.[k]) throw new SetupProblem("缺少线程校验字段 " + k);
-  return { compact, review };
+  return { compact, review, goals };
 }
 
 export async function probe(exe: string, env: NodeJS.ProcessEnv) {

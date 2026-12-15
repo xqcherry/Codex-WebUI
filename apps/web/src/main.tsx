@@ -1,3 +1,4 @@
+import { GoalBadge, GoalPanel, useGoal, type GoalAction } from "./goals";
 import { useLocale } from "./i18n";
 import { grouped } from "./tool-groups";
 import { ConnectionNotice, NetworkSettings } from "./network";
@@ -279,6 +280,8 @@ export default function App({
     );
     return () => clearTimeout(t);
   }, [theme, sizes, loaded]);
+  const [goalRev, refreshGoal] = useState(0);
+  const [goalArgument, setGoalArgument] = useState("");
   const [scheduleRev, scheduleRefresh] = useState(0),
     [automationUnread, setAutomationUnread] = useState(0);
   const [finished, setFinished] = useState<Task[]>([]);
@@ -725,6 +728,7 @@ export default function App({
         });
         reload();
       }
+      if (type === "goal") refreshGoal((n) => n + 1);
       if (type === "refresh") reload();
     });
     return () => {
@@ -1184,6 +1188,80 @@ export default function App({
     entries: { id: string; preview: string }[];
   }>();
   const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : [];
+  const goalState = useGoal(
+    id,
+    !!status.goals && connected && registered,
+    refresh + goalRev,
+  );
+  const canWriteGoal =
+    registered &&
+    connected &&
+    !external &&
+    !current?.archived &&
+    !run?.reviewing &&
+    !run?.compacting;
+  const canActivateGoal =
+    canWriteGoal &&
+    !run &&
+    !retry &&
+    !unknown &&
+    !queued.length &&
+    options.mode === "default" &&
+    !account.loginRequired;
+  function openGoal(argument = "") {
+    setGoalArgument(argument);
+    E("");
+    M("目标");
+  }
+  async function applyGoal(goal: GoalAction) {
+    const activates = goal.kind === "start" || goal.kind === "resume";
+    if (
+      writing.current ||
+      busy ||
+      !(activates ? canActivateGoal : canWriteGoal)
+    )
+      return;
+    writing.current = true;
+    const at = view.current;
+    U(true);
+    E("");
+    try {
+      const out = await writeAction({
+        op: "goal",
+        cwd,
+        threadId: id || undefined,
+        goal,
+        ...(activates
+          ? {
+              permission: options.permission,
+              readOnly: options.readOnly,
+              model: model || undefined,
+              effort: effort || undefined,
+            }
+          : {}),
+      });
+      if (out.failure) throw Error(out.failure);
+      if (at !== view.current) return;
+      if (out.threadId && out.threadId !== id) {
+        const target: string = out.threadId;
+        setModes((old) => {
+          if (!old[key]) return old;
+          const next = { ...old, [target]: old[key] };
+          delete next[key];
+          return next;
+        });
+        select(cwd, target);
+      }
+      refreshGoal((n) => n + 1);
+      M("");
+      reload();
+    } catch (e) {
+      if (at === view.current) fail(e as Error);
+    } finally {
+      writing.current = false;
+      U(false);
+    }
+  }
   useEffect(() => {
     if (!status.nativeQueue || !connected || !id || !registered) return;
     const controller = new AbortController();
@@ -1487,6 +1565,30 @@ export default function App({
           },
         }));
         M("");
+      },
+    },
+    {
+      name: "goal",
+      label: tr("目标"),
+      argument: tr("目标内容"),
+      available: !!status.goals,
+      run: (argument = "") => {
+        if (argument === "pause" && goalState.goal && canWriteGoal)
+          void applyGoal({ kind: "pause" });
+        else if (argument === "resume" && goalState.goal && canActivateGoal)
+          void applyGoal({ kind: "resume" });
+        else if (
+          argument &&
+          !["pause", "resume", "clear", "edit"].includes(argument) &&
+          goalState.goal === null &&
+          canActivateGoal
+        )
+          void applyGoal({
+            kind: "start",
+            objective: argument,
+            tokenBudget: null,
+          });
+        else openGoal(["pause", "resume"].includes(argument) ? "" : argument);
       },
     },
     {
@@ -2377,6 +2479,9 @@ export default function App({
           </div>
         </div>
         <div className="column compose">
+          {goalState.goal && (
+            <GoalBadge goal={goalState.goal} open={() => openGoal()} />
+          )}
           {jump && id && (
             <button
               className="latest"
@@ -3135,6 +3240,19 @@ export default function App({
               {tr("开始压缩")}
             </button>
           </section>
+        )}
+        {modal === "目标" && (
+          <GoalPanel
+            key={key + goalArgument}
+            value={goalState}
+            initial={goalArgument}
+            hasThread={!!id}
+            canWrite={canWriteGoal}
+            canActivate={canActivateGoal}
+            running={!!run}
+            busy={busy}
+            apply={applyGoal}
+          />
         )}
         {modal === "模式与权限" && (
           <TurnSettings
