@@ -1,4 +1,45 @@
 export const english: Readonly<Record<string, string>> = {
+  项目迁移: "Project migration",
+  项目指令: "Project instructions",
+  "从 Claude Code 或 Cursor 导入项目指令和技能":
+    "Import project instructions and skills from Claude Code or Cursor.",
+  "从当前项目迁移项目指令和技能。先预览 CLI 转换结果，再选择是否写入；不会覆盖已有目标。":
+    "Import instructions and skills into the current project. Review the CLI conversion before writing. Existing targets are preserved.",
+  迁移来源: "Migration source",
+  扫描迁移项: "Scan for items",
+  "当前项目没有可识别的迁移来源。":
+    "No compatible migration sources were found in this project.",
+  "选择迁移项（每次最多 8 项）": "Choose up to 8 items",
+  "已有目标，保留原件": "Target exists; keep the original",
+  预览所选迁移项: "Preview selected items",
+  迁移预览: "Migration preview",
+  可执行文件: "Executable file",
+  取消预览: "Cancel preview",
+  确认迁移所选项: "Confirm selected migration",
+  迁移结果: "Migration results",
+  已迁移: "Imported",
+  迁移文件写入失败: "Could not write the migrated file.",
+  "正在核对迁移项…": "Checking migration items…",
+  "当前 CLI 不支持项目迁移": "This CLI does not support project migration.",
+  "已有迁移正在处理，请稍后再试":
+    "A migration is already being processed. Try again shortly.",
+  请等项目任务结束后再应用迁移:
+    "Wait for project tasks to finish before applying the migration.",
+  "隔离 CLI 未确认迁移结果，未写入项目":
+    "The isolated CLI did not confirm the conversion. No project files were written.",
+  "迁移来源或目标已变化，请重新扫描和预览":
+    "The source or destination changed. Scan and preview again.",
+  "迁移指令文件超过 1 MiB": "The source instructions exceed 1 MiB.",
+  "迁移指令须为 UTF-8 文本": "Source instructions must be UTF-8 text.",
+  "来源技能目录超过 128 项":
+    "The source skills directory contains more than 128 entries.",
+  "CLI 未确认当前项目的迁移清单":
+    "The CLI did not confirm this project's migration list.",
+  迁移项重复: "Duplicate migration items.",
+  "单次迁移技能合计上限为 32 MiB": "The selected skills exceed 32 MiB.",
+  "CLI 未生成有效的迁移文件": "The CLI did not produce valid migration output.",
+  无法安全创建项目技能目录:
+    "Could not create the project skill directory without replacing an existing target.",
   旁问: "Side chat",
   已保存旁问: "Saved side chats",
   新建已保存旁问: "New saved side chat",

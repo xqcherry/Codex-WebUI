@@ -3192,3 +3192,8 @@ article.service-row {
 .side-workspace > .session-status-actions { padding: .75rem 1rem 0; }
 .side-workspace [aria-pressed="true"] { background: var(--hover); }
 .saved-side-list .saved-side-item { text-align: left; overflow-wrap: anywhere; }
+.project-import fieldset { display: grid; gap: .55rem; border: 1px solid var(--line); }
+.project-import .import-choice { display: flex; align-items: flex-start; gap: .55rem; }
+.project-import .import-choice small { display: block; overflow-wrap: anywhere; }
+.project-import details { margin: .6rem 0; }
+.project-import pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

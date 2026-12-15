@@ -18,6 +18,7 @@ import { CliVersion } from "./cli-version";
 import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
 import { Recap } from "./recap";
+import { ProjectImport } from "./project-import";
 import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
@@ -2084,6 +2085,16 @@ export default function App({
         else E("请先确认项目目录");
       },
     },
+    {
+      name: "import",
+      label: tr("项目迁移"),
+      available: !!status.projectImport && connected,
+      run: () => {
+        E("");
+        if (registered) M("项目迁移");
+        else E("请先确认项目目录");
+      },
+    },
     { name: "copy", label: tr("复制到剪贴板"), run: openCopyResponse },
     { name: "agents", label: tr("任务中心"), run: () => M("任务中心") },
     {
@@ -2605,6 +2616,15 @@ export default function App({
                 value={instructions.dirty ? tr("草稿") : undefined}
                 action={() => open("项目与全局指令")}
               />
+              {status.projectImport && registered && (
+                <SettingLink
+                  label={tr("项目迁移")}
+                  description={tr(
+                    "从 Claude Code 或 Cursor 导入项目指令和技能",
+                  )}
+                  action={() => open("项目迁移")}
+                />
+              )}
               <SettingLink
                 label={tr("开发环境")}
                 description={tr("管理项目内的环境动作")}
@@ -3939,6 +3959,9 @@ export default function App({
         {modal === "实验选项" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
+        {modal === "项目迁移" && registered && (
+          <ProjectImport key={cwd} cwd={cwd} />
+        )}
         {(modal === "生成项目指令" || modal === "预览项目指令") && (
           <InitGuide
             key={modal + key}

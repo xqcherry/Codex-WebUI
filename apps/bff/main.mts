@@ -9,6 +9,7 @@ import { defaults, defaultsRequest } from "./defaults.mts";
 import { presets, presetRequest } from "./presets.mts";
 import { initGuide, initGuideRequest } from "./init-guide.mts";
 import { login } from "./login.mts";
+import { projectImport, projectImportRequest } from "./project-import.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
 import Fastify from "fastify";
@@ -368,6 +369,30 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  const migrations = new Set<string>();
+  app.post("/api/v1/project-import", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    if (!native.state().projectImport)
+      throw new Problem("当前 CLI 不支持项目迁移");
+    const a = projectImportRequest.parse(r.body);
+    if (migrations.has(a.cwd) || migrations.size >= 2)
+      throw new Problem("已有迁移正在处理，请稍后再试");
+    migrations.add(a.cwd);
+    const owner = session(r);
+    try {
+      return a.op === "apply"
+        ? await gitWrite(a, () =>
+            projectImport(a, () => {
+              if (session(r) !== owner) throw new Problem("配对已失效");
+              if (tasks.using(a.cwd))
+                throw new Problem("请等项目任务结束后再应用迁移");
+            }),
+          )
+        : await projectImport(a);
+    } finally {
+      migrations.delete(a.cwd);
+    }
+  });
   const loggingIn = login(app, native, session, tasks.lockIdleAccount);
   const scheduler = await automations(app, native, tasks);
   app.post("/api/v1/cli-version", async (r) =>

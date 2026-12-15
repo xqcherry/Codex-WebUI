@@ -38,7 +38,7 @@ export const skillRequest = z.discriminatedUnion("op", [
   }),
 ]);
 
-async function bundle(cwd: string, source: string) {
+export async function skillBundle(cwd: string, source: string) {
   const files: { path: string; data: Buffer; mode: number }[] = [];
   let size = 0,
     count = 0;
@@ -146,7 +146,7 @@ export async function manageSkills(
       return { done: true };
     });
   }
-  const { files, markdown, name, digest } = await bundle(cwd, a.source);
+  const { files, markdown, name, digest } = await skillBundle(cwd, a.source);
   if (items.some((s) => s.name === name))
     throw new Problem("同名技能已存在，未覆盖");
   const parent = join(home, "skills"),
