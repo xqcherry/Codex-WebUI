@@ -25,6 +25,9 @@ async function start() {
   ])
     Reflect.deleteProperty(env, k);
   const version = await probe(exe, env);
+  // Only this protocol revision has been verified for collaborationMode.
+  // Stable request, event and approval allowlists remain unchanged.
+  const probeModes = version === "0.177.4";
   const child = spawn(exe, ["app-server", "--stdio"], {
     cwd: home,
     env,
@@ -113,6 +116,7 @@ async function start() {
     const info = await call(
       "initialize",
       {
+        capabilities: probeModes ? { experimentalApi: true } : undefined,
         clientInfo: { name: WEB_ORIGIN, version: "1.5.1" },
       },
       10000,
@@ -126,6 +130,14 @@ async function start() {
     if (info.codexHome !== home)
       throw new SetupProblem("app-server 返回的 CODEX_HOME 不匹配");
     send({ method: "initialized" });
+    const modes = probeModes
+      ? await call("collaborationMode/list", {}, 5000)
+          .then((r) => r?.data)
+          .catch(() => null)
+      : null;
+    const planMode =
+      Array.isArray(modes) &&
+      ["default", "plan"].every((name) => modes.some((m) => m?.mode === name));
     const threads = () =>
       localThreads(home, info.codexHome, {
         read: async (threadId) =>
@@ -142,6 +154,7 @@ async function start() {
       throw new SetupProblem("thread/loaded/list 响应不兼容");
     return {
       version,
+      planMode,
       threads,
       call,
       stop,
@@ -200,8 +213,10 @@ export async function connectNative() {
       online: !!child?.alive(),
       attempt,
       version: child?.version,
+      planMode: !!child?.planMode,
       compatibility: child?.alive()
-        ? "稳定协议、stdio 握手和只读探测通过"
+        ? "稳定协议、stdio 握手和只读探测通过" +
+          (child.planMode ? " · Plan 已探测" : "")
         : fault,
     };
   }

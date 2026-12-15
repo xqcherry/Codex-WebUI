@@ -101,6 +101,8 @@ export function chat(
     threadId: string;
     policy: string;
     sandbox: string;
+    defaultModel: string;
+    defaultEffort?: string;
     expires: number;
   };
   const unsent = new Map<string, Unsent>();
@@ -279,12 +281,18 @@ export function chat(
     ]),
     text: z.string().trim().min(1).max(120000).optional(),
     turnId: z.string().optional(),
-    model: z.string().max(128).optional(),
+    model: z.string().min(1).max(128).optional(),
+    mode: z.enum(["default", "plan"]).optional(),
+    readOnly: z.boolean().optional(),
     // Validate against the installed CLI catalog before allocating a thread.
     effort: z.string().min(1).max(64).optional(),
   });
   async function execute(a: z.infer<typeof schema>, owner: object) {
-    const generation = native.state().generation;
+    const { generation, planMode } = native.state();
+    if ((a.mode || a.readOnly !== undefined) && a.op !== "send")
+      throw new Problem("仅新轮次允许切换模式");
+    if (a.mode === "plan" && !planMode)
+      throw new Problem("本机 CLI 未通过 Plan 模式探测");
     if (a.threadId) await releasing.get(a.threadId);
     const pending = a.retry ? unsent.get(a.retry) : undefined;
     if (
@@ -403,11 +411,16 @@ export function chat(
     let threadId: string,
       sandbox: string,
       policy: string,
-      model = a.model;
+      defaultModel: string,
+      defaultEffort: string | undefined;
     if (pending) {
       threadId = pending.threadId;
       sandbox = pending.sandbox;
       policy = pending.policy;
+      defaultModel = pending.defaultModel;
+      defaultEffort = pending.defaultEffort;
+      if (a.readOnly && sandbox !== "readOnly")
+        throw new Problem("重试线程不是只读沙箱，请改为新建");
       const { thread } = await call("thread/read", { threadId });
       if (
         thread &&
@@ -435,6 +448,7 @@ export function chat(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
           approvalsReviewer: "user",
+          ...(a.readOnly ? { sandbox: "read-only" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
           ...(fork || !t ? NATIVE_CREATION : {}),
@@ -464,7 +478,12 @@ export function chat(
         throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
       }
 
-      model ??= state.model;
+      if (a.readOnly && state.sandbox.type !== "readOnly") {
+        void release(threadId);
+        throw new Problem("CLI 未确认只读沙箱，已停止发送");
+      }
+      defaultModel = state.model;
+      defaultEffort = state.reasoningEffort;
       sandbox = state.sandbox.type;
       const name = approvalName(state.approvalPolicy);
       if (!name) {
@@ -482,12 +501,22 @@ export function chat(
         void release(threadId);
       throw new Problem("服务正在切换或并发已满，请核对线程状态");
     }
+    const model = a.model ?? defaultModel;
+    const effort =
+      a.effort ?? (model === defaultModel ? defaultEffort : undefined);
+    if (planMode && !model) {
+      if (!pending) void release(threadId);
+      throw new Problem("未能核实协作模式使用的模型");
+    }
+    const mode = planMode ? (a.mode ?? "default") : undefined;
     if (a.retry) unsent.delete(a.retry);
     const next = {
       threadId,
       cwd,
       turnId: "",
       items: [],
+      mode,
+      effort,
       model,
       title: t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox,
@@ -499,8 +528,18 @@ export function chat(
         clientUserMessageId: a.key,
         threadId,
         input,
-        model: a.model,
-        effort: a.effort,
+        ...(mode
+          ? {
+              collaborationMode: {
+                mode,
+                settings: {
+                  model,
+                  reasoning_effort: effort ?? null,
+                  developer_instructions: null,
+                },
+              },
+            }
+          : { model: a.model, effort: a.effort }),
       });
       next.turnId = result.turn.id;
       if (runs.has(threadId)) emit("run", next);
@@ -523,6 +562,8 @@ export function chat(
             threadId,
             sandbox,
             policy,
+            defaultModel,
+            defaultEffort,
             expires: Date.now() + 600000,
           });
           return { threadId, retry, failure: e.message };

@@ -39,11 +39,13 @@ test("turn lifecycle and approvals", async (t) => {
   let rejection,
     policy = "on-request",
     sandbox = "readOnly";
-  let nextCursor = null;
+  let nextCursor = null,
+    planMode = false;
+  const started = [];
   const native = {
     retire: async () => calls.push("retire"),
     events,
-    state: () => ({ online: true, generation: 1 }),
+    state: () => ({ online: true, generation: 1, planMode }),
     send: (m) => sent.push(m),
     call: async (method, p) => {
       calls.push(method);
@@ -72,6 +74,7 @@ test("turn lifecycle and approvals", async (t) => {
             })),
           };
         case "thread/start": {
+          started.push(p);
           const thread = {
             id: randomUUID(),
             cwd,
@@ -91,6 +94,8 @@ test("turn lifecycle and approvals", async (t) => {
           threads.set(thread.id, thread);
           return {
             thread,
+            model: "custom",
+            reasoningEffort: "medium",
             approvalPolicy: policy,
             approvalsReviewer: p.approvalsReviewer,
             sandbox: { type: sandbox },
@@ -99,6 +104,8 @@ test("turn lifecycle and approvals", async (t) => {
         case "thread/resume":
           return {
             thread: threads.get(p.threadId),
+            model: "custom",
+            reasoningEffort: "medium",
             approvalsReviewer: p.approvalsReviewer,
             approvalPolicy: policy,
             sandbox: { type: sandbox },
@@ -290,6 +297,67 @@ test("turn lifecycle and approvals", async (t) => {
       assert.equal(count("turn/steer"), 1);
       rejection = undefined;
       finish(threadId);
+    },
+  );
+  await t.test(
+    "mode gate, readonly verification and explicit Plan exit",
+    async () => {
+      const before = count("turn/start");
+      assert.equal(
+        (await post("action", { ...message(), mode: "plan" })).statusCode,
+        409,
+      );
+      planMode = true;
+      sandbox = "workspaceWrite";
+      assert.equal(
+        (await post("action", { ...message(), readOnly: true })).statusCode,
+        409,
+      );
+      assert.equal(started.at(-1).sandbox, "read-only");
+      assert.equal(count("turn/start"), before);
+      sandbox = "readOnly";
+      const r = await post("action", {
+        ...message(),
+        mode: "plan",
+        readOnly: true,
+        effort: "ultra",
+      });
+      assert.equal(r.statusCode, 200, r.body);
+      const { threadId } = r.json();
+      assert.deepEqual(turnParams.at(-1).collaborationMode, {
+        mode: "plan",
+        settings: {
+          model: "custom",
+          reasoning_effort: "ultra",
+          developer_instructions: null,
+        },
+      });
+      assert.equal(
+        (
+          await post("action", {
+            ...message(),
+            op: "steer",
+            threadId,
+            turnId,
+            mode: "default",
+          })
+        ).statusCode,
+        409,
+      );
+      finish(threadId);
+      const normal = await post("action", {
+        ...message(),
+        threadId,
+        mode: "default",
+      });
+      assert.equal(normal.statusCode, 200, normal.body);
+      assert.equal(turnParams.at(-1).collaborationMode.mode, "default");
+      assert.equal(
+        turnParams.at(-1).collaborationMode.settings.reasoning_effort,
+        "medium",
+      );
+      finish(threadId);
+      planMode = false;
     },
   );
   await t.test(
