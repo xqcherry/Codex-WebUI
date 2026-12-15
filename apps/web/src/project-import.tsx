@@ -44,9 +44,11 @@ type Outcome = { key: string; target: string; done: boolean; error?: string };
 export function ProjectImport({
   cwd,
   openHooks,
+  openPlugins,
 }: {
   cwd: string;
   openHooks: () => void;
+  openPlugins: () => void;
 }) {
   const { t: tr } = useLocale();
   const [source, changeSource] = useState<Source>("claude-code");
@@ -328,6 +330,9 @@ export function ProjectImport({
       )}
       {busy && <p role="status">{tr("正在核对迁移项…")}</p>}
       {error && <p role="alert">{tr(error)}</p>}
+      <button disabled={busy} onClick={openPlugins}>
+        {tr("用户插件迁移")}
+      </button>
     </section>
   );
 }

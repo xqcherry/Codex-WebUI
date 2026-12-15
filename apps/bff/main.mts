@@ -10,6 +10,7 @@ import { presets, presetRequest } from "./presets.mts";
 import { initGuide, initGuideRequest } from "./init-guide.mts";
 import { login } from "./login.mts";
 import { projectImport, projectImportRequest } from "./project-import.mts";
+import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
 import Fastify from "fastify";
@@ -379,6 +380,17 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  app.post("/api/v1/plugin-import", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const owner = session(r);
+    return pluginImport(native, pluginImportRequest.parse(r.body), () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+      return tasks.lockIdleAccount(
+        "请等任务和待处理请求结束后再迁移插件",
+        "正在迁移用户级插件",
+      );
+    });
+  });
   const migrations = new Set<string>();
   app.post("/api/v1/project-import", async (r, res) => {
     res.header("Cache-Control", "no-store");

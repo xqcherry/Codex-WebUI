@@ -28,6 +28,7 @@
 | 临时旁问 | `/side` / `/btw` → 原生临时 `thread/fork` → 独立问题、追问和停止 | 沿用原生来源上下文但加旁问边界；支持附件、返回主对话再打开。临时会话不落盘，不发送主输入区未提交内容 |
 | 已保存旁问 | `/side` → 已保存旁问；`thread/fork.attachToSource`、`thread/list.attachedToThreadId`、原生分页与恢复 | 原生侧聊独立保存、刷新续聊，不进入普通会话列表；仅在验证主线程关系和旁问检查点后操作，确认后只删除所选旁问 |
 | 项目迁移 | `/import`、设置 → 项目迁移；`externalAgentConfig/detect`、`externalAgentConfig/import` | 隔离 CLI 转换 Claude Code / Cursor 项目指令、技能、命令、子代理和 Hooks；项目设置及 MCP 仅补缺失值并保留注释。迁移预览隐藏凭据，MCP 默认停用；Hooks 按事件导入，保留现有目标，CLI 回读校验仍未信任 |
+| 用户插件迁移 | 设置 → 技能与扩展 → 用户插件迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`plugin/installed` | 从 Claude Code / Cursor 用户目录扫描，逐个预览市场及安装位置，明确确认安装并启用；不接受项目插件来源，原生结果及已安装状态均须核对。未覆盖一般市场搜索、任意插件安装和卸载 |
 | 子代理 | `/subagents`、会话菜单；按父线程查询原生后代和历史 | 已验证层级导航、只读追问、停止自发轮次及重启恢复。子代理不进入普通会话列表，校验父链、项目和本地环境 |
 | 原生后台终端 | 当前会话 `/ps`、`/stop` → `thread/backgroundTerminals/{list,terminate,clean}` | 0.177.4 经过实验协议探测；会话级清单、确认结束及刷新通过。原生清单不提供历史输出，不用独立 PTY 代替 |
 | 自动化和后台任务 | 本地调度并关联原生线程 | 已接入运行记录、收件箱和提醒，重启不重复提交 |

@@ -19,6 +19,7 @@ import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
 import { Recap } from "./recap";
 import { ProjectImport } from "./project-import";
+import { PluginImport } from "./plugin-import";
 import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
@@ -2651,6 +2652,13 @@ export default function App({
               description={tr("查看钩子与扩展的启用状态")}
               action={() => open("Hooks 与扩展")}
             />
+            {status.projectImport && (
+              <SettingLink
+                label={tr("用户插件迁移")}
+                description={tr("从 Claude Code 或 Cursor 安装用户级插件")}
+                action={() => open("用户插件迁移")}
+              />
+            )}
             {status.experimentalFeatures && (
               <SettingLink
                 label={tr("实验选项")}
@@ -3956,12 +3964,19 @@ export default function App({
         )}
         {modal === "实验选项" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
+        {modal === "用户插件迁移" && (
+          <PluginImport
+            back={backToSettings}
+            installed={() => M("Hooks 与扩展")}
+          />
+        )}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "项目迁移" && registered && (
           <ProjectImport
             key={cwd}
             cwd={cwd}
             openHooks={() => M("Hooks 与扩展")}
+            openPlugins={() => M("用户插件迁移")}
           />
         )}
         {(modal === "生成项目指令" || modal === "预览项目指令") && (

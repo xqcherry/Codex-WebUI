@@ -1,4 +1,33 @@
 export const english: Readonly<Record<string, string>> = {
+  用户插件迁移: "User plugin migration",
+  "从 Claude Code 或 Cursor 安装用户级插件":
+    "Install user plugins from Claude Code or Cursor",
+  "从用户目录发现插件。此操作安装到当前 Codex 用户，不读取项目插件配置。":
+    "Find plugins in your home directory. Installation applies to your Codex user, not to the current project.",
+  扫描用户插件: "Scan user plugins",
+  "没有可迁移的用户插件。": "No user plugins are available to migrate.",
+  插件安装预览: "Plugin installation preview",
+  安装到: "Install into",
+  "CLI 将从此市场安装并启用所选插件，可能需要联网，也会影响其他项目。":
+    "The CLI will install and enable this plugin from its marketplace. This may require a network connection and also affects other projects.",
+  确认安装并启用: "Confirm installation and enable",
+  "正在等待本机 CLI…": "Waiting for the local CLI…",
+  "CLI 已确认安装并启用。":
+    "The CLI verified the plugin is installed and enabled.",
+  查看已安装扩展: "View installed extensions",
+  "CLI 未返回可核对的用户级插件清单":
+    "The CLI did not return a verifiable user plugin list",
+  "插件来源或用户配置已变化，请重新扫描和预览":
+    "Plugin source or user configuration changed. Scan and preview again.",
+  "插件迁移结果待核对，请先刷新已安装扩展":
+    "Plugin migration is not yet confirmed. Check installed extensions first.",
+  "CLI 未完成插件安装，请核对市场来源和已安装清单":
+    "The CLI did not finish installation. Check the marketplace source and installed extensions.",
+  "当前 CLI 不支持用户级插件迁移":
+    "This CLI does not support user plugin migration",
+  请等任务和待处理请求结束后再迁移插件:
+    "Wait for tasks and pending requests to finish before migrating plugins",
+  正在迁移用户级插件: "User plugin migration is in progress",
   "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。":
     "Preview the CLI migration before writing to the current project. Existing settings and files are preserved.",
   值已隐藏: "Value hidden",

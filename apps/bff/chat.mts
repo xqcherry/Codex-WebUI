@@ -191,7 +191,7 @@ export function chat(
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
   const recaps = new Map<string, AbortController>();
-  let accountChanging = false;
+  let accountChanging: string | undefined;
   const side = sideQuestions(
     app,
     native,
@@ -212,7 +212,7 @@ export function chat(
     if (draining || !native.state().online)
       throw new Problem("本机服务暂停接收任务");
     const source = await visible(query.threadId);
-    if (accountChanging) throw new Problem("正在退出 Codex 账号");
+    if (accountChanging) throw new Problem(accountChanging);
     if (source.cwd !== query.cwd) throw new Problem("线程目录不符");
     if (busy.has(source.id) || runs.has(source.id))
       throw new Problem("请等当前轮次结束后再生成摘要");
@@ -1698,7 +1698,7 @@ export function chat(
         throw new Problem("请求键冲突");
       return old.result;
     }
-    if (accountChanging) throw new Problem("正在退出 Codex 账号");
+    if (accountChanging) throw new Problem(accountChanging);
     const k = a.threadId || a.approvedPlan?.threadId || a.key;
     if (busy.has(k)) throw new Problem("当前操作尚未完成");
     busy.add(k);
@@ -1740,12 +1740,14 @@ export function chat(
     );
   }
   return {
-    lockIdleAccount() {
-      if (!native.state().online || !canReload())
-        throw new Problem("请等任务和待处理请求结束后再退出 Codex 账号");
-      accountChanging = true;
+    lockIdleAccount(
+      busy = "请等任务和待处理请求结束后再退出 Codex 账号",
+      running = "正在退出 Codex 账号",
+    ) {
+      if (!native.state().online || !canReload()) throw new Problem(busy);
+      accountChanging = running;
       return () => {
-        accountChanging = false;
+        accountChanging = undefined;
       };
     },
     async scheduled(

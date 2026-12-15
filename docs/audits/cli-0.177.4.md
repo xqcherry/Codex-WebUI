@@ -30,7 +30,7 @@
 | `/goal` | 已验证 | /goal；tests/goals-browser.mjs | thread/goal/get、set、clear 及更新通知；模型为本地响应夹具 |
 | `/hooks` | 部分实现 | /hooks、设置 → Hooks 与扩展；tests/extensions-browser.mjs、tests/project-hooks-import-browser.mjs | 原生清单、详情及启停；项目 `.codex/hooks.json` 中的非托管条目可核对当前命令、确认或撤销原生哈希信任。其他位置的信任管理待核对 |
 | `/ide` | 未实现 | 文件及选区可从 WebUI 发送 | 没有 IDE 会话和打开文件上下文桥接 |
-| `/import` | 部分实现 | /import、设置 → 项目迁移；tests/project-import-browser.mjs、tests/project-command-import-browser.mjs、tests/project-settings-import-browser.mjs、tests/project-hooks-import-browser.mjs | 当前项目的指令、技能、命令、子代理、设置、MCP 与 Hooks；隔离原生转换、脱敏预览和冲突保护，MCP 默认停用，Hooks 默认不受信任。插件、记忆、会话及用户目录待逐项核对 |
+| `/import` | 部分实现 | /import、设置 → 项目迁移；技能与扩展 → 用户插件迁移；tests/project-import-browser.mjs、tests/project-command-import-browser.mjs、tests/project-settings-import-browser.mjs、tests/project-hooks-import-browser.mjs、tests/plugin-import-browser.mjs | 当前项目的指令、技能、命令、子代理、设置、MCP 与 Hooks；隔离原生转换、脱敏预览和冲突保护，MCP 默认停用，Hooks 默认不受信任。插件单独走 CLI 用户级迁移；其他用户级设置、记忆、会话待核对 |
 | `/init` | 已验证 | /init、草稿预览、项目指令；tests/init-guide-browser.mjs、tests/instructions-browser.mjs | 原生 CLI 启动独立只读生成；复核原生历史后仅创建缺失的 AGENTS.md，已有文件在启动前跳过，预览后并发创建也不覆盖 |
 | `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
 | `/logout` | 已验证 | /logout、设置 → 账号与模型；tests/logout-browser.mjs | 确认后调用 account/logout，再以 account/read 核对；拒绝进行中任务，保留 WebUI 配对和历史。TUI 退出进程，WebUI 保持可浏览，不把锁定 WebUI 当成退出账号 |
@@ -42,7 +42,7 @@
 | `/permissions` | 已验证 | /permissions、输入区、默认权限设置；tests/modes.mjs、tests/defaults-browser.mjs | 原生 profile、审批者及 granular 策略回读；WebUI 权限命令预设仍需逐对话确认 |
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
 | `/plan` | 已验证 | /plan、模式面板、计划确认；tests/modes.mjs、tests/plan-command-browser.mjs、tests/plan-approval-browser.mjs | 支持切换、内联提交和附件；确认后由原生协议在同项目新会话实施，不复制原会话历史 |
-| `/plugins` | 部分实现 | /plugins、Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
+| `/plugins` | 部分实现 | /plugins、Hooks 与扩展、用户插件迁移；tests/extensions-browser.mjs、tests/plugin-import-browser.mjs | 已安装清单、本地启停、从 Claude Code / Cursor 用户目录逐个迁移安装；通用商城搜索、浏览安装、卸载及分享待补 |
 | `/presets` | 部分实现 | /presets、侧栏；tests/presets-browser.mjs | 原生 `tui.presets.0–9` 用户槽位增删改、数字调用和互通已验；提示词与已支持的 WebUI 斜杠命令分别进入既有链路，保留草稿。已支持从当前模型、推理强度、档位与权限设置生成；权限预设经确认后回读完整策略。终端标题和状态行属于 TUI，其他尚无 WebUI 入口的原生命令仍不可调用 |
 | `/ps` | 部分实现 | /ps、会话菜单；tests/background-terminals-browser.mjs | 原生清单已接；只显示当前回合已收到的输出，清单协议本身不返回历史输出 |
 | `/pwd` | 已验证 | /pwd、/cwd、会话项目路径；tests/modes.mjs | 从已选线程或项目读取，不发模型请求 |
