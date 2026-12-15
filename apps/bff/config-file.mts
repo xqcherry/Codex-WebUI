@@ -1,0 +1,207 @@
+import { constants as fs } from "node:fs";
+import { open, mkdir, rename, unlink, realpath } from "node:fs/promises";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { parse } from "smol-toml";
+import { hash, home, secret } from "./runtime.mts";
+import { Problem } from "./native.mts";
+import { authorized } from "./projects.mts";
+
+const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
+const changed = () => new Problem("配置已变化，请重新读取后确认");
+const limit = 1024 * 1024;
+const digest = (s: string | null) => hash(JSON.stringify(s));
+async function read(path: string, max = limit) {
+  const fd = await open(
+    path,
+    fs.O_RDONLY | fs.O_NOFOLLOW | fs.O_NONBLOCK,
+  ).catch((e) => {
+    if (missing(e)) return null;
+    throw new Problem("配置路径异常，请检查链接和权限");
+  });
+  if (!fd) return null;
+  try {
+    const st = await fd.stat();
+    if (
+      !st.isFile() ||
+      st.uid !== process.getuid!() ||
+      st.nlink !== 1 ||
+      st.mode & 0o022 ||
+      st.size > max
+    )
+      throw new Problem("配置文件类型、权限或大小异常");
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      await fd.readFile(),
+    );
+  } finally {
+    await fd.close();
+  }
+}
+async function write(path: string, body: string | null, prior: string | null) {
+  if (body === null) {
+    if ((await read(path, 8 * limit)) !== prior) throw changed();
+    await unlink(path);
+    return;
+  }
+  const temp = path + "." + secret();
+  const fd = await open(temp, "wx", 0o600);
+  try {
+    await fd.writeFile(body);
+    await fd.sync();
+    if ((await read(path, 8 * limit)) !== prior) throw changed();
+    await rename(temp, path);
+  } finally {
+    await fd.close();
+    await unlink(temp).catch(() => {});
+  }
+}
+
+export function documentOf(body: string | null) {
+  try {
+    return parse(body ?? "", { integersAsBigInt: true, maxDepth: 64 });
+  } catch {
+    throw new Problem("配置 TOML 无法完整校验，已保留原件");
+  }
+}
+// Only edit simple scalar assignments. A look-alike inside a multiline string,
+// nested table or comment must not change the parsed document.
+export function replaceFields(
+  body: string | null,
+  edits: Record<string, string>,
+) {
+  let text = body ?? "";
+  const expected = documentOf(body);
+  for (const [key, value] of Object.entries(edits)) {
+    if (!/^[a-z_]+$/.test(key)) throw new Problem("配置项无效");
+    const literal = JSON.stringify(value);
+    if (Object.hasOwn(expected, key)) {
+      const line = new RegExp(
+        '^([ \\t]*(?:"' +
+          key +
+          "\"|'" +
+          key +
+          "'|" +
+          key +
+          ")[ \\t]*=[ \\t]*)(?:\"[^\"\\\\\\r\\n]*\"|'[^'\\r\\n]*')([ \\t]*(?:#[^\\r\\n]*)?\\r?)$",
+        "m",
+      );
+      text = text.replace(line, (_, start, end) => start + literal + end);
+    } else
+      text =
+        key + " = " + literal + (text.includes("\r\n") ? "\r\n" : "\n") + text;
+    expected[key] = value;
+  }
+  if (
+    Buffer.byteLength(text) > limit ||
+    !isDeepStrictEqual(expected, documentOf(text))
+  )
+    throw new Problem("配置包含复杂赋值，未修改原件");
+  return text;
+}
+
+let writing = false;
+export async function exclusiveConfig<T>(run: () => Promise<T>) {
+  if (writing) throw new Problem("正在更新配置，请稍后重试");
+  writing = true;
+  try {
+    return await run();
+  } finally {
+    writing = false;
+  }
+}
+
+export async function configFile(cwd?: string) {
+  const folder = cwd ? join(await authorized(cwd), ".codex") : home;
+  const path = join(folder, "config.toml");
+  const backup = join(home, ".config-backup-" + hash(path) + ".bak");
+  async function directory() {
+    if (cwd) await authorized(cwd);
+    const dir = await open(
+      folder,
+      fs.O_RDONLY | fs.O_DIRECTORY | fs.O_NOFOLLOW,
+    ).catch((e) => {
+      if (missing(e)) return null;
+      throw new Problem("配置目录不能是链接");
+    });
+    if (!dir) return null;
+    try {
+      const st = await dir.stat();
+      if (
+        st.uid !== process.getuid!() ||
+        st.mode & 0o002 ||
+        (await realpath("/proc/self/fd/" + dir.fd)) !== folder
+      )
+        throw new Problem("配置目录权限或路径异常");
+      return dir;
+    } catch (e) {
+      await dir.close();
+      throw e;
+    }
+  }
+  const file = (fd: number) => "/proc/self/fd/" + fd + "/config.toml";
+  const dir = await directory();
+  const original = dir
+    ? await read(file(dir.fd)).finally(() => dir.close())
+    : null;
+  const saved = await read(backup, 8 * limit);
+  let previous: string | null | undefined;
+  if (saved) {
+    const b = JSON.parse(saved);
+    if (
+      b.path === path &&
+      b.after === digest(original) &&
+      (typeof b.before === "string" || b.before === null)
+    )
+      previous = b.before;
+  }
+  async function commit(next: string | null, verify: () => Promise<void>) {
+    if (original === next) throw new Problem("配置没有变化");
+    if (cwd) {
+      await authorized(cwd);
+      await mkdir(folder, { mode: 0o700 }).catch((e) => {
+        if (e.code !== "EEXIST") throw e;
+      });
+    }
+    const handle = await directory();
+    if (!handle) throw changed();
+    const target = file(handle.fd);
+    try {
+      if ((await read(target)) !== original) throw changed();
+      await write(
+        backup,
+        JSON.stringify({ path, before: original, after: digest(next) }),
+        saved,
+      );
+      await write(target, next, original);
+      try {
+        await handle.sync();
+        await verify();
+        if ((await read(target)) !== next) throw changed();
+      } catch {
+        try {
+          await write(target, original, next);
+          await handle.sync();
+          await write(
+            backup,
+            saved,
+            JSON.stringify({ path, before: original, after: digest(next) }),
+          );
+        } catch {
+          throw new Problem("配置核对失败且文件已变化，请检查原件和备份");
+        }
+        throw new Problem(
+          "原生配置未生效，已恢复原件。请核对项目受信状态、配置优先级和策略。",
+        );
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+  return {
+    path,
+    original,
+    previous,
+    commit,
+    version: hash(JSON.stringify([path, original, saved])),
+  };
+}
