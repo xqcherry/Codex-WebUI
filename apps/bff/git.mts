@@ -38,6 +38,7 @@ export type Transport = {
 };
 type Options = {
   configOnly?: boolean;
+  stashPush?: boolean;
   stage?: string;
   write?: "refs" | "tree";
   transport?: Transport;
@@ -45,7 +46,7 @@ type Options = {
 export async function readGit(
   cwd: string,
   args: string[],
-  { configOnly, stage, write, transport }: Options = {},
+  { configOnly, stage, write, transport, stashPush }: Options = {},
 ) {
   await authorized(cwd);
   const root = await open(cwd, f.O_DIRECTORY | f.O_NOFOLLOW);
@@ -160,7 +161,9 @@ export async function readGit(
             "/usr/bin/git",
             "--no-pager",
             "--no-optional-locks",
-            "--literal-pathspecs",
+            // stash push -u uses the internal :/ pathspec to clean saved files.
+            // No user pathspecs are accepted for this one command.
+            ...(stashPush ? [] : ["--literal-pathspecs"]),
             "-c",
             "core.fsmonitor=false",
             "-c",
@@ -183,6 +186,8 @@ export async function readGit(
               GIT_TERMINAL_PROMPT: "0",
               GIT_ALLOW_PROTOCOL: transport?.protocol ?? "",
               GIT_NO_REPLACE_OBJECTS: "1",
+              GIT_EDITOR: "/usr/bin/true",
+              GIT_SEQUENCE_EDITOR: "/usr/bin/true",
               LC_ALL: "C",
               ...(ssh
                 ? {

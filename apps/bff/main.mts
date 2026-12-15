@@ -56,6 +56,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     historyRequest,
   } = await import("./branches.mts");
   const { settings } = await import("./settings.mts");
+  const { workflow, flowRequest, operate } = await import("./workflow.mts");
   const { remoteList, syncRequest, syncRemote } = await import("./remote.mts");
   const {
     git,
@@ -183,7 +184,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/models", async () => catalog(native));
   app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body)));
   app.post("/api/v1/files/edit", { bodyLimit: 7 * 1024 * 1024 }, async (r) =>
-    editFile(editRequest.parse(r.body)),
+    gitWrite(editRequest.parse(r.body), editFile),
   );
   app.post("/api/v1/files/search", async (r, reply) =>
     findFiles(searchRequest.parse(r.body), () => reply.raw.destroyed),
@@ -202,6 +203,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       writes.delete(input.cwd);
     }
   }
+  app.post("/api/v1/git/workflow", async (r) =>
+    workflow(z.strictObject({ cwd }).parse(r.body).cwd),
+  );
+  app.post("/api/v1/git/operation", { bodyLimit: 7 * 1024 * 1024 }, async (r) =>
+    gitWrite(flowRequest.parse(r.body), operate),
+  );
   app.post("/api/v1/git/branches", async (r) =>
     branches(z.strictObject({ cwd }).parse(r.body).cwd),
   );
