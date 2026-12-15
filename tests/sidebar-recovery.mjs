@@ -1,0 +1,36 @@
+import { localBrowser } from "./local-browser.mjs";
+import assert from "node:assert/strict";
+
+await localBrowser(async ({ page, l, click, cwd }) => {
+  const nav = l('aside[data-panel="left"] nav');
+  const folder = nav.locator(".folder button[aria-expanded]").first();
+  await folder.waitFor();
+  const draft = page.getByLabel("消息", { exact: true });
+  await draft.fill("未提交的工作");
+  const failed = (route) => route.abort();
+  for (const [api, label] of [
+    ["list", "对话列表未能更新"],
+    ["projects", "项目列表未能更新"],
+  ]) {
+    const endpoint = "**/api/v1/" + api;
+    await page.route(endpoint, failed);
+    await click("刷新");
+    await nav.getByText(label).waitFor();
+    assert.equal(await folder.getAttribute("title"), cwd);
+    await page.unroute(endpoint, failed);
+    await nav.getByRole("button", { name: "重新加载" }).click();
+    await nav.locator(".nav-state").waitFor({ state: "detached" });
+    assert.equal(await draft.inputValue(), "未提交的工作");
+  }
+  await page.getByRole("button", { name: "已归档", exact: true }).click();
+  await nav.getByText("暂无已归档对话").waitFor();
+  await page.getByRole("button", { name: "返回最近对话" }).click();
+  await click("变更");
+  await page.getByText("暂无对话变更").waitFor();
+  await page.getByRole("button", { name: "查看工作区 Git 变更" }).click();
+  await l(".panel-state").waitFor({ state: "detached" });
+  assert.equal(await draft.inputValue(), "未提交的工作");
+  console.log(
+    "sidebar retained project and draft through list and project errors, archive and changes OK",
+  );
+});

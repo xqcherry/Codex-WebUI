@@ -135,6 +135,11 @@ export default function App({
   const [shell, showShell] = useState(false);
   const [status, connection] = useState<any>({});
   const [tab, setTab] = useState("本轮变更");
+  type FetchState = "loading" | "ready" | "error";
+  const [projectsState, setProjectsState] = useState<FetchState>("loading");
+  const [threadsState, setThreadsState] = useState<FetchState>("loading");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [projectRevision, refreshProjects] = useState(0);
   const [projects, P] = useState<Project[]>([]),
     [list, L] = useState<Thread[]>([]),
     [jump, showJump] = useState(false),
@@ -473,6 +478,7 @@ export default function App({
   }
   async function more(after?: string) {
     const n = ++page.current;
+    setLoadingMore(!!after);
     const rows: Thread[] = [];
     let next = after;
     try {
@@ -504,11 +510,17 @@ export default function App({
             ),
       );
       C(next || "");
+      setThreadsState("ready");
     } catch (e) {
-      if (page.current === n) fail(e as Error);
+      if (page.current !== n) return;
+      if (after) fail(e as Error);
+      else setThreadsState("error");
+    } finally {
+      if (page.current === n) setLoadingMore(false);
     }
   }
   useEffect(() => {
+    setThreadsState("loading");
     depth.current = 1;
     L([]);
     C("");
@@ -524,13 +536,18 @@ export default function App({
     let active = true;
     post("projects")
       .then((p) => {
-        if (active) P(p);
+        if (active) {
+          P(p);
+          setProjectsState("ready");
+        }
       })
-      .catch(fail);
+      .catch(() => {
+        if (active) setProjectsState("error");
+      });
     return () => {
       active = false;
     };
-  }, [refresh]);
+  }, [refresh, projectRevision]);
 
   useEffect(() => {
     function capabilities() {
@@ -576,7 +593,7 @@ export default function App({
         scheduleRefresh((n) => n + 1);
       }
       if (type === "account") capabilities();
-      if (type === "projects") post("projects").then(P).catch(fail);
+      if (type === "projects") refreshProjects((n) => n + 1);
       if (type === "state") {
         connection(p);
         if (!p.online) {
@@ -1583,6 +1600,43 @@ export default function App({
             </div>
           )}
           <nav key={currentPage + ":" + query}>
+            {projectsState === "error" || threadsState === "error" ? (
+              <div className="nav-state" role="alert">
+                <span>
+                  {projectsState === "error" && threadsState === "error"
+                    ? "项目和对话未能更新"
+                    : projectsState === "error"
+                      ? "项目列表未能更新"
+                      : "对话列表未能更新"}
+                </span>
+                <button
+                  onClick={() => {
+                    if (projectsState === "error") setProjectsState("loading");
+                    if (threadsState === "error") setThreadsState("loading");
+                    reload();
+                  }}
+                >
+                  <RefreshCw />
+                  重新加载
+                </button>
+              </div>
+            ) : projectsState === "loading" || threadsState === "loading" ? (
+              <div className="nav-state" role="status">
+                正在读取项目和对话…
+              </div>
+            ) : archive && !list.length && !cursor ? (
+              <div className="nav-state" role="status">
+                暂无已归档对话
+              </div>
+            ) : !paths.length && !cursor ? (
+              <div className="nav-state">
+                <span>添加项目后，可以在这里查看和继续对话。</span>
+                <button onClick={add}>
+                  <FolderPlus />
+                  选择本机目录
+                </button>
+              </div>
+            ) : null}
             {!matched.length && query && (
               <small role="status">没有匹配的项目</small>
             )}
@@ -1629,7 +1683,11 @@ export default function App({
                   {expanded.has(path) && groups.get(path)?.map(row)}
                 </section>
               ))}
-            {cursor && <button onClick={() => more(cursor)}>加载更多</button>}
+            {cursor && (
+              <button disabled={loadingMore} onClick={() => more(cursor)}>
+                {loadingMore ? "正在加载…" : "加载更多"}
+              </button>
+            )}
           </nav>
           <button onClick={() => A(!archive)}>
             <Archive />
@@ -2265,7 +2323,22 @@ export default function App({
             ) : run?.diff ? (
               <Diff text={run.diff} />
             ) : !changes.length ? (
-              <small>本轮未报告文件变更</small>
+              <div className="panel-state" role="status">
+                <GitFork />
+                <strong>
+                  {id || run ? "本轮未报告文件变更" : "暂无对话变更"}
+                </strong>
+                <span>
+                  {id || run
+                    ? "这里仅显示本轮任务产生的变更。"
+                    : "开始任务或打开已有对话后，可在这里查看本轮修改。"}
+                </span>
+                {registered && (
+                  <button onClick={() => setTab("Git")}>
+                    查看工作区 Git 变更
+                  </button>
+                )}
+              </div>
             ) : (
               changes.map((i: any) => <Item key={i.id} item={i} />)
             )}

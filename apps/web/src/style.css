@@ -2191,3 +2191,36 @@ dialog [id^="settings-"] {
   font-size: 18px;
 }
 form details { margin-bottom: 14px; font-size: var(--nav-size); }
+
+.nav-state,
+.panel-state {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  color: var(--muted);
+  font-size: var(--nav-size);
+  line-height: var(--nav-leading);
+  overflow-wrap: anywhere;
+}
+.nav-state button,
+.panel-state button {
+  justify-self: start;
+  color: var(--accent);
+  padding-inline: 0.5em;
+}
+.nav-state[role="alert"] span {
+  color: var(--danger);
+}
+.panel-state {
+  margin: 12vh auto 0;
+  max-width: 260px;
+  justify-items: center;
+  text-align: center;
+}
+.panel-state strong {
+  color: var(--fg);
+  font-weight: 550;
+}
+.panel-state button {
+  justify-self: center;
+}
