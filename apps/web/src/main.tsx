@@ -86,6 +86,7 @@ import {
 } from "./api";
 import { Item, Request, Diff } from "./messages";
 import { CopyButton } from "./code";
+import { useReferences, pathReference } from "./references";
 import { useSlash, type AppCommand } from "./slash";
 import "./style.css";
 function Gate() {
@@ -440,11 +441,23 @@ function App({
     follow.current = !reading.current;
     if (narrow) S(false);
   }
-  function insertText(value: string) {
+  const inlineCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const pos = inlineCaret.current;
+    if (pos === null) return;
+    inlineCaret.current = null;
+    editor.current?.focus({ preventScroll: true });
+    editor.current?.setSelectionRange(pos, pos);
+  });
+  function insertText(value: string, inline = false) {
     const [start, end] = carets.current.get(key) ?? [text.length, text.length];
     const pos = Math.min(start, text.length) + value.length;
     edit(text.slice(0, start) + value + text.slice(end));
     carets.current.set(key, [pos, pos]);
+    if (inline) {
+      inlineCaret.current = pos;
+      return;
+    }
     M("");
     if (narrow) S(false);
     if (overlay) T(false);
@@ -458,12 +471,7 @@ function App({
   function reference(path: string) {
     const start = carets.current.get(key)?.[0] ?? text.length;
     const gap = start > 0 && !/\s$/.test(text.slice(0, start)) ? " " : "";
-    insertText(
-      gap +
-        "@" +
-        (/^[\p{L}\p{N}_./-]+$/u.test(path) ? path : JSON.stringify(path)) +
-        " ",
-    );
+    insertText(gap + pathReference(path));
   }
   function edit(v: string) {
     B((old) => ({ ...old, [key]: v }));
@@ -1175,7 +1183,19 @@ function App({
     match.run();
   });
   const slash = useSlash(text, key, actions, () => edit(""));
+  const refs = useReferences(
+    key,
+    cwd,
+    text,
+    registered && !busy && !slash.reserved && !modal,
+    (start, end, value, skill) => {
+      carets.current.set(key, [start, end]);
+      if (skill) update({ ...extras, skill });
+      insertText(value, true);
+    },
+  );
   const sendBlock =
+    (refs.menu && "请先选择补全项或按 Esc 关闭") ||
     (slash.reserved && "请选择命令或修改草稿") ||
     (unknown && "请先核对上次发送回执") ||
     (external && "当前只读，请核对线程状态") ||
@@ -1651,14 +1671,22 @@ function App({
                 }}
               >
                 {slash.menu}
+                {refs.menu}
                 <Chips {...{ extras, update, busy }} />
                 <textarea
                   ref={editor}
-                  aria-controls={slash.selected ? "slash-list" : undefined}
+                  aria-controls={
+                    slash.selected
+                      ? "slash-list"
+                      : refs.selected
+                        ? "references"
+                        : undefined
+                  }
                   aria-autocomplete="list"
-                  aria-activedescendant={slash.selected}
+                  aria-activedescendant={slash.selected ?? refs.selected}
                   onSelect={(e) => {
                     const input = e.currentTarget;
+                    refs.track(input);
                     carets.current.set(key, [
                       input.selectionStart,
                       input.selectionEnd,
@@ -1688,13 +1716,15 @@ function App({
                   }
                   onChange={(e) => {
                     slash.reset();
+                    refs.track(e.currentTarget);
                     edit(e.target.value);
                   }}
                   onKeyDown={(e) => {
                     if (
                       e.nativeEvent.isComposing ||
                       e.nativeEvent.keyCode === 229 ||
-                      slash.keydown(e)
+                      slash.keydown(e) ||
+                      refs.keyDown(e)
                     )
                       return;
                     if (e.key === "Enter" && !e.shiftKey) {
