@@ -1,3 +1,4 @@
+import { CliVersion } from "./cli-version";
 import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
 import { McpSettings } from "./mcp";
@@ -2220,6 +2221,9 @@ function App({
             </button>
           </form>
         )}
+        {modal === "CLI 版本与更新" && (
+          <CliVersion running={status.version} back={() => M("设置")} />
+        )}
         {modal === "Hooks 与扩展" && (
           <Extensions
             key={cwd}
@@ -2470,6 +2474,7 @@ function App({
               AGENTS.md 指令{instructions.dirty && <small>草稿</small>}
             </button>
             <button onClick={() => M("Hooks 与扩展")}>Hooks 与扩展</button>
+            <button onClick={() => M("CLI 版本与更新")}>CLI 版本与更新</button>
             <strong id="settings-1" tabIndex={-1}>
               外观与通知
             </strong>
