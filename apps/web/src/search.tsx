@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { matchCommands, type AppCommand } from "./slash";
+import { ChoiceMenu } from "./select";
 import { post } from "./api";
 import { Search, Command } from "lucide-react";
 type Hit = {
@@ -148,40 +149,41 @@ export function Finder({
       </label>
       {!commandMode && (
         <footer className="filters">
-          <select
-            aria-label="搜索范围"
+          <ChoiceMenu
+            label="搜索范围"
             value={cwd}
-            onChange={(e) => {
-              D(e.target.value);
+            choices={[
+              ["", "所有项目"],
+              ...paths.map((p): [string, string] => [p, p]),
+            ]}
+            change={(value) => {
+              D(value);
               C(undefined);
             }}
-          >
-            <option value="">所有项目</option>
-            {paths.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-          <select
-            aria-label="更新时间"
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-          >
-            <option value="0">全部时间</option>
-            <option value="1">近 24 小时</option>
-            <option value="7">近 7 天</option>
-            <option value="30">近 30 天</option>
-          </select>
-          <select
-            aria-label="状态筛选"
+          />
+          <ChoiceMenu
+            label="更新时间"
+            value={String(days)}
+            choices={[
+              ["0", "全部时间"],
+              ["1", "近 24 小时"],
+              ["7", "近 7 天"],
+              ["30", "近 30 天"],
+            ]}
+            change={(value) => setDays(Number(value))}
+          />
+          <ChoiceMenu
+            label="状态筛选"
             value={scope}
-            onChange={(e) => setScope(e.target.value)}
-          >
-            <option value="all">全部状态</option>
-            <option value="running">执行中</option>
-            <option value="waiting">待处理</option>
-            <option value="recent">最近打开</option>
-            <option value="starred">已收藏</option>
-          </select>
+            choices={[
+              ["all", "全部状态"],
+              ["running", "执行中"],
+              ["waiting", "待处理"],
+              ["recent", "最近打开"],
+              ["starred", "已收藏"],
+            ]}
+            change={setScope}
+          />
           <button
             aria-pressed={archive}
             className={archive ? "active" : ""}
@@ -236,16 +238,17 @@ export function Finder({
               </small>
             </button>
           ))}
-          {error ||
-            (busy ? (
-              <small role="status">搜索中…</small>
-            ) : next ? (
-              <button onClick={() => C(next)}>
-                已匹配 {visible.length} 条 · 继续搜索
-              </button>
-            ) : (
-              <small>已搜索完毕 · {visible.length} 条</small>
-            ))}
+          {error ? (
+            <div role="alert">{error}</div>
+          ) : busy ? (
+            <small role="status">搜索中…</small>
+          ) : next ? (
+            <button onClick={() => C(next)}>
+              已匹配 {visible.length} 条 · 继续搜索
+            </button>
+          ) : (
+            <small>已搜索完毕 · {visible.length} 条</small>
+          )}
         </>
       )}
     </div>

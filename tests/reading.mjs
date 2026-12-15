@@ -258,24 +258,35 @@ try {
   await page.locator(".favorites .thread").waitFor();
   await page.keyboard.press("Control+k");
   const state = page.getByLabel("状态筛选");
-  await state.selectOption("running");
+  await state.click();
+  await page.keyboard.press("Escape");
+  await page.locator("dialog[open]").waitFor();
+  assert(await state.evaluate((el) => document.activeElement === el));
+  await state.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  assert.equal(await state.innerText(), "执行中");
   await page
     .locator(".finder>button[data-result]")
     .filter({ hasText: "阅读体验" })
     .waitFor();
   assert.equal(await page.locator(".finder>button[data-result]").count(), 1);
-  await state.selectOption("starred");
+  await state.click();
+  await page.getByRole("option", { name: "已收藏" }).click();
   await page
     .locator(".finder>button[data-result]")
     .filter({ hasText: "代码示例" })
     .waitFor();
-  await state.selectOption("recent");
+  await state.click();
+  await page.getByRole("option", { name: "最近打开" }).click();
   assert.match(
     await page.locator(".finder>button[data-result]").first().innerText(),
     /代码示例/,
   );
-  await state.selectOption("all");
-  await page.getByLabel("更新时间").selectOption("1");
+  await state.click();
+  await page.getByRole("option", { name: "全部状态" }).click();
+  await page.getByLabel("更新时间").click();
+  await page.getByRole("option", { name: "近 24 小时" }).click();
   assert.equal(await page.locator(".finder>button[data-result]").count(), 1);
   await page.getByLabel("搜索对话与命令").fill(">提示词");
   await page.keyboard.press("Enter");
