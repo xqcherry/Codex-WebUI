@@ -32,6 +32,33 @@ export async function post(
 }
 export function listen(receive: (type: string, data: any) => void) {
   const controller = new AbortController();
+  // Preserve sequence checks per frame. Merge only text deltas for the same
+  // item between control events, never across a sync, approval or completion.
+  const deltas = new Map<string, any>();
+  let flushTimer: number | undefined;
+  function flush() {
+    clearTimeout(flushTimer);
+    flushTimer = undefined;
+    for (const delta of deltas.values()) receive("delta", delta);
+    deltas.clear();
+  }
+  function deliver(type: string, p: any) {
+    if (type !== "delta") {
+      flush();
+      receive(type, p);
+      return;
+    }
+    if (
+      !["text", "aggregatedOutput"].includes(p?.k) ||
+      typeof p.delta !== "string"
+    )
+      return;
+    const key = JSON.stringify([p.threadId, p.turnId, p.itemId, p.k]);
+    const existing = deltas.get(key);
+    if (existing) existing.delta += p.delta;
+    else deltas.set(key, p);
+    if (flushTimer === undefined) flushTimer = window.setTimeout(flush, 16);
+  }
   let last: { seq: number; generation: string; token: string } | undefined;
   async function connect() {
     while (!controller.signal.aborted) {
@@ -53,6 +80,9 @@ export function listen(receive: (type: string, data: any) => void) {
             if (line.startsWith("data: ")) {
               const e = JSON.parse(line.slice(6));
               if (e.type === "locked") {
+                controller.abort();
+                clearTimeout(flushTimer);
+                deltas.clear();
                 lock();
                 return;
               }
@@ -71,16 +101,21 @@ export function listen(receive: (type: string, data: any) => void) {
                 await reader.cancel();
                 throw Error("重新同步");
               } else last.seq = e.seq;
-              receive(e.type, e.payload);
+              deliver(e.type, e.payload);
             }
         }
       } catch {}
-      receive("offline", null);
+      if (controller.signal.aborted) return;
+      deliver("offline", null);
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
   void connect();
-  return () => controller.abort();
+  return () => {
+    controller.abort();
+    clearTimeout(flushTimer);
+    deltas.clear();
+  };
 }
 
 // On transport loss ask about the original request key; never repeat a write.

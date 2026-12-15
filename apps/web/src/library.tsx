@@ -1,0 +1,283 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Download,
+  ArrowUpRight,
+  Search,
+  FileText,
+  ListChecks,
+  Bug,
+  FileCode2,
+  TestTube2,
+} from "lucide-react";
+import { post } from "./api";
+import type { Turn } from "./timeline";
+
+type Page = {
+  thread: { id: string };
+  turns: Turn[];
+  nextCursor?: string | null;
+};
+type Entry = { key: string; author: string; text: string };
+function messages(turns: Turn[]) {
+  const entries: Entry[] = [];
+  for (const turn of turns) {
+    for (const item of turn.items) {
+      const user = item.type === "userMessage";
+      if (!user && item.type !== "agentMessage" && item.type !== "plan")
+        continue;
+      const text = user
+        ? (item.content ?? [])
+            .map((part) =>
+              part.type === "text" || (!part.type && part.text)
+                ? part.text?.startsWith('\n附件 "')
+                  ? "[文本附件]"
+                  : part.text
+                : "[附件]",
+            )
+            .join("\n")
+        : item.text;
+      if (!text?.trim()) continue;
+      entries.push({
+        key: turn.id + ":" + item.id,
+        author: user ? "我" : item.type === "plan" ? "计划" : "Codex",
+        text,
+      });
+    }
+  }
+  return entries;
+}
+
+// Read only via the normal per-thread authorization route. Refuse an ambiguous
+// snapshot rather than silently exporting a truncated or duplicated history.
+async function collect(
+  threadId: string,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+) {
+  const cursors = new Set<string>();
+  const seen = new Set<string>();
+  const pages: Turn[][] = [];
+  let cursor: string | undefined;
+  do {
+    const page: Page = await post("history", { threadId, cursor }, signal);
+    if (page.thread?.id !== threadId || !Array.isArray(page.turns))
+      throw Error("对话已变化，请重新读取");
+    for (const turn of page.turns) {
+      if (!turn.id || seen.has(turn.id))
+        throw Error("历史分页存在重复，请重新读取");
+      seen.add(turn.id);
+    }
+    pages.push(page.turns);
+    progress(seen.size);
+    if (page.nextCursor == null) break;
+    cursor = page.nextCursor;
+    if (typeof cursor !== "string" || !cursor || cursors.has(cursor))
+      throw Error("历史分页异常，请重试");
+    cursors.add(cursor);
+  } while (!signal.aborted);
+  signal.throwIfAborted();
+  return pages.reverse().flat();
+}
+
+function save(entries: Entry[]) {
+  if (!entries.length) throw Error("没有可导出的正文");
+  const md = entries
+    .map((x) => "## " + x.author + "\n\n" + x.text + "\n")
+    .join("\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([md], { type: "text/markdown;charset=utf-8" }),
+  );
+  link.download = "codex-" + new Date().toISOString().slice(0, 10) + ".md";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+export function Library({
+  history,
+  threadId,
+  exporting,
+  active,
+  go,
+  close,
+}: {
+  history: Page;
+  threadId: string;
+  exporting: boolean;
+  active?: string;
+  go: (key: string, all?: Turn[]) => void;
+  close: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(40);
+  const [all, setAll] = useState<Turn[]>();
+  const [progress, setProgress] = useState<number>();
+  const [error, setError] = useState("");
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  const entries = useMemo(
+    () =>
+      messages(
+        (all ?? history.turns ?? []).filter((t) => t.id !== active),
+      ).reverse(),
+    [all, history.turns, active],
+  );
+  const needle = query.trim().toLowerCase();
+  const matches = useMemo(
+    () =>
+      needle
+        ? entries.filter((e) => e.text.toLowerCase().includes(needle))
+        : entries,
+    [entries, needle],
+  );
+  async function load() {
+    if (abort.current) return;
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    setError("");
+    setProgress(0);
+    try {
+      const rows = await collect(threadId, ctrl.signal, setProgress);
+      ctrl.signal.throwIfAborted();
+      if (exporting) {
+        if (rows.some((t) => t.status === "inProgress"))
+          throw Error("当前轮次尚未结束，请稍后导出");
+        save(messages(rows));
+        close();
+      } else setAll(rows);
+    } catch (e) {
+      if (!ctrl.signal.aborted) setError((e as Error).message);
+    } finally {
+      if (!ctrl.signal.aborted) setProgress(undefined);
+      abort.current = null;
+    }
+  }
+  const more = !all && !!history.nextCursor;
+  return (
+    <div className="library">
+      {exporting ? (
+        <p>
+          下载全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。
+        </p>
+      ) : (
+        <>
+          <label>
+            <Search />
+            <input
+              type="search"
+              aria-label="查找对话正文"
+              placeholder="搜索提问、回复和计划"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setLimit(40);
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.nativeEvent.isComposing &&
+                  matches[0] &&
+                  progress === undefined
+                )
+                  go(matches[0].key, all);
+              }}
+            />
+          </label>
+          <small role="status">
+            {more ? "已加载部分" : "已保存消息"} · {matches.length} 条
+            {active ? " · 不含正在生成的轮次" : ""}
+          </small>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {progress !== undefined ? (
+        <footer>
+          <small role="status">已读取 {progress} 轮…</small>
+          <button onClick={close}>取消</button>
+        </footer>
+      ) : (
+        (exporting || more) && (
+          <button className={exporting ? "solid" : "scan"} onClick={load}>
+            {exporting ? (
+              <>
+                <Download />
+                下载 Markdown
+              </>
+            ) : (
+              "读取全部历史并搜索"
+            )}
+          </button>
+        )
+      )}
+      {!exporting &&
+        matches.slice(0, limit).map((e) => {
+          const i = needle ? e.text.toLowerCase().indexOf(needle) : 0;
+          return (
+            <button
+              className="entry"
+              disabled={progress !== undefined}
+              key={e.key}
+              onClick={() => go(e.key, all)}
+            >
+              <small>{e.author}</small>
+              <span>
+                {i > 22 ? "…" : ""}
+                {e.text.slice(Math.max(0, i - 22), i)}
+                {needle && <mark>{e.text.slice(i, i + needle.length)}</mark>}
+                {e.text.slice(i + needle.length, i + needle.length + 100)}
+              </span>
+              <ArrowUpRight />
+            </button>
+          );
+        })}
+      {!exporting && matches.length > limit && (
+        <button onClick={() => setLimit((n) => n + 40)}>显示更多结果</button>
+      )}
+    </div>
+  );
+}
+
+export function Templates({ insert }: { insert: (text: string) => void }) {
+  return (
+    <section className="templates">
+      <small>插入到光标处，可编辑后再发送</small>
+      {(
+        [
+          [
+            ListChecks,
+            "制定计划",
+            "请先阅读相关实现，梳理目标、约束和验收条件，给出分步计划，暂不修改文件。任务：",
+          ],
+          [
+            FileCode2,
+            "审查变更",
+            "请审查当前代码变更，按严重程度列出具体问题、影响和对应文件位置，并指出缺失的测试。",
+          ],
+          [
+            Bug,
+            "定位故障",
+            "请先复现问题，再分析根因，给出最小修复方案及回归验证步骤。问题现象：",
+          ],
+          [
+            TestTube2,
+            "补齐测试",
+            "请使用项目现有测试框架，为以下功能补充正常路径、边界条件和错误处理测试，并运行验证：",
+          ],
+          [
+            FileText,
+            "整理说明",
+            "请依据实际实现更新使用说明，包含前置条件、示例、常见错误及验证方法。主题：",
+          ],
+        ] as const
+      ).map(([Icon, label, text]) => (
+        <button key={label} onClick={() => insert(text)}>
+          <Icon />
+          <div>
+            <b>{label}</b>
+            <p>{text}</p>
+          </div>
+        </button>
+      ))}
+    </section>
+  );
+}

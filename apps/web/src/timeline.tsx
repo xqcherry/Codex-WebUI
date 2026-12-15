@@ -1,15 +1,25 @@
 import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { Item } from "./messages";
 
-type Turn = {
+export type Turn = {
   id: string;
   status: string;
-  items: Array<{ id: string; type: string; summary?: string[] }>;
+  items: Array<{
+    id: string;
+    type: string;
+    summary?: string[];
+    text?: string;
+    content?: Array<{ type?: string; text?: string }>;
+  }>;
   error?: { message: string };
 };
 type Row = { key: string; item?: Turn["items"][number]; notice?: string };
+export type Reading = { top: number; first?: string; sizes?: VirtualItem[] };
 type View = {
+  seek?: { key: string };
+  reading: RefObject<Reading | undefined>;
+  snapshot: RefObject<(() => VirtualItem[]) | undefined>;
   scroll: RefObject<HTMLDivElement | null>;
   follow: RefObject<boolean>;
 };
@@ -20,9 +30,18 @@ const RowContent = memo(function RowContent({ row }: { row: Row }) {
     <Item item={row.item} />
   );
 });
-function LongHistory({ rows, scroll, follow }: { rows: Row[] } & View) {
+function LongHistory({
+  rows,
+  scroll,
+  follow,
+  reading,
+  snapshot,
+  seek,
+}: { rows: Row[] } & View) {
   const list = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
+    initialMeasurementsCache: reading.current?.sizes,
+    initialOffset: reading.current?.top ?? 0,
     count: rows.length,
     getScrollElement: () => scroll.current,
     getItemKey: (i) => rows[i].key,
@@ -34,7 +53,21 @@ function LongHistory({ rows, scroll, follow }: { rows: Row[] } & View) {
           : 38,
     overscan: 10,
   });
+  useLayoutEffect(() => {
+    snapshot.current = () => virtual.takeSnapshot();
+    return () => {
+      snapshot.current = undefined;
+    };
+  }, [virtual, snapshot]);
   const total = virtual.getTotalSize();
+  const visited = useRef<typeof seek>(undefined);
+  useLayoutEffect(() => {
+    if (!seek || visited.current === seek) return;
+    const index = rows.findIndex((row) => row.key === seek.key);
+    if (index < 0) return;
+    visited.current = seek;
+    virtual.scrollToIndex(index, { align: "center" });
+  }, [seek, rows, virtual]);
   // Virtual sizes are refined after Markdown and highlighted blocks mount.
   useLayoutEffect(() => {
     const el = scroll.current;
@@ -52,6 +85,7 @@ function LongHistory({ rows, scroll, follow }: { rows: Row[] } & View) {
           key={row.key}
           data-index={row.index}
           role="listitem"
+          className={rows[row.index].key === seek?.key ? "located" : undefined}
           aria-posinset={row.index + 1}
           aria-setsize={rows.length}
           ref={virtual.measureElement}
@@ -75,6 +109,9 @@ export const Timeline = memo(function Timeline({
   active,
   scroll,
   follow,
+  reading,
+  snapshot,
+  seek,
 }: { turns?: Turn[]; active?: string } & View) {
   const rows = useMemo(() => {
     const result: Row[] = [];
@@ -95,11 +132,36 @@ export const Timeline = memo(function Timeline({
     }
     return result;
   }, [turns, active]);
-  if (rows.length >= 80) return <LongHistory {...{ rows, scroll, follow }} />;
+  useLayoutEffect(() => {
+    const saved = reading.current;
+    const el = scroll.current;
+    if (!saved || !el || !turns) return;
+    reading.current = undefined;
+    // Older pages may no longer be loaded. Never restore into unrelated rows.
+    if (saved.first !== turns[0]?.id) follow.current = true;
+    el.scrollTop = follow.current ? el.scrollHeight : saved.top;
+  }, [turns, scroll, reading, follow]);
+  useLayoutEffect(() => {
+    if (seek)
+      scroll.current
+        ?.querySelector(".short-history.located")
+        ?.scrollIntoView({ block: "center" });
+  }, [seek, scroll]);
+  if (rows.length >= 80)
+    return (
+      <LongHistory {...{ rows, scroll, follow, reading, snapshot, seek }} />
+    );
   return (
     <>
       {rows.map((row) => (
-        <RowContent key={row.key} row={row} />
+        <div
+          key={row.key}
+          className={
+            row.key === seek?.key ? "short-history located" : "short-history"
+          }
+        >
+          <RowContent row={row} />
+        </div>
       ))}
     </>
   );

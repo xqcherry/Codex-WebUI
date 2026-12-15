@@ -176,42 +176,70 @@ export function Integrations({
       servers: { name: string; status: string }[];
     }>(),
     [err, error] = useState(""),
-    [query, search] = useState("");
+    [query, search] = useState(""),
+    [attempt, retry] = useState(0);
   useEffect(() => {
-    post("integrations", { cwd, threadId: id || undefined })
-      .then(set)
-      .catch((e) => error(e.message));
-  }, [cwd, id]);
-  if (!data) return <p>{err || "正在读取本机配置…"}</p>;
+    const ctrl = new AbortController();
+    set(undefined);
+    error("");
+    post("integrations", { cwd, threadId: id || undefined }, ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted) set(res);
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) error(e.message);
+      });
+    return () => ctrl.abort();
+  }, [cwd, id, attempt]);
+  if (!data)
+    return err ? (
+      <div role="alert">
+        {err}
+        <button onClick={() => retry((n) => n + 1)}>重新读取</button>
+      </div>
+    ) : (
+      <p role="status">正在读取本机配置…</p>
+    );
+  const term = query.trim().toLowerCase();
+  const matches = data.skills.filter((s) =>
+    (s.name + " " + s.description + " " + s.scope).toLowerCase().includes(term),
+  );
+  const servers = data.servers.filter((s) =>
+    s.name.toLowerCase().includes(term),
+  );
   return (
-    <>
-      <h4>MCP 服务</h4>
-      {data.servers.map((s) => (
-        <div key={s.name}>
-          {s.name} · {labels[s.status] || s.status}
-        </div>
-      ))}
-      {!data.servers.length && <small>暂无已知服务</small>}
-      <h4>本地 Skills · {data.skills.length}</h4>
+    <section className="integrations">
       <input
-        placeholder="搜索技能"
+        type="search"
+        aria-label="搜索技能与服务"
+        placeholder="搜索技能、说明或 MCP 服务"
         value={query}
         onChange={(e) => search(e.target.value)}
       />
-      {data.skills
-        .filter((s) =>
-          (s.name + " " + s.description)
-            .toLowerCase()
-            .includes(query.toLowerCase()),
-        )
-        .map((s) => (
-          <button key={s.id} className="skill" onClick={() => select(s)}>
-            <b>
-              {s.name} · {s.scope}
-            </b>
-            {s.description}
-          </button>
-        ))}
-    </>
+      <h4>MCP 服务 · {servers.length}</h4>
+      {servers.map((s) => (
+        <div className="service-row" key={s.name}>
+          <span>{s.name}</span>
+          <small data-state={s.status}>
+            {Object.hasOwn(labels, s.status) ? labels[s.status] : "状态未知"}
+          </small>
+        </div>
+      ))}
+      {!servers.length && (
+        <small>{term ? "没有匹配的服务" : "暂无已知服务"}</small>
+      )}
+      <h4>本地 Skills · {matches.length}</h4>
+      {!matches.length && (
+        <small>{term ? "没有匹配的技能" : "暂无本地技能"}</small>
+      )}
+      {matches.map((s) => (
+        <button key={s.id} className="skill" onClick={() => select(s)}>
+          <b>
+            {s.name} · {s.scope}
+          </b>
+          {s.description}
+        </button>
+      ))}
+    </section>
   );
 }

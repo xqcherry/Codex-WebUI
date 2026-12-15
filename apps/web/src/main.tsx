@@ -1,8 +1,20 @@
-import { Timeline } from "./timeline";
+import { ModelPicker, type Model } from "./models";
+import { Library, Templates } from "./library";
+import {
+  Appearance,
+  TaskList,
+  outcome,
+  type Task,
+  ThreadMenu,
+  Shortcuts,
+  type MenuTarget,
+  type Command,
+} from "./workspace";
+import { Timeline, type Reading } from "./timeline";
 import { AddProject, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
-import { DesktopSettings, notify, useDesktop } from "./desktop";
+import { DesktopSettings, notify, useDesktop, useViewport } from "./desktop";
 import {
   attach,
   Chips,
@@ -14,10 +26,22 @@ import {
 import { Git } from "./git";
 import { Files } from "./files";
 import { useDrawer, usePanels } from "./panels";
-import { useEffect, useState, useRef } from "react";
+import {
+  useMemo,
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useState,
+  useRef,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Lock,
+  SlidersHorizontal,
+  Download,
+  TextSearch,
+  Activity as TaskIcon,
+  BookOpenText,
   Gauge,
   Archive,
   ArrowUp,
@@ -25,7 +49,14 @@ import {
   Folder,
   FolderPlus,
   Monitor,
+  Terminal,
   MoreHorizontal,
+  Minimize2,
+  Pencil,
+  GitFork,
+  MessageSquare,
+  Star,
+  ArchiveRestore,
   PanelLeft,
   PanelRight,
   Search,
@@ -39,8 +70,10 @@ import {
 } from "lucide-react";
 import { post, listen, lock, writeAction } from "./api";
 import { Item, Request, Diff } from "./messages";
+import { CopyButton } from "./code";
 import "./style.css";
 function Gate() {
+  useViewport();
   const [ready, set] = useState<any>(null),
     [error, fail] = useState("");
   function login(data: object) {
@@ -95,10 +128,11 @@ function Gate() {
           type="password"
           name="code"
           required
+          aria-label="一次性配对码"
           placeholder="配对码"
           autoComplete="off"
         />
-        <small>{error}</small>
+        <small role="alert">{error}</small>
         <button className="solid">连接</button>
       </form>
     </div>
@@ -119,6 +153,7 @@ function App({
 }: {
   profile: { username: string; uid: number; widePermissions: boolean };
 }) {
+  const [handoff, reportHandoff] = useState("");
   const [status, connection] = useState<any>({});
   const [tab, setTab] = useState("本轮变更");
   const [projects, P] = useState<Project[]>([]),
@@ -130,16 +165,24 @@ function App({
     [cwd, D] = useState(""),
     [id, I] = useState(""),
     [history, H] = useState<any>({}),
+    [historyFailed, markFailed] = useState(false),
     [drafts, B] = useState<Record<string, string>>({}),
     [runs, R] = useState<Record<string, any>>({}),
     [requests, W] = useState<any[]>([]),
     [connected, N] = useState(false),
     [error, E] = useState(""),
     [busy, U] = useState(false);
-  const [left, S] = useState(innerWidth >= 760),
-    [right, T] = useState(false),
+  const [menu, setMenu] = useState<MenuTarget>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+  const [compact, setCompact] = useState(localStorage.density === "compact");
+  const [focus, setFocus] = useState(false);
+  const [seek, setSeek] = useState<{ key: string }>();
+  const [recent, setRecent] = useState<string[]>([]);
+  const [stars, setStars] = useState<string[]>([]);
+  const [leftOpen, S] = useState(innerWidth >= 760),
+    [rightOpen, T] = useState(false),
     [modal, M] = useState(""),
-    [models, F] = useState<any[]>([]),
+    [models, F] = useState<Model[]>([]),
     [model, G] = useState(""),
     [effort, J] = useState(""),
     [account, K] = useState<any>({}),
@@ -147,9 +190,26 @@ function App({
     [refresh, Z] = useState(0),
     [fold, Y] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
+  const left = leftOpen && !focus,
+    right = rightOpen && !focus;
+  function toggleDensity() {
+    localStorage.density = compact ? "normal" : "compact";
+    setCompact(!compact);
+  }
+  function toggleFocus() {
+    if (narrow) S(false);
+    if (overlay) T(false);
+    setFocus((v) => !v);
+    M("");
+  }
   const { sizes, handle, narrow, overlay, restoreSizes } = usePanels(left);
   const drawer = right && overlay ? "right" : narrow && left ? "left" : null;
   useDrawer(drawer);
+  const lastNarrow = useRef(false);
+  useLayoutEffect(() => {
+    if (narrow && !lastNarrow.current) S(false);
+    lastNarrow.current = narrow;
+  }, [narrow]);
   useEffect(() => {
     if (narrow && left && right) S(false);
   }, [narrow, left, right]);
@@ -175,9 +235,7 @@ function App({
     );
     return () => clearTimeout(t);
   }, [theme, sizes, loaded]);
-  const [finished, setFinished] = useState<{ threadId: string; cwd: string }[]>(
-    [],
-  );
+  const [finished, setFinished] = useState<Task[]>([]);
   const [occupied, setOccupied] = useState<string[]>([]);
   useEffect(() => {
     function acknowledge() {
@@ -189,8 +247,7 @@ function App({
     return () => window.removeEventListener("focus", acknowledge);
   }, [id, finished]);
   useDesktop(requests.length + finished.length);
-  const bottom = useRef<HTMLDivElement>(null),
-    follow = useRef(true),
+  const follow = useRef(true),
     dialog = useRef<HTMLDialogElement>(null),
     page = useRef(0),
     scroll = useRef<HTMLDivElement>(null),
@@ -224,12 +281,40 @@ function App({
     });
   }
   const extras = extraMap[key] ?? {};
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const carets = useRef(new Map<string, [number, number]>());
+  const positions = useRef(new Map<string, Reading>());
+  const reading = useRef<Reading | undefined>(undefined);
+  const snapshot = useRef<(() => NonNullable<Reading["sizes"]>) | undefined>(
+    undefined,
+  );
+  const hasDraft = (k: string) =>
+    !!(drafts[k] || extraMap[k]?.files?.length || extraMap[k]?.skill);
+  useLayoutEffect(() => {
+    const input = editor.current;
+    if (!input) return;
+    const end = input.value.length;
+    input.setSelectionRange(
+      ...(carets.current.get(key) ?? ([end, end] as [number, number])),
+    );
+  }, [key]);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el || !id) return;
+    const observer = new ResizeObserver(() => {
+      if (follow.current && !reading.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [id]);
   function update(v: Extras) {
     setMap((old) => ({ ...old, [key]: v }));
   }
   const fail = (e: Error) => E(e.message),
     reload = () => Z((x) => x + 1);
   function select(path = "", threadId = "") {
+    closeMenu();
     if (!id && !cwd && path && !threadId)
       B((old) => {
         const target = "draft:" + path;
@@ -242,16 +327,65 @@ function App({
         if (!old["draft:"] || old[target]) return old;
         return { ...old, [target]: old["draft:"], "draft:": {} };
       });
+    if (id && id === threadId) {
+      M("");
+      if (narrow) S(false);
+      return;
+    }
+    if (id && scroll.current && history.turns) {
+      const cache = positions.current;
+      cache.delete(id);
+      if (!follow.current) {
+        cache.set(id, {
+          top: scroll.current.scrollTop,
+          first: history.turns[0]?.id,
+          sizes: snapshot.current?.(),
+        });
+        if (cache.size > 20) cache.delete(cache.keys().next().value!);
+      }
+    }
+    setSeek(undefined);
+    if (threadId)
+      setRecent((ids) =>
+        [threadId, ...ids.filter((x) => x !== threadId)].slice(0, 12),
+      );
+    reading.current = positions.current.get(threadId);
     view.current++;
-    showJump(false);
+    showJump(!!reading.current);
     count(0);
     D(path);
     I(threadId);
     H({});
+    markFailed(false);
     M("");
     E("");
-    follow.current = true;
+    follow.current = !reading.current;
     if (narrow) S(false);
+  }
+  function insertText(value: string) {
+    const [start, end] = carets.current.get(key) ?? [text.length, text.length];
+    const pos = Math.min(start, text.length) + value.length;
+    edit(text.slice(0, start) + value + text.slice(end));
+    carets.current.set(key, [pos, pos]);
+    M("");
+    if (narrow) S(false);
+    if (overlay) T(false);
+    const at = view.current;
+    requestAnimationFrame(() => {
+      if (at !== view.current) return;
+      editor.current?.focus({ preventScroll: true });
+      editor.current?.setSelectionRange(pos, pos);
+    });
+  }
+  function reference(path: string) {
+    const start = carets.current.get(key)?.[0] ?? text.length;
+    const gap = start > 0 && !/\s$/.test(text.slice(0, start)) ? " " : "";
+    insertText(
+      gap +
+        "@" +
+        (/^[\p{L}\p{N}_./-]+$/u.test(path) ? path : JSON.stringify(path)) +
+        " ",
+    );
   }
   function edit(v: string) {
     B((old) => ({ ...old, [key]: v }));
@@ -270,11 +404,23 @@ function App({
       }
       if (after) depth.current++;
       L((old) =>
-        Array.from(
-          new Map(
-            [...(after ? old : []), ...rows].map((t) => [t.id, t]),
-          ).values(),
-        ),
+        !after &&
+        rows.length === old.length &&
+        rows.every(
+          (t, i) =>
+            t.id === old[i].id &&
+            t.name === old[i].name &&
+            t.cwd === old[i].cwd &&
+            t.updatedAt === old[i].updatedAt &&
+            t.preview === old[i].preview &&
+            t.archived === old[i].archived,
+        )
+          ? old
+          : Array.from(
+              new Map(
+                [...(after ? old : []), ...rows].map((t) => [t.id, t]),
+              ).values(),
+            ),
       );
       C(next || "");
     } catch (e) {
@@ -335,7 +481,11 @@ function App({
         connection(p.state);
         N(p.state.online);
         if (generation && generation !== p.state.generation) capabilities();
-        if (generation && generation !== p.state.generation)
+        if (
+          generation &&
+          generation !== p.state.generation &&
+          p.state.handoffGeneration !== p.state.generation
+        )
           E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发。");
         generation = p.state.generation;
         if (type === "sync")
@@ -364,7 +514,7 @@ function App({
         setFinished((old) =>
           [...old.filter((t) => t.threadId !== p.threadId), p].slice(-50),
         );
-        notify(p.status === "completed" ? "任务已完成" : "任务已结束");
+        notify("任务" + outcome(p.status));
         R((old) => {
           const next = { ...old };
           delete next[p.threadId];
@@ -385,6 +535,7 @@ function App({
     let live = true;
     post("history", { threadId: id })
       .then((p) => {
+        if (live) markFailed(false);
         if (live)
           H((h: any) => {
             if (!h.expanded || h.thread?.id !== id) return p;
@@ -401,7 +552,10 @@ function App({
           });
       })
       .catch((e) => {
-        if (live && !run) fail(e);
+        if (live && !run) {
+          markFailed(true);
+          fail(e);
+        }
       });
     return () => {
       live = false;
@@ -436,12 +590,13 @@ function App({
         : h,
     );
     requestAnimationFrame(() => {
-      if (scroller.isConnected)
+      if (scroller.isConnected && v === view.current)
         scroller.scrollTop = top + scroller.scrollHeight - height;
     });
   }
   useEffect(() => {
-    if (follow.current) bottom.current?.scrollIntoView();
+    if (follow.current && scroll.current)
+      scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [run, history]);
   useEffect(() => {
     if (modal !== "设置") return;
@@ -473,7 +628,25 @@ function App({
   }, [theme]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
+      if (menu || e.isComposing) return;
       if (!modal && (e.ctrlKey || e.metaKey)) {
+        if (id && history.turns && e.key.toLowerCase() === "f" && !e.shiftKey) {
+          e.preventDefault();
+          M("对话内查找");
+        }
+        if (e.shiftKey && e.key.toLowerCase() === "m") {
+          e.preventDefault();
+          M("模型与推理强度");
+        }
+        if (e.key === "/") {
+          e.preventDefault();
+          M("快捷键");
+        }
+        if (e.shiftKey && e.key.toLowerCase() === "f") {
+          e.preventDefault();
+          toggleFocus();
+        }
+
         if (e.key.toLowerCase() === "k") {
           e.preventDefault();
           M("搜索");
@@ -484,7 +657,8 @@ function App({
         }
       }
       if (e.key === "Escape" && !modal) {
-        if (right) T(false);
+        if (focus) setFocus(false);
+        else if (right) T(false);
         else if (narrow) S(false);
       }
     }
@@ -503,7 +677,19 @@ function App({
       removeEventListener("keydown", keys);
       removeEventListener("beforeunload", unload);
     };
-  }, [modal, right, cwd, drafts, extraMap, narrow]);
+  }, [
+    modal,
+    right,
+    cwd,
+    drafts,
+    extraMap,
+    narrow,
+    id,
+    history,
+    focus,
+    menu,
+    overlay,
+  ]);
   async function project(path: string, op = "add") {
     try {
       if (op === "add") {
@@ -535,6 +721,14 @@ function App({
         model: model || undefined,
         effort: effort || undefined,
       });
+      if (op === "handoff") {
+        reportHandoff(
+          out.released
+            ? "Web 已释放写入，可在终端恢复对话。"
+            : "此 Web 实例未加载该对话，请在终端检查。",
+        );
+        return;
+      }
       if (out.retry) {
         retain((old) => ({
           ...old,
@@ -569,6 +763,23 @@ function App({
       U(false);
     }
   }
+  const waiting = requests.map((q) => q.params.threadId);
+  const running = Object.keys(runs);
+  const ended = new Map(finished.map((t) => [t.threadId, outcome(t.status)]));
+  const groups = useMemo(() => {
+    const map = new Map<string, Thread[]>();
+    const starred = new Set(stars);
+    for (const thread of list) {
+      if (starred.has(thread.id)) continue;
+      let rows = map.get(thread.cwd);
+      if (!rows) {
+        rows = [];
+        map.set(thread.cwd, rows);
+      }
+      rows.push(thread);
+    }
+    return map;
+  }, [list, stars]);
   const paths = [
     ...new Set([
       ...projects.filter((p) => p.pinned).map((p) => p.cwd),
@@ -578,20 +789,125 @@ function App({
   ] as string[];
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
+  function showMenu(
+    trigger: HTMLElement,
+    threadId: string,
+    path: string,
+    name: string,
+    x?: number,
+    y?: number,
+  ) {
+    const bounds = trigger.getBoundingClientRect();
+    setMenu({
+      trigger,
+      id: threadId,
+      cwd: path,
+      name,
+      x: x || bounds.left,
+      y: y || bounds.bottom + 4,
+    });
+  }
+  function commands(target: MenuTarget): Command[] {
+    const starred = stars.includes(target.id);
+    const disabled = !!run || external || busy || !current;
+    const result: Command[] = [
+      {
+        label: starred ? "取消收藏" : "收藏对话",
+        icon: <Star />,
+        run: () =>
+          setStars((old) =>
+            starred ? old.filter((v) => v !== target.id) : [target.id, ...old],
+          ),
+      },
+      {
+        label: "在此项目新建",
+        icon: <SquarePen />,
+        run: () => select(target.cwd),
+      },
+    ];
+    if (target.id !== id)
+      result.unshift({
+        label: "打开对话",
+        icon: <MessageSquare />,
+        run: () => select(target.cwd, target.id),
+      });
+    else
+      result.push(
+        {
+          label: "对话内查找",
+          icon: <TextSearch />,
+          disabled: !history.turns,
+          run: () => M("对话内查找"),
+        },
+        {
+          label: "导出 Markdown",
+          icon: <Download />,
+          disabled: !connected || !history.turns || !!run || inProgress,
+          run: () => M("导出 Markdown"),
+        },
+        {
+          label: "交还终端",
+          icon: <Terminal />,
+          disabled:
+            disabled ||
+            !registered ||
+            !connected ||
+            !!current?.archived ||
+            !!running.length ||
+            !!requests.length,
+          run: () => {
+            reportHandoff("");
+            E("");
+            M("交还终端");
+          },
+        },
+        { label: "重命名", icon: <Pencil />, disabled, run: () => M("重命名") },
+        {
+          label: "从末尾创建分支",
+          icon: <GitFork />,
+          disabled,
+          run: () => action("fork"),
+        },
+        {
+          label: current?.archived ? "恢复归档" : "归档",
+          icon: current?.archived ? <ArchiveRestore /> : <Archive />,
+          disabled,
+          run: () => action(current?.archived ? "unarchive" : "archive"),
+        },
+      );
+    return result;
+  }
   const row = (t: Thread) => (
     <button
       className={"thread " + (id === t.id ? "active" : "")}
       key={t.id}
+      aria-current={id === t.id ? "page" : undefined}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        showMenu(e.currentTarget, t.id, t.cwd, label(t), e.clientX, e.clientY);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+          e.preventDefault();
+          showMenu(e.currentTarget, t.id, t.cwd, label(t));
+        }
+      }}
       onClick={() => select(t.cwd, t.id)}
     >
-      <span>{label(t)}</span>
+      <span>
+        {stars.includes(t.id) && (
+          <Star className="favorite" aria-label="已收藏" />
+        )}
+        {hasDraft(t.id) && <b className="draft">草稿</b>}
+        {label(t)}
+      </span>
       <small>
-        {requests.some((q) => q.params.threadId === t.id)
+        {waiting.includes(t.id)
           ? "待处理"
           : runs[t.id]
             ? "执行中"
-            : finished.some((q) => q.threadId === t.id)
-              ? "已结束"
+            : ended.has(t.id)
+              ? ended.get(t.id)
               : new Date(t.updatedAt).toLocaleDateString("zh-CN", {
                   month: "numeric",
                   day: "numeric",
@@ -613,7 +929,14 @@ function App({
       action(run ? "steer" : "send", text);
   };
   return (
-    <div className="layout">
+    <div
+      className={
+        "layout" + (compact ? " compact" : "") + (focus ? " focused" : "")
+      }
+    >
+      {menu && (
+        <ThreadMenu target={menu} commands={commands(menu)} close={closeMenu} />
+      )}
       {((left && narrow) || (right && overlay)) && (
         <button
           className="shade"
@@ -642,11 +965,24 @@ function App({
               <PanelLeft />
             </button>
           </div>
-          <button onClick={() => select(cwd)}>
-            <SquarePen />
-            新对话
-          </button>
-          <button onClick={() => M("搜索")}>
+          <div className="quick-compose">
+            <button onClick={() => select(cwd)}>
+              <SquarePen />
+              新对话
+            </button>
+            <button
+              title="提示词模板"
+              aria-label="提示词模板"
+              disabled={current?.archived}
+              onClick={() => M("提示词模板")}
+            >
+              <BookOpenText />
+            </button>
+          </div>
+          <button
+            onClick={() => M("搜索")}
+            aria-keyshortcuts="Control+k Meta+k"
+          >
             <Search />
             搜索对话<small>Ctrl K</small>
           </button>
@@ -657,11 +993,18 @@ function App({
             </button>
           </div>
           <nav>
+            {list.some((t) => stars.includes(t.id)) && (
+              <section className="favorites">
+                <small>收藏 · 本次连接</small>
+                {list.filter((t) => stars.includes(t.id)).map(row)}
+              </section>
+            )}
             {paths.map((path) => (
               <section key={path}>
                 <div className="folder">
                   <button
                     title={path}
+                    aria-expanded={!fold.includes(path)}
                     onClick={() =>
                       Y((old) =>
                         old.includes(path)
@@ -676,6 +1019,9 @@ function App({
                       <Folder />
                     )}
                     <span>
+                      {hasDraft("draft:" + path) && (
+                        <b className="draft">草稿</b>
+                      )}
                       {base(path)}
                       {paths.some((p) => p !== path && base(p) === base(path))
                         ? " · " + path.split("/").at(-2)
@@ -686,8 +1032,7 @@ function App({
                     <SquarePen />
                   </button>
                 </div>
-                {!fold.includes(path) &&
-                  list.filter((t) => t.cwd === path).map(row)}
+                {!fold.includes(path) && groups.get(path)?.map(row)}
               </section>
             ))}
             {cursor && <button onClick={() => more(cursor)}>加载更多</button>}
@@ -708,7 +1053,12 @@ function App({
       )}
       <main inert={!!drawer} className={id ? "" : "welcome"}>
         <header>
-          {!left && (
+          {focus && (
+            <button title="退出专注模式" onClick={toggleFocus}>
+              <Minimize2 />
+            </button>
+          )}
+          {!left && !focus && (
             <button
               title="展开侧栏"
               data-opener="left"
@@ -727,7 +1077,16 @@ function App({
           )}
           <strong>{title}</strong>
           {id && (
-            <button title="对话操作" onClick={() => M("对话操作")}>
+            <button
+              title="对话操作"
+              aria-haspopup="menu"
+              aria-expanded={menu?.id === id}
+              onClick={(e) => showMenu(e.currentTarget, id, cwd, title)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                showMenu(e.currentTarget, id, cwd, title, e.clientX, e.clientY);
+              }}
+            >
               <MoreHorizontal />
             </button>
           )}
@@ -740,27 +1099,22 @@ function App({
               ? "Local"
               : status.attempt === -1
                 ? "连接失败，请重启服务"
-                : "正在重连"}
+                : "正在重连 · 暂停发送"}
           </small>
-          {requests.length > 0 && (
+          {(running.length > 0 ||
+            finished.length > 0 ||
+            requests.length > 0) && (
             <button
-              className="attention"
-              onClick={() => {
-                const q =
-                  requests.find((q) => q.params.threadId !== id) ?? requests[0];
-                const run = runs[q.params.threadId];
-                if (run && run.threadId !== id) select(run.cwd, run.threadId);
-              }}
+              className={requests.length ? "attention" : "task-count"}
+              title="任务动态"
+              onClick={() => M("任务动态")}
             >
-              {requests.length} 待处理
-            </button>
-          )}
-          {!requests.length && finished.length > 0 && (
-            <button
-              className="attention"
-              onClick={() => select(finished[0].cwd, finished[0].threadId)}
-            >
-              {finished.length} 已结束
+              <TaskIcon />
+              {requests.length
+                ? requests.length + " 待处理"
+                : finished.length
+                  ? finished.length + " 未读"
+                  : running.length + " 执行中"}
             </button>
           )}
           <button onClick={reload} title="刷新">
@@ -772,6 +1126,7 @@ function App({
             aria-expanded={right}
             onClick={() => {
               if (narrow) S(false);
+              if (focus) setFocus(false);
               T(!right);
             }}
           >
@@ -790,6 +1145,7 @@ function App({
           className="scroll"
           ref={scroll}
           onScroll={(e) => {
+            if (reading.current) return;
             const v = e.currentTarget;
             follow.current = v.scrollTop + v.clientHeight > v.scrollHeight - 80;
             showJump(!follow.current);
@@ -816,6 +1172,20 @@ function App({
               </div>
             ) : (
               <>
+                {!history.turns && !run && connected && !historyFailed && (
+                  <small role="status">正在读取对话…</small>
+                )}
+                {!history.turns && !run && connected && historyFailed && (
+                  <button
+                    onClick={() => {
+                      E("");
+                      markFailed(false);
+                      reload();
+                    }}
+                  >
+                    重新读取对话
+                  </button>
+                )}
                 {history.nextCursor && (
                   <button onClick={() => earlier().catch(fail)}>
                     查看更早的消息
@@ -827,12 +1197,15 @@ function App({
                   active={run?.turnId}
                   scroll={scroll}
                   follow={follow}
+                  reading={reading}
+                  snapshot={snapshot}
+                  seek={seek}
                 />
                 {run?.items.map((i: any) => (
                   <Item item={i} key={i.id} />
                 ))}
                 {run && (
-                  <small role="status">
+                  <small className="execution" role="status">
                     {requests.some((q) => q.params.threadId === id)
                       ? "等待处理"
                       : "正在执行…"}{" "}
@@ -842,7 +1215,6 @@ function App({
                 )}
               </>
             )}
-            <div ref={bottom} />
           </div>
         </div>
         <div className="column compose">
@@ -851,7 +1223,12 @@ function App({
               className="latest"
               onClick={() => {
                 follow.current = true;
-                bottom.current?.scrollIntoView();
+                reading.current = undefined;
+                setSeek(undefined);
+                showJump(false);
+                count(0);
+                if (scroll.current)
+                  scroll.current.scrollTop = scroll.current.scrollHeight;
               }}
             >
               <ChevronDown />
@@ -930,6 +1307,14 @@ function App({
               >
                 <Chips {...{ extras, update, busy }} />
                 <textarea
+                  ref={editor}
+                  onSelect={(e) => {
+                    const input = e.currentTarget;
+                    carets.current.set(key, [
+                      input.selectionStart,
+                      input.selectionEnd,
+                    ]);
+                  }}
                   onPaste={(e) => {
                     if (e.clipboardData.files.length) {
                       e.preventDefault();
@@ -953,7 +1338,8 @@ function App({
                     if (
                       e.key === "Enter" &&
                       !e.shiftKey &&
-                      !e.nativeEvent.isComposing
+                      !e.nativeEvent.isComposing &&
+                      e.nativeEvent.keyCode !== 229
                     ) {
                       e.preventDefault();
                       send();
@@ -969,6 +1355,7 @@ function App({
                     }
                   />
                   <select
+                    title="模型 · Ctrl Shift M"
                     aria-label="模型"
                     disabled={!!run || busy}
                     value={model}
@@ -1051,6 +1438,7 @@ function App({
             {["本轮变更", "Git", "文件"].map((t) => (
               <button
                 key={t}
+                aria-pressed={tab === t}
                 className={tab === t ? "active" : ""}
                 onClick={() => setTab(t)}
               >
@@ -1065,9 +1453,17 @@ function App({
             {tab !== "本轮变更" ? (
               registered ? (
                 tab === "Git" ? (
-                  <Git key={cwd} cwd={cwd} />
+                  <Git
+                    key={cwd}
+                    cwd={cwd}
+                    insert={current?.archived || busy ? undefined : reference}
+                  />
                 ) : (
-                  <Files key={cwd} cwd={cwd} />
+                  <Files
+                    key={cwd}
+                    cwd={cwd}
+                    insert={current?.archived || busy ? undefined : reference}
+                  />
                 )
               ) : (
                 <button onClick={() => (cwd ? project(cwd) : M("选择项目"))}>
@@ -1116,6 +1512,34 @@ function App({
           />
         )}
         {modal === "使用额度" && <Quota />}
+        {modal === "交还终端" && (
+          <div className="projectForm">
+            <b>{title}</b>
+            {handoff ? (
+              <p role="status">{handoff}</p>
+            ) : (
+              <p>
+                若终端提示此对话仍被占用，可释放 Web
+                的空闲写入。所有标签页会短暂重连，草稿保留。运行中或有待审批、待重试消息时不会释放。
+              </p>
+            )}
+            <div className="bar handoff">
+              <code>codex resume {id}</code>
+              <CopyButton text={"codex resume " + id} label="复制恢复命令" />
+            </div>
+            {!handoff && (
+              <button
+                className="solid"
+                disabled={
+                  busy || !connected || !!running.length || !!requests.length
+                }
+                onClick={() => action("handoff")}
+              >
+                {busy ? "核对中…" : "释放空闲写入"}
+              </button>
+            )}
+          </div>
+        )}
         {modal === "重命名" && (
           <form
             className="projectForm"
@@ -1154,28 +1578,88 @@ function App({
           <Finder
             paths={paths}
             choose={select}
-            settings={() => M("设置")}
+            recent={recent}
+            starred={stars}
+            running={running}
+            waiting={waiting}
+            commands={[
+              ...(!current?.archived
+                ? [{ label: "提示词模板", run: () => M("提示词模板") }]
+                : []),
+              ...(history.turns && id
+                ? [{ label: "对话内查找", run: () => M("对话内查找") }]
+                : []),
+              { label: "任务动态", run: () => M("任务动态") },
+              { label: "模型与推理强度", run: () => M("模型与推理强度") },
+              { label: "设置", run: () => M("设置") },
+              { label: "快捷键", run: () => M("快捷键") },
+              { label: focus ? "退出专注模式" : "专注模式", run: toggleFocus },
+              {
+                label: compact ? "标准间距" : "紧凑模式",
+                run: () => {
+                  toggleDensity();
+                  M("");
+                },
+              },
+              { label: "使用额度", run: () => M("使用额度") },
+              { label: "添加项目", run: add },
+            ]}
             archived={archive}
           />
         )}
-        {modal === "对话操作" && (
-          <>
-            <button disabled={!!run || external} onClick={() => M("重命名")}>
-              重命名
-            </button>
-            <button disabled={!!run || external} onClick={() => action("fork")}>
-              从末尾创建分支
-            </button>
-            <button
-              disabled={!!run || external}
-              onClick={() =>
-                action(current?.archived ? "unarchive" : "archive")
+        {modal === "提示词模板" && <Templates insert={insertText} />}
+        {(modal === "对话内查找" || modal === "导出 Markdown") && id && (
+          <Library
+            key={id}
+            history={history}
+            threadId={id}
+            active={run?.turnId}
+            exporting={modal === "导出 Markdown"}
+            close={() => M("")}
+            go={(key, all) => {
+              if (all) {
+                const pivot = all.findIndex(
+                  (t) => t.id === history.turns[0]?.id,
+                );
+                if (pivot < 0) {
+                  E("对话已变化，请重新搜索");
+                  return;
+                }
+                H({
+                  ...history,
+                  expanded: true,
+                  turns: [...all.slice(0, pivot), ...history.turns],
+                  nextCursor: null,
+                });
               }
-            >
-              {current?.archived ? "恢复归档" : "归档"}
-            </button>
-          </>
+              follow.current = false;
+              reading.current = undefined;
+              setSeek({ key });
+              showJump(true);
+              M("");
+              if (narrow) S(false);
+            }}
+          />
         )}
+        {modal === "任务动态" && (
+          <TaskList
+            running={Object.values(runs)}
+            waiting={waiting}
+            finished={finished}
+            names={new Map(list.map((t) => [t.id, label(t)]))}
+            open={(cwd, id) => {
+              select(cwd, id);
+              if (waiting.includes(id))
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector(".approval")
+                    ?.scrollIntoView({ block: "nearest" }),
+                );
+            }}
+            clear={() => setFinished([])}
+          />
+        )}
+        {modal === "快捷键" && <Shortcuts />}
         {modal === "选择项目" && (
           <>
             {paths.map((path) => (
@@ -1196,33 +1680,56 @@ function App({
             </button>
           </>
         )}
+        {modal === "模型与推理强度" && (
+          <ModelPicker
+            {...{ models, model, effort }}
+            disabled={!!run || busy}
+            apply={(name, level) => {
+              G(name);
+              J(level);
+              M("");
+              if (narrow) S(false);
+            }}
+          />
+        )}
         {modal === "设置" && (
           <>
-            <p>
-              外观{" "}
-              <select value={theme} onChange={(e) => setTheme(e.target.value)}>
-                <option value="system">跟随系统</option>
-                <option value="light">浅色</option>
-                <option value="dark">深色</option>
-              </select>
-            </p>
-            <p>
-              Codex CLI ·{" "}
-              {account.type ||
-                (account.unavailable
-                  ? "状态暂不可用"
-                  : account.loginRequired
-                    ? "请在终端登录"
-                    : "本地提供商")}{" "}
-              {account.plan}
-            </p>
-            {!models.length && <p>模型目录暂不可用。发送时将沿用 CLI 配置。</p>}
-            <button onClick={() => M("使用额度")}>
-              <Gauge />
-              查看使用额度
+            <Appearance
+              theme={theme}
+              setTheme={setTheme}
+              compact={compact}
+              toggle={toggleDensity}
+              focus={toggleFocus}
+              help={() => M("快捷键")}
+            />
+            <section className="account-settings">
+              <p>
+                Codex CLI ·{" "}
+                {account.type ||
+                  (account.unavailable
+                    ? "状态暂不可用"
+                    : account.loginRequired
+                      ? "请在终端登录"
+                      : "本地提供商")}{" "}
+                {account.plan}
+              </p>
+              {!models.length && (
+                <p>模型目录暂不可用。发送时将沿用 CLI 配置。</p>
+              )}
+              <button onClick={() => M("使用额度")}>
+                <Gauge />
+                查看使用额度
+              </button>
+            </section>
+            <button onClick={() => M("模型与推理强度")}>
+              <SlidersHorizontal />
+              模型与推理强度<small>{models.length} 个模型</small>
             </button>
             <DesktopSettings />
-            <button onClick={() => post("logout").finally(lock)}>
+            <button
+              className="logout"
+              onClick={() => post("logout").finally(lock)}
+            >
               <Lock />
               锁定并断开
             </button>{" "}
@@ -1244,13 +1751,14 @@ function App({
                 </p>
               )}
               <p>
-                Codex CLI {status.version} ·{" "}
+                Codex CLI {status.version ?? "未连接"} ·{" "}
                 {connected
                   ? "已连接"
                   : status.attempt === -1
                     ? "恢复失败，请重启服务"
                     : "正在重新连接"}{" "}
                 · 进程代次 {status.generation}
+                {status.compatibility && <span> · {status.compatibility}</span>}
               </p>
               <p>
                 运行中 {Object.keys(runs).length} · 等待处理 {requests.length}

@@ -1,0 +1,405 @@
+// Synthetic browser fixture: no native history, credentials or model calls.
+import { readFile } from "node:fs/promises";
+import Fastify from "fastify";
+import assets from "@fastify/static";
+import { resolve } from "node:path";
+import { chromium, firefox } from "playwright";
+const useFirefox = process.env.TEST_BROWSER === "firefox";
+import assert from "node:assert/strict";
+const app = Fastify();
+app.register(assets, {
+  root: resolve(process.env.TEST_APP_ROOT || ".", "apps/web/dist"),
+});
+const cwd = "/demo";
+const threads = ["阅读体验", "代码示例"].map((name, i) => ({
+  id: String(i + 1),
+  name,
+  cwd,
+  updatedAt: i === 0 ? "2020-01-01" : new Date().toISOString(),
+}));
+const api = {
+  session: { page: "test", factor: "test" },
+  status: { profile: { username: "demo" } },
+  preferences: { theme: "system", left: 264, right: 400 },
+  projects: [{ cwd, available: true }],
+  models: [],
+  account: {},
+  list: { items: threads },
+};
+let repeat = false;
+let events;
+const reconnects = [];
+let writes = 0;
+app.post("/api/v1/:name", async (req, res) => {
+  const name = req.params.name;
+  if (name === "events") {
+    reconnects.push(req.body.last);
+    events = res.raw;
+    res.hijack();
+    res.raw.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.raw.write(
+      "data: " +
+        JSON.stringify({
+          seq: 0,
+          generation: "1",
+          type: "sync",
+          payload: {
+            token: "test",
+            state: { online: true, generation: 1 },
+            runs: [],
+            requests: [],
+          },
+        }) +
+        "\n\n",
+    );
+    return;
+  }
+  if (name === "action") writes++;
+  if (name !== "history") return api[name] ?? {};
+  const thread = threads.find((t) => t.id === req.body.threadId);
+  if (req.body.cursor === "older")
+    return {
+      thread,
+      turns: [
+        {
+          id: repeat ? "t" : "first",
+          status: "completed",
+          items: [
+            {
+              id: "a",
+              type: "userMessage",
+              content: [
+                { type: "text", text: "早期提问" },
+                { type: "image", url: "private-image" },
+                {
+                  type: "text",
+                  text: '\n附件 "demo.txt"：\nprivate-attachment\n',
+                },
+              ],
+            },
+            { id: "b", type: "commandExecution", command: "private-command" },
+            { id: "c", type: "agentMessage", text: "早期答复" },
+          ],
+        },
+      ],
+      nextCursor: null,
+    };
+  const items =
+    thread.id === "1"
+      ? Array.from({ length: 10000 }, (_, i) => ({
+          type: "userMessage",
+          id: String(i),
+          content: [{ text: "历史消息 " + (i + 1) }],
+        }))
+      : [
+          {
+            type: "agentMessage",
+            id: "sample",
+            text: "### 代码示例\n\n> 在本机运行\n\n```js\nconst answer = 42;\n```\n\n|名称|状态|\n|---|---|\n|本机|就绪|",
+          },
+        ];
+  return {
+    thread,
+    nextCursor: "older",
+    turns: [{ id: "t", status: "completed", items }],
+  };
+});
+const browser = useFirefox
+  ? await firefox.launch()
+  : await chromium.launch({ executablePath: process.env.CHROMIUM });
+try {
+  const url = await app.listen({ port: 0, host: "127.0.0.1" });
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 800 },
+  });
+  const errors = [];
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.message);
+  });
+  page.setDefaultTimeout(6000);
+  await page.goto(url);
+  await page.locator("form input").fill("fixture");
+  await page.locator("form button").click();
+  async function capture(name) {
+    if (!process.env.BASELINE_DIR) return;
+    await page.waitForTimeout(160);
+    await page.screenshot({
+      path: resolve(process.env.BASELINE_DIR, name + ".png"),
+    });
+  }
+  const rows = page.locator(".thread"),
+    box = page.locator("textarea");
+  await rows.first().click();
+  await page.getByText("历史消息 10000", { exact: true }).waitFor();
+  assert.ok((await page.locator("[role=listitem]").count()) < 100);
+  await box.fill("第一条草稿");
+  await box.press("Home");
+  await box.press("ArrowRight");
+  await box.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await page.locator(".scroll").evaluate((el) => (el.scrollTop = 2400));
+  await page.locator(".latest").waitFor();
+  await page.waitForTimeout(200);
+  const offset = () => page.locator(".scroll").evaluate((el) => el.scrollTop);
+  const before = await offset();
+  await rows.last().click();
+  await page.locator(".source").waitFor();
+  assert.equal(await box.inputValue(), "");
+  await rows.first().locator(".draft").waitFor();
+  await rows.first().click();
+  await page.locator("[role=listitem]").first().waitFor();
+  await page.waitForTimeout(250);
+  assert.equal(await box.inputValue(), "第一条草稿");
+  assert.equal(await box.evaluate((el) => el.selectionStart), 1);
+  const after = await offset();
+  assert.ok(Math.abs(after - before) < 3, JSON.stringify({ before, after }));
+  events.write(
+    "data: " +
+      JSON.stringify({
+        seq: 1,
+        generation: "1",
+        type: "run",
+        payload: {
+          threadId: "1",
+          turnId: "live",
+          cwd,
+          items: [{ id: "a", type: "agentMessage", text: "开始" }],
+        },
+      }) +
+      "\n\n",
+  );
+  events.write(
+    "data: " +
+      JSON.stringify({
+        seq: 2,
+        generation: "1",
+        type: "delta",
+        payload: {
+          threadId: "1",
+          itemId: "a",
+          turnId: "live",
+          k: "text",
+          delta: "输出",
+        },
+      }) +
+      "\n\n",
+  );
+  await page
+    .getByText("开始输出", { exact: true })
+    .waitFor({ state: "attached" });
+  assert.ok(Math.abs((await offset()) - after) < 3);
+  await page.locator(".latest").click();
+  await page.getByText("历史消息 10000", { exact: true }).waitFor();
+  console.log("10000 rows, reading position, jump, draft and caret OK");
+  await page.keyboard.press("Control+f");
+  const find = page.getByLabel("查找对话正文");
+  await find.fill("历史消息 5123");
+  await capture("thread-find");
+  await page.locator(".library .entry").first().click();
+  await page.waitForFunction(() => {
+    const node = document.querySelector(".located");
+    if (!node) return false;
+    const rect = node.getBoundingClientRect(),
+      area = document.querySelector(".scroll").getBoundingClientRect();
+    return (
+      node.textContent.includes("历史消息 5123") &&
+      rect.bottom > area.top &&
+      rect.top < area.bottom
+    );
+  });
+  assert.ok((await page.locator("[role=listitem]").count()) < 100);
+  await page.keyboard.press("Control+f");
+  await find.fill("早期提问");
+  await page.getByText("读取全部历史并搜索").click();
+  await page.locator(".library .entry").first().click();
+  await page.locator(".located").filter({ hasText: "早期提问" }).waitFor();
+  console.log("virtual search jump and older page lookup OK");
+  await rows.last().click();
+  await page.getByText("收起", { exact: true }).click();
+  assert.equal(await page.locator(".source pre").isVisible(), false);
+  await page.getByText("展开", { exact: true }).click();
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw Error("denied");
+        },
+      },
+    }),
+  );
+  await page.getByTitle("复制代码").click();
+  await page.getByText("复制失败，请手动选择").waitFor();
+  await page.keyboard.press("Control+k");
+  await page.locator("input[type=search]").fill("代码");
+  await page.locator(".finder mark").first().waitFor();
+  await page.locator("dialog button[title=关闭]").click();
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  await page.getByTitle("对话操作").click();
+  await page.getByRole("menuitem", { name: "导出 Markdown" }).click();
+  repeat = true;
+  await page.getByText("下载 Markdown").click();
+  await page
+    .locator(".library [role=alert]")
+    .filter({ hasText: "分页存在重复" })
+    .waitFor();
+  repeat = false;
+  const download = page.waitForEvent("download");
+  await page.getByText("下载 Markdown").click();
+  const md = await readFile(await (await download).path(), "utf8");
+  assert.match(md, /早期提问[\s\S]*早期答复[\s\S]*const answer/);
+  assert.doesNotMatch(
+    md,
+    /private-command|private-image|private-attachment|第一条草稿/,
+  );
+  await rows.last().focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "收藏对话" }).click();
+  await page.locator(".favorites .thread").waitFor();
+  await page.keyboard.press("Control+k");
+  const state = page.getByLabel("状态筛选");
+  await state.selectOption("running");
+  await page
+    .locator(".finder>button[data-result]")
+    .filter({ hasText: "阅读体验" })
+    .waitFor();
+  assert.equal(await page.locator(".finder>button[data-result]").count(), 1);
+  await state.selectOption("starred");
+  await page
+    .locator(".finder>button[data-result]")
+    .filter({ hasText: "代码示例" })
+    .waitFor();
+  await state.selectOption("recent");
+  assert.match(
+    await page.locator(".finder>button[data-result]").first().innerText(),
+    /代码示例/,
+  );
+  await state.selectOption("all");
+  await page.getByLabel("更新时间").selectOption("1");
+  assert.equal(await page.locator(".finder>button[data-result]").count(), 1);
+  await page.getByLabel("搜索对话与命令").fill(">提示词");
+  await page.keyboard.press("Enter");
+  await page.getByText("定位故障", { exact: true }).click();
+  assert.match(await box.inputValue(), /复现问题/);
+  await box.fill("");
+  await page.keyboard.press("Control+Shift+f");
+  await page.getByTitle("退出专注模式").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".favorites .thread").waitFor();
+  await page.keyboard.press("Control+/");
+  await page.locator(".shortcuts").waitFor();
+  await page.locator("dialog button[title=关闭]").click();
+  await page.getByRole("button", { name: /设置/ }).click();
+  await capture("appearance");
+  await page.getByRole("button", { name: "紧凑模式" }).click();
+  await page.locator(".layout.compact").waitFor();
+  await page.getByRole("button", { name: "紧凑模式" }).click();
+  await page.locator("dialog button[title=关闭]").click();
+  console.log(
+    "Markdown export, duplicate page rejection, favorites, filters, templates, focus and density OK",
+  );
+  await page.waitForTimeout(200);
+  let seq = 2;
+  const emit = (type, payload) =>
+    events.write(
+      "data: " +
+        JSON.stringify({ seq: ++seq, generation: "1", type, payload }) +
+        "\n\n",
+    );
+  emit("run", {
+    threadId: "3",
+    turnId: "extra",
+    cwd,
+    items: [],
+    title: "后台任务",
+  });
+  emit("request", {
+    key: "approval",
+    kind: "command",
+    params: { threadId: "1", cwd, command: "echo sample" },
+  });
+  await page.getByText("1 待处理", { exact: true }).first().waitFor();
+  await page.getByTitle("任务动态").click();
+  await page.locator(".tasks").waitFor();
+  assert.equal(await page.locator(".task").count(), 2);
+  assert.match(await page.locator(".task").first().innerText(), /待处理/);
+  await capture("parallel");
+  emit("resolved", "approval");
+  emit("done", { threadId: "3", cwd, status: "failed" });
+  await page.locator(".task").filter({ hasText: "执行失败" }).waitFor();
+  await page.getByText("全部标为已读").click();
+  assert.equal(await page.locator(".task").count(), 1);
+  await page.locator("dialog button[title=关闭]").click();
+  emit("done", { threadId: "1", cwd, status: "completed" });
+  await page.getByText("1 未读", { exact: true }).click();
+  await page.locator(".task").filter({ hasText: "已完成" }).waitFor();
+  await page.getByText("全部标为已读").click();
+  await page.locator("dialog button[title=关闭]").click();
+  console.log(
+    "parallel tasks, approval priority, failed/completed status and read receipts OK",
+  );
+  const resumedAt = Date.now();
+  events.end();
+  await page.getByText(/正在重连/).waitFor();
+  await page.getByText("Local", { exact: true }).waitFor();
+  assert.equal(reconnects.at(-1).seq, seq);
+  assert.equal(reconnects.at(-1).token, "test");
+  const elapsed = Date.now() - resumedAt;
+  assert(elapsed < 5000);
+  console.log("reconnected with stream cursor in", elapsed, "ms");
+  seq = 0;
+  emit("run", {
+    threadId: "2",
+    cwd,
+    turnId: "stream",
+    items: [{ type: "agentMessage", id: "s", text: "逐字" }],
+  });
+  for (const delta of "输出测试")
+    emit("delta", {
+      threadId: "2",
+      itemId: "s",
+      turnId: "stream",
+      k: "text",
+      delta,
+    });
+  await page.getByText("逐字输出测试", { exact: true }).waitFor();
+  emit("done", { threadId: "2", cwd, status: "completed" });
+  await page.locator(".execution").waitFor({ state: "hidden" });
+  for (const [width, height, colorScheme] of [
+    [1280, 800, "light"],
+    [390, 844, "dark"],
+  ]) {
+    await page.setViewportSize({ width, height });
+    if (width < 600) await page.getByTitle("展开侧栏").waitFor();
+    await page.emulateMedia({ colorScheme });
+    await page.waitForTimeout(150);
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.body.scrollWidth <= innerWidth &&
+          document.querySelector("textarea").getBoundingClientRect().bottom <=
+            innerHeight,
+      ),
+    );
+    if (process.env.BASELINE_DIR)
+      await page.screenshot({
+        path: resolve(process.env.BASELINE_DIR, "reading-" + width + ".png"),
+      });
+  }
+  await page.keyboard.press("Control+k");
+  await page.locator(".finder>button[data-result]").first().waitFor();
+  await capture("mobile-commands");
+  assert(
+    await page
+      .locator("dialog")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  );
+  await page.locator("dialog button[title=关闭]").click();
+  assert.equal(writes, 0);
+  assert.deepEqual(errors, []);
+  console.log(
+    "IME, code folding, clipboard rejection, search, desktop and mobile OK",
+  );
+} finally {
+  await browser.close();
+  await app.close();
+}
