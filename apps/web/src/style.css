@@ -2887,6 +2887,12 @@ article.service-row {
     "Liberation Mono",
     monospace;
 }
+.activity > summary,
+.activity > pre,
+.activity .agents :is(b, pre),
+.activity .change > strong {
+  font-weight: 400;
+}
 .scroll article :not(pre) > code {
   color: light-dark(#633794, #dbbbff);
   background: light-dark(#f3eff9, #352944);

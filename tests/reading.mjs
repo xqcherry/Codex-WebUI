@@ -514,6 +514,12 @@ try {
   );
   await failedCommand.locator("summary").click();
   await failedCommand.getByText("退出错误详情", { exact: true }).waitFor();
+  assert.deepEqual(
+    await failedCommand.locator(":scope > summary, :scope > pre").evaluateAll(
+      (rows) => rows.map((row) => getComputedStyle(row).fontWeight),
+    ),
+    ["400", "400", "400"],
+  );
   const group = page.locator(".activity.grouped");
   await group.getByText("读取文件 · 2 次").click();
   await group.locator("summary").filter({ hasText: "inspect-0" }).click();
