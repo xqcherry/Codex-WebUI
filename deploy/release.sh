@@ -16,7 +16,7 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 dest="$stage/$version"
 mkdir -p "$dest"/{apps/web,apps/bff,packages/protocol/src,deploy,docs} release
-cp package.json pnpm-lock.yaml pnpm-workspace.yaml README.md "$dest/"
+cp package.json pnpm-lock.yaml pnpm-workspace.yaml README.md README.zh-CN.md "$dest/"
 cp apps/bff/*.mts "$dest/apps/bff/"
 cp -r apps/web/dist "$dest/apps/web/"
 cp packages/protocol/src/*.mts "$dest/packages/protocol/src/"
