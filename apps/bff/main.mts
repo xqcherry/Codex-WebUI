@@ -55,6 +55,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     compareRequest,
     historyRequest,
   } = await import("./branches.mts");
+  const { worktrees, treeAction, treeRequest } =
+    await import("./worktrees.mts");
+  const { repository } = await import("./repository.mts");
   const { settings } = await import("./settings.mts");
   const { workflow, flowRequest, operate } = await import("./workflow.mts");
   const { remoteList, syncRequest, syncRemote } = await import("./remote.mts");
@@ -238,6 +241,29 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     gitWrite(commitRequest.parse(r.body), commit),
   );
   const tasks = chat(app, native, session, visible);
+  const checkTree = (path: string) =>
+    tasks.using(path)
+      ? "仍有任务或待确认的请求"
+      : shells.using(path)
+        ? "请先结束该工作树的终端"
+        : writes.has(path)
+          ? "正在写入工作区"
+          : undefined;
+  app.post("/api/v1/worktrees", async (r) =>
+    worktrees(z.strictObject({ cwd }).parse(r.body).cwd, checkTree),
+  );
+  app.post("/api/v1/worktree", async (r) => {
+    const a = treeRequest.parse(r.body);
+    const { main } = await repository(a.cwd);
+    const result = await gitWrite({ cwd: main }, () =>
+      treeAction(a, checkTree),
+    );
+    if (result.rows) {
+      if (a.op === "remove") shells.remove(a.path);
+      tasks.projectsChanged();
+    }
+    return result;
+  });
   return tasks;
 }
 try {

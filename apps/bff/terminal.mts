@@ -210,6 +210,11 @@ export function terminals(
     listeners.forEach((set) => set.forEach((fn) => fn()));
   });
   return {
+    using(path: string) {
+      return [...tabs.values()].some(
+        (t) => t.cwd === path && t.exit === undefined,
+      );
+    },
     remove(path: string) {
       tabs.forEach((t) => {
         if (t.cwd === path) t.close();

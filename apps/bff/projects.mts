@@ -9,6 +9,7 @@ const schema = z.array(
   z.strictObject({
     cwd: z.string(),
     pinned: z.boolean(),
+    worktreeOf: z.string().optional(),
     dev: z.number(),
     ino: z.number(),
   }),
@@ -51,18 +52,28 @@ export async function resolveProject(path: string) {
   if (!s.isDirectory()) throw new Problem("请选择目录");
   return { cwd, dev: s.dev, ino: s.ino };
 }
+const suspended = new Set<string>();
+export function suspend(path: string) {
+  if (suspended.has(path)) throw new Problem("该项目正在移除");
+  suspended.add(path);
+  return () => suspended.delete(path);
+}
 export async function authorized(cwd: string) {
   const p = await resolveProject(cwd);
   if (
+    suspended.has(cwd) ||
     p.cwd !== cwd ||
     !rows.some((r) => r.cwd === cwd && r.dev === p.dev && r.ino === p.ino)
   )
     throw new Problem("请先添加并确认项目目录");
   return cwd;
 }
+export const managedBy = (cwd: string) =>
+  rows.find((p) => p.cwd === cwd)?.worktreeOf;
 export const projects = () =>
   Promise.all(
-    rows.map(async ({ cwd, pinned }) => ({
+    rows.map(async ({ cwd, pinned, worktreeOf }) => ({
+      ...(worktreeOf ? { worktreeOf } : {}),
       cwd,
       pinned,
       available: await authorized(cwd).then(
@@ -76,6 +87,7 @@ export async function change(
   cwd: string,
   op: string,
   confirmed?: { dev: number; ino: number },
+  worktreeOf?: string,
 ) {
   if (writing) throw new Problem("项目更新中");
   writing = true;
@@ -86,8 +98,17 @@ export async function change(
       const p = await resolveProject(cwd);
       if (p.cwd !== cwd || p.ino !== confirmed?.ino || p.dev !== confirmed.dev)
         throw new Problem("路径发生变化");
-      if (i >= 0) next[i] = { ...p, pinned: next[i].pinned };
-      else next.unshift({ ...p, pinned: false });
+      if (i >= 0)
+        next[i] = {
+          ...p,
+          pinned: next[i].pinned,
+          worktreeOf:
+            worktreeOf ??
+            (p.dev === next[i].dev && p.ino === next[i].ino
+              ? next[i].worktreeOf
+              : undefined),
+        };
+      else next.unshift({ ...p, pinned: false, worktreeOf });
     } else if (i >= 0) {
       if (op === "remove") next.splice(i, 1);
       if (op === "pin") next[i].pinned = !next[i].pinned;

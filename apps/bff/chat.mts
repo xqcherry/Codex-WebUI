@@ -784,6 +784,12 @@ export function chat(
   });
 
   return {
+    using(path: string) {
+      return (
+        !!busy.size ||
+        [...runs.values(), ...unsent.values()].some((t) => t.cwd === path)
+      );
+    },
     usage(threadId: string, turnId: string) {
       const record = usage.get(threadId);
       return record?.turnId === turnId ? record?.usage : undefined;
