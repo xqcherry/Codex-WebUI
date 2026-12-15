@@ -1,0 +1,365 @@
+import { useState } from "react";
+import { GitMerge, RefreshCw } from "lucide-react";
+import { post } from "./api";
+import { ChoiceMenu } from "./select";
+import { Diff } from "./code";
+
+const labels = {
+  stash: "储藏修改",
+  apply: "应用储藏",
+  pop: "弹出储藏",
+  drop: "删除储藏",
+  merge: "合并",
+  rebase: "变基",
+  continue: "继续操作",
+  abort: "中止操作",
+  resolve: "解决冲突",
+  restore: "恢复文件",
+  undo: "撤销上次提交",
+};
+type Action = keyof typeof labels;
+type Summary = {
+  refs: { ref: string; id: string; name: string; remote: boolean }[];
+  head?: string;
+  branch?: string;
+  current: string;
+  conflicts: string[];
+  modified: string[];
+  stashes: { ref: string; title: string }[];
+  name?: string;
+  email?: string;
+};
+type Plan = {
+  head: string;
+  branch?: string;
+  expected: string;
+  impact: string;
+  paths: string[];
+  patch?: string;
+  content?: string;
+};
+type Request = {
+  op: Action;
+  target?: string;
+  message?: string;
+  includeNew?: boolean;
+  resolution?: string;
+};
+export function Workflow({
+  cwd,
+  refresh,
+}: {
+  cwd: string;
+  refresh: () => void;
+}) {
+  const [open, toggle] = useState(false),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(""),
+    [notice, report] = useState("");
+  const [info, set] = useState<Summary>(),
+    [plan, review] = useState<Plan>(),
+    [request, choose] = useState<Request>();
+  const [branch, pick] = useState(""),
+    [stash, select] = useState(""),
+    [message, note] = useState(""),
+    [includeNew, include] = useState(false);
+  const [name, author] = useState(""),
+    [email, address] = useState(""),
+    [text, edit] = useState("");
+  const ready = info && !info.current && !info.conflicts.length;
+  const branches = info?.refs.filter((r) => r.id !== info.head) ?? [];
+  const identity =
+    request && ["merge", "rebase", "continue", "stash"].includes(request.op);
+  async function load() {
+    wait(true);
+    fail("");
+    try {
+      const data: Summary = await post("git/workflow", { cwd });
+      set(data);
+      author((old) => old || data.name || "");
+      address((old) => old || data.email || "");
+      pick(data.refs.find((r) => r.id !== data.head)?.ref ?? "");
+      select(data.stashes[0]?.ref ?? "");
+    } catch (e) {
+      fail((e as Error).message);
+      set(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  async function preview(action: Request) {
+    if (busy) return;
+    wait(true);
+    fail("");
+    report("");
+    try {
+      const data: Plan = await post("git/operation", { cwd, ...action });
+      choose(action);
+      review(data);
+      edit(data.content ?? "");
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function apply() {
+    if (!request || !plan || busy) return;
+    wait(true);
+    fail("");
+    try {
+      const result = await post("git/operation", {
+        cwd,
+        ...request,
+        expected: plan.expected,
+        ...(identity ? { name, email } : {}),
+        text: request.resolution === "manual" ? text : undefined,
+      });
+      report(
+        result.conflicts?.length
+          ? "发生冲突 · " + result.conflicts.length + " 个文件待处理"
+          : labels[request.op] + "完成",
+      );
+      review(undefined);
+      choose(undefined);
+      note("");
+      include(false);
+      edit("");
+      refresh();
+      await load();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="git-actions workflow" aria-label="Git 操作">
+      <div className="git-buttons">
+        <button
+          disabled={busy}
+          aria-expanded={open}
+          onClick={() => {
+            toggle(!open);
+            if (!open && !plan) void load();
+          }}
+        >
+          <GitMerge />
+          储藏、合并与恢复
+        </button>
+        {open && !plan && (
+          <button title="刷新操作状态" onClick={load} disabled={busy}>
+            <RefreshCw />
+          </button>
+        )}
+      </div>
+      {open && (
+        <>
+          {notice && <p role="status">{notice}</p>}
+          {busy && <small role="status">正在核对仓库…</small>}
+          {error && <p role="alert">{error}</p>}
+          {plan && request ? (
+            <fieldset disabled={busy}>
+              <strong>
+                {plan.branch ?? "分离 HEAD"} · {plan.head.slice(0, 10)}
+              </strong>
+              <p>{plan.impact}</p>
+              {!!plan.paths.length && (
+                <details open>
+                  <summary>影响范围 · {plan.paths.length} 个文件</summary>
+                  <ul>
+                    {plan.paths.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {plan.patch && <Diff text={plan.patch} />}
+              {request.resolution === "manual" ? (
+                <textarea
+                  className="file-editor"
+                  aria-label="冲突处理结果"
+                  spellCheck={false}
+                  value={text}
+                  onChange={(e) => edit(e.target.value)}
+                />
+              ) : (
+                plan.content !== undefined && <pre>{plan.content}</pre>
+              )}
+              {identity && (
+                <>
+                  <small>本次操作的 Git 身份 · 不修改用户配置</small>
+                  <input
+                    aria-label="Git 用户名"
+                    placeholder="姓名"
+                    maxLength={128}
+                    value={name}
+                    onChange={(e) => author(e.target.value)}
+                  />
+                  <input
+                    aria-label="Git 邮箱"
+                    placeholder="邮箱"
+                    maxLength={254}
+                    value={email}
+                    onChange={(e) => address(e.target.value)}
+                  />
+                </>
+              )}
+              <div className="git-buttons">
+                <button
+                  disabled={!!identity && (!name.trim() || !email.trim())}
+                  className="solid"
+                  onClick={apply}
+                >
+                  确认{labels[request.op]}
+                </button>
+                <button
+                  onClick={() => {
+                    review(undefined);
+                    choose(undefined);
+                    fail("");
+                    edit("");
+                  }}
+                >
+                  返回
+                </button>
+              </div>
+            </fieldset>
+          ) : (
+            info && (
+              <fieldset disabled={busy}>
+                {ready && (
+                  <>
+                    <strong>储藏 · Stash</strong>
+                    <input
+                      placeholder="储藏说明（可选）"
+                      aria-label="储藏说明"
+                      maxLength={256}
+                      value={message}
+                      onChange={(e) => note(e.target.value)}
+                    />
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={includeNew}
+                        onChange={(e) => include(e.target.checked)}
+                      />
+                      包含未跟踪文件
+                    </label>
+                    <button
+                      onClick={() =>
+                        preview({ op: "stash", message, includeNew })
+                      }
+                    >
+                      储藏修改
+                    </button>
+                    {!!info.stashes.length && (
+                      <>
+                        <ChoiceMenu
+                          label="储藏记录"
+                          value={stash}
+                          choices={info.stashes.map((s) => [
+                            s.ref,
+                            s.ref + " · " + s.title,
+                          ])}
+                          change={select}
+                        />
+                        <div className="git-buttons">
+                          {(["apply", "pop", "drop"] as const).map((op) => (
+                            <button
+                              key={op}
+                              onClick={() => preview({ op, target: stash })}
+                            >
+                              {labels[op]}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {!!branches.length && (
+                      <>
+                        <strong>整合到 {info.branch}</strong>
+                        <ChoiceMenu
+                          label="来源分支"
+                          value={branch}
+                          choices={branches.map((r) => [
+                            r.ref,
+                            (r.remote ? "远端 · " : "") + r.name,
+                          ])}
+                          change={pick}
+                        />
+                        <div className="git-buttons">
+                          {(["merge", "rebase"] as const).map((op) => (
+                            <button
+                              key={op}
+                              onClick={() => preview({ op, target: branch })}
+                            >
+                              {labels[op]}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    <strong>恢复与撤销</strong>
+                    {info.modified.map((target) => (
+                      <button
+                        key={target}
+                        onClick={() => preview({ op: "restore", target })}
+                      >
+                        恢复文件 · {target}
+                      </button>
+                    ))}
+                    <button onClick={() => preview({ op: "undo" })}>
+                      撤销上次提交
+                    </button>
+                  </>
+                )}
+                {info.current === "other" && (
+                  <p role="alert">仓库存在其他未结束的 Git 操作。</p>
+                )}
+                {info.current === "rebase" && (
+                  <p>变基中：当前方为新基线，另一方为正在重放的提交。</p>
+                )}
+                {info.conflicts.map((target) => (
+                  <div key={target}>
+                    <strong>冲突 · {target}</strong>
+                    <div className="git-buttons">
+                      {Object.entries({
+                        manual: "手动合并",
+                        ours: "保留当前方",
+                        theirs: "保留另一方",
+                        working: "使用磁盘内容",
+                      }).map(([resolution, label]) => (
+                        <button
+                          key={resolution}
+                          onClick={() =>
+                            preview({ op: "resolve", target, resolution })
+                          }
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {(info.current === "merge" || info.current === "rebase") && (
+                  <div className="git-buttons">
+                    <button
+                      disabled={!!info.conflicts.length}
+                      onClick={() => preview({ op: "continue" })}
+                    >
+                      继续操作
+                    </button>
+                    <button onClick={() => preview({ op: "abort" })}>
+                      中止操作
+                    </button>
+                  </div>
+                )}
+              </fieldset>
+            )
+          )}
+        </>
+      )}
+    </section>
+  );
+}

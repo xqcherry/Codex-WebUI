@@ -1974,3 +1974,39 @@ textarea.file-editor {
   color: var(--accent);
   background: var(--tint);
 }
+.workflow fieldset > strong,
+.workflow fieldset > p,
+.workflow fieldset > div,
+.workflow details,
+.workflow .choice-trigger,
+.workflow fieldset > pre {
+  width: 100%;
+  min-width: 0;
+}
+.workflow fieldset > strong {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.workflow fieldset > input {
+  width: 100%;
+  flex-basis: 100%;
+  margin: 2px 0;
+}
+.workflow label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.workflow input[type="checkbox"] {
+  min-width: auto;
+  width: 15px;
+}
+.workflow fieldset > pre {
+  white-space: pre-wrap;
+  max-height: 32vh;
+  overflow: auto;
+}
+.workflow ul {
+  max-height: 20vh;
+  overflow: auto;
+}

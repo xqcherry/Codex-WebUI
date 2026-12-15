@@ -1,3 +1,4 @@
+import { Workflow } from "./workflow";
 import { BranchPanel } from "./branches";
 import { RemoteSync } from "./remote";
 import { useEffect, useState } from "react";
@@ -164,6 +165,7 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
       )}
       <RemoteSync cwd={cwd} refresh={() => reload((n) => n + 1)} />
       <BranchPanel cwd={cwd} refresh={() => reload((n) => n + 1)} />
+      <Workflow cwd={cwd} refresh={() => reload((n) => n + 1)} />
       {last && <p role="status">已提交 {last.slice(0, 10)}</p>}
       {state.changes?.some((c) => c.group === "index") && (
         <Commit
@@ -211,15 +213,19 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
             <b>
               {title} · {rows.length}
             </b>
-            {rows.map((c) => (
-              <Patch
-                refresh={() => reload((n) => n + 1)}
-                key={c.path}
-                change={c}
-                cwd={cwd}
-                insert={insert}
-              />
-            ))}
+            {rows.map((c) =>
+              c.group === "conflict" ? (
+                <p key={c.path}>{c.path} · 请在「储藏、合并与恢复」处理冲突</p>
+              ) : (
+                <Patch
+                  refresh={() => reload((n) => n + 1)}
+                  key={c.path}
+                  change={c}
+                  cwd={cwd}
+                  insert={insert}
+                />
+              ),
+            )}
           </div>
         ) : null;
       })}
