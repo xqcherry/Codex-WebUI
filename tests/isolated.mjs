@@ -114,7 +114,7 @@ with terminal(root,'resume',tid) as tui:
   assert.equal(await readFile(join(home, "marker"), "utf8"), "preserve");
   assert.equal(
     await readFile(join(user, "commands"), "utf8"),
-    "--user daemon-reload\n--user disable --now codex-webui.service\n--user daemon-reload\n",
+    "--user daemon-reload\n--user stop codex-webui.service\n--user disable codex-webui.service\n--user daemon-reload\n",
   );
   offline(`
 import sys

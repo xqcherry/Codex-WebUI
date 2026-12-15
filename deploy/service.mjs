@@ -34,7 +34,9 @@ if (
   throw Error("已存在自定义服务，请先检查");
 if (command === "uninstall") {
   if (existsSync(path)) {
-    unit("disable", "--now", name);
+    // Stop first so a missing user bus cannot silently disable login startup.
+    unit("stop", name);
+    unit("disable", name);
     unlinkSync(path);
     unit("daemon-reload");
   }

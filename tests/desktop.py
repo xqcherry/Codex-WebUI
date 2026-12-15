@@ -204,6 +204,44 @@ class Desktop(unittest.TestCase):
                 local.manage(action)
         self.assertEqual(local.unit.read_text(), "user")
 
+    def test_autostart_files(self):
+        # Use the real systemctl offline unit-file implementation. No connection
+        # to the host's user bus and no real login or session change.
+        runtime = self.root / "runtime"
+        runtime.mkdir(mode=0o700)
+        local = self.local
+        local.env.update(
+            SYSTEMD_OFFLINE="1",
+            XDG_RUNTIME_DIR=str(runtime),
+            XDG_CONFIG_HOME=str(local.config),
+        )
+        self.assertTrue(local.config.is_relative_to(self.root))
+        link = local.unit.parent / "default.target.wants" / local.unit.name
+        local.manage("enable")
+        self.assertEqual(link.resolve(strict=True), local.unit)
+        self.assertEqual(
+            local.command(
+                "/usr/bin/systemctl", "--user", "is-enabled", local.unit.name
+            ).stdout,
+            b"enabled\n",
+        )
+        local.manage("disable")
+        self.assertFalse(link.is_symlink())
+        self.assertTrue(local.unit.exists())
+        local.manage("enable")
+        self.assertTrue(link.is_symlink())
+        # With no session bus, a failed stop must preserve the target link.
+        del local.env["SYSTEMD_OFFLINE"]
+        with self.assertRaises(RuntimeError):
+            local.manage("uninstall")
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(local.unit.is_file())
+        local.env["SYSTEMD_OFFLINE"] = "1"
+        local.manage("uninstall")
+        self.assertFalse(link.is_symlink())
+        self.assertFalse(local.unit.exists())
+        self.assertTrue(local.home.is_dir())
+
     def test_failed_reload(self):
         local = self.local
         local.prepare()
