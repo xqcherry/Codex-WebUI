@@ -2094,3 +2094,23 @@ dialog [id^="settings-"] {
   background: var(--line);
   font-weight: 600;
 }
+.skillManager,
+.skillManager label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.skillManager article {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.skillManager input {
+  min-width: 0;
+  width: 100%;
+}
+.skillManager pre {
+  white-space: pre-wrap;
+  max-height: 40vh;
+  overflow: auto;
+}

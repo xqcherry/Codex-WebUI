@@ -1,0 +1,202 @@
+import { useEffect, useState } from "react";
+import { post } from "./api";
+type Item = {
+  id: string;
+  name: string;
+  description: string;
+  scope: string;
+  enabled: boolean;
+  mutable: boolean;
+};
+type Request =
+  | { op: "install"; source: string }
+  | { op: "toggle"; id: string; enabled: boolean };
+type Plan = {
+  request: Request;
+  expected: string;
+  name: string;
+  path: string;
+  markdown?: string;
+  files?: { path: string; size: number; executable: boolean }[];
+};
+export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
+  const [data, set] = useState<{ items: Item[]; errors: number }>(),
+    [busy, wait] = useState(false),
+    [plan, preview] = useState<Plan>(),
+    [source, edit] = useState(""),
+    [term, search] = useState(""),
+    [error, warn] = useState(""),
+    [message, notify] = useState(""),
+    [revision, refresh] = useState(0);
+  useEffect(() => {
+    const c = new AbortController();
+    post("skills", { op: "list", cwd }, c.signal)
+      .then((x) => {
+        if (!c.signal.aborted) set(x);
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) warn(e.message);
+      });
+    return () => c.abort();
+  }, [cwd, revision]);
+  function reload() {
+    warn("");
+    set(undefined);
+    refresh((n) => n + 1);
+  }
+  async function submit(request: Request) {
+    if (busy) return;
+    wait(true);
+    warn("");
+    notify("");
+    try {
+      const result = await post("skills", {
+        ...request,
+        cwd,
+        expected: plan?.expected,
+      });
+      if (!plan) {
+        preview({ ...result, request });
+        return;
+      }
+      notify(
+        plan.name +
+          " · " +
+          (request.op === "install"
+            ? result.enabled
+              ? "已安装并启用"
+              : "已安装，当前未启用"
+            : request.enabled
+              ? "已启用"
+              : "已停用"),
+      );
+      if (request.op === "install") {
+        edit("");
+        search(plan.name);
+      }
+      preview(undefined);
+      reload();
+    } catch (e) {
+      warn((e as Error).message);
+      preview(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="skillManager">
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {plan ? (
+        <>
+          <strong>{plan.name}</strong>
+          <code>{plan.path}</code>
+          {plan.request.op === "install" ? (
+            <>
+              <p>
+                将复制以下文件到用户技能目录，所有项目均可发现。请核对来源、技能指令和附带脚本。
+              </p>
+              <ul>
+                {plan.files?.map((f) => (
+                  <li key={f.path}>
+                    {f.path} · {f.size} B {f.executable && " · 可执行"}
+                  </li>
+                ))}
+              </ul>
+              <pre>{plan.markdown}</pre>
+            </>
+          ) : (
+            <p>将更新本机用户配置，影响使用此技能路径的新会话。</p>
+          )}
+          <button
+            className="solid"
+            disabled={busy}
+            onClick={() => submit(plan.request)}
+          >
+            确认
+            {plan.request.op === "install"
+              ? "安装"
+              : plan.request.enabled
+                ? "启用"
+                : "停用"}
+          </button>
+          <button disabled={busy} onClick={() => preview(undefined)}>
+            取消
+          </button>
+        </>
+      ) : (
+        <>
+          <code>{cwd}</code>
+          <label>
+            项目内技能目录
+            <input
+              placeholder="例如 skills/review，留空表示项目根目录"
+              value={source}
+              onChange={(e) => edit(e.target.value)}
+            />
+          </label>
+          <button
+            disabled={busy}
+            onClick={() => submit({ op: "install", source })}
+          >
+            预览安装
+          </button>
+          <input
+            aria-label="筛选本地技能"
+            placeholder="按名称或说明筛选"
+            value={term}
+            onChange={(e) => search(e.target.value)}
+          />
+          {data ? (
+            <>
+              {!!data.errors && (
+                <p role="alert">
+                  CLI 报告 {data.errors} 个技能加载错误，请检查 SKILL.md
+                  及目录权限。
+                </p>
+              )}
+              {data.items
+                .filter((s) =>
+                  (s.name + " " + s.description)
+                    .toLowerCase()
+                    .includes(term.toLowerCase()),
+                )
+                .map((s) => (
+                  <article key={s.id}>
+                    <strong>{s.name}</strong>{" "}
+                    <small>
+                      {s.scope} · {s.enabled ? "已启用" : "已停用"}
+                    </small>
+                    <p>{s.description}</p>
+                    {s.mutable ? (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          submit({
+                            op: "toggle",
+                            id: s.id,
+                            enabled: !s.enabled,
+                          })
+                        }
+                      >
+                        {s.enabled ? "停用" : "启用"}
+                      </button>
+                    ) : (
+                      <small>由系统管理</small>
+                    )}
+                  </article>
+                ))}
+              {!data.items.length && <p>当前目录没有已发现的技能。</p>}
+            </>
+          ) : (
+            !error && <p>正在读取本机技能…</p>
+          )}
+          <button onClick={reload} disabled={busy}>
+            重新扫描
+          </button>
+          <button onClick={back}>返回设置</button>
+        </>
+      )}
+    </section>
+  );
+}

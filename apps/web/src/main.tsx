@@ -1,3 +1,4 @@
+import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
 import { Login } from "./login";
 import { Worktrees } from "./worktrees";
@@ -2212,6 +2213,12 @@ function App({
             </button>
           </form>
         )}
+        {modal === "管理本地技能" && (
+          <SkillManager key={cwd} cwd={cwd} back={() => M("设置")} />
+        )}
+        {modal === "Skills 与 MCP" && (
+          <button onClick={() => M("管理本地技能")}>管理本地技能</button>
+        )}
         {modal === "Skills 与 MCP" && (
           <Integrations
             initialQuery={commandQuery}
@@ -2420,6 +2427,11 @@ function App({
             <button onClick={() => M("默认模型与权限")}>
               <SlidersHorizontal />
               默认模型与权限
+            </button>
+            <button
+              onClick={() => (registered ? M("管理本地技能") : M("添加项目"))}
+            >
+              管理本地技能{!registered && <small>请先添加项目</small>}
             </button>
             <strong id="settings-1" tabIndex={-1}>
               外观与通知
