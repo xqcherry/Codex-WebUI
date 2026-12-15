@@ -13,6 +13,7 @@ Codex Web UI is a Linux client for the Codex CLI already installed on your machi
 ## Screenshots
 
 Screenshots from the real Web UI using an isolated example project.
+The interface defaults to English. Switch between English and Simplified Chinese in **Settings → Appearance & Interaction → Language**.
 
 ![Codex conversation, project sidebar, and composer](docs/screenshots/workspace.png)
 

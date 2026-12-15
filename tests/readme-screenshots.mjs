@@ -9,15 +9,15 @@ import { localBrowser } from "./local-browser.mjs";
 
 const out = resolve(process.argv[2] || "docs/screenshots");
 const answer = [
-  "已检查阅读进度计算。空文档会导致除以零；建议在计算百分比前处理边界情况。",
+  "An empty document causes a division by zero. Check the document length before calculating the percentage.",
   "",
-  "### 建议修改",
+  "Suggested changes",
   "",
-  "- 空文档返回 0%。",
-  "- 将进度限制在 0–100%，避免滚动回弹产生无效值。",
-  "- 补测空文档、负偏移和超过文档末尾的偏移。",
+  "- Return 0% for an empty document.",
+  "- Clamp the result to 0–100% to handle overscroll.",
+  "- Test empty documents, negative offsets, and offsets beyond the end.",
   "",
-  "可以在 [progress.ts](progress.ts#L2) 查看实现。",
+  "See [progress.ts](progress.ts#L2) for the implementation.",
 ].join("\n");
 const model = createServer(async (req, res) => {
   if (req.url !== "/v1/responses" || req.method !== "POST") {
@@ -59,16 +59,20 @@ try {
         });
       };
       await page
-        .getByLabel("消息", { exact: true })
-        .fill("检查阅读进度的计算逻辑，列出需要覆盖的边界情况。");
-      await click("发送");
+        .getByLabel("Message", { exact: true })
+        .fill(
+          "Review the reading progress calculation. Which edge cases should we test?",
+        );
+      await click("Send");
       await l(".scroll article")
-        .getByText("建议修改", { exact: true })
+        .getByText("Suggested changes", { exact: true })
         .waitFor();
       await l(".execution").waitFor({ state: "hidden" });
       await capture("workspace");
-      await click("变更");
+      await click("Changes");
       await page.getByRole("button", { name: "Git", exact: true }).click();
+      const divider = page.getByRole("separator", { name: "Panel width" });
+      for (let i = 0; i < 18; i++) await divider.press("ArrowLeft");
       await click("progress.ts");
       await l(".patch .plus").filter({ hasText: "Math.min" }).waitFor();
       await capture("review");
@@ -123,6 +127,7 @@ wire_api = "responses"
       reducedMotion: "reduce",
       colorScheme: "light",
     },
+    "en",
   );
 } finally {
   model.close();

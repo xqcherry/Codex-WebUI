@@ -14,6 +14,8 @@ Codex Web UI 是一个 Linux 客户端，直接连接你已安装的 Codex CLI�
 
 以下是在隔离示例项目中实拍的正式界面。
 
+界面默认使用英文，可在 **Settings → Appearance & Interaction → Language** 中选择简体中文。
+
 ![Codex 对话、项目侧栏与消息输入区](docs/screenshots/workspace.png)
 
 ![Git 审查面板展示项目文件的变更行](docs/screenshots/review.png)
