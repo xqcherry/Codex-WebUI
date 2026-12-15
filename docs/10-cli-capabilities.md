@@ -7,7 +7,7 @@
 | 创建、恢复、追问 | 新会话 → thread/start 或 thread/resume → turn/start | 0.177.4 实测首轮、追问和刷新重开后续聊通过 |
 | 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享浮层；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
 | Fast 服务档位 | `/fast` 与输入区；默认模型与权限保存 `service_tier` | 模型目录按实际档位开放；真实 CLI 回环请求验证 Fast 为 priority，标准省略档位；未验证云端加速或计费 |
-| 状态、变更 | /status 与 /diff 打开真实状态或工作区视图 | 已接通设置与本轮变更面板 |
+| 状态、变更 | /status 会话面板；/diff 本轮变更面板 | 原生状态、用量、权限及根目录已接通；显示项目默认和已观测轮次的区别，未观测的历史数据不猜填 |
 | 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions 已接本机四种交互预设及受允许的自定义 profile；默认设置可编辑命名 profile 和审批者 |
 | Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、改目标与预算、恢复、原生续跑、完成和清除 |
 | Review 审查目标 | `/review` 调用独立只读原生 `review/start` | 已验证未提交改动、基准分支、指定提交及自定义要求；基准或 HEAD 移动后需刷新确认，不会改工作树 |

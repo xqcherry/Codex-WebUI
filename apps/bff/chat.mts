@@ -1,3 +1,9 @@
+import {
+  configStatus,
+  observedTurn,
+  turnDetails,
+  type TurnDetails,
+} from "./session-status.mts";
 import { spawnedChild, subagents } from "./subagents.mts";
 import { backgroundTerminals } from "./background-terminals.mts";
 import { reviewSelection, reviewTarget } from "./review-target.mts";
@@ -64,6 +70,13 @@ type Run = {
   diff?: string;
   usage?: any;
   model?: string;
+  actualModel?: string;
+  effort?: string;
+  mode?: string;
+  sandbox?: string;
+  policy?: string;
+  profile?: string;
+  reviewer?: string;
   serviceTier?: "priority" | "default";
   compacting?: boolean;
   reviewing?: boolean;
@@ -121,6 +134,8 @@ export function chat(
     };
   });
   const turnErrors = new Map<string, NetworkIssue>();
+  const details = new Map<string, TurnDetails>();
+  const observed = new Map<string, ReturnType<typeof observedTurn>>();
   const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
@@ -172,6 +187,7 @@ export function chat(
     policy: string;
     selection?: PermissionChoice;
     serviceTier?: "priority" | "default";
+    statusDetails?: TurnDetails;
     requestedTier?: "priority" | "default" | "inherit";
     profile?: string;
     reviewer?: string;
@@ -226,6 +242,7 @@ export function chat(
     unsent.clear();
     statuses.clear();
     usage.clear();
+    details.clear();
     for (const timeout of expires.values()) clearTimeout(timeout);
     expires.clear();
     reset();
@@ -287,6 +304,7 @@ export function chat(
         return;
       }
       runs.delete(run.threadId);
+      details.delete(run.threadId);
       void release(run.threadId);
       finished({ threadId: run.threadId, cwd: run.cwd, status });
       emit("goal", { threadId: run.threadId });
@@ -339,6 +357,13 @@ export function chat(
     )
       run.turnId = p.turnId;
     if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
+    if (method === "model/rerouted") {
+      if (typeof p.toModel === "string" && p.toModel.length <= 256) {
+        run.actualModel = p.toModel;
+        emit("run", run);
+      }
+      return;
+    }
     if (method === "error") {
       const sanitized = publicTurnError(p.error);
       if (!sanitized || typeof p.willRetry !== "boolean") return;
@@ -347,6 +372,15 @@ export function chat(
       return;
     }
     if (method === "turn/completed") {
+      if (observed.size >= 256 && !observed.has(run.threadId))
+        observed.delete(observed.keys().next().value!);
+      observed.set(
+        run.threadId,
+        observedTurn(
+          { ...run, statusDetails: details.get(run.threadId) },
+          p.turn.status,
+        ),
+      );
       if (p.turn.status === "failed") {
         const outcome =
           networkIssue(p.turn.error) ??
@@ -379,6 +413,7 @@ export function chat(
           explanation: undefined,
           diff: undefined,
           usage: undefined,
+          actualModel: undefined,
           issue: undefined,
         };
         runs.set(run.threadId, next);
@@ -389,6 +424,7 @@ export function chat(
           setTimeout(() => {
             if (runs.get(next.threadId) !== next || next.turnId) return;
             runs.delete(next.threadId);
+            details.delete(next.threadId);
             void release(next.threadId);
             finished({
               threadId: next.threadId,
@@ -398,6 +434,7 @@ export function chat(
           }, 3000).unref();
       } else {
         runs.delete(run.threadId);
+        details.delete(run.threadId);
         void release(run.threadId);
       }
       for (const [k, q] of requests)
@@ -474,6 +511,57 @@ export function chat(
     emit("run", run);
   });
   const id = z.string().uuid();
+  app.post("/api/v1/session-status", async (r) => {
+    const query = z
+      .strictObject({
+        threadId: id.optional(),
+        cwd: z.string().min(1).max(4096).optional(),
+      })
+      .parse(r.body);
+    const state = native.state();
+    if (!state.online) throw new Problem("本机服务暂停接收任务");
+    const inFlight = query.threadId ? runs.get(query.threadId) : undefined;
+    const row =
+      query.threadId && !inFlight ? await visible(query.threadId) : undefined;
+    if (inFlight?.subagentRoot) throw new Problem("线程不可用");
+    const path = inFlight?.cwd ?? row?.cwd ?? query.cwd;
+    if (path && query.cwd !== undefined && path !== query.cwd)
+      throw new Problem("线程目录不符");
+    const cwd = path ? await authorized(path) : undefined;
+    const [{ config }, nativeThread] = await Promise.all([
+      call("config/read", { cwd, includeLayers: false }),
+      query.threadId
+        ? call("thread/read", { threadId: query.threadId })
+        : undefined,
+    ]);
+    const recognized =
+      !!query.threadId && nativeThread?.thread?.id === query.threadId;
+    if (recognized && nativeThread.thread.cwd !== cwd)
+      throw new Problem("线程目录不符");
+    if (state.generation !== native.state().generation)
+      throw new Problem("服务正在切换，请检查线程状态");
+    const live = query.threadId ? runs.get(query.threadId) : undefined;
+    const status = recognized ? nativeThread.thread.status?.type : undefined;
+    return {
+      cwd,
+      threadId: query.threadId,
+      archived: row?.archived ?? false,
+      nativeStatus: ["active", "idle", "notLoaded", "systemError"].includes(
+        status,
+      )
+        ? status
+        : undefined,
+      cliVersion: state.version,
+      defaults: configStatus(config),
+      live: live?.turnId
+        ? observedTurn(
+            { ...live, statusDetails: details.get(live.threadId) },
+            "inProgress",
+          )
+        : undefined,
+      last: query.threadId ? observed.get(query.threadId) : undefined,
+    };
+  });
   app.post("/api/v1/favorite", async (r) => {
     const { threadId, star } = z
       .strictObject({ threadId: id, star: z.boolean() })
@@ -949,6 +1037,7 @@ export function chat(
       sandbox: string,
       policy: string,
       serviceTier: "priority" | "default" | undefined,
+      statusDetails: TurnDetails | undefined,
       profile: string | undefined,
       reviewer: string | undefined,
       defaultModel: string,
@@ -958,6 +1047,7 @@ export function chat(
       sandbox = pending.sandbox;
       policy = pending.policy;
       serviceTier = pending.serviceTier;
+      statusDetails = pending.statusDetails;
       if (a.serviceTier !== pending.requestedTier)
         throw new Problem("服务档位已变化，请恢复原选择或新建对话");
       profile = pending.profile;
@@ -1104,6 +1194,7 @@ export function chat(
         throw new Problem("CLI 未确认所选审批者，已停止发送");
       }
       serviceTier = tierName(state.serviceTier);
+      statusDetails = turnDetails(state);
       if (requestedTier && serviceTier !== requestedTier) {
         void release(threadId);
         throw new Problem("CLI 未确认所选服务档位，已停止发送");
@@ -1255,6 +1346,7 @@ export function chat(
         void release(threadId);
       throw new Problem("服务正在切换或并发已满，请核对线程状态");
     }
+    if (statusDetails) details.set(threadId, statusDetails);
     runs.set(threadId, next);
     try {
       if (activatingGoal) {
@@ -1328,7 +1420,10 @@ export function chat(
       return { threadId };
     } catch (e) {
       if (next.turnId) return { threadId };
-      if (runs.get(threadId) === next) runs.delete(threadId);
+      if (runs.get(threadId) === next) {
+        runs.delete(threadId);
+        details.delete(threadId);
+      }
       if (
         e instanceof NativeRejection &&
         generation === native.state().generation
@@ -1349,6 +1444,7 @@ export function chat(
             selection: a.permission,
             serviceTier,
             requestedTier: a.serviceTier,
+            statusDetails,
             defaultModel,
             defaultEffort,
             expires: Date.now() + 600000,

@@ -54,7 +54,7 @@
 | `/review` | 已验证 | /review 与 Git 侧栏；tests/review-browser.mjs | 四类目标走 review/start；校验基准引用、当前 HEAD 和提交对象，独立只读审查 |
 | `/side` | 部分实现 | 同项目新会话和从末尾分支 | 没有侧问与主会话的联动上下文 |
 | `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs | 本地使用已验证，未对照全部原生发现来源 |
-| `/status` | 部分实现 | /status、输入区和诊断设置 | 现有入口分散，缺当前会话的聚合状态和可写根目录回读 |
+| `/status` | 已验证 | /status 会话面板；tests/session-status-browser.mjs | 区分当前轮次、服务已观测的上一轮、CLI 默认配置；重启后对未观测的历史值标明未知，不回读原始 rollout |
 | `/statusline` | 未实现 | 固定 WebUI 状态栏 | 暂不配置 CLI 页脚字段 |
 | `/stop` | 已验证 | /stop、/ps 面板；tests/background-terminals-browser.mjs | 原生单项或批量终止，限制在当前线程；不关闭独立 PTY |
 | `/subagents` | 部分实现 | /subagents、会话菜单、任务动态；tests/subagents-browser.mjs | 可在父会话内查看层级和历史并只读追问；不把子代理提升为普通会话，不接管其他客户端原生轮次 |
@@ -80,6 +80,9 @@
 | 推理与工具执行 | `fast_mode` 的 Fast/Standard 已验证；`ultrafast_mode` 的独立产品支持仍未验证；原生子代理导航、历史与只读追问已用 `multi_agent_v1` 测试夹具验证；`multi_agent_v2` 尚待单独验收；终端 PTY 和 CLI 的后台命令会话分别管理。 |
 | 扩展和集成 | hooks、plugins、skills、MCP 有部分入口；Apps、工具连接器发现、记忆、导入以及语音等仍未对齐。不把由 CLI 内部执行的工具能力标为 Web 客户端提供了 UI。 |
 | 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。面向用户的 beta 选项已按原生目录接入与验证保存；其余旗标不出现在实验面板。 |
-| 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；供应商设置向导、原生会话后台终端、跨客户端命令中心、剩余状态聚合待后续独立验证。 |
+| 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；/status 已聚合本次服务观测的配置与用量；供应商向导、跨客户端命令中心仍待独立验证。 |
 
-会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，下一批按实际依赖推进会话状态聚合及验证后台终端输出的原生接口；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
+会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，会话状态已聚合，下一批推进 Plan 内联提交；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
+
+
+后台终端输出验证（0.177.4）：隔离的实际 `exec_command` 后台进程仍在运行时，`thread/backgroundTerminals/list` 仅返回命令和进程元数据；`thread/turns/list` 与按它的 itemId 调用 `thread/items/read` 均未返回该进程的输出。后台输出仍缺少可复用的原生读取接口，不把新建独立 PTY 或让模型再调用命令当作读取现有输出。

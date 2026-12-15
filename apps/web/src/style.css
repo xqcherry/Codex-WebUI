@@ -3081,3 +3081,9 @@ article.service-row {
 .subagent-history { min-width: 0; overflow-wrap: anywhere; }
 .subagent-history > article { padding-block: 8px; border-bottom: 1px solid var(--line); }
 .subagents-panel form { display: grid; gap: var(--gap); }
+
+.session-status-details { display: grid; gap: var(--gap); margin: 0; }
+.session-status-details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--gap); }
+.session-status-details dt { color: var(--muted); }
+.session-status-details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.session-status-actions { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; }

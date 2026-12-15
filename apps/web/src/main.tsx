@@ -1,3 +1,4 @@
+import { SessionStatusPanel } from "./session-status";
 import { SubagentPanel } from "./subagents";
 import { BackgroundTerminalsPanel } from "./background-terminals";
 import { ExperimentalSettings } from "./experimental";
@@ -1632,7 +1633,7 @@ export default function App({
       available: fastAvailable,
       run: () => openSpeed(true),
     },
-    { name: "status", label: tr("设置与连接状态"), run: () => M("设置") },
+    { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
     {
       name: "diff",
       label: tr("本轮变更"),
@@ -3283,6 +3284,17 @@ export default function App({
         )}
         {modal === "网络与代理" && <NetworkSettings back={() => M("设置")} />}
         {modal === "CLI 版本与更新" && renderSettingPage(modal, backToSettings)}
+        {modal === "会话状态" && (
+          <SessionStatusPanel
+            key={key}
+            threadId={id || undefined}
+            cwd={registered ? cwd : undefined}
+            connected={connected}
+            activeTurnId={run?.turnId}
+            revision={refresh}
+            settings={() => M("设置")}
+          />
+        )}
         {modal === "子代理" && id && (
           <SubagentPanel
             key={id + (initialChild ?? "")}
