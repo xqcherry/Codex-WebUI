@@ -1,6 +1,6 @@
 # 10 · 本机 Codex CLI 能力映射
 
-以安装版本、原生协议及实际生效结果为准。以下是实现起点，不假定 CLI 文本命令都有同名 RPC。参考[原生协议](https://developers.openai.com/codex/app-server/)。在对应阶段记录版本、界面入口、适配方式、验证结果和剩余差异。
+以安装版本、原生协议及实际生效结果为准。以下是实现起点，不假定 CLI 文本命令都有同名 RPC。参考[原生协议](https://developers.openai.com/codex/app-server/)。在对应阶段记录版本、界面入口、适配方式、验证结果和剩余差异。逐项清单见 [0.177.4 本机审计](audits/cli-0.177.4.md)。
 
 | 用户能力 | 入口及执行方式 | 初始差距 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 
 ### Plan 协议例外（2026-12-15）
 
-仅 0.177.4 在 initialize 声明 experimentalApi，核对 collaborationMode/list 同时返回 plan、default 后开放切换。turn/start.collaborationMode.settings 传入模型、强度和 null developer_instructions，明确切回 default；其他版本保持稳定协议。只读选项在 thread/start 或 thread/resume 请求 read-only，并在发起轮次前核对沙箱。浏览器不提供放宽 CLI 权限的选项。
+仅 0.177.4 在 initialize 声明 experimentalApi，核对 collaborationMode/list 同时返回 plan、default 后开放切换。turn/start.collaborationMode.settings 传入模型、强度和 null developer_instructions，明确切回 default；其他版本保持稳定协议。只读选项在 thread/start 或 thread/resume 请求 read-only，并在发起轮次前核对沙箱。当时只实现只读覆盖；当前权限选项以本页后面的 Permissions 接入记录为准。
 
 `node tests/modes.mjs` 使用隔离配置、真实浏览器和 CLI、本地回环模型，核对两轮原生 turn_context（模式、模型、强度、只读沙箱）及模型请求内文件路径和技能正文。非云端推理效果测试。
 

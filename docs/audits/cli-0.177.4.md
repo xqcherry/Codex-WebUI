@@ -1,0 +1,85 @@
+# Codex CLI 0.177.4 · 本机能力审计
+
+依据：[CLI 命令参考](https://developers.openai.com/codex/cli/slash-commands/)、[App Server 协议](https://developers.openai.com/codex/app-server/)、本机隔离运行、当前 WebUI 路由与对应测试。文档可能涵盖不同 CLI 版本、平台或账号选项；本表不把参考文档等同于安装版实测。
+
+- 复现：`node scripts/audit-cli.mjs`（需本机 Codex、tmux）。脚本在独立临时 HOME 内读取 `--help`、`features list`、原生协议，并在真实 TUI 补全菜单逐项滚动；模型端点是本机无服务地址，不发起模型回合。
+- [原始清单](cli-0.177.4.inventory.json)包含 25 个顶级子命令、54 个默认可见斜杠项、249 个功能开关、110 个稳定 RPC 与 84 个仅在实验 schema 可见的 RPC。对照实验禁用 `goals` 和 `fast_mode`，同时启用 `tui_workspace` 与 `multi_agent_v2`，菜单减少 `/goal` 和 `/fast`；不代表其他账号、项目和平台的组合都被验证。
+- 「已验证」表示已有原生或 WebUI 对应工作流且有针对性证据，不表示 UI 逐项相同；「部分实现」明确差异；「未实现」不把手动 CLI 或未验证等效项算完成；「外部阻塞」只在可说明缺少的依赖时使用；「不适用」用于终端/平台专用行为。测试引用是证据位置，不表示本批重跑每个测试。
+
+## 默认可见斜杠项
+
+| CLI 命令 | 状态 | WebUI 入口或证据 | 原生接口 / 剩余差距 |
+| --- | --- | --- | --- |
+| `/agents` | 部分实现 | 侧栏、任务动态、独立工作树 | 缺少原生命令中心的服务器与会话切换视图 |
+| `/approve` | 未实现 | 现有按钮只处理正在等待的审批 | thread/approveGuardianDeniedAction 是另一个操作，不能用一次批准冒充 |
+| `/archive` | 已验证 | 会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive；当前无同名斜杠入口 |
+| `/cd` | 部分实现 | 授权项目切换及新会话 | 不会迁移当前线程；原生支持后续轮次更新目录，需保持目录授权与线程归属 |
+| `/clear` | 已验证 | 新对话；tests/modes.mjs | 保留旧会话；暂无 /clear 快捷入口 |
+| `/compact` | 已验证 | /compact 和会话菜单；tests/modes.mjs | thread/compact/start |
+| `/config` | 部分实现 | 设置页；tests/defaults-browser.mjs | 覆盖常用应用配置；尚非原生终端配置面板的完整选项 |
+| `/copy` | 部分实现 | 消息/代码块复制 | 缺少 CLI 的响应、代码块、引文统一选择面板 |
+| `/daemon` | 部分实现 | 本机服务诊断与应用启动器 | 管理的是 WebUI 服务，不是原生 daemon 各项操作 |
+| `/delete` | 未实现 | 仅归档可用 | thread/delete 永久删除及后代关系尚未接入 |
+| `/diff` | 已验证 | /diff、变更面板；tests/git-browser.mjs | 追加显示 Git 及轮次变更入口，具体展示不同 |
+| `/exit` | 不适用 | 浏览器/窗口关闭与服务退出分离 | 不能把关闭标签页等同于终止本机服务 |
+| `/experimental` | 未实现 | 仅个别应用选项 | experimentalFeature/list 与 enablement/set 尚无通用 UI |
+| `/export` | 部分实现 | 会话菜单导出 Markdown；tests/reading.mjs | 已接原生历史分页；暂无同名命令及完整 CLI 导出选项对照 |
+| `/fast` | 未实现 | 模型选项不含服务档位 | 需要读取原生模型档位并通过真实请求回读，不能用推理强度冒充 |
+| `/feedback` | 未实现 | 本机诊断 | 本地诊断不是原生反馈上传，需单独核对确认与数据范围 |
+| `/fork` | 已验证 | 从末尾创建分支；tests/modes.mjs | thread/fork；当前无同名斜杠入口 |
+| `/goal` | 已验证 | /goal；tests/goals-browser.mjs | thread/goal/get、set、clear 及更新通知；模型为本地响应夹具 |
+| `/hooks` | 部分实现 | 设置 → Hooks 与扩展；tests/extensions-browser.mjs | 原生 hooks/list 与详情可读，尚无完整信任/禁用工作流 |
+| `/ide` | 未实现 | 文件及选区可从 WebUI 发送 | 没有 IDE 会话和打开文件上下文桥接 |
+| `/import` | 未实现 | 历史浏览不等同于导入 | externalAgentConfig 原生通道尚未接入 |
+| `/init` | 部分实现 | 设置编辑 AGENTS.md；tests/instructions-browser.mjs | 手工编辑真实文件，不等同于一键生成 |
+| `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
+| `/logout` | 部分实现 | 设置支持认证流程；tests/login-browser.mjs | WebUI 锁定不等于 account/logout；暂无同名命令 |
+| `/mcp` | 部分实现 | 配置、OAuth、探测与工具列表；tests/mcp-browser.mjs | 未统一提供 CLI 命令及参数快捷入口 |
+| `/memories` | 未实现 | 无记忆设置界面 | memory/status 和 thread/memoryMode/set 等处于 gated 协议 |
+| `/mention` | 已验证 | @ 路径补全、文件选区；tests/modes.mjs | 等效入口不是 /mention |
+| `/model` | 已验证 | /model 与工具栏；tests/model-picker-browser.mjs、tests/modes.mjs | model/list、模型和推理强度 |
+| `/new` | 已验证 | /new、快捷键、项目新对话；tests/modes.mjs | 新对话保持项目授权 |
+| `/permissions` | 已验证 | /permissions、输入区、默认权限设置；tests/modes.mjs、tests/defaults-browser.mjs | 原生 profile/审批者回读；WebUI 完全访问逐对话确认 |
+| `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
+| `/plan` | 部分实现 | /plan、模式面板；tests/modes.mjs | 原生计划/切回已验证；暂不支持 /plan <提示语> 一次提交 |
+| `/plugins` | 部分实现 | Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
+| `/presets` | 部分实现 | 提示词模板和输入历史 | 尚未核对原生命令预设的创建、参数与互通 |
+| `/ps` | 部分实现 | 独立终端面板；tests/terminal-browser.mjs | 独立 PTY 不等于原生轮次后台终端清单 |
+| `/pwd` | 已验证 | 会话项目路径与终端 cwd；tests/project-picker-browser.mjs | 暂无按命令查询当前线程目录 |
+| `/raw` | 不适用 | Web 已分块显示消息，独立 PTY 另行渲染 | 仅 TUI 原始滚屏，不对应原生聊天数据切换 |
+| `/rc` | 未实现 | WebUI 自有配对/连接 | 未接入原生远控命令，两个配对系统不是同一协议 |
+| `/recap` | 未实现 | 支持压缩，但不等同于不改历史的摘要 | 单独核对原生摘要执行 |
+| `/rename` | 已验证 | 会话菜单重命名 | thread/name/set；当前无同名斜杠入口 |
+| `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs | thread/list、thread/read、thread/resume |
+| `/review` | 部分实现 | /review 与 Git 侧栏；tests/review-browser.mjs | review/start 已覆盖未提交变更及自定义要求；目标分支/提交预设仍缺 |
+| `/side` | 部分实现 | 同项目新会话和从末尾分支 | 没有侧问与主会话的联动上下文 |
+| `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs | 本地使用已验证，未对照全部原生发现来源 |
+| `/status` | 部分实现 | /status、输入区和诊断设置 | 现有入口分散，缺当前会话的聚合状态和可写根目录回读 |
+| `/statusline` | 未实现 | 固定 WebUI 状态栏 | 暂不配置 CLI 页脚字段 |
+| `/stop` | 部分实现 | 停止轮次与关闭独立终端；tests/modes.mjs | thread 原生后台终端批量终止未接入 |
+| `/subagents` | 部分实现 | 工具调用与活动视图 | 有子代理状态展示，无当前会话内切换原生子线程 |
+| `/theme` | 部分实现 | 应用外观；tests/appearance.mjs | 主题设置已接；不等同于 CLI 语法高亮主题选择 |
+| `/title` | 未实现 | 可修改会话名 | 尚无可配置窗口/标签标题字段 |
+| `/tui` | 不适用 | Web 页面布局由产品设置管理 | 仅切换终端滚屏/全屏渲染模式 |
+| `/vim` | 未实现 | 标准文本输入 | Vim Normal/Insert 尚未接入 |
+| `/warnings` | 部分实现 | 显示当前 CLI 初始化/轮次错误 | 无 CLI 历史警告面板 |
+| `/worktree` | 已验证 | 工作树面板；tests/worktrees-browser.mjs、tests/modes.mjs | 复用真实 Git 工作树和独立对话，尚无同名斜杠入口 |
+
+
+## 默认补全之外
+
+- 文档列出别名 `/quit`、`/btw`、`/cwd`、`/pet`；对应 `/exit`、`/side`、`/pwd`、`/pets`，本地未把隐式别名列作默认补全项。
+- `/apps`、`/daybreak`、`/usage`、`/debug-config` 未在隔离菜单观测到。当前 WebUI 有额度页和部分配置诊断，但没有 Apps 选择器或原生项目资格切换；账户/项目条件需另验。`/setup-default-sandbox` 与 `/app` 属于其他平台桌面/终端启动行为，本机 Linux 默认流程不适用。
+- 已观测的 25 个顶级命令按交互类别归列：会话（`agents`、`archive`、`delete`、`fork`、`queue`、`resume`、`unarchive`）；执行/审查（`exec`、`review`、`sandbox`）；账户和扩展（`features`、`login`、`logout`、`mcp`、`plugin`）；运维（`app-server`、`completion`、`debug`、`doctor`、`exec-server`、`help`、`migrate-nfs-db`、`migrate-rollouts`、`remote-control`、`update`）。其中管理命令和 CI/非交互形式不算 WebUI 正常会话的等效入口；诊断与更新仅覆盖现有安装器/设置工作流，数据库迁移和原生远控未接入。
+
+## 功能开关与交互覆盖
+
+| 分组 | WebUI 现状与需补齐的验证 |
+| --- | --- |
+| 会话、权限与模式 | `goals`、`defer_goal_tools`、`guardian_approval`、模型推理和原生 Plan 走现有协议；已验证 Goal、权限及队列。实验握手只开放经验证版本。 |
+| 推理与工具执行 | `fast_mode`、`ultrafast_mode` 未暴露档位选择；`multi_agent` / `multi_agent_v2` 的工具结果部分显示，无原生子会话导航；终端 PTY 和 CLI 的后台命令会话分别管理。 |
+| 扩展和集成 | hooks、plugins、skills、MCP 有部分入口；Apps、工具连接器发现、记忆、导入以及语音等仍未对齐。不把由 CLI 内部执行的工具能力标为 Web 客户端提供了 UI。 |
+| 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。对用户可操作的实验选项，先核对原生元数据和持久化行为再开放。 |
+| 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；供应商设置向导、原生会话后台终端、跨客户端命令中心、剩余状态聚合待后续独立验证。 |
+
+下一批优先复用现有会话和设置动作补齐命令入口，再按实际依赖推进 Fast 档位、Review 目标、实验功能视图、后台终端和子代理导航；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
