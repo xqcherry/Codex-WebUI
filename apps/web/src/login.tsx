@@ -1,7 +1,9 @@
+import { useLocale } from "./i18n";
 import { useState, useEffect } from "react";
 import { post } from "./api";
 
 export function Login({ refresh }: { refresh: (value: unknown) => void }) {
+  const { t: tr } = useLocale();
   const [url, set] = useState(""),
     [busy, wait] = useState(true),
     [error, warn] = useState("");
@@ -49,18 +51,19 @@ export function Login({ refresh }: { refresh: (value: unknown) => void }) {
   return (
     <div className="loginFlow">
       <p>
-        在浏览器中登录 ChatGPT，凭据由本机 Codex CLI
-        管理。登录期间请保持此页面打开。
+        {tr(
+          "在浏览器中登录 ChatGPT，凭据由本机 Codex CLI 管理。登录期间请保持此页面打开。",
+        )}
       </p>
       {url && (
         <a href={url} rel="noreferrer noopener" target="_blank">
-          继续前往 OpenAI 登录
+          {tr("继续前往 OpenAI 登录")}
         </a>
       )}
       <button disabled={busy} onClick={change}>
-        {url ? "取消登录" : "开始登录"}
+        {url ? tr("取消登录") : tr("开始登录")}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
     </div>
   );
 }

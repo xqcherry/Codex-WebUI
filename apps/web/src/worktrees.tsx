@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { Presets, initialize } from "./environments";
 import { useState, useEffect, useRef } from "react";
@@ -39,6 +40,7 @@ export function Worktrees({
   register: (path: string) => void;
   unsaved: (path: string) => boolean;
 }) {
+  const { t: tr } = useLocale();
   const [data, set] = useState<Inventory>(),
     [error, warn] = useState(""),
     [source, base] = useState(""),
@@ -131,11 +133,13 @@ export function Worktrees({
     : undefined;
   return (
     <section className="trees" aria-busy={busy}>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {plan ? (
         <>
           <b>
-            {plan.remove ? "移除目录，保留分支和会话记录" : "创建独立工作树"}
+            {plan.remove
+              ? tr("移除目录，保留分支和会话记录")
+              : tr("创建独立工作树")}
           </b>
           <code>{plan.path}</code>
           <span>
@@ -143,47 +147,47 @@ export function Worktrees({
           </span>
           {!plan.remove && command.trim() && (
             <>
-              <strong>创建后在新终端执行</strong>
+              <strong>{tr("创建后在新终端执行")}</strong>
               <pre>{command}</pre>
             </>
           )}
-          {target && reason(target) && <p>{reason(target)}</p>}
+          {target && reason(target) && <p>{tr(reason(target) || "")}</p>}
           <button
             className="solid"
             disabled={busy || !!(target && reason(target))}
             onClick={() => submit(target?.path)}
           >
             {plan.remove
-              ? "确认移除"
+              ? tr("确认移除")
               : command.trim()
-                ? "确认创建并执行"
-                : "确认创建"}
+                ? tr("确认创建并执行")
+                : tr("确认创建")}
           </button>
           <button disabled={busy} onClick={() => preview(undefined)}>
-            返回
+            {tr("返回")}
           </button>
         </>
       ) : (
         <>
-          {!data && !error && <span>正在读取工作树…</span>}
+          {!data && !error && <span>{tr("正在读取工作树…")}</span>}
           {data?.trees.map((t) => (
             <article key={t.path}>
               <strong>
                 {t.path === data.main ? "Local" : "Worktree"} ·{" "}
                 {t.branch || t.head?.slice(0, 10)}
-                {t.path === cwd ? " · 当前" : ""}
+                {t.path === cwd ? tr(" · 当前") : ""}
               </strong>
               <code>{t.path}</code>
               <small>
                 {!t.registered
-                  ? "尚未添加项目"
+                  ? tr("尚未添加项目")
                   : t.dirty === undefined
-                    ? "状态未知"
+                    ? tr("状态未知")
                     : t.dirty
-                      ? "含改动或忽略文件"
-                      : "干净"}{" "}
-                {t.locked && " · 已锁定"} {t.reason}{" "}
-                {unsaved(t.path) && " · 有未保存的编辑或草稿"}
+                      ? tr("含改动或忽略文件")
+                      : tr("干净")}{" "}
+                {t.locked && tr(" · 已锁定")} {t.reason}{" "}
+                {unsaved(t.path) && tr(" · 有未保存的编辑或草稿")}
               </small>
               <div>
                 <button
@@ -192,15 +196,15 @@ export function Worktrees({
                     t.registered ? finish(t.path) : register(t.path)
                   }
                 >
-                  {t.registered ? "新对话" : "添加项目"}
+                  {t.registered ? tr("新对话") : tr("添加项目")}
                 </button>
                 {t.managed && (
                   <button
                     disabled={busy || !!reason(t)}
-                    title={reason(t) || "移除工作树"}
+                    title={reason(t) || tr("移除工作树")}
                     onClick={() => submit(t.path)}
                   >
-                    移除工作树
+                    {tr("移除工作树")}
                   </button>
                 )}
               </div>
@@ -213,7 +217,7 @@ export function Worktrees({
                       disabled={busy}
                       onClick={() => finish(t.path, i.id)}
                     >
-                      {i.title}
+                      {tr(i.title)}
                     </button>
                   ))}
             </article>
@@ -221,11 +225,11 @@ export function Worktrees({
           {data &&
             (data.refs.length ? (
               <>
-                <b>新建工作树</b>
+                <b>{tr("新建工作树")}</b>
                 <div className="choice-field">
-                  基线分支
+                  {tr("基线分支")}{" "}
                   <ChoiceMenu
-                    label="基线分支"
+                    label={tr("基线分支")}
                     value={source}
                     change={base}
                     disabled={busy}
@@ -238,7 +242,7 @@ export function Worktrees({
                   />
                 </div>
                 <label>
-                  新分支名
+                  {tr("新分支名")}{" "}
                   <input
                     value={branch}
                     maxLength={180}
@@ -247,7 +251,7 @@ export function Worktrees({
                 </label>
                 <Presets cwd={cwd} choose={init} />
                 <label>
-                  初始化命令（可选，仅本次）
+                  {tr("初始化命令（可选，仅本次）")}{" "}
                   <input
                     value={command}
                     maxLength={4000}
@@ -264,11 +268,11 @@ export function Worktrees({
                   }
                   onClick={() => submit()}
                 >
-                  预览创建
+                  {tr("预览创建")}
                 </button>
               </>
             ) : (
-              <p>首次提交后可创建工作树。</p>
+              <p>{tr("首次提交后可创建工作树。")}</p>
             ))}
           <button
             disabled={busy}
@@ -278,7 +282,7 @@ export function Worktrees({
               refresh((n) => n + 1);
             }}
           >
-            刷新工作树
+            {tr("刷新工作树")}
           </button>
         </>
       )}

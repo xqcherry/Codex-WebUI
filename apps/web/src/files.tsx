@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { createTwoFilesPatch } from "diff";
 import { Code, CopyButton, Diff } from "./code";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
@@ -81,17 +82,18 @@ function Branch({ cwd, path, choose, selected }: TreeProps) {
   );
 }
 function Directory({ cwd, path, choose, selected }: TreeProps) {
+  const { t: tr } = useLocale();
   const { data, retry } = useFile(cwd, path, "list");
   const [limit, show] = useState(100);
-  if (!data) return <small role="status">正在读取目录…</small>;
+  if (!data) return <small role="status">{tr("正在读取目录…")}</small>;
   if (!data.entries)
     return (
       <button onClick={retry}>
         <RefreshCw />
-        {data.error || "目录不可用"} · 重试
+        {tr(data.error || "") || tr("目录不可用")} {tr("· 重试")}
       </button>
     );
-  if (!data.entries.length) return <small>空目录</small>;
+  if (!data.entries.length) return <small>{tr("空目录")}</small>;
   return (
     <ul>
       {data.entries.slice(0, limit).map((e) => {
@@ -115,7 +117,7 @@ function Directory({ cwd, path, choose, selected }: TreeProps) {
       {data.entries.length > limit && (
         <li>
           <button onClick={() => show((n) => n + 100)}>
-            继续显示 · 剩余 {data.entries.length - limit} 项
+            {tr("继续显示 · 剩余")} {data.entries.length - limit} {tr("项")}
           </button>
         </li>
       )}
@@ -134,15 +136,19 @@ export function PathActions({
   path: string;
   insert?: Reference;
 }) {
+  const { t: tr } = useLocale();
   return (
     <div className="path-actions">
       {insert && (
-        <button title="将项目相对路径插入草稿" onClick={() => insert(path)}>
+        <button
+          title={tr("将项目相对路径插入草稿")}
+          onClick={() => insert(path)}
+        >
           <AtSign />
-          引用路径
+          {tr("引用路径")}
         </button>
       )}
-      <CopyButton text={path} label="复制相对路径" />
+      <CopyButton text={path} label={tr("复制相对路径")} />
     </div>
   );
 }
@@ -155,20 +161,29 @@ type DocumentTab = {
 };
 type FileWorkspace = ReturnType<typeof useFileTabs>;
 export function Compare({ text, disk }: { text: string; disk: string }) {
+  const { t: tr } = useLocale();
   const patch = useMemo(
     () =>
-      createTwoFilesPatch("磁盘", "编辑中", disk, text, undefined, undefined, {
-        timeout: 150,
-      }),
-    [text, disk],
+      createTwoFilesPatch(
+        tr("磁盘"),
+        tr("编辑中"),
+        disk,
+        text,
+        undefined,
+        undefined,
+        {
+          timeout: 150,
+        },
+      ),
+    [text, disk, tr],
   );
   return patch ? (
     <Diff text={patch} />
   ) : (
     <details open>
-      <summary>差异较大 · 磁盘内容</summary>
+      <summary>{tr("差异较大 · 磁盘内容")}</summary>
       <pre>{disk}</pre>
-      <strong>编辑中</strong>
+      <strong>{tr("编辑中")}</strong>
       <pre>{text}</pre>
     </details>
   );
@@ -188,6 +203,7 @@ function Preview({
   workspace: FileWorkspace;
   refresh: () => void;
 }) {
+  const { t: tr } = useLocale();
   const { data, retry } = useFile(cwd, path, "preview");
   const [source, showSource] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -294,29 +310,29 @@ function Preview({
     <section className="preview">
       <button ref={button} onClick={back}>
         <ArrowLeft />
-        返回文件树
+        {tr("返回文件树")}
       </button>
       <b>{path}</b>
       <PathActions path={path} insert={insert} />
-      {!data && <small role="status">正在读取文件…</small>}
+      {!data && <small role="status">{tr("正在读取文件…")}</small>}
       {data?.error && (
         <button onClick={retry}>
           <RefreshCw />
-          {data.error} · 重试
+          {tr(data.error)} {tr("· 重试")}
         </button>
       )}
       {data?.image ? (
         <img className="file-image" src={data.image} alt={path} />
       ) : (
-        data?.binary && <small>此类型请下载查看</small>
+        data?.binary && <small>{tr("此类型请下载查看")}</small>
       )}
       {(data?.binary || data?.truncated) && (
         <button disabled={downloading} onClick={download}>
-          {downloading ? "正在读取…" : "下载文件"}
+          {downloading ? tr("正在读取…") : tr("下载文件")}
         </button>
       )}
-      {data?.truncated && <small>仅显示前 1 MiB · 禁止覆盖</small>}
-      {error && <p role="alert">{error}</p>}
+      {data?.truncated && <small>{tr("仅显示前 1 MiB · 禁止覆盖")}</small>}
+      {error && <p role="alert">{tr(error)}</p>}
       {draft ? (
         <>
           <div className="file-ops">
@@ -326,24 +342,29 @@ function Preview({
               }
               onClick={() => submit("save")}
             >
-              保存文件
+              {tr("保存文件")}
             </button>
             <button
               disabled={busy}
               onClick={() => {
-                if (draft.text === draft.base || confirm("放弃未保存的编辑？"))
+                if (
+                  draft.text === draft.base ||
+                  confirm(tr("放弃未保存的编辑？"))
+                )
                   edit();
               }}
             >
-              取消编辑
+              {tr("取消编辑")}
             </button>
             <button aria-pressed={compare} onClick={() => toggle(!compare)}>
-              比较差异
+              {tr("比较差异")}
             </button>
-            {insert && <button onClick={quote}>引用选区或当前行</button>}
+            {insert && (
+              <button onClick={quote}>{tr("引用选区或当前行")}</button>
+            )}
           </div>
           <textarea
-            aria-label="文件内容"
+            aria-label={tr("文件内容")}
             className="file-editor"
             spellCheck={false}
             autoFocus
@@ -369,14 +390,14 @@ function Preview({
           />
           {conflict && (
             <p role="alert">
-              磁盘版本已变化。已保留编辑，请比较后手动合并。
+              {tr("磁盘版本已变化。已保留编辑，请比较后手动合并。")}{" "}
               {data?.version && (
                 <button
                   onClick={() =>
                     edit({ ...draft, base: data.text!, version: data.version! })
                   }
                 >
-                  已核对，基于新版本继续编辑
+                  {tr("已核对，基于新版本继续编辑")}
                 </button>
               )}
             </p>
@@ -399,10 +420,14 @@ function Preview({
                   });
                 }}
               >
-                编辑文件
+                {tr("编辑文件")}
               </button>
-              <button onClick={() => setTool("move")}>重命名或移动</button>
-              <button onClick={() => setTool("delete")}>删除文件</button>
+              <button onClick={() => setTool("move")}>
+                {tr("重命名或移动")}
+              </button>
+              <button onClick={() => setTool("delete")}>
+                {tr("删除文件")}
+              </button>
             </div>
           )}
           {tool && (
@@ -423,16 +448,18 @@ function Preview({
                   name="to"
                   required
                   defaultValue={path}
-                  aria-label="目标相对路径"
+                  aria-label={tr("目标相对路径")}
                 />
               ) : (
-                <span>永久删除 {path}？</span>
+                <span>
+                  {tr("永久删除")} {path}？
+                </span>
               )}
               <button disabled={busy}>
-                {tool === "move" ? "确认移动" : "确认删除"}
+                {tool === "move" ? tr("确认移动") : tr("确认删除")}
               </button>
               <button type="button" onClick={() => setTool(undefined)}>
-                取消
+                {tr("取消")}
               </button>
             </form>
           )}
@@ -470,6 +497,7 @@ function FileContents({
   source: boolean;
   showSource: (source: boolean) => void;
 }) {
+  const { t: tr } = useLocale();
   const language = path.includes(".")
     ? path.split(".").pop()!.toLowerCase()
     : "";
@@ -507,10 +535,10 @@ function FileContents({
     <>
       {special && (
         <button aria-pressed={source} onClick={() => showSource(!source)}>
-          {source ? "查看预览" : "查看源码"}
+          {source ? tr("查看预览") : tr("查看源码")}
         </button>
       )}
-      {!inRange && <p role="status">预览中没有所链接的行号</p>}
+      {!inRange && <p role="status">{tr("预览中没有所链接的行号")}</p>}
       {special && !source && (language === "md" || language === "markdown") ? (
         <article className="file-markdown">
           <Markdown
@@ -616,6 +644,7 @@ function SearchFiles({
   cwd: string;
   choose: (path: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const [query, type] = useState("");
   const [result, set] = useState<{
     matches: string[];
@@ -651,9 +680,9 @@ function SearchFiles({
   return (
     <div className="file-search">
       <input
-        aria-label="搜索项目文件"
+        aria-label={tr("搜索项目文件")}
         type="search"
-        placeholder="搜索文件名或路径"
+        placeholder={tr("搜索文件名或路径")}
         maxLength={256}
         value={query}
         onChange={(e) => {
@@ -675,7 +704,7 @@ function SearchFiles({
       {!!query.trim() && (
         <div>
           {!result ? (
-            <small>正在搜索…</small>
+            <small>{tr("正在搜索…")}</small>
           ) : result.matches.length ? (
             result.matches.map((p) => (
               <button key={p} title={p} onClick={() => open(p)}>
@@ -684,10 +713,10 @@ function SearchFiles({
               </button>
             ))
           ) : (
-            <small>{result.error || "未找到匹配文件"}</small>
+            <small>{tr(result.error || "") || tr("未找到匹配文件")}</small>
           )}
           {result?.partial && (
-            <small>部分结果 · 限 100 项，默认跳过依赖与构建目录</small>
+            <small>{tr("部分结果 · 限 100 项，默认跳过依赖与构建目录")}</small>
           )}
         </div>
       )}
@@ -703,6 +732,7 @@ export function Files({
   insert?: Reference;
   workspace: ReturnType<typeof useFileTabs>;
 }) {
+  const { t: tr } = useLocale();
   const { active: path, tabs, select, close } = workspace;
   const [creating, create] = useState(false),
     [error, fail] = useState("");
@@ -741,12 +771,12 @@ export function Files({
                 {t.path.split("/").at(-1)}
               </button>
               <button
-                title={"关闭 " + t.path}
+                title={tr("关闭 ") + t.path}
                 onClick={() => {
                   if (
                     !t.draft ||
                     t.draft.text === t.draft.base ||
-                    confirm("放弃未保存的编辑？")
+                    confirm(tr("放弃未保存的编辑？"))
                   )
                     close(t.path);
                 }}
@@ -759,9 +789,12 @@ export function Files({
       )}
       <div ref={tree} hidden={!!path} className="file-tree">
         <div className="bar">
-          <small>项目文件</small>
-          <button onClick={() => create(true)}>新建文件</button>
-          <button title="刷新文件树" onClick={() => refresh((n) => n + 1)}>
+          <small>{tr("项目文件")}</small>
+          <button onClick={() => create(true)}>{tr("新建文件")}</button>
+          <button
+            title={tr("刷新文件树")}
+            onClick={() => refresh((n) => n + 1)}
+          >
             <RefreshCw />
           </button>
         </div>
@@ -782,8 +815,13 @@ export function Files({
               }
             }}
           >
-            <input name="path" autoFocus required aria-label="新文件相对路径" />
-            <button>创建</button>
+            <input
+              name="path"
+              autoFocus
+              required
+              aria-label={tr("新文件相对路径")}
+            />
+            <button>{tr("创建")}</button>
             <button
               type="button"
               onClick={() => {
@@ -791,9 +829,9 @@ export function Files({
                 fail("");
               }}
             >
-              取消
+              {tr("取消")}
             </button>
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert">{tr(error)}</p>}
           </form>
         )}
         <Directory

@@ -1,12 +1,14 @@
+import { LocaleProvider, useLocale } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Monitor, CodeXml } from "lucide-react";
 import { useViewport } from "./desktop";
-import { post, lock } from "./api";
+import { AccessDenied, post, lock } from "./api";
 import { NetworkSettings } from "./network";
 
 import "./style.css";
 function Gate() {
+  const { t: tr } = useLocale();
   useViewport();
   const [workspace, loaded] = useState<typeof import("./main") | null>();
   const App = workspace?.default;
@@ -47,9 +49,7 @@ function Gate() {
       fail(
         paired
           ? "工作区暂不可用，请重试。"
-          : data?.restore &&
-              error instanceof Error &&
-              error.message === "访问密钥无效或已过期"
+          : data?.restore && error instanceof AccessDenied
             ? ""
             : signal.aborted || error instanceof TypeError
               ? "连接失败，请检查本机服务。"
@@ -100,27 +100,27 @@ function Gate() {
       <div className="gate">
         <div className="diagnosis">
           <Monitor />
-          <h2>连接工作区</h2>
+          <h2>{tr("连接工作区")}</h2>
           {connecting ? (
-            <p role="status">正在重新连接…</p>
+            <p role="status">{tr("正在重新连接…")}</p>
           ) : (
-            <p role="alert">{error}</p>
+            <p role="alert">{tr(error)}</p>
           )}
           <button
             className="solid"
             disabled={connecting}
             onClick={() => login()}
           >
-            重新连接
+            {tr("重新连接")}
           </button>
-          <button onClick={lock}>重新登录</button>
+          <button onClick={lock}>{tr("重新登录")}</button>
         </div>
       </div>
     );
   if (ready === null)
     return (
       <div className="gate" role="status">
-        正在恢复连接…
+        {tr("正在恢复连接…")}
       </div>
     );
   if (ready?.startupFault)
@@ -128,14 +128,16 @@ function Gate() {
       <div className="gate">
         <div className="diagnosis">
           <Monitor />
-          <h2>本机诊断</h2>
-          <p>{ready.startupFault}</p>
-          <p>请修复后重新启动服务。未开放历史、文件或执行接口。</p>
+          <h2>{tr("本机诊断")}</h2>
+          <p>{tr(ready.startupFault)}</p>
+          <p>{tr("请修复后重新启动服务。未开放历史、文件或执行接口。")}</p>
           <details>
-            <summary>网络与代理</summary>
+            <summary>{tr("网络与代理")}</summary>
             <NetworkSettings />
           </details>
-          <button onClick={() => post("logout").finally(lock)}>断开连接</button>
+          <button onClick={() => post("logout").finally(lock)}>
+            {tr("断开连接")}
+          </button>
         </div>
       </div>
     );
@@ -143,15 +145,15 @@ function Gate() {
     return (
       <div className="gate">
         <div role="alert">
-          工作区加载失败，请检查本机连接。
-          <button onClick={() => location.reload()}>重新加载</button>
+          {tr("工作区加载失败，请检查本机连接。")}{" "}
+          <button onClick={() => location.reload()}>{tr("重新加载")}</button>
         </div>
       </div>
     );
   if (ready && !App)
     return (
       <div className="gate" role="status">
-        正在打开工作区…
+        {tr("正在打开工作区…")}
       </div>
     );
   return ready && App ? (
@@ -171,7 +173,7 @@ function Gate() {
       >
         <h2 className="pair-title">
           <CodeXml size={26} aria-hidden="true" />
-          连接 Codex
+          {tr("连接 Codex")}
         </h2>
         <input
           readOnly={connecting}
@@ -181,19 +183,23 @@ function Gate() {
           spellCheck={false}
           name="code"
           required
-          aria-label="访问密钥"
-          placeholder="访问密钥"
+          aria-label={tr("访问密钥")}
+          placeholder={tr("访问密钥")}
           autoComplete="one-time-code"
           data-bwignore="true"
           data-1p-ignore="true"
           data-lpignore="true"
         />
-        <small role="alert">{error}</small>
+        <small role="alert">{tr(error)}</small>
         <button className="solid" disabled={connecting}>
-          {connecting ? "正在连接…" : "连接"}
+          {connecting ? tr("正在连接…") : tr("连接")}
         </button>
       </form>
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<Gate />);
+createRoot(document.getElementById("root")!).render(
+  <LocaleProvider>
+    <Gate />
+  </LocaleProvider>,
+);

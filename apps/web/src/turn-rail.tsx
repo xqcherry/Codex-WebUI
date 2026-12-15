@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import {
   useLayoutEffect,
   useMemo,
@@ -22,6 +23,7 @@ export function TurnRail({
   seek?: { key: string };
   go: (key: string) => void;
 }) {
+  const { t: tr, locale } = useLocale();
   const marks = useMemo(() => {
     const entries = (turns ?? [])
       .filter((t) => t.id !== activeId)
@@ -40,12 +42,12 @@ export function TurnRail({
                   ?.find((part) => part.text?.trim())
                   ?.text?.trim()
                   .replace(/\s+/g, " ")
-                  .slice(0, 72) || "附件消息",
+                  .slice(0, 72) || tr("附件消息"),
             },
           ]
         : [],
     );
-  }, [turns, activeId, activePrompt]);
+  }, [turns, activeId, activePrompt, tr]);
   const [current, setCurrent] = useState<string>();
   const rail = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -101,13 +103,17 @@ export function TurnRail({
 
   if (marks.length < 2) return null;
   return (
-    <nav className="turn-rail" ref={rail} aria-label="对话快速跳转">
+    <nav className="turn-rail" ref={rail} aria-label={tr("对话快速跳转")}>
       {marks.map((mark, index) => (
         <button
           key={mark.key}
           type="button"
           title={mark.summary}
-          aria-label={`第 ${index + 1} 轮：${mark.summary}`}
+          aria-label={
+            locale === "en"
+              ? `Turn ${index + 1}: ${mark.summary}`
+              : `第 ${index + 1} 轮：${mark.summary}`
+          }
           aria-current={current === mark.id ? "true" : undefined}
           onClick={() => go(mark.key)}
         >

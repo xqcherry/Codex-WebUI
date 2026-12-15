@@ -1,3 +1,4 @@
+import { chineseUI } from "../chinese-ui.mjs";
 import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, mkdir, stat, writeFile, rm } from "node:fs/promises";
@@ -88,6 +89,7 @@ try {
       .trim()
       .split("\n");
     assert.equal(origin, "http://127.0.0.1:" + env.PORT);
+    await chineseUI(page);
     await page.goto(origin);
     await page.locator("form input").fill(line.split("：")[1]);
     const at = Date.now();

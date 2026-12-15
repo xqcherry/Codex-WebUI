@@ -1,4 +1,5 @@
 // Isolated real CLI and BFF; only the loopback model response is synthetic.
+import { chineseUI } from "./chinese-ui.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -141,6 +142,7 @@ stream_max_retries = 0
     const catalog = page.waitForResponse(
       (r) => r.url().endsWith("/api/v1/models") && r.ok(),
     );
+    await chineseUI(page);
     await page.goto(url);
     await l("form input").fill(code.split("：")[1]);
     await l("form button").click();

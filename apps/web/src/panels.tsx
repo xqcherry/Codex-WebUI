@@ -1,5 +1,7 @@
+import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 export function usePanels(left: boolean) {
+  const { t: tr } = useLocale();
   const [width, set] = useState(innerWidth);
   useEffect(() => {
     const resize = () => set(innerWidth);
@@ -28,12 +30,12 @@ export function usePanels(left: boolean) {
         className="grip"
         role="separator"
         aria-orientation="vertical"
-        aria-label={side === "left" ? "侧栏宽度" : "面板宽度"}
+        aria-label={side === "left" ? tr("侧栏宽度") : tr("面板宽度")}
         tabIndex={0}
         aria-valuemin={clamp(side, 0)}
         aria-valuemax={clamp(side, Infinity)}
         aria-valuenow={sizes[side]}
-        aria-valuetext={sizes[side] + " 像素"}
+        aria-valuetext={sizes[side] + tr(" 像素")}
         onDoubleClick={() => update(side === "left" ? 264 : 400)}
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => {

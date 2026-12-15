@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import {
   createContext,
   useContext,
@@ -45,6 +46,7 @@ export type LinkedDiff = {
   group: "index" | "work" | "new";
 };
 export function ResourceDiff({ cwd, path, group }: LinkedDiff) {
+  const { t: tr } = useLocale();
   const [data, setData] = useState<{ text?: string; error?: string }>();
   useEffect(() => {
     const abort = new AbortController();
@@ -64,9 +66,11 @@ export function ResourceDiff({ cwd, path, group }: LinkedDiff) {
       {data?.text ? (
         <Diff text={data.text} />
       ) : data?.error ? (
-        <p role="alert">{data.error}</p>
+        <p role="alert">{tr(data.error)}</p>
       ) : (
-        <p role="status">{data ? "没有可显示的差异" : "正在读取差异…"}</p>
+        <p role="status">
+          {data ? tr("没有可显示的差异") : tr("正在读取差异…")}
+        </p>
       )}
     </section>
   );

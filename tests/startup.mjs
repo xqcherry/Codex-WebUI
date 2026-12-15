@@ -1,5 +1,6 @@
 // Run against the built tree or a verified release using TEST_APP_ROOT.
 // The installed CLI supplies a real stable schema. Faults are local fixtures only.
+import { chineseUI } from "./chinese-ui.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -178,6 +179,7 @@ esac
         try {
           page.setDefaultTimeout(5000);
           const [, ticket] = run(env, "apps/bff/open.mts").trim().split("\n");
+          await chineseUI(page);
           await page.goto(origin);
           await page.getByLabel("访问密钥").fill(ticket.split("：")[1]);
           await page.keyboard.press("Enter");

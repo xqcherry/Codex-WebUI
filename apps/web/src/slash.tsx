@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useLayoutEffect, useState, type KeyboardEvent } from "react";
 
 export type AppCommand = {
@@ -35,6 +36,7 @@ export function useSlash(
   commands: AppCommand[],
   clear: () => void,
 ) {
+  const { t: tr } = useLocale();
   const [cursor, setCursor] = useState({ draft, index: 0 });
   // Only a single line with a command-shaped first token participates.
   // Paths such as /src/app.ts and multiline prompts remain ordinary text.
@@ -91,7 +93,7 @@ export function useSlash(
         <div
           className="slash"
           role="listbox"
-          aria-label="斜杠命令"
+          aria-label={tr("斜杠命令")}
           id="slash-list"
         >
           {matches.map((command, i) => (
@@ -106,13 +108,13 @@ export function useSlash(
             >
               /{command.name}
               {command.argument && <span>[{command.argument}]</span>}
-              <small>{command.label}</small>
+              <small>{tr(command.label)}</small>
             </button>
           ))}
         </div>
       ) : (
         <small className="slash-hint" role="status">
-          命令或参数不可用。输入 / 查看列表，普通消息请在 / 前加空格。
+          {tr("命令或参数不可用。输入 / 查看列表，普通消息请在 / 前加空格。")}
         </small>
       )),
     selected: active && "slash-" + active.name,

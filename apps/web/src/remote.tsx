@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, CloudDownload, RefreshCw } from "lucide-react";
 import { post } from "./api";
@@ -25,6 +26,7 @@ export function RemoteSync({
   cwd: string;
   refresh: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [targets, set] = useState<Targets>();
   const [name, choose] = useState(""),
     [branch, edit] = useState("");
@@ -77,7 +79,14 @@ export function RemoteSync({
         branch,
         expected: remote.expected,
       });
-      report(labels[op] + "完成 · " + target + " · " + head.slice(0, 10));
+      report(
+        tr(labels[op]) +
+          " " +
+          tr("完成 · ") +
+          target +
+          " · " +
+          head.slice(0, 10),
+      );
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -88,20 +97,20 @@ export function RemoteSync({
     }
   }
   return (
-    <section aria-label="远端同步" className="git-actions">
+    <section aria-label={tr("远端同步")} className="git-actions">
       {!op ? (
         <div className="git-buttons">
           <button onClick={() => open("fetch")}>
             <CloudDownload />
-            获取
+            {tr("获取")}
           </button>
           <button onClick={() => open("pull")}>
             <ArrowDown />
-            拉取
+            {tr("拉取")}
           </button>
           <button onClick={() => open("push")}>
             <ArrowUp />
-            推送
+            {tr("推送")}
           </button>
         </div>
       ) : targets && remote ? (
@@ -111,7 +120,7 @@ export function RemoteSync({
           </strong>
           <fieldset disabled={busy}>
             <ChoiceMenu
-              label="远端"
+              label={tr("远端")}
               value={name}
               choices={targets.remotes.map((r) => [r.name, r.name])}
               change={(value) =>
@@ -119,7 +128,7 @@ export function RemoteSync({
               }
             />
             <input
-              aria-label="远端分支"
+              aria-label={tr("远端分支")}
               value={branch}
               onChange={(e) => edit(e.target.value)}
               required
@@ -129,14 +138,18 @@ export function RemoteSync({
           <code>{(op === "push" ? remote.push : remote.source)?.url}</code>
           <p>
             {op === "push"
-              ? "将本地提交推送到 " + name + "/" + branch + "，不强制覆盖。"
+              ? tr("将本地提交推送到 ") +
+                name +
+                "/" +
+                branch +
+                tr("，不强制覆盖。")
               : op === "pull"
-                ? "获取 " +
+                ? tr("获取 ") +
                   name +
                   "/" +
                   branch +
-                  " 并快进当前分支；分叉时停止。"
-                : "仅更新 " + name + "/" + branch + "，不改动工作区。"}
+                  tr(" 并快进当前分支；分叉时停止。")
+                : tr("仅更新 ") + name + "/" + branch + tr("，不改动工作区。")}
           </p>
           <div className="git-buttons">
             <button
@@ -144,7 +157,7 @@ export function RemoteSync({
               disabled={busy || !branch.trim()}
               className="solid"
             >
-              确认{labels[op]}
+              {tr("确认")} {tr(labels[op])}
             </button>
             <button
               type="button"
@@ -154,7 +167,7 @@ export function RemoteSync({
                 set(undefined);
               }}
             >
-              取消
+              {tr("取消")}
             </button>
           </div>
         </div>
@@ -163,11 +176,18 @@ export function RemoteSync({
         <small role="status">
           <RefreshCw />
           {op && targets
-            ? "正在" + labels[op] + " " + name + "/" + branch + "…"
-            : "正在读取远端…"}
+            ? tr("正在") +
+              " " +
+              tr(labels[op]) +
+              " " +
+              name +
+              "/" +
+              branch +
+              "…"
+            : tr("正在读取远端…")}
         </small>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {result && <small role="status">{result}</small>}
     </section>
   );

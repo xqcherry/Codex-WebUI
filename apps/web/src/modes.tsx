@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState } from "react";
 import { ListChecks, ShieldCheck } from "lucide-react";
 
@@ -20,21 +21,22 @@ export function TurnControl({
   run?: ActiveTurn;
   open: () => void;
 }) {
+  const { t: tr } = useLocale();
   const plan = run ? run.mode === "plan" : options.mode === "plan";
   const readOnly = run ? run.sandbox === "readOnly" : options.readOnly;
   const Icon = plan ? ListChecks : ShieldCheck;
   return (
     <button
       className="turn-control"
-      aria-label="模式与权限"
+      aria-label={tr("模式与权限")}
       aria-haspopup="dialog"
-      title="模式与权限"
+      title={tr("模式与权限")}
       onClick={open}
     >
       <Icon />
       <span>
-        {plan ? "Plan" : "默认"}
-        {readOnly ? " · 只读" : ""}
+        {plan ? "Plan" : tr("默认")}
+        {readOnly ? tr(" · 只读") : ""}
       </span>
     </button>
   );
@@ -53,27 +55,30 @@ export function TurnSettings({
   busy: boolean;
   apply: (value: TurnOptions) => void;
 }) {
+  const { t: tr } = useLocale();
   const [value, set] = useState(options);
   if (run)
     return (
       <section className="turn-settings">
-        <b>当前轮次 · {run.mode === "plan" ? "Plan" : "默认"}</b>
+        <b>
+          {tr("当前轮次 ·")} {run.mode === "plan" ? "Plan" : tr("默认")}
+        </b>
         <p>{[run.model, run.effort].filter(Boolean).join(" · ")}</p>
         <p>
-          {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} · 审批策略{" "}
-          {run.policy}
+          {run.sandbox === "readOnly" ? tr("只读沙箱") : tr("工作区沙箱")}{" "}
+          {tr("· 审批策略")} {run.policy}
         </p>
-        <small>执行中仅可追加指导，结束后可切换模式。</small>
+        <small>{tr("执行中仅可追加指导，结束后可切换模式。")}</small>
       </section>
     );
   return (
     <section className="turn-settings">
-      <div role="group" aria-label="协作模式">
+      <div role="group" aria-label={tr("协作模式")}>
         <button
           aria-pressed={value.mode === "default"}
           onClick={() => set({ ...value, mode: "default" })}
         >
-          默认
+          {tr("默认")}
         </button>
         <button
           aria-pressed={value.mode === "plan"}
@@ -85,33 +90,34 @@ export function TurnSettings({
       </div>
       <p>
         {planMode
-          ? "Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求。"
-          : "当前 CLI 未通过 Plan 模式探测，仅可使用默认模式。"}
+          ? tr("Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求。")
+          : tr("当前 CLI 未通过 Plan 模式探测，仅可使用默认模式。")}
       </p>
-      <div role="group" aria-label="沙箱权限">
+      <div role="group" aria-label={tr("沙箱权限")}>
         <button
           aria-pressed={!value.readOnly}
           onClick={() => set({ ...value, readOnly: false })}
         >
-          沿用 CLI
+          {tr("沿用 CLI")}
         </button>
         <button
           aria-pressed={value.readOnly}
           onClick={() => set({ ...value, readOnly: true })}
         >
-          仅限只读
+          {tr("仅限只读")}
         </button>
       </div>
       <p>
-        沿用本机审批策略。选择只读后，若 CLI
-        未确认只读沙箱，将停止发送。实际沙箱和审批策略在执行时显示。
+        {tr(
+          "沿用本机审批策略。选择只读后，若 CLI 未确认只读沙箱，将停止发送。实际沙箱和审批策略在执行时显示。",
+        )}
       </p>
       <button
         className="solid"
         disabled={busy || (!planMode && value.mode === "plan")}
         onClick={() => apply(value)}
       >
-        应用到当前对话
+        {tr("应用到当前对话")}
       </button>
     </section>
   );

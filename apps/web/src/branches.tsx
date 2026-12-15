@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { GitBranch, History, RefreshCw } from "lucide-react";
 import { ChoiceMenu } from "./select";
@@ -29,6 +30,7 @@ function Comparison({
   base?: string;
   tip: string;
 }) {
+  const { t: tr } = useLocale();
   const [list, set] = useState<{
     files: { path: string; status: string }[];
     hidden: boolean;
@@ -57,8 +59,8 @@ function Comparison({
   return (
     <section className="git-comparison">
       {list?.description && <pre>{list.description}</pre>}
-      {list?.hidden && <small>受保护路径已省略</small>}
-      {list?.files.length === 0 && <small>没有可显示的文件差异</small>}
+      {list?.hidden && <small>{tr("受保护路径已省略")}</small>}
+      {list?.files.length === 0 && <small>{tr("没有可显示的文件差异")}</small>}
       {list?.files.map((f) => (
         <div key={f.path}>
           <button
@@ -75,23 +77,24 @@ function Comparison({
               {patch.text ? (
                 <Diff text={patch.text} />
               ) : (
-                <small>没有文本差异</small>
+                <small>{tr("没有文本差异")}</small>
               )}
-              {patch.truncated && <small>差异已截断</small>}
+              {patch.truncated && <small>{tr("差异已截断")}</small>}
             </>
           )}
         </div>
       ))}
       {error ? (
-        <p role="alert">{error}</p>
+        <p role="alert">{tr(error)}</p>
       ) : (
-        (!list || (path && !patch)) && <small>正在读取差异…</small>
+        (!list || (path && !patch)) && <small>{tr("正在读取差异…")}</small>
       )}
     </section>
   );
 }
 
 function Log({ cwd, tip }: { cwd: string; tip: string }) {
+  const { t: tr, locale } = useLocale();
   const [rows, set] = useState<Commit[]>([]),
     [skip, page] = useState(0),
     [more, next] = useState(false);
@@ -123,7 +126,7 @@ function Log({ cwd, tip }: { cwd: string; tip: string }) {
             <span>{row.subject}</span>
             <small>
               {row.id.slice(0, 9)} · {row.author} ·{" "}
-              {new Date(row.date).toLocaleDateString()}
+              {new Date(row.date).toLocaleDateString(locale)}
             </small>
           </button>
           {detail === row.id && (
@@ -134,11 +137,13 @@ function Log({ cwd, tip }: { cwd: string; tip: string }) {
           )}
         </div>
       ))}
-      {more && <button onClick={() => page(rows.length)}>更早的提交</button>}
+      {more && (
+        <button onClick={() => page(rows.length)}>{tr("更早的提交")}</button>
+      )}
       {error ? (
-        <p role="alert">{error}</p>
+        <p role="alert">{tr(error)}</p>
       ) : (
-        !rows.length && <small>正在读取历史…</small>
+        !rows.length && <small>{tr("正在读取历史…")}</small>
       )}
     </div>
   );
@@ -158,6 +163,7 @@ export function BranchPanel({
   cwd: string;
   refresh: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [open, toggle] = useState(false),
     [refs, set] = useState<Refs>(),
     [selected, choose] = useState("");
@@ -211,7 +217,7 @@ export function BranchPanel({
           (op === "rename" || op === "create" ? dest : state.branch),
       );
       reset();
-      report(labels[op] + "完成 · " + (dest || target.name));
+      report(tr(labels[op]) + " " + tr("完成 · ") + (dest || target.name));
       refresh();
     } catch (e) {
       fail((e as Error).message);
@@ -231,10 +237,10 @@ export function BranchPanel({
           }}
         >
           <GitBranch />
-          分支与历史
+          {tr("分支与历史")}
         </button>
         {open && (
-          <button title="刷新分支" onClick={load} disabled={busy}>
+          <button title={tr("刷新分支")} onClick={load} disabled={busy}>
             <RefreshCw />
           </button>
         )}
@@ -244,11 +250,11 @@ export function BranchPanel({
           {refs && target ? (
             <fieldset disabled={busy}>
               <ChoiceMenu
-                label="查看分支"
+                label={tr("查看分支")}
                 value={selected}
                 choices={refs.refs.map((r) => [
                   r.ref,
-                  (r.remote ? "远端 · " : "") + r.name,
+                  (r.remote ? tr("远端 · ") : "") + r.name,
                 ])}
                 change={(v) => {
                   reset();
@@ -265,7 +271,7 @@ export function BranchPanel({
                   }}
                 >
                   <History />
-                  提交历史
+                  {tr("提交历史")}
                 </button>
                 {refs.head && refs.head !== target.id && (
                   <button
@@ -275,7 +281,7 @@ export function BranchPanel({
                       view("compare");
                     }}
                   >
-                    比较当前分支
+                    {tr("比较当前分支")}
                   </button>
                 )}
                 {(Object.keys(labels) as Op[]).map((action) => {
@@ -294,7 +300,7 @@ export function BranchPanel({
                         if (action === "rename") name(target.name);
                       }}
                     >
-                      {labels[action]}
+                      {tr(labels[action])}
                     </button>
                   );
                 })}
@@ -305,11 +311,11 @@ export function BranchPanel({
                     <>
                       <p>
                         {op === "create"
-                          ? "基于 " + target.name + " 创建，不自动切换"
-                          : "重命名 " + target.name}
+                          ? tr("基于 ") + target.name + tr(" 创建，不自动切换")
+                          : tr("重命名 ") + target.name}
                       </p>
                       <input
-                        aria-label="新分支名称"
+                        aria-label={tr("新分支名称")}
                         value={dest}
                         maxLength={512}
                         onChange={(e) => name(e.target.value)}
@@ -318,15 +324,15 @@ export function BranchPanel({
                   ) : (
                     <p>
                       {op === "delete"
-                        ? "删除已合并的本地分支 " +
+                        ? tr("删除已合并的本地分支 ") +
                           target.name +
-                          " 及其跟踪设置？"
-                        : "从 " +
-                          (refs.branch ?? "分离 HEAD") +
-                          " 切换到 " +
+                          tr(" 及其跟踪设置？")
+                        : tr("从 ") +
+                          (refs.branch ?? tr("分离 HEAD")) +
+                          tr(" 切换到 ") +
                           target.name +
-                          "，更新工作区。" +
-                          (refs.dirty ? "存在本地变更，冲突时停止。" : "")}
+                          tr("，更新工作区。") +
+                          (refs.dirty ? tr("存在本地变更，冲突时停止。") : "")}
                     </p>
                   )}
                   <div className="git-buttons">
@@ -337,15 +343,15 @@ export function BranchPanel({
                       }
                       onClick={apply}
                     >
-                      确认{labels[op]}
+                      {tr("确认")} {tr(labels[op])}
                     </button>
-                    <button onClick={reset}>取消</button>
+                    <button onClick={reset}>{tr("取消")}</button>
                   </div>
                 </div>
               )}
             </fieldset>
           ) : (
-            refs && <small>暂无分支，先完成首次提交。</small>
+            refs && <small>{tr("暂无分支，先完成首次提交。")}</small>
           )}
           {tab === "history" && target && (
             <Log key={target.id} cwd={cwd} tip={target.id} />
@@ -363,8 +369,8 @@ export function BranchPanel({
               />
             </>
           )}
-          {busy && <small>正在处理…</small>}
-          {error && <p role="alert">{error}</p>}
+          {busy && <small>{tr("正在处理…")}</small>}
+          {error && <p role="alert">{tr(error)}</p>}
           {result && <small role="status">{result}</small>}
         </>
       )}

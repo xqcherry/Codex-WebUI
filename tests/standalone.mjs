@@ -1,4 +1,5 @@
 // Use a disposable Chromium profile and XDG directories, not the user's browser.
+import { chineseUI } from "./chinese-ui.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir } from "node:fs/promises";
@@ -56,6 +57,7 @@ try {
   });
   context.setDefaultTimeout(7000);
   const normal = await context.newPage();
+  await chineseUI(normal);
   await normal.goto(manifestId);
   const cdp = await context.newCDPSession(normal);
   await cdp.send("Page.enable");

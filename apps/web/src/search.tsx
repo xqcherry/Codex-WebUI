@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { matchCommands, type AppCommand } from "./slash";
 import { ChoiceMenu } from "./select";
@@ -39,6 +40,7 @@ export function Finder({
   running: string[];
   waiting: string[];
 }) {
+  const { t: tr } = useLocale();
   const [query, Q] = useState(initialQuery),
     [cwd, D] = useState(""),
     [archive, A] = useState(archived),
@@ -138,8 +140,8 @@ export function Finder({
         <input
           autoFocus
           type="search"
-          aria-label="搜索对话与命令"
-          placeholder="搜索对话或输入 > 查找命令"
+          aria-label={tr("搜索对话与命令")}
+          placeholder={tr("搜索对话或输入 > 查找命令")}
           value={query}
           onChange={(e) => {
             Q(e.target.value);
@@ -150,10 +152,10 @@ export function Finder({
       {!commandMode && (
         <footer className="filters">
           <ChoiceMenu
-            label="搜索范围"
+            label={tr("搜索范围")}
             value={cwd}
             choices={[
-              ["", "所有项目"],
+              ["", tr("所有项目")],
               ...paths.map((p): [string, string] => [p, p]),
             ]}
             change={(value) => {
@@ -162,25 +164,25 @@ export function Finder({
             }}
           />
           <ChoiceMenu
-            label="更新时间"
+            label={tr("更新时间")}
             value={String(days)}
             choices={[
-              ["0", "全部时间"],
-              ["1", "近 24 小时"],
-              ["7", "近 7 天"],
-              ["30", "近 30 天"],
+              ["0", tr("全部时间")],
+              ["1", tr("近 24 小时")],
+              ["7", tr("近 7 天")],
+              ["30", tr("近 30 天")],
             ]}
             change={(value) => setDays(Number(value))}
           />
           <ChoiceMenu
-            label="状态筛选"
+            label={tr("状态筛选")}
             value={scope}
             choices={[
-              ["all", "全部状态"],
-              ["running", "执行中"],
-              ["waiting", "待处理"],
-              ["recent", "最近打开"],
-              ["starred", "已收藏"],
+              ["all", tr("全部状态")],
+              ["running", tr("执行中")],
+              ["waiting", tr("待处理")],
+              ["recent", tr("最近打开")],
+              ["starred", tr("已收藏")],
             ]}
             change={setScope}
           />
@@ -192,14 +194,14 @@ export function Finder({
               C(undefined);
             }}
           >
-            {archive ? "已归档" : "最近对话"}
+            {archive ? tr("已归档") : tr("最近对话")}
           </button>
         </footer>
       )}
       {((!query && !days && scope === "all" && !cwd && !archive) ||
         commandMode) && (
         <section className="commands">
-          <small>快捷命令</small>
+          <small>{tr("快捷命令")}</small>
           {options.map((c) => (
             <button
               data-result
@@ -208,10 +210,10 @@ export function Finder({
               onClick={() => c.run()}
             >
               <Command />
-              {c.label}
+              {tr(c.label)}
             </button>
           ))}
-          {!options.length && <small>没有匹配的命令</small>}
+          {!options.length && <small>{tr("没有匹配的命令")}</small>}
         </section>
       )}
       {!commandMode && (
@@ -239,15 +241,17 @@ export function Finder({
             </button>
           ))}
           {error ? (
-            <div role="alert">{error}</div>
+            <div role="alert">{tr(error)}</div>
           ) : busy ? (
-            <small role="status">搜索中…</small>
+            <small role="status">{tr("搜索中…")}</small>
           ) : next ? (
             <button onClick={() => C(next)}>
-              已匹配 {visible.length} 条 · 继续搜索
+              {tr("已匹配")} {visible.length} {tr("条 · 继续搜索")}
             </button>
           ) : (
-            <small>已搜索完毕 · {visible.length} 条</small>
+            <small>
+              {tr("已搜索完毕 ·")} {visible.length} {tr("条")}
+            </small>
           )}
         </>
       )}

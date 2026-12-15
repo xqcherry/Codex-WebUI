@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
 import { post } from "./api";
@@ -45,6 +46,7 @@ export function Instructions({
   store: Store;
   back: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [project, scope] = useState(!!cwd),
     [filename, select] = useState("AGENTS.md");
   const path = project ? cwd : undefined;
@@ -53,16 +55,16 @@ export function Instructions({
     <section className="defaultsPanel">
       <div className="settingIndex">
         <button aria-pressed={!project} onClick={() => scope(false)}>
-          全局
+          {tr("全局")}
         </button>
         {cwd && (
           <button aria-pressed={project} onClick={() => scope(true)}>
-            当前项目
+            {tr("当前项目")}
           </button>
         )}
       </div>
       <ChoiceMenu
-        label="指令文件"
+        label={tr("指令文件")}
         value={filename}
         change={select}
         choices={["AGENTS.md", "AGENTS.override.md"].map((name) => [
@@ -77,7 +79,7 @@ export function Instructions({
         draft={store.drafts[id]}
         edit={(v) => store.edit(id, v)}
       />
-      <button onClick={back}>返回设置</button>
+      <button onClick={back}>{tr("返回设置")}</button>
     </section>
   );
 }
@@ -92,6 +94,7 @@ function Editor({
   draft?: Draft;
   edit: (v?: Draft) => void;
 }) {
+  const { t: tr } = useLocale();
   const [data, set] = useState<FileState>(),
     [plan, preview] = useState<Plan>(),
     [busy, wait] = useState(false),
@@ -145,20 +148,20 @@ function Editor({
   const stale = draft && draft.version !== data?.version;
   return (
     <>
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
+      {message && <p role="status">{tr(message)}</p>}
       {data ? (
         <>
           <code>{data.path}</code>
           {data.overridden && (
-            <p role="alert">同目录 AGENTS.override.md 优先生效。</p>
+            <p role="alert">{tr("同目录 AGENTS.override.md 优先生效。")}</p>
           )}
           {plan ? (
             <>
               <strong>
                 {plan.remove
-                  ? "恢复到文件创建前，将移除此文件"
-                  : "核对指令修改"}
+                  ? tr("恢复到文件创建前，将移除此文件")
+                  : tr("核对指令修改")}
               </strong>
               <Compare disk={data.text} text={plan.text} />
               <button
@@ -166,23 +169,23 @@ function Editor({
                 disabled={busy}
                 onClick={() => submit(plan.restore)}
               >
-                {plan.restore ? "确认恢复" : "确认保存"}
+                {plan.restore ? tr("确认恢复") : tr("确认保存")}
               </button>
               <button disabled={busy} onClick={() => preview(undefined)}>
-                返回编辑
+                {tr("返回编辑")}
               </button>
             </>
           ) : (
             <>
               <small>
-                {data.exists ? "已存在" : "尚未创建"} ·{" "}
-                {cwd ? "项目根目录" : "所有项目"} ·
-                指令会影响后续任务，请勿写入凭据。
+                {data.exists ? tr("已存在") : tr("尚未创建")} ·{" "}
+                {cwd ? tr("项目根目录") : tr("所有项目")}{" "}
+                {tr("· 指令会影响后续任务，请勿写入凭据。")}
               </small>
               <textarea
                 rows={12}
                 spellCheck={false}
-                aria-label="指令正文"
+                aria-label={tr("指令正文")}
                 disabled={busy}
                 value={draft?.text ?? data.text}
                 onChange={(e) => {
@@ -201,12 +204,14 @@ function Editor({
               />
               {draft && stale && (
                 <>
-                  <p role="alert">磁盘内容已变化，核对差异后再使用草稿。</p>
+                  <p role="alert">
+                    {tr("磁盘内容已变化，核对差异后再使用草稿。")}
+                  </p>
                   <Compare disk={data.text} text={draft.text} />
                   <button
                     onClick={() => edit({ ...draft, version: data.version })}
                   >
-                    保留草稿并使用最新基线
+                    {tr("保留草稿并使用最新基线")}
                   </button>
                 </>
               )}
@@ -217,16 +222,16 @@ function Editor({
                     className="solid"
                     onClick={() => submit(false)}
                   >
-                    预览指令修改
+                    {tr("预览指令修改")}
                   </button>
                   <button disabled={busy} onClick={() => edit()}>
-                    放弃指令草稿
+                    {tr("放弃指令草稿")}
                   </button>
                 </>
               ) : (
                 data.restore && (
                   <button disabled={busy} onClick={() => submit(true)}>
-                    恢复上次指令
+                    {tr("恢复上次指令")}
                   </button>
                 )
               )}
@@ -234,7 +239,7 @@ function Editor({
           )}
         </>
       ) : (
-        !error && <p>读取指令文件…</p>
+        !error && <p>{tr("读取指令文件…")}</p>
       )}
       {!plan && (
         <button
@@ -244,7 +249,7 @@ function Editor({
             reload();
           }}
         >
-          重新读取
+          {tr("重新读取")}
         </button>
       )}
     </>

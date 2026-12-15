@@ -1,3 +1,4 @@
+export class AccessDenied extends Error {}
 let page = "";
 function browserKey() {
   const saved = localStorage.getItem("webui-device");
@@ -32,8 +33,13 @@ export async function post(
     await res.body?.cancel();
     throw new TypeError("提交结果待核对");
   }
-  if (res.status === 401 && path !== "session") lock();
-  if (!res.ok) throw Error((await res.json()).error || "访问密钥无效或已过期");
+  if (res.status === 401) {
+    if (path !== "session") lock();
+    throw new AccessDenied("访问密钥无效或已过期");
+  }
+  if (path === "session" && res.status === 429)
+    throw Error("重试次数过多，请稍后重试");
+  if (!res.ok) throw Error((await res.json()).error || "操作失败");
   if (path === "events") return res.body;
   if (path === "files/download") return res.blob();
   const data = await res.json();

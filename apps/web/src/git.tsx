@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { Workflow } from "./workflow";
 import { BranchPanel } from "./branches";
 import { RemoteSync } from "./remote";
@@ -19,9 +20,10 @@ function Patch({
   refresh: () => void;
   insert?: Reference;
 }) {
+  const { t: tr } = useLocale();
   const [busy, wait] = useState(false),
     [error, report] = useState("");
-  const verb = change.group === "index" ? "取消暂存" : "暂存";
+  const verb = tr(change.group === "index" ? "取消暂存" : "暂存");
   async function apply(hunk?: number) {
     if (!result?.expected || busy) return;
     wait(true);
@@ -75,19 +77,19 @@ function Patch({
       </button>
       {open &&
         (!result ? (
-          <small>读取中…</small>
+          <small>{tr("读取中…")}</small>
         ) : (
           <>
             <PathActions path={change.path} insert={insert} />
             {result.expected && (
               <button disabled={busy} onClick={() => apply()}>
-                {verb}整个文件
+                {verb} {tr("整个文件")}
               </button>
             )}
             {error && (
               <p role="alert">
-                {error}
-                <button onClick={refresh}>重新读取</button>
+                {tr(error)}
+                <button onClick={refresh}>{tr("重新读取")}</button>
               </p>
             )}
             {result.text ? (
@@ -99,17 +101,18 @@ function Patch({
               />
             ) : (
               <small>
-                {result.error ||
-                  (result.binary ? "二进制文件" : "没有文本差异")}
+                {tr(result.error || "") ||
+                  (result.binary ? tr("二进制文件") : tr("没有文本差异"))}
               </small>
             )}
-            {result.truncated && <small>内容已截断</small>}
+            {result.truncated && <small>{tr("内容已截断")}</small>}
           </>
         ))}
     </section>
   );
 }
 export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
+  const { t: tr } = useLocale();
   const [last, record] = useState("");
   const [query, search] = useState("");
   const [rev, reload] = useState(0),
@@ -142,23 +145,28 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
   return (
     <>
       <div className="bar">
-        <small>当前工作区 · 包括本轮之前的修改</small>
-        <button title="刷新 Git 状态" onClick={() => reload(rev + 1)}>
+        <small>{tr("当前工作区 · 包括本轮之前的修改")}</small>
+        <button title={tr("刷新 Git 状态")} onClick={() => reload(rev + 1)}>
           <RefreshCw />
         </button>
       </div>
       {state.repo && (
         <div className="git-summary">
           <strong title={cwd}>
-            {cwd.split("/").at(-1)} · {state.repo.branch || "分离 HEAD"}
+            {cwd.split("/").at(-1)} · {state.repo.branch || tr("分离 HEAD")}
           </strong>
-          <small>{state.repo.head?.slice(0, 10) ?? "尚无提交"}</small>
+          <small>{state.repo.head?.slice(0, 10) ?? tr("尚无提交")}</small>
           <div>
-            {state.repo.upstream ? "跟踪 " + state.repo.upstream : "未跟踪上游"}
+            {state.repo.upstream
+              ? tr("跟踪 ") + state.repo.upstream
+              : tr("未跟踪上游")}
             {state.repo.ahead !== undefined
-              ? " · 领先 " + state.repo.ahead + " · 落后 " + state.repo.behind
+              ? tr(" · 领先 ") +
+                state.repo.ahead +
+                tr(" · 落后 ") +
+                state.repo.behind
               : state.repo.upstream
-                ? " · 上游不可用"
+                ? tr(" · 上游不可用")
                 : ""}
           </div>
         </div>
@@ -166,7 +174,11 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
       <RemoteSync cwd={cwd} refresh={() => reload((n) => n + 1)} />
       <BranchPanel cwd={cwd} refresh={() => reload((n) => n + 1)} />
       <Workflow cwd={cwd} refresh={() => reload((n) => n + 1)} />
-      {last && <p role="status">已提交 {last.slice(0, 10)}</p>}
+      {last && (
+        <p role="status">
+          {tr("已提交")} {last.slice(0, 10)}
+        </p>
+      )}
       {state.changes?.some((c) => c.group === "index") && (
         <Commit
           cwd={cwd}
@@ -179,8 +191,8 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
       {!!state.changes?.length && (
         <input
           type="search"
-          aria-label="筛选变更文件"
-          placeholder="按路径筛选变更"
+          aria-label={tr("筛选变更文件")}
+          placeholder={tr("按路径筛选变更")}
           value={query}
           onChange={(e) => search(e.target.value)}
         />
@@ -189,19 +201,19 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
       !state.changes.some((c) =>
         c.path.toLowerCase().includes(query.toLowerCase()),
       ) ? (
-        <small>没有匹配路径</small>
+        <small>{tr("没有匹配路径")}</small>
       ) : null}
-      {state.error ||
+      {tr(state.error || "") ||
         (!state.changes
-          ? "读取中…"
+          ? tr("读取中…")
           : !state.changes.length
-            ? "没有可显示的变更"
+            ? tr("没有可显示的变更")
             : null)}
       {Object.entries({
-        conflict: "冲突",
-        work: "未暂存",
-        index: "已暂存",
-        new: "未跟踪",
+        conflict: tr("冲突"),
+        work: tr("未暂存"),
+        index: tr("已暂存"),
+        new: tr("未跟踪"),
       }).map(([group, title]) => {
         const rows = state.changes?.filter(
           (c) =>
@@ -215,7 +227,9 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
             </b>
             {rows.map((c) =>
               c.group === "conflict" ? (
-                <p key={c.path}>{c.path} · 请在「储藏、合并与恢复」处理冲突</p>
+                <p key={c.path}>
+                  {c.path} {tr("· 请在「储藏、合并与恢复」处理冲突")}
+                </p>
               ) : (
                 <Patch
                   refresh={() => reload((n) => n + 1)}
@@ -229,7 +243,7 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
           </div>
         ) : null;
       })}
-      {state.truncated && <small>变更列表已截断</small>}
+      {state.truncated && <small>{tr("变更列表已截断")}</small>}
     </>
   );
 }

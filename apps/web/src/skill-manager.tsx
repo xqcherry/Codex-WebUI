@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 type Item = {
@@ -20,6 +21,7 @@ type Plan = {
   files?: { path: string; size: number; executable: boolean }[];
 };
 export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
+  const { t: tr } = useLocale();
   const [data, set] = useState<{ items: Item[]; errors: number }>(),
     [busy, wait] = useState(false),
     [plan, preview] = useState<Plan>(),
@@ -64,11 +66,11 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
           " · " +
           (request.op === "install"
             ? result.enabled
-              ? "已安装并启用"
-              : "已安装，当前未启用"
+              ? tr("已安装并启用")
+              : tr("已安装，当前未启用")
             : request.enabled
-              ? "已启用"
-              : "已停用"),
+              ? tr("已启用")
+              : tr("已停用")),
       );
       if (request.op === "install") {
         edit("");
@@ -89,8 +91,8 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
   );
   return (
     <section className="skillManager">
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
+      {message && <p role="status">{tr(message)}</p>}
       {plan ? (
         <>
           <strong>{plan.name}</strong>
@@ -98,55 +100,57 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
           {plan.request.op === "install" ? (
             <>
               <p>
-                将复制以下文件到用户技能目录，所有项目均可发现。请核对来源、技能指令和附带脚本。
+                {tr(
+                  "将复制以下文件到用户技能目录，所有项目均可发现。请核对来源、技能指令和附带脚本。",
+                )}
               </p>
               <ul>
                 {plan.files?.map((f) => (
                   <li key={f.path}>
-                    {f.path} · {f.size} B {f.executable && " · 可执行"}
+                    {f.path} · {f.size} B {f.executable && tr(" · 可执行")}
                   </li>
                 ))}
               </ul>
               <pre>{plan.markdown}</pre>
             </>
           ) : (
-            <p>将更新本机用户配置，影响使用此技能路径的新会话。</p>
+            <p>{tr("将更新本机用户配置，影响使用此技能路径的新会话。")}</p>
           )}
           <button
             className="solid"
             disabled={busy}
             onClick={() => submit(plan.request)}
           >
-            确认
+            {tr("确认")}{" "}
             {plan.request.op === "install"
-              ? "安装"
+              ? tr("安装")
               : plan.request.enabled
-                ? "启用"
-                : "停用"}
+                ? tr("启用")
+                : tr("停用")}
           </button>
           <button disabled={busy} onClick={() => preview(undefined)}>
-            取消
+            {tr("取消")}
           </button>
         </>
       ) : (
         <>
           <div className="skill-toolbar">
             <input
-              aria-label="筛选本地技能"
-              placeholder="搜索本地技能"
+              aria-label={tr("筛选本地技能")}
+              placeholder={tr("搜索本地技能")}
               value={term}
               onChange={(e) => search(e.target.value)}
             />
             <button onClick={reload} disabled={busy}>
-              重新扫描
+              {tr("重新扫描")}
             </button>
           </div>
           <details className="skill-install">
-            <summary>安装项目技能</summary>
+            <summary>{tr("安装项目技能")}</summary>
             <label>
-              项目内技能目录
+              {tr("项目内技能目录")}{" "}
               <input
-                placeholder="例如 skills/review，留空表示项目根目录"
+                placeholder={tr("例如 skills/review，留空表示项目根目录")}
                 value={source}
                 onChange={(e) => edit(e.target.value)}
               />
@@ -155,15 +159,15 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               disabled={busy}
               onClick={() => submit({ op: "install", source })}
             >
-              预览安装
+              {tr("预览安装")}
             </button>
           </details>
           {data ? (
             <>
               {!!data.errors && (
                 <p role="alert">
-                  CLI 报告 {data.errors} 个技能加载错误，请检查 SKILL.md
-                  及目录权限。
+                  {tr("CLI 报告")} {data.errors}{" "}
+                  {tr("个技能加载错误，请检查 SKILL.md 及目录权限。")}
                 </p>
               )}
               {skills?.map((s) => (
@@ -172,7 +176,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
                     <strong>{s.name}</strong>
                     {s.description && <p>{s.description}</p>}
                     <small>
-                      {s.scope} · {s.enabled ? "已启用" : "已停用"}
+                      {s.scope} · {s.enabled ? tr("已启用") : tr("已停用")}
                     </small>
                   </div>
                   {s.mutable ? (
@@ -186,23 +190,25 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
                         })
                       }
                     >
-                      {s.enabled ? "停用" : "启用"}
+                      {s.enabled ? tr("停用") : tr("启用")}
                     </button>
                   ) : (
-                    <small>由系统管理</small>
+                    <small>{tr("由系统管理")}</small>
                   )}
                 </article>
               ))}
               {!skills?.length && (
                 <p>
-                  {query ? "没有匹配的技能。" : "当前目录没有已发现的技能。"}
+                  {query
+                    ? tr("没有匹配的技能。")
+                    : tr("当前目录没有已发现的技能。")}
                 </p>
               )}
             </>
           ) : (
-            !error && <p>正在读取本机技能…</p>
+            !error && <p>{tr("正在读取本机技能…")}</p>
           )}
-          <button onClick={back}>返回设置</button>
+          <button onClick={back}>{tr("返回设置")}</button>
         </>
       )}
     </section>

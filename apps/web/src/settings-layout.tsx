@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import {
   lazy,
   Suspense,
@@ -71,15 +72,16 @@ export function SettingLink({
   value?: string;
   action: () => void;
 }) {
+  const { t: tr } = useLocale();
   return (
     <button
       className="setting-row setting-link"
       type="button"
-      aria-label={label}
+      aria-label={tr(label)}
       onClick={action}
     >
       <span className="setting-label">
-        {label}
+        {tr(label)}
         {description && <small>{description}</small>}
       </span>
       <span className="setting-value">
@@ -105,6 +107,7 @@ export function SettingsLayout({
   lock: () => void;
   network?: boolean;
 }) {
+  const { t: tr } = useLocale();
   const id = useId();
   const [page, setPage] = useState("");
   const body = useRef<HTMLDivElement>(null);
@@ -152,11 +155,11 @@ export function SettingsLayout({
 
   return (
     <div className="settings-layout">
-      <aside className="settings-nav" aria-label="设置导航">
+      <aside className="settings-nav" aria-label={tr("设置导航")}>
         <div
           className="settings-categories"
           role="navigation"
-          aria-label="设置分类"
+          aria-label={tr("设置分类")}
           ref={rail}
         >
           {categories
@@ -173,13 +176,13 @@ export function SettingsLayout({
                   setPage("");
                 }}
               >
-                {label}
+                {tr(label)}
               </button>
             ))}
         </div>
         <button className="settings-lock" type="button" onClick={lock}>
           <Lock aria-hidden="true" />
-          锁定并断开
+          {tr("锁定并断开")}
         </button>
       </aside>
       <div
@@ -190,7 +193,7 @@ export function SettingsLayout({
         aria-labelledby={id + "-title"}
       >
         <h2 ref={heading} id={id + "-title"} tabIndex={-1}>
-          {page || title}
+          {tr(page || title)}
         </h2>
         {page ? render(page, back) : overview(category, open)}
       </div>
@@ -209,6 +212,7 @@ export function AuthorizedProjects({
   add: () => void;
   action: (path: string, op: string) => Promise<void>;
 }) {
+  const { t: tr } = useLocale();
   const ordered = [
     ...projects.filter((p) => p.pinned),
     ...projects.filter((p) => !p.pinned),
@@ -217,13 +221,15 @@ export function AuthorizedProjects({
     <section className="settings-section">
       <div className="settings-section-heading">
         <h3>
-          已授权项目 <small>{projects.length}</small>
+          {tr("已授权项目")} <small>{projects.length}</small>
         </h3>
-        <button type="button" aria-label="添加项目" onClick={add}>
-          添加项目
+        <button type="button" aria-label={tr("添加项目")} onClick={add}>
+          {tr("添加项目")}
         </button>
       </div>
-      {!projects.length && <p>添加项目后，可以在这里固定、排序或移除授权。</p>}
+      {!projects.length && (
+        <p>{tr("添加项目后，可以在这里固定、排序或移除授权。")}</p>
+      )}
       <ul className="settings-projects">
         {ordered.map((p, index) => {
           const name = names.get(p.cwd) || p.cwd.split("/").at(-1) || p.cwd;
@@ -231,8 +237,8 @@ export function AuthorizedProjects({
             <li key={p.cwd} className="setting-row">
               <Folder aria-hidden="true" />
               <span className="project-name">{name}</span>
-              {p.pinned && <Pin role="img" aria-label="已固定" />}
-              {!p.available && <small>目录已失效</small>}
+              {p.pinned && <Pin role="img" aria-label={tr("已固定")} />}
+              {!p.available && <small>{tr("目录已失效")}</small>}
               <Suspense fallback={null}>
                 <ProjectSettingsMenu
                   name={name}

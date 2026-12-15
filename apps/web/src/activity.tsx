@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import {
   Bot,
   ChevronRight,
@@ -42,6 +43,7 @@ const operations: Record<string, string> = {
   update: "修改",
 };
 export function Change({ change: c }: { change: any }) {
+  const { t: tr } = useLocale();
   const kind = c.kind?.type;
   const prefix = kind === "add" ? "+" : kind === "delete" ? "-" : "";
   const raw = String(c.diff ?? "");
@@ -56,10 +58,10 @@ export function Change({ change: c }: { change: any }) {
   return (
     <section className="change">
       <strong>
-        {operations[kind] || kind} · {c.path}
+        {tr(operations[kind] || kind)} · {c.path}
         {c.kind?.move_path ? " → " + c.kind.move_path : ""}
       </strong>
-      {text ? <Diff text={text} /> : <small>无文本差异</small>}
+      {text ? <Diff text={text} /> : <small>{tr("无文本差异")}</small>}
     </section>
   );
 }
@@ -70,6 +72,7 @@ export function Activity({
   item: any;
   pending?: boolean;
 }) {
+  const { t: tr } = useLocale();
   if (i.type === "activityGroup")
     return (
       <details
@@ -79,9 +82,9 @@ export function Activity({
         <summary>
           <CircleCheck />
           <span>
-            {i.title} · {i.children.length} 次
+            {tr(i.title)} · {i.children.length} {tr("次")}
           </span>
-          <small>已完成</small>
+          <small>{tr("已完成")}</small>
           <ChevronRight />
         </summary>
         {i.children.map((child: any) => (
@@ -111,21 +114,21 @@ export function Activity({
         ? action?.query
         : undefined;
   const title = subject
-    ? (kind === "read" ? "读取 · " : "搜索 · ") + subject
+    ? (kind === "read" ? tr("读取 · ") : tr("搜索 · ")) + subject
     : file
-      ? "文件变更 · " + i.changes.length + " 项"
+      ? tr("文件变更 · ") + i.changes.length + tr(" 项")
       : agent
-        ? "子代理 · " + i.tool
+        ? tr("子代理 · ") + i.tool
         : sub
-          ? "子代理 · " + i.agentPath
+          ? tr("子代理 · ") + i.agentPath
           : reason
-            ? "思考摘要"
+            ? tr("思考摘要")
             : i.type === "mcpToolCall"
               ? i.server + " / " + i.tool
               : i.type === "webSearch"
-                ? "搜索 · " + i.query
+                ? tr("搜索 · ") + i.query
                 : i.type === "contextCompaction"
-                  ? "已压缩上下文"
+                  ? tr("已压缩上下文")
                   : i.command || i.tool || i.type;
   const Icon =
     kind === "read"
@@ -158,7 +161,11 @@ export function Activity({
               "/" +
               states.length +
               " · "}
-          {pending ? "待审批" : broken ? "失败" : state(i.status ?? i.kind)}
+          {pending
+            ? tr("待审批")
+            : broken
+              ? tr("失败")
+              : tr(state(i.status ?? i.kind))}
           {i.durationMs != null &&
             " · " + (i.durationMs / 1000).toFixed(1) + "s"}
         </small>
@@ -182,13 +189,13 @@ export function Activity({
           {states.map((s, n) => (
             <p key={n}>
               <b>
-                代理 {n + 1} · {state(s.status)}
+                {tr("代理")} {n + 1} · {tr(state(s.status))}
               </b>
               {s.message && "\n" + s.message}
             </p>
           ))}
           <details>
-            <summary>原始工具输出</summary>
+            <summary>{tr("原始工具输出")}</summary>
             <pre>{output}</pre>
           </details>
         </div>
@@ -199,7 +206,7 @@ export function Activity({
               <pre>{i.command}</pre>
               <small>
                 {i.cwd}
-                {i.exitCode != null && " · 退出码 " + i.exitCode}
+                {i.exitCode != null && tr(" · 退出码 ") + i.exitCode}
               </small>
             </>
           )}
@@ -216,13 +223,14 @@ export function Plan({
   steps: { step: string; status: string }[];
   explanation?: string;
 }) {
+  const { t: tr } = useLocale();
   if (!steps?.length) return null;
   const done = steps.filter((p) => p.status === "completed").length;
   return (
     <details className="steps" open={steps.length < 5 && done < steps.length}>
       <summary>
         <ListChecks />
-        执行计划 · {done}/{steps.length}
+        {tr("执行计划 ·")} {done}/{steps.length}
         <ChevronRight />
       </summary>
       {explanation && <p>{explanation}</p>}
@@ -230,13 +238,14 @@ export function Plan({
         <div key={n}>
           {p.status === "completed" ? <CircleCheck /> : <span>{n + 1}</span>}
           <span>{p.step}</span>
-          <small>{state(p.status)}</small>
+          <small>{tr(state(p.status))}</small>
         </div>
       ))}
     </details>
   );
 }
 export function Usage({ usage: u }: any) {
+  const { t: tr, locale } = useLocale();
   const used = u?.last?.totalTokens;
   if (!Number.isFinite(used) || used < 0) return null;
   const limit = u.modelContextWindow;
@@ -246,28 +255,39 @@ export function Usage({ usage: u }: any) {
       : undefined;
   return (
     <details className="usage">
-      <summary aria-label="查看上下文用量">
+      <summary aria-label={tr("查看上下文用量")}>
         {percent !== undefined && (
           <>
-            <progress aria-label="上下文占用" value={used} max={limit} />
+            <progress aria-label={tr("上下文占用")} value={used} max={limit} />
             {percent}%
           </>
         )}
-        {percent === undefined ? used.toLocaleString() + " tokens" : " 上下文"}
+        {percent === undefined
+          ? used.toLocaleString(locale) + " tokens"
+          : tr(" 上下文")}
       </summary>
       <div>
         <b>
-          {used.toLocaleString()}
-          {percent !== undefined ? " / " + limit.toLocaleString() : ""} tokens
+          {used.toLocaleString(locale)}
+          {percent !== undefined
+            ? " / " + limit.toLocaleString(locale)
+            : ""}{" "}
+          tokens
         </b>
         {Number.isFinite(u.last.inputTokens) && (
-          <small>本次输入 {u.last.inputTokens.toLocaleString()}</small>
+          <small>
+            {tr("本次输入")} {u.last.inputTokens.toLocaleString(locale)}
+          </small>
         )}
         {Number.isFinite(u.last.outputTokens) && (
-          <small>本次输出 {u.last.outputTokens.toLocaleString()}</small>
+          <small>
+            {tr("本次输出")} {u.last.outputTokens.toLocaleString(locale)}
+          </small>
         )}
         {Number.isFinite(u.total?.totalTokens) && (
-          <small>累计 {u.total.totalTokens.toLocaleString()} tokens</small>
+          <small>
+            {tr("累计")} {u.total.totalTokens.toLocaleString(locale)} tokens
+          </small>
         )}
       </div>
     </details>

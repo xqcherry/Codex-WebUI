@@ -1,3 +1,4 @@
+import { chineseUI } from "./chinese-ui.mjs";
 import { chromium, firefox } from "playwright";
 import assert from "node:assert/strict";
 import { app, appUrl } from "./workspace-fixture.mjs";
@@ -14,6 +15,7 @@ try {
   });
   page.setDefaultTimeout(3500);
   const el = (selector) => page.locator(selector).first();
+  await chineseUI(page);
   await page.goto(appUrl);
   await el("form input").fill("fixture");
   await el("form button").click();

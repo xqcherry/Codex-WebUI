@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
 import { post } from "./api";
@@ -52,16 +53,17 @@ export function DefaultsPanel({
   models: Model[];
   back: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [project, scope] = useState(false);
   return (
     <section className="defaultsPanel">
       <div className="settingIndex">
         <button aria-pressed={!project} onClick={() => scope(false)}>
-          全局
+          {tr("全局")}
         </button>
         {cwd && (
           <button aria-pressed={project} onClick={() => scope(true)}>
-            当前项目
+            {tr("当前项目")}
           </button>
         )}
       </div>
@@ -70,11 +72,12 @@ export function DefaultsPanel({
         cwd={project ? cwd : undefined}
         models={models}
       />
-      <button onClick={back}>返回设置</button>
+      <button onClick={back}>{tr("返回设置")}</button>
     </section>
   );
 }
 function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
+  const { t: tr } = useLocale();
   const [view, show] = useState<View>(),
     [patch, edit] = useState<Partial<Values>>({}),
     [error, warn] = useState(""),
@@ -140,51 +143,58 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
   };
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {view ? (
         <>
           <code>{view.path}</code>
-          {message && <p role="status">{message}</p>}
+          {message && <p role="status">{tr(message)}</p>}
           {view.disabled && (
             <p role="alert">
-              CLI 未启用此项目配置。此处仅查看，不更改项目信任。
+              {tr("CLI 未启用此项目配置。此处仅查看，不更改项目信任。")}
             </p>
           )}
           {plan ? (
             <>
               <strong>
-                {plan.restore ? "恢复模型与推理设置" : "确认默认设置"}
+                {plan.restore ? tr("恢复模型与推理设置") : tr("确认默认设置")}
               </strong>
               {plan.changes.map(({ key, value, from }) => (
                 <div key={key}>
-                  {labels[key]}：{display(from)} → {display(value)}
+                  {tr(labels[key])}：{tr(display(from))} → {tr(display(value))}
                 </div>
               ))}
               <p>
-                写入前将备份当前文件，生效核对失败会自动回退。仅影响后续新会话，恢复模型不会放宽权限。
+                {tr(
+                  "写入前将备份当前文件，生效核对失败会自动回退。仅影响后续新会话，恢复模型不会放宽权限。",
+                )}
               </p>
               <button
                 disabled={busy}
                 className="solid"
                 onClick={() => submit(plan.restore)}
               >
-                {plan.restore ? "确认恢复" : "确认保存"}
+                {plan.restore ? tr("确认恢复") : tr("确认保存")}
               </button>
               <button disabled={busy} onClick={() => preview(undefined)}>
-                返回编辑
+                {tr("返回编辑")}
               </button>
             </>
           ) : (
             <>
               <p>
-                默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先。
+                {tr(
+                  "默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先。",
+                )}
               </p>
               {(Object.keys(options) as Key[]).map((key) => (
                 <div className="choice-field" key={key}>
-                  <span>{labels[key]}</span>
-                  <small>生效：{display(view.current[key])}</small>
+                  <span>{tr(labels[key])}</span>
+                  <small>
+                    {tr("生效：")}
+                    {tr(display(view.current[key]))}
+                  </small>
                   <ChoiceMenu
-                    label={"默认" + labels[key]}
+                    label={tr("默认") + " " + tr(labels[key])}
                     disabled={view.disabled || busy || !options[key].length}
                     value={patch[key] || ""}
                     change={(value) => {
@@ -197,36 +207,37 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                       warn("");
                     }}
                     choices={[
-                      ["", "保持原值 · " + display(view.layer[key])],
-                      ...options[key].map((v) => [v, display(v)] as const),
+                      ["", tr("保持原值 · ") + tr(display(view.layer[key]))],
+                      ...options[key].map((v) => [v, tr(display(v))] as const),
                     ]}
                   />
                 </div>
               ))}
               <small>
-                只允许收紧权限。拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和
-                MCP 交互请求。
+                {tr(
+                  "只允许收紧权限。拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求。",
+                )}
               </small>
               <button
                 className="solid"
                 disabled={busy || view.disabled || !Object.keys(patch).length}
                 onClick={() => submit(false)}
               >
-                预览更改
+                {tr("预览更改")}
               </button>
               {view.restore && (
                 <button
                   disabled={busy || view.disabled}
                   onClick={() => submit(true)}
                 >
-                  恢复上次模型设置
+                  {tr("恢复上次模型设置")}
                 </button>
               )}
             </>
           )}
         </>
       ) : (
-        !error && <span>正在读取 CLI 配置…</span>
+        !error && <span>{tr("正在读取 CLI 配置…")}</span>
       )}
       {!plan && (
         <button
@@ -236,7 +247,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
             reset();
           }}
         >
-          重新读取
+          {tr("重新读取")}
         </button>
       )}
     </>

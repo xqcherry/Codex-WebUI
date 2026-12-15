@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
@@ -108,6 +109,7 @@ export function Library({
   go: (key: string, all?: Turn[]) => void;
   close: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(40);
   const [all, setAll] = useState<Turn[]>();
@@ -142,7 +144,12 @@ export function Library({
       if (exporting) {
         if (rows.some((t) => t.status === "inProgress"))
           throw Error("当前轮次尚未结束，请稍后导出");
-        save(messages(rows));
+        save(
+          messages(rows).map((entry) => ({
+            ...entry,
+            author: tr(entry.author),
+          })),
+        );
         close();
       } else setAll(rows);
     } catch (e) {
@@ -157,7 +164,9 @@ export function Library({
     <div className="library">
       {exporting ? (
         <p>
-          下载全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。
+          {tr(
+            "下载全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。",
+          )}
         </p>
       ) : (
         <>
@@ -165,8 +174,8 @@ export function Library({
             <Search />
             <input
               type="search"
-              aria-label="查找对话正文"
-              placeholder="搜索提问、回复和计划"
+              aria-label={tr("查找对话正文")}
+              placeholder={tr("搜索提问、回复和计划")}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -184,16 +193,18 @@ export function Library({
             />
           </label>
           <small role="status">
-            {more ? "已加载部分" : "已保存消息"} · {matches.length} 条
-            {active ? " · 不含正在生成的轮次" : ""}
+            {more ? tr("已加载部分") : tr("已保存消息")} · {matches.length}{" "}
+            {tr("条")} {active ? tr(" · 不含正在生成的轮次") : ""}
           </small>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {progress !== undefined ? (
         <footer>
-          <small role="status">已读取 {progress} 轮…</small>
-          <button onClick={close}>取消</button>
+          <small role="status">
+            {tr("已读取")} {progress} {tr("轮…")}
+          </small>
+          <button onClick={close}>{tr("取消")}</button>
         </footer>
       ) : (
         (exporting || more) && (
@@ -201,10 +212,10 @@ export function Library({
             {exporting ? (
               <>
                 <Download />
-                下载 Markdown
+                {tr("下载 Markdown")}
               </>
             ) : (
-              "读取全部历史并搜索"
+              tr("读取全部历史并搜索")
             )}
           </button>
         )
@@ -219,7 +230,7 @@ export function Library({
               key={e.key}
               onClick={() => go(e.key, all)}
             >
-              <small>{e.author}</small>
+              <small>{tr(e.author)}</small>
               <span>
                 {i > 22 ? "…" : ""}
                 {e.text.slice(Math.max(0, i - 22), i)}
@@ -231,49 +242,62 @@ export function Library({
           );
         })}
       {!exporting && matches.length > limit && (
-        <button onClick={() => setLimit((n) => n + 40)}>显示更多结果</button>
+        <button onClick={() => setLimit((n) => n + 40)}>
+          {tr("显示更多结果")}
+        </button>
       )}
     </div>
   );
 }
 
 export function Templates({ insert }: { insert: (text: string) => void }) {
+  const { t: tr } = useLocale();
   return (
     <section className="templates">
-      <small>插入到光标处，可编辑后再发送</small>
+      <small>{tr("插入到光标处，可编辑后再发送")}</small>
       {(
         [
           [
             ListChecks,
-            "制定计划",
-            "请先阅读相关实现，梳理目标、约束和验收条件，给出分步计划，暂不修改文件。任务：",
+            tr("制定计划"),
+            tr(
+              "请先阅读相关实现，梳理目标、约束和验收条件，给出分步计划，暂不修改文件。任务：",
+            ),
           ],
           [
             FileCode2,
-            "审查变更",
-            "请审查当前代码变更，按严重程度列出具体问题、影响和对应文件位置，并指出缺失的测试。",
+            tr("审查变更"),
+            tr(
+              "请审查当前代码变更，按严重程度列出具体问题、影响和对应文件位置，并指出缺失的测试。",
+            ),
           ],
           [
             Bug,
-            "定位故障",
-            "请先复现问题，再分析根因，给出最小修复方案及回归验证步骤。问题现象：",
+            tr("定位故障"),
+            tr(
+              "请先复现问题，再分析根因，给出最小修复方案及回归验证步骤。问题现象：",
+            ),
           ],
           [
             TestTube2,
-            "补齐测试",
-            "请使用项目现有测试框架，为以下功能补充正常路径、边界条件和错误处理测试，并运行验证：",
+            tr("补齐测试"),
+            tr(
+              "请使用项目现有测试框架，为以下功能补充正常路径、边界条件和错误处理测试，并运行验证：",
+            ),
           ],
           [
             FileText,
-            "整理说明",
-            "请依据实际实现更新使用说明，包含前置条件、示例、常见错误及验证方法。主题：",
+            tr("整理说明"),
+            tr(
+              "请依据实际实现更新使用说明，包含前置条件、示例、常见错误及验证方法。主题：",
+            ),
           ],
         ] as const
       ).map(([Icon, label, text]) => (
         <button key={label} onClick={() => insert(text)}>
           <Icon />
           <div>
-            <b>{label}</b>
+            <b>{tr(label)}</b>
             <p>{text}</p>
           </div>
         </button>

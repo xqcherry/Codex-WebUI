@@ -1,4 +1,5 @@
 // Synthetic browser fixture: no native history, credentials or model calls.
+import { chineseUI } from "./chinese-ui.mjs";
 import { readFile } from "node:fs/promises";
 import Fastify from "fastify";
 import assets from "@fastify/static";
@@ -129,6 +130,7 @@ try {
     console.error(e.message);
   });
   page.setDefaultTimeout(6000);
+  await chineseUI(page);
   await page.goto(url);
   await page.locator("form input").fill("fixture");
   await page.locator("form button").click();

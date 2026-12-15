@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState, useEffect } from "react";
 import { SettingRow, SettingsSection } from "./settings-layout";
 import { post } from "./api";
@@ -32,6 +33,7 @@ async function notificationWorker() {
   });
 }
 export function DesktopSettings() {
+  const { t: tr } = useLocale();
   const [enabled, toggle] = useState(
     localStorage.notify === "on" &&
       "Notification" in window &&
@@ -80,31 +82,31 @@ export function DesktopSettings() {
   }
   return (
     <>
-      <SettingsSection title="通知">
+      <SettingsSection title={tr("通知")}>
         <SettingRow
-          label="系统通知"
-          description="应用在后台时提示任务结果和待审批事项"
+          label={tr("系统通知")}
+          description={tr("应用在后台时提示任务结果和待审批事项")}
         >
           <button aria-pressed={enabled} onClick={notifications}>
-            {enabled ? "关闭系统通知" : "开启系统通知"}
+            {enabled ? tr("关闭系统通知") : tr("开启系统通知")}
           </button>
         </SettingRow>
-        {info && <p role="status">{info}</p>}
+        {info && <p role="status">{tr(info)}</p>}
       </SettingsSection>
-      <SettingsSection title="桌面集成">
+      <SettingsSection title={tr("桌面集成")}>
         <SettingRow
-          label="独立窗口"
-          description="从系统应用列表启动 Codex Web UI"
+          label={tr("独立窗口")}
+          description={tr("从系统应用列表启动 Codex Web UI")}
         >
           <button onClick={installApp} disabled={standalone}>
-            {standalone ? "已在独立窗口中运行" : "安装为独立窗口"}
+            {standalone ? tr("已在独立窗口中运行") : tr("安装为独立窗口")}
           </button>
         </SettingRow>
       </SettingsSection>
     </>
   );
 }
-export function notify(message: string) {
+export function notify(message: string, approval = false) {
   if (
     !document.hasFocus() &&
     localStorage.notify === "on" &&
@@ -114,7 +116,7 @@ export function notify(message: string) {
     try {
       const notice = new Notification("Codex", {
         body: message,
-        tag: message.includes("等待") ? "codex-approval" : "codex-result",
+        tag: approval ? "codex-approval" : "codex-result",
       });
       notice.onclick = () => {
         window.focus();
@@ -127,7 +129,7 @@ export function notify(message: string) {
             return;
           return reg.showNotification("Codex", {
             body: message,
-            tag: message.includes("等待") ? "codex-approval" : "codex-result",
+            tag: approval ? "codex-approval" : "codex-result",
           });
         })
         .catch(() => {});

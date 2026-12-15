@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 
@@ -28,15 +29,16 @@ export function ConnectionNotice({
   issue: ConnectionIssue;
   open?: () => void;
 }) {
+  const { t: tr } = useLocale();
   return (
     <div className="connection-notice">
       <small role={issue.retry ? "status" : "alert"}>
-        {issue.message}
-        {issue.retry ? " · 正在重试…" : ""}
+        {tr(issue.message)}
+        {issue.retry ? tr(" · 正在重试…") : ""}
       </small>{" "}
       {issue.proxy && open && (
         <button type="button" onClick={open}>
-          打开代理设置
+          {tr("打开代理设置")}
         </button>
       )}
     </div>
@@ -50,6 +52,7 @@ export function NetworkSettings({
   back?: () => void;
   heading?: boolean;
 }) {
+  const { t: tr } = useLocale();
   const [state, set] = useState<State>();
   const [mode, setMode] = useState<Config["mode"]>("auto");
   const [address, setAddress] = useState("");
@@ -115,26 +118,26 @@ export function NetworkSettings({
     }
   }
   return (
-    <section className="network-settings" aria-label="网络与代理">
+    <section className="network-settings" aria-label={tr("网络与代理")}>
       {back && (
         <button type="button" onClick={back}>
-          返回设置
+          {tr("返回设置")}
         </button>
       )}
-      {heading && <h3>网络与代理</h3>}
+      {heading && <h3>{tr("网络与代理")}</h3>}
       <p className="proxy-state" role="status">
         {state?.online
-          ? "当前生效来源：" + (sources[state.source ?? ""] ?? "未知")
-          : "Codex 后台未就绪"}
-        {state?.pending ? " · 已保存，待应用" : ""}
+          ? tr("当前生效来源：") + tr(sources[state.source ?? ""] ?? "未知")
+          : tr("Codex 后台未就绪")}
+        {state?.pending ? tr(" · 已保存，待应用") : ""}
       </p>
-      {state?.notice && <p role="status">{state.notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      {state?.notice && <p role="status">{tr(state.notice)}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {state?.locked && (
-        <p role="alert">代理配置格式或权限异常，原文件已保留。</p>
+        <p role="alert">{tr("代理配置格式或权限异常，原文件已保留。")}</p>
       )}
       <fieldset disabled={!state || busy || state.locked}>
-        <legend>代理模式</legend>
+        <legend>{tr("代理模式")}</legend>
         <div className="proxy-options">
           <label>
             <input
@@ -142,7 +145,7 @@ export function NetworkSettings({
               checked={mode === "auto"}
               onChange={() => setMode("auto")}
             />{" "}
-            自动
+            {tr("自动")}
           </label>
           <label>
             <input
@@ -150,12 +153,12 @@ export function NetworkSettings({
               checked={mode === "manual"}
               onChange={() => setMode("manual")}
             />{" "}
-            手动代理
+            {tr("手动代理")}
           </label>
         </div>
         {mode === "manual" && (
           <label>
-            代理地址
+            {tr("代理地址")}{" "}
             <input
               type="text"
               value={address}
@@ -173,14 +176,14 @@ export function NetworkSettings({
             disabled={!dirty || (mode === "manual" && !address.trim())}
             onClick={() => void update("save")}
           >
-            保存代理
+            {tr("保存代理")}
           </button>{" "}
           <button
             type="button"
             disabled={dirty || (state?.online && !state.pending)}
             onClick={() => void update("apply")}
           >
-            应用代理
+            {tr("应用代理")}
           </button>
         </div>
       </fieldset>

@@ -1,4 +1,5 @@
 // Self-contained Chromium touch / layout tests. No external server, real paths or model.
+import { chineseUI } from "./chinese-ui.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -202,6 +203,7 @@ try {
       JSON.stringify(result),
     );
   }
+  await chineseUI(page);
   await page.goto(url);
   await page.locator("form input").fill("pair");
   await page.locator("form button").tap();

@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { post } from "./api";
 import { Check, Zap, ChevronRight, ChevronDown } from "lucide-react";
@@ -74,6 +75,7 @@ export function ModelControl({
   request?: { query: string };
   settings?: boolean;
 }) {
+  const { t: tr } = useLocale();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -81,7 +83,7 @@ export function ModelControl({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const match = effectiveModel(models, model, defaults);
-  const name = match?.label || model || defaults?.model || "CLI 默认";
+  const name = match?.label || model || defaults?.model || tr("CLI 默认");
   const level =
     effort ||
     (!model || model === defaults?.model ? defaults?.effort : undefined) ||
@@ -145,9 +147,12 @@ export function ModelControl({
         className={
           "model-control" + (settings ? " model-settings-control" : "")
         }
-        aria-label="模型与推理强度"
+        aria-label={tr("模型与推理强度")}
         title={
-          name + " · " + labelEffort(level) + (shortcut ? " · " + shortcut : "")
+          name +
+          " · " +
+          tr(labelEffort(level)) +
+          (shortcut ? " · " + shortcut : "")
         }
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -158,10 +163,12 @@ export function ModelControl({
         }}
       >
         <span className={settings ? "setting-label" : undefined}>
-          {settings ? "模型与推理强度" : name}
+          {settings ? tr("模型与推理强度") : name}
         </span>
         <small>
-          {settings ? name + " · " + labelEffort(level) : labelEffort(level)}
+          {settings
+            ? name + " · " + tr(labelEffort(level))
+            : tr(labelEffort(level))}
         </small>
         <ChevronDown />
       </button>
@@ -171,7 +178,7 @@ export function ModelControl({
         popover="auto"
         className="model-popover"
         role="dialog"
-        aria-label="模型与推理强度"
+        aria-label={tr("模型与推理强度")}
         onToggle={(e) => setOpen(e.currentTarget.matches(":popover-open"))}
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;
@@ -215,6 +222,7 @@ function ModelPicker({
   query: string;
   setQuery: (query: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const available = effectiveModel(models, model, defaults);
   const entries = available?.efforts ?? [];
   const effectiveEffort =
@@ -241,14 +249,14 @@ function ModelPicker({
         <button
           ref={heading}
           className="model-name"
-          aria-label="选择模型"
+          aria-label={tr("选择模型")}
           onClick={() => list(true)}
         >
           <Zap />
           <strong>
-            {available?.label || model || defaults?.model || "选择模型"}
+            {available?.label || model || defaults?.model || tr("选择模型")}
           </strong>
-          <span>{labelEffort(effectiveEffort)}</span>
+          <span>{tr(labelEffort(effectiveEffort))}</span>
           <ChevronRight />
         </button>
         {entries.length === 1 && (
@@ -258,7 +266,7 @@ function ModelPicker({
             disabled={disabled}
             onClick={() => apply(model, entries[0])}
           >
-            推理强度 · {labelEffort(entries[0])}
+            {tr("推理强度 ·")} {tr(labelEffort(entries[0]))}
           </button>
         )}
         {entries.length > 1 && (
@@ -275,8 +283,8 @@ function ModelPicker({
             </div>
             <input
               type="range"
-              aria-label="推理强度"
-              aria-valuetext={labelEffort(effectiveEffort)}
+              aria-label={tr("推理强度")}
+              aria-valuetext={tr(labelEffort(effectiveEffort))}
               min={0}
               max={entries.length - 1}
               step={1}
@@ -294,10 +302,10 @@ function ModelPicker({
             disabled={disabled}
             onClick={() => apply(model, "")}
           >
-            恢复默认
+            {tr("恢复默认")}
           </button>
         )}
-        {disabled && <p role="status">任务结束后可更改</p>}
+        {disabled && <p role="status">{tr("任务结束后可更改")}</p>}
       </section>
     );
   const normalized = query.trim().toLowerCase();
@@ -311,9 +319,9 @@ function ModelPicker({
     <section className="model-picker">
       <input
         ref={search}
-        aria-label="搜索模型"
+        aria-label={tr("搜索模型")}
         type="search"
-        placeholder="选择模型"
+        placeholder={tr("选择模型")}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
@@ -328,7 +336,7 @@ function ModelPicker({
       <div
         className="models"
         role="group"
-        aria-label="本机可用模型"
+        aria-label={tr("本机可用模型")}
         onKeyDown={(e) => {
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           e.preventDefault();
@@ -353,7 +361,8 @@ function ModelPicker({
             onClick={() => choose("")}
           >
             <div>
-              默认<small>推荐模型集</small>
+              {tr("默认")}
+              <small>{tr("推荐模型集")}</small>
             </div>
             {!model && <Check />}
           </button>
@@ -375,10 +384,12 @@ function ModelPicker({
           </button>
         ))}
         {!options.length && (
-          <p>{models.length ? "没有匹配的模型" : "暂时无法读取模型目录"}</p>
+          <p>
+            {models.length ? tr("没有匹配的模型") : tr("暂时无法读取模型目录")}
+          </p>
         )}
       </div>
-      {disabled && <p role="status">任务执行结束后可更改。</p>}
+      {disabled && <p role="status">{tr("任务执行结束后可更改。")}</p>}
     </section>
   );
 }

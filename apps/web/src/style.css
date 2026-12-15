@@ -413,6 +413,7 @@ aside {
   z-index: 4;
 }
 .crumb {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2478,7 +2479,7 @@ form details {
   grid-row: 3;
   display: grid;
   min-height: 0;
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
 }
 .settings-nav {
   display: flex;

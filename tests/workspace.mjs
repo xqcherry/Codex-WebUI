@@ -1,4 +1,5 @@
 // Browser-only release checks: fictitious data, no commands, no model or daily service.
+import { chineseUI } from "./chinese-ui.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -100,6 +101,7 @@ async function check(page, label) {
       );
     }
   };
+  await chineseUI(page);
   await page.goto(appUrl);
   await page.locator("form input").fill("fixture");
   await page.keyboard.press("Enter");
@@ -322,6 +324,7 @@ try {
     args: ["--window-size=1440,900"],
   });
   const page = await zoom.newPage();
+  await chineseUI(page);
   await page.goto(appUrl);
   assert.equal(await page.evaluate(() => devicePixelRatio), 2);
   assert.equal(await page.evaluate(() => innerWidth), 720);

@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState } from "react";
 import { GitMerge, RefreshCw } from "lucide-react";
 import { post } from "./api";
@@ -53,6 +54,7 @@ export function Workflow({
   cwd: string;
   refresh: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [open, toggle] = useState(false),
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
@@ -121,8 +123,8 @@ export function Workflow({
       });
       report(
         result.conflicts?.length
-          ? "发生冲突 · " + result.conflicts.length + " 个文件待处理"
-          : labels[request.op] + "完成",
+          ? tr("发生冲突 · ") + result.conflicts.length + tr(" 个文件待处理")
+          : tr(labels[request.op]) + " " + tr("完成"),
       );
       review(undefined);
       choose(undefined);
@@ -138,7 +140,7 @@ export function Workflow({
     }
   }
   return (
-    <section className="git-actions workflow" aria-label="Git 操作">
+    <section className="git-actions workflow" aria-label={tr("Git 操作")}>
       <div className="git-buttons">
         <button
           disabled={busy}
@@ -149,28 +151,30 @@ export function Workflow({
           }}
         >
           <GitMerge />
-          储藏、合并与恢复
+          {tr("储藏、合并与恢复")}
         </button>
         {open && !plan && (
-          <button title="刷新操作状态" onClick={load} disabled={busy}>
+          <button title={tr("刷新操作状态")} onClick={load} disabled={busy}>
             <RefreshCw />
           </button>
         )}
       </div>
       {open && (
         <>
-          {notice && <p role="status">{notice}</p>}
-          {busy && <small role="status">正在核对仓库…</small>}
-          {error && <p role="alert">{error}</p>}
+          {notice && <p role="status">{tr(notice)}</p>}
+          {busy && <small role="status">{tr("正在核对仓库…")}</small>}
+          {error && <p role="alert">{tr(error)}</p>}
           {plan && request ? (
             <fieldset disabled={busy}>
               <strong>
-                {plan.branch ?? "分离 HEAD"} · {plan.head.slice(0, 10)}
+                {plan.branch ?? tr("分离 HEAD")} · {plan.head.slice(0, 10)}
               </strong>
               <p>{plan.impact}</p>
               {!!plan.paths.length && (
                 <details open>
-                  <summary>影响范围 · {plan.paths.length} 个文件</summary>
+                  <summary>
+                    {tr("影响范围 ·")} {plan.paths.length} {tr("个文件")}
+                  </summary>
                   <ul>
                     {plan.paths.map((p) => (
                       <li key={p}>{p}</li>
@@ -182,7 +186,7 @@ export function Workflow({
               {request.resolution === "manual" ? (
                 <textarea
                   className="file-editor"
-                  aria-label="冲突处理结果"
+                  aria-label={tr("冲突处理结果")}
                   spellCheck={false}
                   value={text}
                   onChange={(e) => edit(e.target.value)}
@@ -192,17 +196,17 @@ export function Workflow({
               )}
               {identity && (
                 <>
-                  <small>本次操作的 Git 身份 · 不修改用户配置</small>
+                  <small>{tr("本次操作的 Git 身份 · 不修改用户配置")}</small>
                   <input
-                    aria-label="Git 用户名"
-                    placeholder="姓名"
+                    aria-label={tr("Git 用户名")}
+                    placeholder={tr("姓名")}
                     maxLength={128}
                     value={name}
                     onChange={(e) => author(e.target.value)}
                   />
                   <input
-                    aria-label="Git 邮箱"
-                    placeholder="邮箱"
+                    aria-label={tr("Git 邮箱")}
+                    placeholder={tr("邮箱")}
                     maxLength={254}
                     value={email}
                     onChange={(e) => address(e.target.value)}
@@ -215,7 +219,7 @@ export function Workflow({
                   className="solid"
                   onClick={apply}
                 >
-                  确认{labels[request.op]}
+                  {tr("确认")} {tr(labels[request.op])}
                 </button>
                 <button
                   onClick={() => {
@@ -225,7 +229,7 @@ export function Workflow({
                     edit("");
                   }}
                 >
-                  返回
+                  {tr("返回")}
                 </button>
               </div>
             </fieldset>
@@ -234,10 +238,10 @@ export function Workflow({
               <fieldset disabled={busy}>
                 {ready && (
                   <>
-                    <strong>储藏 · Stash</strong>
+                    <strong>{tr("储藏 · Stash")}</strong>
                     <input
-                      placeholder="储藏说明（可选）"
-                      aria-label="储藏说明"
+                      placeholder={tr("储藏说明（可选）")}
+                      aria-label={tr("储藏说明")}
                       maxLength={256}
                       value={message}
                       onChange={(e) => note(e.target.value)}
@@ -248,19 +252,19 @@ export function Workflow({
                         checked={includeNew}
                         onChange={(e) => include(e.target.checked)}
                       />
-                      包含未跟踪文件
+                      {tr("包含未跟踪文件")}
                     </label>
                     <button
                       onClick={() =>
                         preview({ op: "stash", message, includeNew })
                       }
                     >
-                      储藏修改
+                      {tr("储藏修改")}
                     </button>
                     {!!info.stashes.length && (
                       <>
                         <ChoiceMenu
-                          label="储藏记录"
+                          label={tr("储藏记录")}
                           value={stash}
                           choices={info.stashes.map((s) => [
                             s.ref,
@@ -274,7 +278,7 @@ export function Workflow({
                               key={op}
                               onClick={() => preview({ op, target: stash })}
                             >
-                              {labels[op]}
+                              {tr(labels[op])}
                             </button>
                           ))}
                         </div>
@@ -282,13 +286,15 @@ export function Workflow({
                     )}
                     {!!branches.length && (
                       <>
-                        <strong>整合到 {info.branch}</strong>
+                        <strong>
+                          {tr("整合到")} {info.branch}
+                        </strong>
                         <ChoiceMenu
-                          label="来源分支"
+                          label={tr("来源分支")}
                           value={branch}
                           choices={branches.map((r) => [
                             r.ref,
-                            (r.remote ? "远端 · " : "") + r.name,
+                            (r.remote ? tr("远端 · ") : "") + r.name,
                           ])}
                           change={pick}
                         />
@@ -299,42 +305,46 @@ export function Workflow({
                                 key={op}
                                 onClick={() => preview({ op, target: branch })}
                               >
-                                {labels[op]}
+                                {tr(labels[op])}
                               </button>
                             ),
                           )}
                         </div>
                       </>
                     )}
-                    <strong>恢复与撤销</strong>
+                    <strong>{tr("恢复与撤销")}</strong>
                     {info.modified.map((target) => (
                       <button
                         key={target}
                         onClick={() => preview({ op: "restore", target })}
                       >
-                        恢复文件 · {target}
+                        {tr("恢复文件 ·")} {target}
                       </button>
                     ))}
                     <button onClick={() => preview({ op: "undo" })}>
-                      撤销上次提交
+                      {tr("撤销上次提交")}
                     </button>
                   </>
                 )}
                 {info.current === "other" && (
-                  <p role="alert">仓库存在其他未结束的 Git 操作。</p>
+                  <p role="alert">{tr("仓库存在其他未结束的 Git 操作。")}</p>
                 )}
                 {info.current === "rebase" && (
-                  <p>变基中：当前方为新基线，另一方为正在重放的提交。</p>
+                  <p>
+                    {tr("变基中：当前方为新基线，另一方为正在重放的提交。")}
+                  </p>
                 )}
                 {info.conflicts.map((target) => (
                   <div key={target}>
-                    <strong>冲突 · {target}</strong>
+                    <strong>
+                      {tr("冲突 ·")} {target}
+                    </strong>
                     <div className="git-buttons">
                       {Object.entries({
-                        manual: "手动合并",
-                        ours: "保留当前方",
-                        theirs: "保留另一方",
-                        working: "使用磁盘内容",
+                        manual: tr("手动合并"),
+                        ours: tr("保留当前方"),
+                        theirs: tr("保留另一方"),
+                        working: tr("使用磁盘内容"),
                       }).map(([resolution, label]) => (
                         <button
                           key={resolution}
@@ -342,7 +352,7 @@ export function Workflow({
                             preview({ op: "resolve", target, resolution })
                           }
                         >
-                          {label}
+                          {tr(label)}
                         </button>
                       ))}
                     </div>
@@ -354,10 +364,10 @@ export function Workflow({
                       disabled={!!info.conflicts.length}
                       onClick={() => preview({ op: "continue" })}
                     >
-                      继续操作
+                      {tr("继续操作")}
                     </button>
                     <button onClick={() => preview({ op: "abort" })}>
-                      中止操作
+                      {tr("中止操作")}
                     </button>
                   </div>
                 )}

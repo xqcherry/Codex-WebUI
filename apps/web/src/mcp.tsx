@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { post } from "./api";
@@ -22,16 +23,17 @@ type Preview = {
   enabled: boolean;
 };
 export function McpSettings({ cwd, back }: { cwd?: string; back: () => void }) {
+  const { t: tr } = useLocale();
   const [project, scope] = useState(false);
   return (
     <section className="defaultsPanel">
       <div className="settingIndex">
         <button aria-pressed={!project} onClick={() => scope(false)}>
-          全局
+          {tr("全局")}
         </button>
         {cwd && (
           <button aria-pressed={project} onClick={() => scope(true)}>
-            当前项目
+            {tr("当前项目")}
           </button>
         )}
       </div>
@@ -44,6 +46,7 @@ export function McpSettings({ cwd, back }: { cwd?: string; back: () => void }) {
   );
 }
 function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
+  const { t: tr } = useLocale();
   const [state, set] = useState<{
       items: Item[];
       path: string;
@@ -90,14 +93,16 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
       });
       if (request.op === "check") {
         discovered((old) => new Map(old).set(request.name, result.names));
-        notify(request.name + " · CLI 已发现 " + result.tools + " 个工具");
+        notify(
+          request.name + tr(" · CLI 已发现 ") + result.tools + tr(" 个工具"),
+        );
         return;
       }
       if (!plan) {
         preview({ ...result, request });
         return;
       }
-      notify(request.name + " · 已核对配置，新会话生效。");
+      notify(request.name + tr(" · 已核对配置，新会话生效。"));
       if (request.op === "add") {
         showForm(false);
         rename("");
@@ -120,8 +125,8 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
   }
   return (
     <>
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
+      {message && <p role="status">{tr(message)}</p>}
       {state ? (
         <>
           {plan ? (
@@ -131,47 +136,50 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
               </strong>
               <p>
                 {plan.request.op === "add"
-                  ? "将新增 HTTP 服务，默认停用。"
+                  ? tr("将新增 HTTP 服务，默认停用。")
                   : plan.enabled
-                    ? "新会话将允许 CLI 连接该服务并发现工具。"
-                    : "后续新会话将停用此服务。"}{" "}
-                将自动备份。
+                    ? tr("新会话将允许 CLI 连接该服务并发现工具。")
+                    : tr("后续新会话将停用此服务。")}{" "}
+                {tr("将自动备份。")}
               </p>
               <button
                 disabled={busy}
                 className="solid"
                 onClick={() => send(plan.request)}
               >
-                确认
+                {tr("确认")}{" "}
                 {plan.request.op === "add"
-                  ? "新增"
+                  ? tr("新增")
                   : plan.enabled
-                    ? "启用"
-                    : "停用"}
+                    ? tr("启用")
+                    : tr("停用")}
               </button>
               <button disabled={busy} onClick={() => preview(undefined)}>
-                取消
+                {tr("取消")}
               </button>
             </>
           ) : (
             <>
-              {state.disabled && <p role="alert">CLI 未启用此项目的配置。</p>}
+              {state.disabled && (
+                <p role="alert">{tr("CLI 未启用此项目的配置。")}</p>
+              )}
               {state.items.map((s) => (
                 <article className="service-row" key={s.name}>
                   <details>
                     <summary>
                       <strong>
-                        {s.name} · {s.enabled ? "已配置" : "已停用"}
+                        {s.name} · {s.enabled ? tr("已配置") : tr("已停用")}
                       </strong>
                       {tools.has(s.name) && (
                         <small>
-                          已连接 · {tools.get(s.name)?.length} 个工具
+                          {tr("已连接 ·")} {tools.get(s.name)?.length}{" "}
+                          {tr("个工具")}
                         </small>
                       )}
                     </summary>
                     <div>
                       {s.origin}
-                      {!s.local && " · 继承"}
+                      {!s.local && tr(" · 继承")}
                     </div>
                     {tools.get(s.name)?.map((tool) => (
                       <div key={tool}>{tool}</div>
@@ -190,22 +198,22 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                         })
                       }
                     >
-                      {s.enabled ? "停用" : "启用"}
+                      {s.enabled ? tr("停用") : tr("启用")}
                     </button>
                   )}
                   {s.checkable && (
                     <button
-                      title="由 CLI 查询工具目录"
+                      title={tr("由 CLI 查询工具目录")}
                       disabled={busy}
                       onClick={() => send({ op: "check", name: s.name })}
                     >
-                      检查连接
+                      {tr("检查连接")}
                     </button>
                   )}
                 </article>
               ))}
               {!state.items.length && (
-                <p className="services-empty">暂无已配置服务</p>
+                <p className="services-empty">{tr("暂无已配置服务")}</p>
               )}
               {!state.disabled && (
                 <details
@@ -214,18 +222,18 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                 >
                   <summary className="add-service">
                     <Plus />
-                    新增 HTTP 服务
+                    {tr("新增 HTTP 服务")}
                   </summary>
                   <div className="mcpForm">
                     <input
-                      aria-label="服务名称"
-                      placeholder="服务名称"
+                      aria-label={tr("服务名称")}
+                      placeholder={tr("服务名称")}
                       value={name}
                       onChange={(e) => rename(e.target.value)}
                       maxLength={80}
                     />
                     <input
-                      aria-label="服务地址"
+                      aria-label={tr("服务地址")}
                       placeholder="https://…/mcp"
                       autoComplete="off"
                       value={url}
@@ -233,13 +241,13 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                       maxLength={2048}
                     />
                     <small>
-                      请勿填写令牌或账号密码。支持 HTTPS 和本机 HTTP。
+                      {tr("请勿填写令牌或账号密码。支持 HTTPS 和本机 HTTP。")}
                     </small>
                     <button
                       disabled={busy || !url || !name}
                       onClick={() => send({ op: "add", name, url })}
                     >
-                      预览新增
+                      {tr("预览新增")}
                     </button>
                   </div>
                 </details>
@@ -248,15 +256,15 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
           )}
         </>
       ) : (
-        !error && <p>正在读取配置…</p>
+        !error && <p>{tr("正在读取配置…")}</p>
       )}
       {!plan && (
-        <Suspense fallback={<button onClick={back}>返回设置</button>}>
+        <Suspense fallback={<button onClick={back}>{tr("返回设置")}</button>}>
           <ServiceActions
             path={state?.path}
             back={back}
             busy={busy}
-            label="刷新服务"
+            label={tr("刷新服务")}
             refresh={() => {
               notify("");
               reload();

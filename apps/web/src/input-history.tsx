@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import {
   useLayoutEffect,
   useRef,
@@ -82,6 +83,7 @@ export function InputHistory({
   rows: { value: string }[];
   insert: (value: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const [filter, set] = useState("");
   const matches = rows.filter((row) =>
     row.value.toLowerCase().includes(filter.trim().toLowerCase()),
@@ -90,13 +92,13 @@ export function InputHistory({
     <section className="input-history">
       <input
         type="search"
-        aria-label="搜索已发送的输入"
-        placeholder="搜索当前对话已发送的文字"
+        aria-label={tr("搜索已发送的输入")}
+        placeholder={tr("搜索当前对话已发送的文字")}
         value={filter}
         onChange={(e) => set(e.target.value)}
       />
-      <small>仅本标签页 · 点击插入文字，不重复添加附件或技能</small>
-      {!matches.length && <p>没有匹配的输入</p>}
+      <small>{tr("仅本标签页 · 点击插入文字，不重复添加附件或技能")}</small>
+      {!matches.length && <p>{tr("没有匹配的输入")}</p>}
       {matches.map(({ value }, i) => (
         <button key={i} onClick={() => insert(value)}>
           {value}

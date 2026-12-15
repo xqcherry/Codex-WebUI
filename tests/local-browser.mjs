@@ -1,4 +1,5 @@
 // Isolated HOME, real authenticated BFF. Only isolated CLI state; callers may configure a loopback model.
+import { chineseUI } from "./chinese-ui.mjs";
 import { chromium } from "playwright";
 
 import { createServer } from "node:http";
@@ -9,7 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { codexLauncher } from "../apps/bff/compat.mts";
-export async function localBrowser(run, prepare, pageOptions) {
+export async function localBrowser(
+  run,
+  prepare,
+  pageOptions,
+  language = "zh-CN",
+) {
   const root = await mkdtemp(join(tmpdir(), "webui-browser-"));
   const cwd = join(root, "project"),
     home = join(root, ".codex");
@@ -32,6 +38,8 @@ export async function localBrowser(run, prepare, pageOptions) {
     await once(reserved, "close");
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
     const page = await browser.newPage(pageOptions);
+    const english = language === "en";
+    if (!english) await chineseUI(page);
     page.setDefaultTimeout(9000);
     const l = (s) => page.locator(s);
 
@@ -62,13 +70,18 @@ export async function localBrowser(run, prepare, pageOptions) {
     }
     try {
       await pair();
-      await page.getByTitle("添加项目", { exact: true }).click();
+      await page
+        .getByTitle(english ? "Add project" : "添加项目", { exact: true })
+        .click();
       await page.getByRole("button", { name: "project", exact: true }).click();
       await page
-        .getByRole("button", { name: "选择此文件夹", exact: true })
+        .getByRole("button", {
+          name: english ? "Select this folder" : "选择此文件夹",
+          exact: true,
+        })
         .click();
       await l(".projectForm button.solid").click();
-      await page.getByText("确认并添加").click();
+      await page.getByText(english ? "Confirm and add" : "确认并添加").click();
       await l(".projectForm").waitFor({ state: "detached" });
 
       const click = (title) => page.getByTitle(title, { exact: true }).click();

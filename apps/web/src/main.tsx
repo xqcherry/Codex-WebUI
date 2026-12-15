@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { grouped } from "./tool-groups";
 import { ConnectionNotice, NetworkSettings } from "./network";
 import { Environments } from "./environments";
@@ -136,7 +137,7 @@ type Thread = {
   archived: boolean;
   updatedAt: string;
 };
-const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
+
 const base = (p: string) => p.split("/").pop();
 const ShellPanel = lazy(() => import("./terminal"));
 export default function App({
@@ -149,6 +150,14 @@ export default function App({
     homeDirectory?: string;
   };
 }) {
+  const { t: tr, locale } = useLocale();
+  const label = (t?: Thread) =>
+    t?.name || t?.preview?.split("\n")[0] || tr("新对话");
+  const notifyTask = useEffectEvent((status?: string) => {
+    if (!status) notify(tr("有任务等待处理"), true);
+    else
+      notify(tr("任务") + (locale === "en" ? " " : "") + tr(outcome(status)));
+  });
   const [handoff, reportHandoff] = useState("");
   const [shell, showShell] = useState(false);
   const [status, connection] = useState<any>({});
@@ -309,7 +318,7 @@ export default function App({
             .find((i: any) => i.type === "userMessage")
             ?.content?.[0]?.text?.split("\n")[0] ||
           run?.title ||
-          "新对话";
+          tr("新对话");
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
   const options = modes[key] ?? initialOptions;
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
@@ -700,14 +709,14 @@ export default function App({
       if (type === "run") R((old) => ({ ...old, [p.threadId]: p }));
       if (type === "request") {
         W((old) => [...old, p]);
-        notify("有任务等待处理");
+        notifyTask();
       }
       if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
       if (type === "done") {
         setFinished((old) =>
           [...old.filter((t) => t.threadId !== p.threadId), p].slice(-50),
         );
-        notify("任务" + outcome(p.status));
+        notifyTask(p.status);
         R((old) => {
           const next = { ...old };
           delete next[p.threadId];
@@ -1277,7 +1286,7 @@ export default function App({
     const disabled = !!run || external || busy || !current;
     const result: Command[] = [
       {
-        label: starred ? "取消收藏" : "收藏对话",
+        label: starred ? tr("取消收藏") : tr("收藏对话"),
         icon: <Star />,
         run: () =>
           void post("favorite", { threadId: target.id, star: !starred }).catch(
@@ -1285,44 +1294,44 @@ export default function App({
           ),
       },
       {
-        label: "在独立窗口打开",
+        label: tr("在独立窗口打开"),
         icon: <AppWindow />,
         run: () => openWindow(target.id),
       },
       {
-        label: "在此项目新建",
+        label: tr("在此项目新建"),
         icon: <SquarePen />,
         run: () => select(target.cwd),
       },
     ];
     if (target.id !== id)
       result.unshift({
-        label: "打开对话",
+        label: tr("打开对话"),
         icon: <MessageSquare />,
         run: () => select(target.cwd, target.id),
       });
     else
       result.push(
         {
-          label: "对话内查找",
+          label: tr("对话内查找"),
           icon: <TextSearch />,
           disabled: !history.turns,
           run: () => M("对话内查找"),
         },
         {
-          label: "压缩上下文",
+          label: tr("压缩上下文"),
           icon: <Shrink />,
           disabled: !canCompact,
           run: () => M("压缩上下文"),
         },
         {
-          label: "导出 Markdown",
+          label: tr("导出 Markdown"),
           icon: <Download />,
           disabled: !connected || !history.turns || !!run || inProgress,
           run: () => M("导出 Markdown"),
         },
         {
-          label: "交还终端",
+          label: tr("交还终端"),
           icon: <Terminal />,
           disabled:
             disabled ||
@@ -1337,15 +1346,20 @@ export default function App({
             M("交还终端");
           },
         },
-        { label: "重命名", icon: <Pencil />, disabled, run: () => M("重命名") },
         {
-          label: "从末尾创建分支",
+          label: tr("重命名"),
+          icon: <Pencil />,
+          disabled,
+          run: () => M("重命名"),
+        },
+        {
+          label: tr("从末尾创建分支"),
           icon: <GitFork />,
           disabled,
           run: () => action("fork"),
         },
         {
-          label: current?.archived ? "恢复归档" : "归档",
+          label: current?.archived ? tr("恢复归档") : tr("归档"),
           icon: current?.archived ? <ArchiveRestore /> : <Archive />,
           disabled,
           run: () => action(current?.archived ? "unarchive" : "archive"),
@@ -1373,19 +1387,19 @@ export default function App({
     >
       <span>
         {stars.includes(t.id) && (
-          <Star className="favorite" aria-label="已收藏" />
+          <Star className="favorite" aria-label={tr("已收藏")} />
         )}
-        {hasDraft(t.id) && <b className="draft">草稿</b>}
+        {hasDraft(t.id) && <b className="draft">{tr("草稿")}</b>}
         {label(t)}
       </span>
       <small>
         {waiting.includes(t.id)
-          ? "待处理"
+          ? tr("待处理")
           : runs[t.id]
-            ? "执行中"
+            ? tr("执行中")
             : ended.has(t.id)
               ? ended.get(t.id)
-              : new Date(t.updatedAt).toLocaleDateString("zh-CN", {
+              : new Date(t.updatedAt).toLocaleDateString(locale, {
                   month: "numeric",
                   day: "numeric",
                 })}
@@ -1413,8 +1427,8 @@ export default function App({
   const actions: AppCommand[] = [
     {
       name: "model",
-      label: "模型与推理强度",
-      argument: "名称或 ID",
+      label: tr("模型与推理强度"),
+      argument: tr("名称或 ID"),
       shortcut: bindings.keys.model,
       available: !current?.archived,
       run: (query = "") => {
@@ -1423,10 +1437,10 @@ export default function App({
         openModel({ query });
       },
     },
-    { name: "status", label: "设置与连接状态", run: () => M("设置") },
+    { name: "status", label: tr("设置与连接状态"), run: () => M("设置") },
     {
       name: "diff",
-      label: "本轮变更",
+      label: tr("本轮变更"),
       run: () => {
         M("");
         if (narrow) S(false);
@@ -1437,8 +1451,8 @@ export default function App({
     },
     {
       name: "review",
-      label: "代码审查",
-      argument: "审查要求",
+      label: tr("代码审查"),
+      argument: tr("审查要求"),
       available:
         !!status.review &&
         registered &&
@@ -1449,13 +1463,14 @@ export default function App({
     },
     {
       name: "compact",
-      label: "压缩上下文",
+      label: tr("压缩上下文"),
       available: canCompact,
       run: () => M("压缩上下文"),
     },
     {
       name: "plan",
-      label: options.mode === "plan" ? "退出 Plan 模式" : "进入 Plan 模式",
+      label:
+        options.mode === "plan" ? tr("退出 Plan 模式") : tr("进入 Plan 模式"),
       available: !!status.planMode && !run && !busy && !current?.archived,
       run: () => {
         setModes((old) => ({
@@ -1468,82 +1483,86 @@ export default function App({
         M("");
       },
     },
-    { name: "permissions", label: "模式与权限", run: () => M("模式与权限") },
+    {
+      name: "permissions",
+      label: tr("模式与权限"),
+      run: () => M("模式与权限"),
+    },
     {
       name: "new",
-      label: "新对话",
+      label: tr("新对话"),
       shortcut: bindings.keys.new,
       run: () => select(cwd),
     },
     {
       name: "resume",
-      label: "搜索对话",
-      argument: "关键词",
+      label: tr("搜索对话"),
+      argument: tr("关键词"),
       shortcut: bindings.keys.resume,
       run: openSearch("搜索"),
     },
     {
       name: "skills",
-      label: "Skills 与 MCP",
-      argument: "技能或服务",
+      label: tr("Skills 与 MCP"),
+      argument: tr("技能或服务"),
       available: registered && !current?.archived,
       run: openSearch("Skills 与 MCP"),
     },
     {
       name: "history",
-      label: "输入历史",
+      label: tr("输入历史"),
       available: !!inputs.rows.length && !current?.archived,
       run: () => M("输入历史"),
     },
     {
       name: "templates",
-      label: "提示词模板",
+      label: tr("提示词模板"),
       available: !current?.archived,
       run: () => M("提示词模板"),
     },
     {
       name: "find",
-      label: "对话内查找",
+      label: tr("对话内查找"),
       available: !!(history.turns && id),
       shortcut: bindings.keys.find,
       run: () => M("对话内查找"),
     },
     {
       name: "automations",
-      label: "自动化与收件箱",
+      label: tr("自动化与收件箱"),
       run: () => M("自动化与收件箱"),
     },
-    { name: "tasks", label: "任务动态", run: () => M("任务动态") },
+    { name: "tasks", label: tr("任务动态"), run: () => M("任务动态") },
     {
       name: "help",
-      label: "快捷键",
+      label: tr("快捷键"),
       shortcut: bindings.keys.help,
       run: () => M("快捷键"),
     },
     {
       name: "focus",
-      label: focus ? "退出专注模式" : "专注模式",
+      label: focus ? tr("退出专注模式") : tr("专注模式"),
       shortcut: bindings.keys.focus,
       run: toggleFocus,
     },
     {
       name: "density",
-      label: compact ? "标准间距" : "紧凑模式",
+      label: compact ? tr("标准间距") : tr("紧凑模式"),
       run: () => {
         toggleDensity();
         M("");
       },
     },
-    { name: "usage", label: "使用额度", run: () => M("使用额度") },
+    { name: "usage", label: tr("使用额度"), run: () => M("使用额度") },
     {
       name: "window",
-      label: "新建窗口",
+      label: tr("新建窗口"),
       run: () => {
         M("");
         openWindow();
       },
     },
-    { name: "project", label: "添加项目", run: add },
+    { name: "project", label: tr("添加项目"), run: add },
   ];
   const invokeShortcut = useEffectEvent((event: KeyboardEvent) => {
     const key = (event.shiftKey ? "shift+" : "") + event.key.toLowerCase();
@@ -1567,23 +1586,23 @@ export default function App({
     },
   );
   const sendBlock =
-    (refs.menu && "请先选择补全项或按 Esc 关闭") ||
-    (slash.reserved && "请选择命令或修改草稿") ||
+    (refs.menu && tr("请先选择补全项或按 Esc 关闭")) ||
+    (slash.reserved && tr("请选择命令或修改草稿")) ||
     (!run &&
       options.mode === "plan" &&
       !status.planMode &&
-      "本机 Plan 不可用，请切换默认模式") ||
-    (unknown && "请先核对上次发送回执") ||
-    (!run && queued.length > 0 && "请先继续或移除排队消息") ||
-    (run && !run.turnId && "正在启动下一轮") ||
-    (run?.reviewing && "请等待审查完成") ||
-    (run?.compacting && "请等待压缩完成") ||
-    (external && "当前只读，请核对线程状态") ||
-    (account.loginRequired && "请先登录 Codex 并刷新") ||
-    (!connected && "等待本机连接，请检查连接状态") ||
-    (!registered && (cwd ? "请先确认项目目录" : "请先选择项目")) ||
-    (busy && "正在提交，请稍候") ||
-    (!text.trim() && "请输入消息");
+      tr("本机 Plan 不可用，请切换默认模式")) ||
+    (unknown && tr("请先核对上次发送回执")) ||
+    (!run && queued.length > 0 && tr("请先继续或移除排队消息")) ||
+    (run && !run.turnId && tr("正在启动下一轮")) ||
+    (run?.reviewing && tr("请等待审查完成")) ||
+    (run?.compacting && tr("请等待压缩完成")) ||
+    (external && tr("当前只读，请核对线程状态")) ||
+    (account.loginRequired && tr("请先登录 Codex 并刷新")) ||
+    (!connected && tr("等待本机连接，请检查连接状态")) ||
+    (!registered && (cwd ? tr("请先确认项目目录") : tr("请先选择项目"))) ||
+    (busy && tr("正在提交，请稍候")) ||
+    (!text.trim() && tr("请输入消息"));
   const send = () => {
     if (slash.run) return slash.run();
     if (sendBlock || current?.archived) return;
@@ -1596,7 +1615,7 @@ export default function App({
       case "添加项目":
         return (
           <>
-            <button onClick={back}>返回设置</button>
+            <button onClick={back}>{tr("返回设置")}</button>
             <AddProject
               initial=""
               home={profile.homeDirectory}
@@ -1610,14 +1629,14 @@ export default function App({
       case "使用额度":
         return (
           <>
-            <button onClick={back}>返回设置</button>
+            <button onClick={back}>{tr("返回设置")}</button>
             <Quota />
           </>
         );
       case "快捷键":
         return (
           <>
-            <button onClick={back}>返回设置</button>
+            <button onClick={back}>{tr("返回设置")}</button>
             <Shortcuts {...bindings} />
           </>
         );
@@ -1660,31 +1679,31 @@ export default function App({
     category: SettingsCategory,
     open: OpenSetting,
   ) {
-    const projectRequired = registered ? undefined : "请先添加项目";
+    const projectRequired = registered ? undefined : tr("请先添加项目");
     switch (category) {
       case "account":
         return (
           <>
-            <SettingsSection title="账号">
-              <SettingRow label="登录方式">
+            <SettingsSection title={tr("账号")}>
+              <SettingRow label={tr("登录方式")}>
                 {account.type ||
                   (account.unavailable
-                    ? "状态暂不可用"
+                    ? tr("状态暂不可用")
                     : account.loginRequired
-                      ? "未登录"
-                      : "本地提供商")}{" "}
+                      ? tr("未登录")
+                      : tr("本地提供商"))}{" "}
                 {account.plan}
               </SettingRow>
               {account.loginRequired && <Login refresh={K} />}
               <SettingLink
-                label="查看使用额度"
-                description="了解已用额度和重置时间"
+                label={tr("查看使用额度")}
+                description={tr("了解已用额度和重置时间")}
                 action={() => open("使用额度")}
               />
             </SettingsSection>
-            <SettingsSection title="模型">
-              <SettingRow label="提供商">
-                {defaults?.provider || "CLI 默认"}
+            <SettingsSection title={tr("模型")}>
+              <SettingRow label={tr("提供商")}>
+                {defaults?.provider || tr("CLI 默认")}
               </SettingRow>
               <ModelControl
                 settings
@@ -1693,11 +1712,11 @@ export default function App({
                 apply={updateModel}
               />
               {!models.length && (
-                <p>模型目录暂不可用。发送时将沿用 CLI 配置。</p>
+                <p>{tr("模型目录暂不可用。发送时将沿用 CLI 配置。")}</p>
               )}
               <SettingLink
-                label="默认模型与权限"
-                description="配置全局或当前项目的默认值"
+                label={tr("默认模型与权限")}
+                description={tr("配置全局或当前项目的默认值")}
                 action={() => open("默认模型与权限")}
               />
             </SettingsSection>
@@ -1731,21 +1750,21 @@ export default function App({
               add={() => open("添加项目")}
               action={project}
             />
-            <SettingsSection title="项目配置">
+            <SettingsSection title={tr("项目配置")}>
               <SettingLink
-                label="默认模型与权限"
-                description="设定沙箱与审批等默认规则"
+                label={tr("默认模型与权限")}
+                description={tr("设定沙箱与审批等默认规则")}
                 action={() => open("默认模型与权限")}
               />
               <SettingLink
-                label="AGENTS.md 指令"
-                description="查看或编辑项目与全局指令"
-                value={instructions.dirty ? "草稿" : undefined}
+                label={tr("AGENTS.md 指令")}
+                description={tr("查看或编辑项目与全局指令")}
+                value={instructions.dirty ? tr("草稿") : undefined}
                 action={() => open("项目与全局指令")}
               />
               <SettingLink
-                label="开发环境"
-                description="管理项目内的环境动作"
+                label={tr("开发环境")}
+                description={tr("管理项目内的环境动作")}
                 value={projectRequired}
                 action={() => open(registered ? "开发环境" : "添加项目")}
               />
@@ -1754,21 +1773,21 @@ export default function App({
         );
       case "extensions":
         return (
-          <SettingsSection title="扩展能力">
+          <SettingsSection title={tr("扩展能力")}>
             <SettingLink
-              label="管理本地技能"
-              description="查看与管理可用的技能"
+              label={tr("管理本地技能")}
+              description={tr("查看与管理可用的技能")}
               value={projectRequired}
               action={() => open(registered ? "管理本地技能" : "添加项目")}
             />
             <SettingLink
-              label="MCP 服务配置"
-              description="管理工具服务及连接"
+              label={tr("MCP 服务配置")}
+              description={tr("管理工具服务及连接")}
               action={() => open("MCP 服务配置")}
             />
             <SettingLink
-              label="Hooks 与扩展"
-              description="查看钩子与扩展的启用状态"
+              label={tr("Hooks 与扩展")}
+              description={tr("查看钩子与扩展的启用状态")}
               action={() => open("Hooks 与扩展")}
             />
           </SettingsSection>
@@ -1778,7 +1797,7 @@ export default function App({
       case "diagnostics":
         return (
           <>
-            <SettingsSection title="运行状态">
+            <SettingsSection title={tr("运行状态")}>
               <SettingRow
                 label={
                   <span className="cli-version-label">
@@ -1788,58 +1807,67 @@ export default function App({
                 }
               >
                 {connected
-                  ? "已连接"
+                  ? tr("已连接")
                   : status.attempt === -1
-                    ? "恢复失败，请重启服务"
-                    : "正在重新连接"}
+                    ? tr("恢复失败，请重启服务")
+                    : tr("正在重新连接")}
               </SettingRow>
-              <SettingRow label="运行中">
-                {Object.keys(runs).length} 个
+              <SettingRow label={tr("运行中")}>
+                {Object.keys(runs).length} {tr("个")}
               </SettingRow>
-              <SettingRow label="等待处理">{requests.length} 个</SettingRow>
-              <SettingRow label="最近同步">
+              <SettingRow label={tr("等待处理")}>
+                {requests.length} {tr("个")}
+              </SettingRow>
+              <SettingRow label={tr("最近同步")}>
                 {status.lastSync
-                  ? new Date(status.lastSync).toLocaleString("zh-CN")
-                  : "暂无"}
+                  ? new Date(status.lastSync).toLocaleString(locale)
+                  : tr("暂无")}
               </SettingRow>
               {profile.widePermissions && (
                 <p className="warning" role="status">
-                  请核对目录权限：CODEX_HOME
-                  允许组或其他用户的部分访问。应用未改动原目录权限。
+                  {tr(
+                    "请核对目录权限：CODEX_HOME 允许组或其他用户的部分访问。应用未改动原目录权限。",
+                  )}
                 </p>
               )}
             </SettingsSection>
             <details className="settings-diagnostics">
               <summary>
-                高级诊断 <ChevronDown aria-hidden="true" />
+                {tr("高级诊断")} <ChevronDown aria-hidden="true" />
               </summary>
-              <SettingRow label="本机账号">
+              <SettingRow label={tr("本机账号")}>
                 {profile.username} · UID {profile.uid}
               </SettingRow>
-              <SettingRow label="进程代次">
-                {status.generation ?? "暂无"}
+              <SettingRow label={tr("进程代次")}>
+                {status.generation ?? tr("暂无")}
               </SettingRow>
               {status.compatibility && (
-                <SettingRow label="兼容状态">{status.compatibility}</SettingRow>
+                <SettingRow label={tr("兼容状态")}>
+                  {status.compatibility}
+                </SettingRow>
               )}
-              <SettingRow label="在途请求">{status.pending ?? 0}</SettingRow>
-              <SettingRow label="重连次数">
+              <SettingRow label={tr("在途请求")}>
+                {status.pending ?? 0}
+              </SettingRow>
+              <SettingRow label={tr("重连次数")}>
                 {Math.max(0, (status.generation ?? 0) - 1)}
               </SettingRow>
-              <SettingRow label="可选模型">{models.length}</SettingRow>
-              <SettingRow label="最近异常">{status.failure || "无"}</SettingRow>
+              <SettingRow label={tr("可选模型")}>{models.length}</SettingRow>
+              <SettingRow label={tr("最近异常")}>
+                {status.failure || tr("无")}
+              </SettingRow>
             </details>
           </>
         );
       case "updates":
         return (
-          <SettingsSection title="版本">
-            <SettingRow label="当前 Codex CLI">
-              {status.version || "暂不可用"}
+          <SettingsSection title={tr("版本")}>
+            <SettingRow label={tr("当前 Codex CLI")}>
+              {status.version || tr("暂不可用")}
             </SettingRow>
             <SettingLink
-              label="CLI 版本与更新"
-              description="检查已安装版本并重载本机 CLI"
+              label={tr("CLI 版本与更新")}
+              description={tr("检查已安装版本并重载本机 CLI")}
               action={() => open("CLI 版本与更新")}
             />
           </SettingsSection>
@@ -1859,7 +1887,7 @@ export default function App({
         <button
           className="shade"
           tabIndex={-1}
-          aria-label="关闭抽屉"
+          aria-label={tr("关闭抽屉")}
           onClick={() => {
             if (narrow) S(false);
             T(false);
@@ -1869,7 +1897,7 @@ export default function App({
       {left && (
         <aside
           data-panel="left"
-          aria-label="项目和对话"
+          aria-label={tr("项目和对话")}
           inert={drawer === "right"}
           style={{ width: sizes.left }}
           className={narrow ? "drawer" : ""}
@@ -1880,7 +1908,7 @@ export default function App({
               <CodeXml /> Codex
             </b>
             <button
-              title="收起侧栏"
+              title={tr("收起侧栏")}
               data-collapse="left"
               onClick={() => {
                 if (!drawer) returnFocus.current = '[data-opener="left"]';
@@ -1893,18 +1921,18 @@ export default function App({
           <div className="quick-compose">
             <button onClick={() => select(cwd)}>
               <SquarePen />
-              新对话
+              {tr("新对话")}
             </button>
             <button
-              title="新建窗口"
-              aria-label="新建窗口"
+              title={tr("新建窗口")}
+              aria-label={tr("新建窗口")}
               onClick={() => openWindow()}
             >
               <AppWindow />
             </button>
             <button
-              title="提示词模板"
-              aria-label="提示词模板"
+              title={tr("提示词模板")}
+              aria-label={tr("提示词模板")}
               disabled={current?.archived}
               onClick={() => M("提示词模板")}
             >
@@ -1920,16 +1948,26 @@ export default function App({
             }
           >
             <Search />
-            搜索对话{searchKey && <small>{shortcutText(searchKey)}</small>}
+            {tr("搜索对话")}
+            {searchKey && <small>{shortcutText(searchKey)}</small>}
           </button>
-          <button title="自动化与收件箱" onClick={() => M("自动化与收件箱")}>
+          <button
+            title={tr("自动化与收件箱")}
+            onClick={() => M("自动化与收件箱")}
+          >
             <CalendarClock />
-            自动化
-            {automationUnread > 0 && <small>{automationUnread} 未读</small>}
+            {tr("自动化")}{" "}
+            {automationUnread > 0 && (
+              <small>
+                {automationUnread} {tr("未读")}
+              </small>
+            )}
           </button>
           <div className="bar project-heading">
-            <small>{archive ? "已归档" : "项目"}</small>
-            <button title="添加项目" onClick={add}>
+            <small>
+              {archive ? tr("已归档") : locale === "en" ? "Projects" : "项目"}
+            </small>
+            <button title={tr("添加项目")} onClick={add}>
               <FolderPlus />
             </button>
           </div>
@@ -1937,8 +1975,8 @@ export default function App({
             <div className="project-filter">
               <input
                 type="search"
-                aria-label="筛选项目路径"
-                placeholder="筛选项目路径"
+                aria-label={tr("筛选项目路径")}
+                placeholder={tr("筛选项目路径")}
                 value={pathQuery}
                 onChange={(e) => {
                   filterPaths(e.target.value);
@@ -1948,7 +1986,7 @@ export default function App({
               {lastPage > 0 && (
                 <>
                   <button
-                    title="上一页项目"
+                    title={tr("上一页项目")}
                     disabled={!currentPage}
                     onClick={() => goToPage(currentPage - 1)}
                   >
@@ -1958,7 +1996,7 @@ export default function App({
                     {currentPage + 1}/{lastPage + 1}
                   </small>
                   <button
-                    title="下一页项目"
+                    title={tr("下一页项目")}
                     disabled={currentPage === lastPage}
                     onClick={() => goToPage(currentPage + 1)}
                   >
@@ -1973,10 +2011,10 @@ export default function App({
               <div className="nav-state" role="alert">
                 <span>
                   {projectsState === "error" && threadsState === "error"
-                    ? "项目和对话未能更新"
+                    ? tr("项目和对话未能更新")
                     : projectsState === "error"
-                      ? "项目列表未能更新"
-                      : "对话列表未能更新"}
+                      ? tr("项目列表未能更新")
+                      : tr("对话列表未能更新")}
                 </span>
                 <button
                   onClick={() => {
@@ -1986,32 +2024,32 @@ export default function App({
                   }}
                 >
                   <RefreshCw />
-                  重新加载
+                  {tr("重新加载")}
                 </button>
               </div>
             ) : projectsState === "loading" || threadsState === "loading" ? (
               <div className="nav-state" role="status">
-                正在读取项目和对话…
+                {tr("正在读取项目和对话…")}
               </div>
             ) : archive && !list.length && !cursor ? (
               <div className="nav-state" role="status">
-                暂无已归档对话
+                {tr("暂无已归档对话")}
               </div>
             ) : !paths.length && !cursor ? (
               <div className="nav-state">
-                <span>添加项目后，可以在这里查看和继续对话。</span>
+                <span>{tr("添加项目后，可以在这里查看和继续对话。")}</span>
                 <button onClick={add}>
                   <FolderPlus />
-                  选择本机目录
+                  {tr("选择本机目录")}
                 </button>
               </div>
             ) : null}
             {!matched.length && query && (
-              <small role="status">没有匹配的项目</small>
+              <small role="status">{tr("没有匹配的项目")}</small>
             )}
             {list.some((t) => stars.includes(t.id)) && (
               <section className="favorites">
-                <small>收藏 · 本次连接</small>
+                <small>{tr("收藏 · 本次连接")}</small>
                 {list.filter((t) => stars.includes(t.id)).map(row)}
               </section>
             )}
@@ -2035,17 +2073,20 @@ export default function App({
                       {pinned.has(path) ? <Pin /> : <Folder />}
                       <span>
                         {hasDraft("draft:" + path) && (
-                          <b className="draft">草稿</b>
+                          <b className="draft">{tr("草稿")}</b>
                         )}
                         {projectNames.get(path)}
                       </span>
                       {!expanded.has(path) && projectActivity.has(path) && (
                         <small className="project-activity">
-                          {projectActivity.get(path)}
+                          {tr(projectActivity.get(path)!)}
                         </small>
                       )}
                     </button>
-                    <button title="新建项目对话" onClick={() => select(path)}>
+                    <button
+                      title={tr("新建项目对话")}
+                      onClick={() => select(path)}
+                    >
                       <SquarePen />
                     </button>
                   </div>
@@ -2054,29 +2095,29 @@ export default function App({
               ))}
             {cursor && (
               <button disabled={loadingMore} onClick={() => more(cursor)}>
-                {loadingMore ? "正在加载…" : "加载更多"}
+                {loadingMore ? tr("正在加载…") : tr("加载更多")}
               </button>
             )}
           </nav>
           <button onClick={() => A(!archive)}>
             <Archive />
-            {archive ? "返回最近对话" : "已归档"}
+            {archive ? tr("返回最近对话") : tr("已归档")}
           </button>
           <button onClick={() => M("使用额度")}>
             <Gauge />
-            使用额度
+            {tr("使用额度")}
           </button>
           <button onClick={() => M("设置")}>
             <Settings />
-            设置
+            {tr("设置")}{" "}
             <small>
               {account.plan ||
                 account.type ||
                 (account.loginRequired
-                  ? "未登录"
+                  ? tr("未登录")
                   : account.unavailable
-                    ? "状态未知"
-                    : "CLI 默认")}
+                    ? tr("状态未知")
+                    : tr("CLI 默认"))}
             </small>
           </button>
         </aside>
@@ -2084,13 +2125,13 @@ export default function App({
       <main inert={!!drawer} className={id ? "" : "welcome"}>
         <header>
           {focus && (
-            <button title="退出专注模式" onClick={toggleFocus}>
+            <button title={tr("退出专注模式")} onClick={toggleFocus}>
               <Minimize2 />
             </button>
           )}
           {!left && !focus && (
             <button
-              title="展开侧栏"
+              title={tr("展开侧栏")}
               data-opener="left"
               onClick={() => {
                 if (narrow) T(false);
@@ -2111,7 +2152,7 @@ export default function App({
           <strong title={title}>{title}</strong>
           {id && (
             <button
-              title="对话操作"
+              title={tr("对话操作")}
               aria-haspopup="menu"
               aria-expanded={menu?.id === id}
               onClick={(e) => showMenu(e.currentTarget, id, cwd, title)}
@@ -2126,7 +2167,7 @@ export default function App({
           {registered && connected ? (
             <button
               className="treeToggle"
-              title="工作树与环境"
+              title={tr("工作树与环境")}
               aria-haspopup="dialog"
               onClick={() => M("工作树与环境")}
             >
@@ -2135,15 +2176,15 @@ export default function App({
             </button>
           ) : (
             <small
-              title={profile.username + " · 会话和执行在本机，推理需要联网"}
+              title={profile.username + tr(" · 会话和执行在本机，推理需要联网")}
               role="status"
             >
               <Monitor />
               {connected
                 ? "Local"
                 : status.attempt === -1
-                  ? "连接失败，请重启服务"
-                  : "正在重连 · 暂停发送"}
+                  ? tr("连接失败，请重启服务")
+                  : tr("正在重连 · 暂停发送")}
             </small>
           )}
           {(running.length > 0 ||
@@ -2151,20 +2192,20 @@ export default function App({
             requests.length > 0) && (
             <button
               className={requests.length ? "attention" : "task-count"}
-              title="任务动态"
+              title={tr("任务动态")}
               onClick={() => M("任务动态")}
             >
               <TaskIcon />
               {requests.length
-                ? requests.length + " 待处理"
+                ? requests.length + tr(" 待处理")
                 : finished.length
-                  ? finished.length + " 未读"
-                  : running.length + " 执行中"}
+                  ? finished.length + tr(" 未读")
+                  : running.length + tr(" 执行中")}
             </button>
           )}
           {registered && (
             <button
-              title="项目终端"
+              title={tr("项目终端")}
               aria-expanded={shell}
               aria-keyshortcuts="Control+Backquote"
               onClick={() => showShell(!shell)}
@@ -2172,11 +2213,11 @@ export default function App({
               <Terminal />
             </button>
           )}
-          <button onClick={reload} title="刷新">
+          <button onClick={reload} title={tr("刷新")}>
             <RefreshCw />
           </button>
           <button
-            title="变更"
+            title={tr("变更")}
             data-opener="right"
             aria-expanded={right}
             onClick={() => {
@@ -2190,8 +2231,8 @@ export default function App({
         </header>
         {error && (
           <div className="error" role="alert">
-            {error}
-            <button title="关闭提示" onClick={() => E("")}>
+            {tr(error)}
+            <button title={tr("关闭提示")} onClick={() => E("")}>
               <X />
             </button>
           </div>
@@ -2231,14 +2272,14 @@ export default function App({
                   <h1>
                     {registered ? (
                       <>
-                        在{" "}
+                        {locale === "en" ? "Start a new task in " : "在 "}
                         <span title={cwd}>
                           {projectNames.get(cwd) || base(cwd)}
-                        </span>{" "}
-                        中开始新任务
+                        </span>
+                        {locale === "zh-CN" && " 中开始新任务"}
                       </>
                     ) : (
-                      "今天想做什么？"
+                      tr("今天想做什么？")
                     )}
                   </h1>
                 </div>
@@ -2249,7 +2290,9 @@ export default function App({
                       role="status"
                       className={previewPage ? "preview-status" : undefined}
                     >
-                      {previewPage ? "正在核对最近的对话…" : "正在读取对话…"}
+                      {previewPage
+                        ? tr("正在核对最近的对话…")
+                        : tr("正在读取对话…")}
                     </small>
                   )}
                   {!history.turns && !run && connected && historyFailed && (
@@ -2260,7 +2303,7 @@ export default function App({
                         reload();
                       }}
                     >
-                      重新读取对话
+                      {tr("重新读取对话")}
                     </button>
                   )}
                   {(history.nextCursor || previewPage?.earlier) && (
@@ -2269,7 +2312,7 @@ export default function App({
                       aria-busy={paging}
                       onClick={earlier}
                     >
-                      {paging ? "正在加载历史…" : "查看更早的消息"}
+                      {paging ? tr("正在加载历史…") : tr("查看更早的消息")}
                     </button>
                   )}
                   <OpenResource.Provider value={openResource}>
@@ -2308,15 +2351,17 @@ export default function App({
                   {run && !run.issue && (
                     <small className="execution" role="status">
                       {requests.some((q) => q.params.threadId === id)
-                        ? "等待处理"
+                        ? tr("等待处理")
                         : run.reviewing
-                          ? "正在审查…"
+                          ? tr("正在审查…")
                           : run.compacting
-                            ? "正在压缩上下文…"
-                            : "正在执行…"}{" "}
+                            ? tr("正在压缩上下文…")
+                            : tr("正在执行…")}{" "}
                       {run.mode === "plan" && "· Plan "} ·{" "}
-                      {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
-                      {run.policy}
+                      {run.sandbox === "readOnly"
+                        ? tr("只读沙箱")
+                        : tr("工作区沙箱")}{" "}
+                      · {run.policy}
                     </small>
                   )}
                 </>
@@ -2339,37 +2384,38 @@ export default function App({
               }}
             >
               <ChevronDown />
-              跳至最新{unread > 0 ? " · " + unread : ""}
+              {tr("跳至最新")}
+              {unread > 0 ? " · " + unread : ""}
             </button>
           )}
           {!connected && (
             <div role="status" className="bar">
-              <small>连接中断 · 草稿保留，暂停发送</small>
+              <small>{tr("连接中断 · 草稿保留，暂停发送")}</small>
               <button
                 onClick={() => {
                   setSettingsCategory("diagnostics");
                   M("设置");
                 }}
               >
-                查看连接状态
+                {tr("查看连接状态")}
               </button>
             </div>
           )}
           {unknown && (
             <div role="status" className="bar receipt">
-              <small>发送结果待核对 · 已保留草稿</small>
+              <small>{tr("发送结果待核对 · 已保留草稿")}</small>
               {unknown.receipt && (
                 <button disabled={busy || !connected} onClick={reconcile}>
-                  再次核对回执
+                  {tr("再次核对回执")}
                 </button>
               )}
               {unknown.threadId && unknown.threadId !== id ? (
                 <button onClick={() => select(cwd, unknown.threadId)}>
-                  查看相关对话
+                  {tr("查看相关对话")}
                 </button>
               ) : (
                 <button disabled={!connected} onClick={reload}>
-                  刷新历史
+                  {tr("刷新历史")}
                 </button>
               )}
               <button
@@ -2379,26 +2425,26 @@ export default function App({
                   E("");
                 }}
               >
-                已核对历史
+                {tr("已核对历史")}
               </button>
             </div>
           )}
           {retry && (
             <div role="status" className="bar">
-              <small>首轮未发送 · 10 分钟内可在原线程重试</small>
+              <small>{tr("首轮未发送 · 10 分钟内可在原线程重试")}</small>
               <button disabled={busy} onClick={() => remember()}>
-                改为新建
+                {tr("改为新建")}
               </button>
             </div>
           )}
           {registration && !registered && (
             <button className="error" onClick={() => project(cwd)}>
-              项目目录已失效 · 当前只读，点击重新确认
+              {tr("项目目录已失效 · 当前只读，点击重新确认")}
             </button>
           )}
           {locked && !inProgress && (
             <div role="status">
-              其他客户端占用 · 当前只读
+              {tr("其他客户端占用 · 当前只读")}{" "}
               <button
                 onClick={() => {
                   setOccupied((old) => old.filter((t) => t !== id));
@@ -2406,14 +2452,14 @@ export default function App({
                   E("");
                 }}
               >
-                已释放，刷新后重试
+                {tr("已释放，刷新后重试")}
               </button>
             </div>
           )}
           {inProgress && (
             <div role="status" className="bar">
-              <small>原生轮次进行中或状态待核对 · 当前只读</small>
-              <button onClick={reload}>重新核对</button>
+              <small>{tr("原生轮次进行中或状态待核对 · 当前只读")}</small>
+              <button onClick={reload}>{tr("重新核对")}</button>
             </div>
           )}
           {requests
@@ -2428,10 +2474,12 @@ export default function App({
               />
             ))}
           {!!queued.length && (
-            <section className="message-queue" aria-label="排队消息">
+            <section className="message-queue" aria-label={tr("排队消息")}>
               {queued.map((entry, i) => (
                 <div key={entry.id}>
-                  <small>排队 {i + 1}</small>
+                  <small>
+                    {tr("排队")} {i + 1}
+                  </small>
                   <span title={entry.preview}>{entry.preview}</span>
                   {!run && i === 0 && (
                     <button
@@ -2446,14 +2494,14 @@ export default function App({
                         action("continueQueue", undefined, entry.id)
                       }
                     >
-                      继续队列
+                      {tr("继续队列")}
                     </button>
                   )}
                   <button
                     disabled={!connected || external || busy}
                     onClick={() => action("dequeue", undefined, entry.id)}
                   >
-                    移除
+                    {tr("移除")}
                   </button>
                 </div>
               ))}
@@ -2462,7 +2510,7 @@ export default function App({
           <Plan steps={run?.plan} explanation={run?.explanation} />
           {current?.archived ? (
             <button disabled={external} onClick={() => action("unarchive")}>
-              恢复归档
+              {tr("恢复归档")}
             </button>
           ) : (
             <>
@@ -2475,7 +2523,8 @@ export default function App({
                       cwd ? project(cwd) : paths.length ? M("选择项目") : add()
                     }
                   >
-                    {cwd ? "请先确认项目目录" : "请先选择项目"} · 保留草稿
+                    {cwd ? tr("请先确认项目目录") : tr("请先选择项目")}{" "}
+                    {tr("· 保留草稿")}
                   </button>
                 )}
               {account.loginRequired && (
@@ -2485,7 +2534,7 @@ export default function App({
                     M("设置");
                   }}
                 >
-                  登录 Codex · 历史仍可查看
+                  {tr("登录 Codex · 历史仍可查看")}
                 </button>
               )}
               <div
@@ -2541,7 +2590,7 @@ export default function App({
                         );
                     }
                   }}
-                  aria-label="消息"
+                  aria-label={tr("消息")}
                   autoComplete="off"
                   data-bwignore="true"
                   data-1p-ignore="true"
@@ -2550,12 +2599,12 @@ export default function App({
                   value={text}
                   placeholder={
                     run?.reviewing
-                      ? "审查中，可继续编辑草稿"
+                      ? tr("审查中，可继续编辑草稿")
                       : run?.compacting
-                        ? "压缩中，可继续编辑草稿"
+                        ? tr("压缩中，可继续编辑草稿")
                         : run
-                          ? "追加指导…"
-                          : "向 Codex 提问，输入 / 查看命令"
+                          ? tr("追加指导…")
+                          : tr("向 Codex 提问，输入 / 查看命令")
                   }
                   onChange={(e) => {
                     slash.reset();
@@ -2607,15 +2656,15 @@ export default function App({
                     status.nativeQueue && (
                       <button
                         disabled={!!sendBlock || !!slash.run}
-                        title="当前轮次完成后按顺序执行，沿用当前轮次设置"
+                        title={tr("当前轮次完成后按顺序执行，沿用当前轮次设置")}
                         onClick={() => action("enqueue", text)}
                       >
-                        加入队列
+                        {tr("加入队列")}
                       </button>
                     )}
                   {run && (
                     <button
-                      title="停止"
+                      title={tr("停止")}
                       disabled={!run.turnId}
                       onClick={() => action("interrupt")}
                     >
@@ -2626,12 +2675,12 @@ export default function App({
                     className="solid round"
                     title={
                       slash.run
-                        ? "执行命令"
+                        ? tr("执行命令")
                         : retry
-                          ? "重试"
+                          ? tr("重试")
                           : run
-                            ? "追加指导"
-                            : "发送"
+                            ? tr("追加指导")
+                            : tr("发送")
                     }
                     aria-description={
                       slash.run ? undefined : sendBlock || undefined
@@ -2656,8 +2705,8 @@ export default function App({
                 >
                   <Folder />
                   <span>
-                    {!registered && cwd ? "确认项目 · " : ""}
-                    {projectNames.get(cwd) || base(cwd) || "选择项目"}
+                    {!registered && cwd ? tr("确认项目 · ") : ""}
+                    {projectNames.get(cwd) || base(cwd) || tr("选择项目")}
                   </span>
                   <ChevronDown />
                 </button>
@@ -2667,7 +2716,7 @@ export default function App({
           )}
         </div>
         {shell && registered && (
-          <Suspense fallback={<small>正在打开终端…</small>}>
+          <Suspense fallback={<small>{tr("正在打开终端…")}</small>}>
             <ShellPanel key={cwd} cwd={cwd} hide={() => showShell(false)} />
           </Suspense>
         )}
@@ -2675,7 +2724,7 @@ export default function App({
       {right && (
         <aside
           data-panel="right"
-          aria-label="文件和变更"
+          aria-label={tr("文件和变更")}
           style={{ width: sizes.right }}
           className={"right " + (overlay ? "drawer" : "")}
         >
@@ -2693,11 +2742,11 @@ export default function App({
                 className={tab === t ? "active" : ""}
                 onClick={() => setTab(t)}
               >
-                {t}
+                {tr(t)}
               </button>
             ))}
             <button
-              title="关闭变更面板"
+              title={tr("关闭变更面板")}
               onClick={() => {
                 if (!drawer) returnFocus.current = '[data-opener="right"]';
                 T(false);
@@ -2710,7 +2759,7 @@ export default function App({
             {tab === "链接" && resourceDetail ? (
               "error" in resourceDetail ? (
                 <p className="panel-state" role="alert">
-                  {resourceDetail.error}
+                  {tr(resourceDetail.error)}
                 </p>
               ) : (
                 <ResourceDiff
@@ -2734,7 +2783,7 @@ export default function App({
                   <>
                     {linkedProject && (
                       <button onClick={() => setLinkedProject("")}>
-                        返回当前项目文件
+                        {tr("返回当前项目文件")}
                       </button>
                     )}
                     <Files
@@ -2751,7 +2800,7 @@ export default function App({
                 )
               ) : (
                 <button onClick={() => (cwd ? project(cwd) : M("选择项目"))}>
-                  选择并确认项目
+                  {tr("选择并确认项目")}
                 </button>
               )
             ) : run?.diff ? (
@@ -2760,16 +2809,16 @@ export default function App({
               <div className="panel-state" role="status">
                 <GitFork />
                 <strong>
-                  {id || run ? "本轮未报告文件变更" : "暂无对话变更"}
+                  {id || run ? tr("本轮未报告文件变更") : tr("暂无对话变更")}
                 </strong>
                 <span>
                   {id || run
-                    ? "这里仅显示本轮任务产生的变更。"
-                    : "开始任务或打开已有对话后，可在这里查看本轮修改。"}
+                    ? tr("这里仅显示本轮任务产生的变更。")
+                    : tr("开始任务或打开已有对话后，可在这里查看本轮修改。")}
                 </span>
                 {registered && (
                   <button onClick={() => setTab("Git")}>
-                    查看工作区 Git 变更
+                    {tr("查看工作区 Git 变更")}
                   </button>
                 )}
               </div>
@@ -2780,7 +2829,7 @@ export default function App({
         </aside>
       )}
       <dialog
-        aria-label={modal}
+        aria-label={tr(modal)}
         className={modal === "设置" ? "settings-dialog" : undefined}
         ref={dialog}
         onCancel={(event) => {
@@ -2789,15 +2838,15 @@ export default function App({
         }}
       >
         <div className="bar">
-          <b>{modal}</b>
-          <button title="关闭" onClick={() => M("")}>
+          <b>{tr(modal)}</b>
+          <button title={tr("关闭")} onClick={() => M("")}>
             <X />
           </button>
         </div>
         {error && modal && (
           <div className="error" role="alert">
-            {error}
-            <button title="关闭提示" onClick={() => E("")}>
+            {tr(error)}
+            <button title={tr("关闭提示")} onClick={() => E("")}>
               <X />
             </button>
           </div>
@@ -2839,16 +2888,20 @@ export default function App({
           <div className="projectForm">
             <b>{title}</b>
             {handoff ? (
-              <p role="status">{handoff}</p>
+              <p role="status">{tr(handoff)}</p>
             ) : (
               <p>
-                若终端提示此对话仍被占用，可释放 Web
-                的空闲写入。所有标签页会短暂重连，草稿保留。运行中或有待审批、待重试消息时不会释放。
+                {tr(
+                  "若终端提示此对话仍被占用，可释放 Web 的空闲写入。所有标签页会短暂重连，草稿保留。运行中或有待审批、待重试消息时不会释放。",
+                )}
               </p>
             )}
             <div className="bar handoff">
               <code>codex resume {id}</code>
-              <CopyButton text={"codex resume " + id} label="复制恢复命令" />
+              <CopyButton
+                text={"codex resume " + id}
+                label={tr("复制恢复命令")}
+              />
             </div>
             {!handoff && (
               <button
@@ -2858,7 +2911,7 @@ export default function App({
                 }
                 onClick={() => action("handoff")}
               >
-                {busy ? "核对中…" : "释放空闲写入"}
+                {busy ? tr("核对中…") : tr("释放空闲写入")}
               </button>
             )}
           </div>
@@ -2875,7 +2928,7 @@ export default function App({
             }}
           >
             <input
-              aria-label="标题"
+              aria-label={tr("标题")}
               name="title"
               autoFocus
               defaultValue={title}
@@ -2883,7 +2936,7 @@ export default function App({
               required
             />
             <button disabled={busy} className="solid">
-              保存标题
+              {tr("保存标题")}
             </button>
           </form>
         )}
@@ -2893,11 +2946,15 @@ export default function App({
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
         {modal === "Skills 与 MCP" && (
-          <button onClick={() => M("MCP 服务配置")}>MCP 服务配置</button>
+          <button onClick={() => M("MCP 服务配置")}>
+            {tr("MCP 服务配置")}
+          </button>
         )}
         {modal === "管理本地技能" && renderSettingPage(modal, backToSettings)}
         {modal === "Skills 与 MCP" && (
-          <button onClick={() => M("管理本地技能")}>管理本地技能</button>
+          <button onClick={() => M("管理本地技能")}>
+            {tr("管理本地技能")}
+          </button>
         )}
         {modal === "Skills 与 MCP" && (
           <Integrations
@@ -2990,8 +3047,8 @@ export default function App({
           <div className="project-picker">
             {(
               [
-                ["已有项目", true],
-                ["最近使用", false],
+                [tr("已有项目"), true],
+                [tr("最近使用"), false],
               ] as const
             ).map(([label, available]) => {
               const items = paths.filter(
@@ -3000,7 +3057,7 @@ export default function App({
               if (!items.length) return null;
               return (
                 <section key={label}>
-                  <h3>{label}</h3>
+                  <h3>{tr(label)}</h3>
                   {items.map((path) => (
                     <button
                       key={path}
@@ -3009,7 +3066,7 @@ export default function App({
                     >
                       <Folder aria-hidden="true" />
                       <span className="project-name">
-                        {projectNames.get(path) || base(path) || "项目"}
+                        {projectNames.get(path) || base(path) || tr("项目")}
                       </span>
                     </button>
                   ))}
@@ -3018,7 +3075,7 @@ export default function App({
             })}
             <button onClick={add}>
               <FolderPlus />
-              浏览文件夹
+              {tr("浏览文件夹")}
             </button>
           </div>
         )}
@@ -3035,13 +3092,14 @@ export default function App({
           >
             <code>{cwd}</code>
             <p>
-              将在独立只读会话中启动 CLI
-              审查。默认检查未提交改动，填写要求后改为自定义审查。
+              {tr(
+                "将在独立只读会话中启动 CLI 审查。默认检查未提交改动，填写要求后改为自定义审查。",
+              )}
             </p>
             <textarea
               name="instructions"
-              aria-label="审查要求"
-              placeholder="留空检查未提交改动"
+              aria-label={tr("审查要求")}
+              placeholder={tr("留空检查未提交改动")}
               defaultValue={commandQuery}
               rows={4}
               maxLength={8000}
@@ -3050,7 +3108,7 @@ export default function App({
               className="solid"
               disabled={!registered || busy || !connected || !status.review}
             >
-              开始审查
+              {tr("开始审查")}
             </button>
           </form>
         )}
@@ -3058,15 +3116,16 @@ export default function App({
           <section className="turn-settings">
             <b>{title}</b>
             <p>
-              请求本机 Codex
-              压缩当前对话的上下文。此操作会调用模型，不会发送输入框里的草稿。
+              {tr(
+                "请求本机 Codex 压缩当前对话的上下文。此操作会调用模型，不会发送输入框里的草稿。",
+              )}
             </p>
             <button
               className="solid"
               disabled={!canCompact}
               onClick={() => action("compact")}
             >
-              开始压缩
+              {tr("开始压缩")}
             </button>
           </section>
         )}

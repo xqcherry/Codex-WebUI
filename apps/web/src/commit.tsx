@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState, useEffect } from "react";
 import { post, writeAction } from "./api";
 
@@ -14,6 +15,7 @@ export function Commit({
   cwd: string;
   refresh: (oid: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const [preview, set] = useState<Preview>(),
     [name, author] = useState(""),
     [email, contact] = useState(""),
@@ -127,16 +129,18 @@ export function Commit({
     <section className="commit-panel">
       {!preview ? (
         <button disabled={busy} onClick={() => run("preview")}>
-          准备提交
+          {tr("准备提交")}
         </button>
       ) : (
         <>
           <strong>
-            {preview.branch} · {preview.head?.slice(0, 10) ?? "首次提交"}
+            {preview.branch} · {preview.head?.slice(0, 10) ?? tr("首次提交")}
           </strong>
           <p>
-            仅提交以下 {preview.files.length}{" "}
-            个文件的已暂存内容，不推送。使用隔离 Git，不执行仓库钩子或签名。
+            {tr("仅提交以下")} {preview.files.length}{" "}
+            {tr(
+              "个文件的已暂存内容，不推送。使用隔离 Git，不执行仓库钩子或签名。",
+            )}
           </p>
           <ul>
             {preview.files.map((path) => (
@@ -150,46 +154,50 @@ export function Commit({
               </p>
               <pre>{message}</pre>
               <button disabled={busy} onClick={() => run("commit")}>
-                确认本地提交
+                {tr("确认本地提交")}
               </button>
               <button disabled={busy} onClick={() => review(false)}>
-                返回编辑
+                {tr("返回编辑")}
               </button>
             </>
           ) : (
             <>
               <input
-                placeholder="作者姓名"
-                aria-label="作者姓名"
+                placeholder={tr("作者姓名")}
+                aria-label={tr("作者姓名")}
                 maxLength={128}
                 value={name}
                 onChange={(e) => author(e.target.value)}
               />
               <input
-                placeholder="作者邮箱"
-                aria-label="作者邮箱"
+                placeholder={tr("作者邮箱")}
+                aria-label={tr("作者邮箱")}
                 maxLength={254}
                 value={email}
                 onChange={(e) => contact(e.target.value)}
               />
               <textarea
-                aria-label="提交信息"
-                placeholder="提交信息"
+                aria-label={tr("提交信息")}
+                placeholder={tr("提交信息")}
                 maxLength={10000}
                 value={message}
                 onChange={(e) => edit(e.target.value)}
               />
-              <small>生成会把以上暂存差异发送到新的只读 Codex 对话。</small>
+              <small>
+                {tr("生成会把以上暂存差异发送到新的只读 Codex 对话。")}
+              </small>
               <button
                 disabled={busy || !!thread}
                 onClick={() => run("generate")}
               >
-                {thread ? "生成中…" : "生成提交信息"}
+                {thread ? tr("生成中…") : tr("生成提交信息")}
               </button>
               {suggestion && (
                 <>
                   <pre>{suggestion}</pre>
-                  <button onClick={() => edit(suggestion)}>使用建议</button>
+                  <button onClick={() => edit(suggestion)}>
+                    {tr("使用建议")}
+                  </button>
                 </>
               )}
               <button
@@ -198,16 +206,16 @@ export function Commit({
                 }
                 onClick={() => review(true)}
               >
-                核对提交
+                {tr("核对提交")}
               </button>
               <button disabled={busy} onClick={() => set(undefined)}>
-                取消
+                {tr("取消")}
               </button>
             </>
           )}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
     </section>
   );
 }

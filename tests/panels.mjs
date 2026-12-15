@@ -1,3 +1,4 @@
+import { chineseUI } from "./chinese-ui.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { app, appUrl, emit, thread, cwd } from "./workspace-fixture.mjs";
@@ -12,6 +13,7 @@ try {
     el.evaluate((node) => document.activeElement === node);
   const editor = page.getByLabel("消息", { exact: true });
   await resize(1500);
+  await chineseUI(page);
   await page.goto(appUrl);
   await page.locator("form input").fill("fixture");
   await page.locator("form button").click();

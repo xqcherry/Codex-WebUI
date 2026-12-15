@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState, useRef, useEffect } from "react";
 import { Paperclip, X, Sparkles } from "lucide-react";
 import { post } from "./api";
@@ -83,12 +84,13 @@ export function Picker({
   open: () => void;
   fail: (s: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <button
         disabled={busy}
-        title="添加图片或 UTF-8 文本"
+        title={tr("添加图片或 UTF-8 文本")}
         onClick={() => input.current?.click()}
       >
         <Paperclip />
@@ -103,7 +105,7 @@ export function Picker({
           e.target.value = "";
         }}
       />
-      <button disabled={busy} title="Skills 与 MCP" onClick={open}>
+      <button disabled={busy} title={tr("Skills 与 MCP")} onClick={open}>
         <Sparkles />
       </button>
     </>
@@ -118,6 +120,7 @@ export function Chips({
   update: (v: Extras) => void;
   busy: boolean;
 }) {
+  const { t: tr } = useLocale();
   return (
     <div className="chips">
       {extras.skill && (
@@ -132,7 +135,7 @@ export function Chips({
       {extras.files?.map((file, i) => (
         <button
           key={i}
-          title="移除附件"
+          title={tr("移除附件")}
           disabled={busy}
           onClick={() =>
             update({
@@ -144,13 +147,13 @@ export function Chips({
           <Thumbnail file={file} />
           <span>{file.name}</span>
           <small>
-            {file.type || "自动识别"} · {Math.ceil(file.size / 1024)} KB
+            {file.type || tr("自动识别")} · {Math.ceil(file.size / 1024)} KB
           </small>
           <X />
         </button>
       ))}
       {!!extras.files?.length && (
-        <small>图片及文本内容将随消息发送给模型</small>
+        <small>{tr("图片及文本内容将随消息发送给模型")}</small>
       )}
     </div>
   );
@@ -174,6 +177,7 @@ export function Integrations({
   initialQuery?: string;
   select: (s: Skill) => void;
 }) {
+  const { t: tr } = useLocale();
   const [data, set] = useState<{
       skills: Skill[];
       servers: { name: string; status: string }[];
@@ -197,11 +201,11 @@ export function Integrations({
   if (!data)
     return err ? (
       <div role="alert">
-        {err}
-        <button onClick={() => retry((n) => n + 1)}>重新读取</button>
+        {tr(err)}
+        <button onClick={() => retry((n) => n + 1)}>{tr("重新读取")}</button>
       </div>
     ) : (
-      <p role="status">正在读取本机配置…</p>
+      <p role="status">{tr("正在读取本机配置…")}</p>
     );
   const term = query.trim().toLowerCase();
   const matches = data.skills.filter((s) =>
@@ -214,26 +218,32 @@ export function Integrations({
     <section className="integrations">
       <input
         type="search"
-        aria-label="搜索技能与服务"
-        placeholder="搜索技能、说明或 MCP 服务"
+        aria-label={tr("搜索技能与服务")}
+        placeholder={tr("搜索技能、说明或 MCP 服务")}
         value={query}
         onChange={(e) => search(e.target.value)}
       />
-      <h4>MCP 服务 · {servers.length}</h4>
+      <h4>
+        {tr("MCP 服务 ·")} {servers.length}
+      </h4>
       {servers.map((s) => (
         <div className="service-row" key={s.name}>
           <span>{s.name}</span>
           <small data-state={s.status}>
-            {Object.hasOwn(labels, s.status) ? labels[s.status] : "状态未知"}
+            {Object.hasOwn(labels, s.status)
+              ? tr(labels[s.status])
+              : tr("状态未知")}
           </small>
         </div>
       ))}
       {!servers.length && (
-        <small>{term ? "没有匹配的服务" : "暂无已知服务"}</small>
+        <small>{term ? tr("没有匹配的服务") : tr("暂无已知服务")}</small>
       )}
-      <h4>本地 Skills · {matches.length}</h4>
+      <h4>
+        {tr("本地 Skills ·")} {matches.length}
+      </h4>
       {!matches.length && (
-        <small>{term ? "没有匹配的技能" : "暂无本地技能"}</small>
+        <small>{term ? tr("没有匹配的技能") : tr("暂无本地技能")}</small>
       )}
       {matches.map((s) => (
         <button key={s.id} className="skill" onClick={() => select(s)}>

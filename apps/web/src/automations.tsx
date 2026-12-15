@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
 import { post } from "./api";
@@ -39,9 +40,6 @@ type View = {
 type Request =
   | { op: "create"; job: Job }
   | { op: "pause" | "resume" | "cancel" | "read"; id: string };
-const stamp = (n: number) =>
-  new Date(n).toLocaleString("zh-CN", { hour12: false });
-const interval = (n: number) => (n ? "每隔 " + n + " 分钟" : "仅一次");
 export function Automations({
   projects,
   cwd,
@@ -57,6 +55,12 @@ export function Automations({
   open: (path: string, id: string) => void;
   add: () => void;
 }) {
+  const { t: tr, locale } = useLocale();
+  const stamp = (n: number) =>
+    new Date(n).toLocaleString(locale, { hour12: false });
+  const interval = (n: number) =>
+    n ? tr("每隔 ") + n + tr(" 分钟") : tr("仅一次");
+
   const [data, set] = useState<View>(),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
@@ -132,25 +136,25 @@ export function Automations({
   const available = projects.filter((p) => p.available);
   return (
     <section className="defaultsPanel automations">
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {data?.locked && (
-        <p role="alert">调度存储异常，执行已暂停。请核对本机配置。</p>
+        <p role="alert">{tr("调度存储异常，执行已暂停。请核对本机配置。")}</p>
       )}
       {proposal ? (
         <>
           <strong>
             {proposal.op === "create"
-              ? "确认自动化"
+              ? tr("确认自动化")
               : proposal.op === "cancel"
-                ? "取消后续运行"
-                : "恢复调度"}{" "}
+                ? tr("取消后续运行")
+                : tr("恢复调度")}{" "}
             · {active?.title}
           </strong>
           {active && (
             <>
               <code>{active.cwd}</code>
               <p>
-                {active.next ? stamp(active.next) : "立即运行"} ·{" "}
+                {active.next ? stamp(active.next) : tr("立即运行")} ·{" "}
                 {interval(active.minutes)}
               </p>
               <pre>{active.text}</pre>
@@ -158,8 +162,10 @@ export function Automations({
           )}
           <p>
             {proposal.op === "cancel"
-              ? "不会删除历史或停止已开始的轮次。"
-              : "计划内容保存在本机，客户端服务在线时将通过 CLI 在只读沙箱发起新会话，可能产生模型费用。不会自动批准工具请求。离线错过多次只补一次。"}
+              ? tr("不会删除历史或停止已开始的轮次。")
+              : tr(
+                  "计划内容保存在本机，客户端服务在线时将通过 CLI 在只读沙箱发起新会话，可能产生模型费用。不会自动批准工具请求。离线错过多次只补一次。",
+                )}
           </p>
           <button
             className="solid"
@@ -167,13 +173,13 @@ export function Automations({
             onClick={() => submit(proposal)}
           >
             {proposal.op === "create"
-              ? "确认创建"
+              ? tr("确认创建")
               : proposal.op === "cancel"
-                ? "确认取消"
-                : "确认恢复"}
+                ? tr("确认取消")
+                : tr("确认恢复")}
           </button>
           <button disabled={busy} onClick={() => preview(undefined)}>
-            返回
+            {tr("返回")}
           </button>
         </>
       ) : (
@@ -189,7 +195,7 @@ export function Automations({
                   warn("");
                 }}
               >
-                {name}
+                {tr(name)}
                 {name === "收件箱" && !!data?.unread && (
                   <small>{data.unread}</small>
                 )}
@@ -200,9 +206,9 @@ export function Automations({
             available.length ? (
               <>
                 <div className="choice-field">
-                  项目
+                  {tr("项目")}{" "}
                   <ChoiceMenu
-                    label="自动化项目"
+                    label={tr("自动化项目")}
                     value={path}
                     change={choose}
                     disabled={busy}
@@ -213,44 +219,44 @@ export function Automations({
                   />
                 </div>
                 <input
-                  aria-label="计划名称"
-                  placeholder="计划名称"
+                  aria-label={tr("计划名称")}
+                  placeholder={tr("计划名称")}
                   maxLength={80}
                   value={name}
                   onChange={(e) => title(e.target.value)}
                 />
                 <textarea
-                  aria-label="自动化指令"
-                  placeholder="例如：检查当前改动并列出尚未覆盖的测试"
+                  aria-label={tr("自动化指令")}
+                  placeholder={tr("例如：检查当前改动并列出尚未覆盖的测试")}
                   maxLength={8000}
                   rows={5}
                   value={text}
                   onChange={(e) => edit(e.target.value)}
                 />
                 <label>
-                  首次运行（本地时间，留空立即）
+                  {tr("首次运行（本地时间，留空立即）")}{" "}
                   <input
-                    aria-label="首次运行"
+                    aria-label={tr("首次运行")}
                     type="datetime-local"
                     value={time}
                     onChange={(e) => schedule(e.target.value)}
                   />
                 </label>
                 <div className="choice-field">
-                  重复
+                  {tr("重复")}{" "}
                   <ChoiceMenu
-                    label="重复间隔"
+                    label={tr("重复间隔")}
                     value={String(minutes)}
                     change={(value) => repeat(Number(value))}
                     disabled={busy}
                     choices={[
-                      ["0", "仅一次"],
-                      ["15", "每 15 分钟"],
-                      ["30", "每 30 分钟"],
-                      ["60", "每小时"],
-                      ["360", "每 6 小时"],
-                      ["1440", "每天"],
-                      ["10080", "每周"],
+                      ["0", tr("仅一次")],
+                      ["15", tr("每 15 分钟")],
+                      ["30", tr("每 30 分钟")],
+                      ["60", tr("每小时")],
+                      ["360", tr("每 6 小时")],
+                      ["1440", tr("每天")],
+                      ["10080", tr("每周")],
                     ]}
                   />
                 </div>
@@ -265,27 +271,29 @@ export function Automations({
                   }
                   onClick={plan}
                 >
-                  预览计划
+                  {tr("预览计划")}
                 </button>
               </>
             ) : (
-              <button onClick={add}>添加项目</button>
+              <button onClick={add}>{tr("添加项目")}</button>
             )
           ) : !data ? null : panel === "计划" ? (
             <>
-              {!data.jobs.length && <p>暂无计划。选择「新建」设置只读任务。</p>}
+              {!data.jobs.length && (
+                <p>{tr("暂无计划。选择「新建」设置只读任务。")}</p>
+              )}
               {data.jobs.map((j) => (
                 <article key={j.id}>
                   <strong>
-                    {j.title} · {j.paused ? "已暂停" : "已安排"}
+                    {j.title} · {j.paused ? tr("已暂停") : tr("已安排")}
                   </strong>
                   <code>{j.cwd}</code>
                   <small>
                     {interval(j.minutes)} ·{" "}
-                    {j.next ? stamp(j.next) : "等待调度"}
+                    {j.next ? stamp(j.next) : tr("等待调度")}
                   </small>
                   <details>
-                    <summary>查看指令</summary>
+                    <summary>{tr("查看指令")}</summary>
                     <pre>{j.text}</pre>
                   </details>
                   <div>
@@ -297,13 +305,13 @@ export function Automations({
                           : submit({ op: "pause", id: j.id })
                       }
                     >
-                      {j.paused ? "恢复计划" : "暂停计划"}
+                      {j.paused ? tr("恢复计划") : tr("暂停计划")}
                     </button>
                     <button
                       disabled={busy}
                       onClick={() => preview({ op: "cancel", id: j.id })}
                     >
-                      取消计划
+                      {tr("取消计划")}
                     </button>
                   </div>
                 </article>
@@ -311,11 +319,11 @@ export function Automations({
             </>
           ) : (
             <>
-              {!data.history.length && <p>暂无运行记录</p>}
+              {!data.history.length && <p>{tr("暂无运行记录")}</p>}
               {data.history.map((r) => (
                 <article key={r.id}>
                   <strong>
-                    {r.title} · {status[r.status]}
+                    {r.title} · {tr(status[r.status])}
                   </strong>
                   <code>{r.cwd}</code>
                   <small>
@@ -331,7 +339,7 @@ export function Automations({
                           open(r.cwd, r.threadId!);
                         }}
                       >
-                        打开会话
+                        {tr("打开会话")}
                       </button>
                     )}
                     {r.ended && !r.read && (
@@ -339,7 +347,7 @@ export function Automations({
                         disabled={busy}
                         onClick={() => submit({ op: "read", id: r.id })}
                       >
-                        标为已读
+                        {tr("标为已读")}
                       </button>
                     )}
                   </div>
@@ -354,7 +362,7 @@ export function Automations({
               refresh((n) => n + 1);
             }}
           >
-            刷新记录
+            {tr("刷新记录")}
           </button>
         </>
       )}

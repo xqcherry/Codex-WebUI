@@ -1,5 +1,6 @@
 // Provide the verified, unpacked Chromium build from Bitwarden's official release.
 // This test uses a disposable, signed-out profile. No vault or personal extensions.
+import { chineseUI } from "./chinese-ui.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile, realpath } from "node:fs/promises";
@@ -62,6 +63,7 @@ await localBrowser(async ({ home, cwd }) => {
     })
       .trim()
       .split("\n");
+    await chineseUI(page);
     await page.goto(url);
     await page.bringToFront();
     const field = page.getByLabel("访问密钥");

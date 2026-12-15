@@ -1,3 +1,4 @@
+import { chineseUI } from "./chinese-ui.mjs";
 import { chromium, firefox } from "playwright";
 const useFirefox = process.env.TEST_BROWSER === "firefox";
 import { execFileSync } from "node:child_process";
@@ -16,6 +17,7 @@ try {
   })
     .trim()
     .split("\n");
+  await chineseUI(page);
   await page.goto(url);
   const check = () =>
     page.evaluate(

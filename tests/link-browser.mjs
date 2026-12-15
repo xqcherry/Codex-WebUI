@@ -24,10 +24,10 @@ await localBrowser(async ({ page, link, restart }) => {
     .browser()
     .newPage({ storageState: { cookies: storageState.cookies, origins: [] } });
   await isolated.goto(origin);
-  await isolated.getByLabel("访问密钥").waitFor({ timeout: 5000 });
+  await isolated.getByLabel("Access token").waitFor({ timeout: 5000 });
   assert(
     await isolated
-      .getByRole("heading", { name: "连接 Codex" })
+      .getByRole("heading", { name: "Connect to Codex" })
       .evaluate((el) => {
         const icon = el.querySelector("svg").getBoundingClientRect();
         const text = document.createRange();

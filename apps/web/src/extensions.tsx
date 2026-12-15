@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { lazy, Suspense, useState, useEffect } from "react";
 import { post } from "./api";
 const ServiceActions = lazy(() => import("./service-actions"));
@@ -34,6 +35,7 @@ function HookExecution({ id, cwd }: { id: string; cwd?: string }) {
   return <pre>{content}</pre>;
 }
 export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
+  const { t: tr } = useLocale();
   const [expanded, expand] = useState("");
   const [data, set] = useState<{ entries: Entry[]; errors: string[] }>(),
     [error, warn] = useState(""),
@@ -76,7 +78,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
         return;
       }
       preview(undefined);
-      notify(item.label + " · 已回读确认，请在新会话中使用。");
+      notify(item.label + tr(" · 已回读确认，请在新会话中使用。"));
       reload();
     } catch (e) {
       warn((e as Error).message);
@@ -87,8 +89,8 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
   }
   return (
     <section className="defaultsPanel">
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
+      {message && <p role="status">{tr(message)}</p>}
       {plan ? (
         <>
           <strong>
@@ -96,17 +98,19 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
           </strong>
           <code>{plan.key}</code>
           <p>
-            更新用户配置 {plan.path}。启停操作不改变信任状态，也不会执行 Hook。
+            {tr("更新用户配置")} {plan.path}
+            {tr("。启停操作不改变信任状态，也不会执行 Hook。")}
           </p>
           <button
             className="solid"
             disabled={busy}
             onClick={() => submit(plan.item)}
           >
-            确认{plan.item.enabled ? "停用" : "启用"}
+            {tr("确认")}
+            {plan.item.enabled ? tr("停用") : tr("启用")}
           </button>
           <button disabled={busy} onClick={() => preview(undefined)}>
-            返回列表
+            {tr("返回列表")}
           </button>
         </>
       ) : (
@@ -128,10 +132,10 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                 return (
                   <section key={kind}>
                     <strong>
-                      {kind === "hook" ? "Hooks" : "已安装扩展"} ·{" "}
+                      {kind === "hook" ? "Hooks" : tr("已安装扩展")} ·{" "}
                       {items.length}
                     </strong>
-                    {!items.length && <small>暂无内容</small>}
+                    {!items.length && <small>{tr("暂无内容")}</small>}
                     {[...groups].map(([event, rows]) => (
                       <section key={event}>
                         {rows.length > 1 && (
@@ -152,9 +156,9 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                               <summary>
                                 <strong>{item.label}</strong>
                                 <small>
-                                  {item.enabled ? "已启用" : "已停用"}{" "}
+                                  {item.enabled ? tr("已启用") : tr("已停用")}{" "}
                                   {item.trust &&
-                                    (trust[item.trust] || "未知信任状态")}
+                                    tr(trust[item.trust] || "未知信任状态")}
                                 </small>
                               </summary>
                               <div>
@@ -165,7 +169,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                               )}
                             </details>
                             {item.managed ? (
-                              <small>由来源管理</small>
+                              <small>{tr("由来源管理")}</small>
                             ) : (
                               <button
                                 className="service-toggle"
@@ -173,7 +177,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                                 disabled={busy}
                                 onClick={() => submit(item)}
                               >
-                                {item.enabled ? "停用" : "启用"}
+                                {item.enabled ? tr("停用") : tr("启用")}
                               </button>
                             )}
                           </article>
@@ -183,12 +187,12 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                   </section>
                 );
               })
-            : !error && <small>正在读取本机扩展…</small>}
-          <Suspense fallback={<button onClick={back}>返回设置</button>}>
+            : !error && <small>{tr("正在读取本机扩展…")}</small>}
+          <Suspense fallback={<button onClick={back}>{tr("返回设置")}</button>}>
             <ServiceActions
               back={back}
               busy={busy}
-              label="刷新扩展"
+              label={tr("刷新扩展")}
               refresh={() => {
                 notify("");
                 reload();

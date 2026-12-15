@@ -1,4 +1,5 @@
 // Real CLI, real HTTP forwarding route selection, isolated provider and project.
+import { chineseUI } from "./chinese-ui.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -93,6 +94,7 @@ stream_max_retries = 0
   const page = await browser.newPage();
   page.setDefaultTimeout(15000);
   const box = page.getByLabel("消息", { exact: true });
+  await chineseUI(page);
   await page.goto(url);
   await page.getByLabel("访问密钥").fill(code.split("：")[1]);
   await page.getByRole("button", { name: "连接", exact: true }).click();

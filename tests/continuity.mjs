@@ -1,4 +1,5 @@
 // Synthetic races: no local credentials, native data, or model traffic.
+import { chineseUI } from "./chinese-ui.mjs";
 import Fastify from "fastify";
 import assets from "@fastify/static";
 import assert from "node:assert/strict";
@@ -157,6 +158,7 @@ try {
       return send(url, options);
     };
   });
+  await chineseUI(page);
   await page.goto(origin);
   assert.equal(
     await page.locator("form input").getAttribute("autocomplete"),
@@ -185,16 +187,18 @@ try {
   await editor.fill("/mdl");
   await editor.press("Enter");
   await page.locator(".model-picker").waitFor();
-  await page.getByTitle("关闭", { exact: true }).click();
+  await page.keyboard.press("Escape");
   await editor.fill("/model astra");
   await editor.press("Tab");
   assert.equal(await page.getByLabel("搜索模型").inputValue(), "astra");
   await page.locator(".model-picker").waitFor();
-  await page.getByTitle("关闭", { exact: true }).click();
+  await page.keyboard.press("Escape");
   await editor.fill("/");
   await editor.press("ArrowDown");
   await editor.press("Enter");
-  await page.locator(".account-settings").waitFor();
+  await page
+    .getByRole("heading", { name: "账号与模型", exact: true })
+    .waitFor();
   await page.getByTitle("关闭", { exact: true }).click();
   await editor.fill("/resume one");
   await editor.press("Enter");
@@ -202,8 +206,9 @@ try {
   assert.equal(await finder.inputValue(), "one");
   await finder.fill(">/mdl");
   await finder.press("Enter");
+  await page.getByRole("button", { name: "选择模型", exact: true }).click();
   assert.equal(await page.getByLabel("搜索模型").inputValue(), "");
-  await page.getByTitle("关闭", { exact: true }).click();
+  await page.keyboard.press("Escape");
   await editor.fill("/diff");
   await choices.getByRole("option").click();
   await page.getByTitle("关闭变更面板").click();

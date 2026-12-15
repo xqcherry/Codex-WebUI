@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   Check,
@@ -17,6 +18,7 @@ export function CopyButton({
   text: string;
   label?: string;
 }) {
+  const { t: tr } = useLocale();
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!notice) return;
@@ -35,12 +37,12 @@ export function CopyButton({
     <button
       type="button"
       className="copy"
-      title={label}
-      aria-label={label}
+      title={tr(label)}
+      aria-label={tr(label)}
       onClick={copy}
     >
       {notice === "已复制" ? <Check /> : notice ? <CircleAlert /> : <Copy />}
-      <span role="status">{notice}</span>
+      <span role="status">{tr(notice)}</span>
     </button>
   );
 }
@@ -55,6 +57,7 @@ export function Code({
   focusLines?: LineRange;
   firstLine?: number;
 }) {
+  const { t: tr } = useLocale();
   const [wrapped, wrap] = useState(false);
   const pre = useRef<HTMLPreElement>(null);
   const [numbered, number] = useState(true);
@@ -110,12 +113,12 @@ export function Code({
   return (
     <div className="source">
       <div>
-        <small>{language || "文本"}</small>
+        <small>{language || tr("文本")}</small>
         {!collapsed && (
           <>
             {canNumber && (
               <button
-                title="行号"
+                title={tr("行号")}
                 aria-pressed={numbered}
                 onClick={() => number((v) => !v)}
               >
@@ -123,7 +126,7 @@ export function Code({
               </button>
             )}
             <button
-              title="代码自动换行"
+              title={tr("代码自动换行")}
               aria-pressed={wrapped}
               onClick={() => wrap((v) => !v)}
             >
@@ -132,9 +135,9 @@ export function Code({
           </>
         )}
         <button aria-expanded={!collapsed} onClick={() => fold(!collapsed)}>
-          {collapsed ? "展开" : "收起"}
+          {collapsed ? tr("展开") : tr("收起")}
         </button>
-        <CopyButton text={text} label="复制代码" />
+        <CopyButton text={text} label={tr("复制代码")} />
       </div>
       <pre
         ref={pre}
@@ -277,6 +280,7 @@ export function Diff({
   text: string;
   hunkAction?: { label: string; busy: boolean; apply: (index: number) => void };
 }) {
+  const { t: tr, locale } = useLocale();
   const [split, columns] = useState(false);
   const patch = useMemo(() => parsePatch(text, split), [text, split]);
   const [wrapped, wrap] = useState(false);
@@ -306,41 +310,41 @@ export function Diff({
     <section className="diff-view">
       <div className="diff-tools">
         {patch && (
-          <small aria-label="行数变化">
+          <small aria-label={tr("行数变化")}>
             <b>+{patch.plus}</b>
             <b>−{patch.minus}</b>
           </small>
         )}
         {patch && patch.hunks > 1 && (
           <>
-            <button title="上一个差异块" onClick={() => move(-1)}>
+            <button title={tr("上一个差异块")} onClick={() => move(-1)}>
               <ChevronUp />
             </button>
             <small role="status">
               {index < 0 ? "–" : index + 1}/{patch.hunks}
             </small>
-            <button title="下一个差异块" onClick={() => move(1)}>
+            <button title={tr("下一个差异块")} onClick={() => move(1)}>
               <ChevronDown />
             </button>
           </>
         )}
         {patch && (
           <button
-            title="双栏差异"
+            title={tr("双栏差异")}
             aria-pressed={split}
             onClick={() => columns(!split)}
           >
-            {split ? "单栏" : "双栏"}
+            {split ? tr("单栏") : tr("双栏")}
           </button>
         )}
         <button
-          title="差异自动换行"
+          title={tr("差异自动换行")}
           aria-pressed={wrapped}
           onClick={() => wrap((v) => !v)}
         >
           <WrapText />
         </button>
-        <CopyButton text={text} label="复制差异" />
+        <CopyButton text={text} label={tr("复制差异")} />
       </div>
       {hunkAction && patch && patch.hunks > 0 && (
         <button
@@ -348,8 +352,10 @@ export function Diff({
           onClick={() => hunkAction.apply(Math.max(index, 0))}
         >
           {index < 0 && patch.hunks > 1
-            ? "请用箭头选择差异块"
-            : hunkAction.label + "第 " + (Math.max(0, index) + 1) + " 块"}
+            ? tr("请用箭头选择差异块")
+            : locale === "en"
+              ? hunkAction.label + " hunk " + (Math.max(0, index) + 1)
+              : hunkAction.label + "第 " + (Math.max(0, index) + 1) + " 块"}
         </button>
       )}
       <pre

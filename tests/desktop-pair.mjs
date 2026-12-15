@@ -1,4 +1,5 @@
 // Use an isolated launcher link.
+import { chineseUI } from "./chinese-ui.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -11,6 +12,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
   page.setDefaultTimeout(8000);
+  await chineseUI(page);
   await page.goto(origin + "/?token=" + code);
   await page.locator("main").waitFor();
   assert.equal(await page.locator("form input").count(), 0);

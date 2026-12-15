@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { grouped } from "./tool-groups";
 import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
@@ -64,6 +65,7 @@ function LongHistory({
   seek,
   openProxy,
 }: { rows: Row[]; openProxy?: () => void } & View) {
+  const { t: tr } = useLocale();
   const list = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
     initialMeasurementsCache: reading.current?.sizes,
@@ -117,7 +119,7 @@ function LongHistory({
     <div
       ref={list}
       role="list"
-      aria-label="对话历史"
+      aria-label={tr("对话历史")}
       style={{ height: total, position: "relative" }}
     >
       {virtual.getVirtualItems().map((row) => (

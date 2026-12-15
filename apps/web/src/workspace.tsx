@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import {
   useState,
@@ -34,6 +35,7 @@ export function ThreadMenu({
   commands: Command[];
   close: () => void;
 }) {
+  const { t: tr } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -62,7 +64,7 @@ export function ThreadMenu({
       ref={ref}
       role="menu"
       className="thread-menu"
-      aria-label="对话操作"
+      aria-label={tr("对话操作")}
       onKeyDown={(e) => {
         const buttons = Array.from(
           ref.current!.querySelectorAll<HTMLButtonElement>("button:enabled"),
@@ -100,7 +102,7 @@ export function ThreadMenu({
           }}
         >
           {c.icon}
-          {c.label}
+          {tr(c.label)}
         </button>
       ))}
     </div>
@@ -126,16 +128,28 @@ export function Appearance({
   focus: () => void;
   help: () => void;
 }) {
+  const { t: tr, locale, setLocale } = useLocale();
   return (
     <>
-      <SettingsSection title="界面">
-        <SettingRow label="主题" description="选择应用的配色">
-          <div className="theme-segments" role="group" aria-label="主题">
+      <SettingsSection title={tr("界面")}>
+        <SettingRow label={tr("语言")}>
+          <ChoiceMenu
+            label={tr("语言")}
+            value={locale}
+            choices={[
+              ["en", "English"],
+              ["zh-CN", "简体中文"],
+            ]}
+            change={(v) => setLocale(v === "zh-CN" ? "zh-CN" : "en")}
+          />
+        </SettingRow>
+        <SettingRow label={tr("主题")} description={tr("选择应用的配色")}>
+          <div className="theme-segments" role="group" aria-label={tr("主题")}>
             {(
               [
-                ["system", "跟随系统", Monitor],
-                ["light", "浅色", Sun],
-                ["dark", "深色", Moon],
+                ["system", tr("跟随系统"), Monitor],
+                ["light", tr("浅色"), Sun],
+                ["dark", tr("深色"), Moon],
               ] as const
             ).map(([value, title, Icon]) => (
               <button
@@ -149,29 +163,35 @@ export function Appearance({
             ))}
           </div>
         </SettingRow>
-        <SettingRow label="紧凑模式" description="减少消息之间的间距">
+        <SettingRow
+          label={tr("紧凑模式")}
+          description={tr("减少消息之间的间距")}
+        >
           <button
             className="settings-switch"
             role="switch"
-            aria-label="紧凑模式"
+            aria-label={tr("紧凑模式")}
             aria-checked={compact}
             onClick={toggle}
           />
         </SettingRow>
-        <SettingRow label="专注模式" description="隐藏两侧面板，专注当前对话">
+        <SettingRow
+          label={tr("专注模式")}
+          description={tr("隐藏两侧面板，专注当前对话")}
+        >
           <button
             className="settings-switch"
             role="switch"
-            aria-label="专注模式"
+            aria-label={tr("专注模式")}
             aria-checked={focused}
             onClick={focus}
           />
         </SettingRow>
       </SettingsSection>
-      <SettingsSection title="操作">
+      <SettingsSection title={tr("操作")}>
         <SettingLink
-          label="快捷键"
-          description="查看或调整常用操作"
+          label={tr("快捷键")}
+          description={tr("查看或调整常用操作")}
           value={bindings.help && shortcutText(bindings.help)}
           action={help}
         />
@@ -248,6 +268,7 @@ export function Shortcuts({
   save,
   error,
 }: ReturnType<typeof useBindings>) {
+  const { t: tr } = useLocale();
   const labels = {
     resume: "搜索与命令",
     find: "对话内查找",
@@ -259,36 +280,37 @@ export function Shortcuts({
   return (
     <section className="shortcuts">
       <small>
-        此浏览器 ·
-        已分配的组合需先解除绑定。系统或浏览器可能会优先处理部分按键。
+        {tr(
+          "此浏览器 · 已分配的组合需先解除绑定。系统或浏览器可能会优先处理部分按键。",
+        )}
       </small>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {(Object.keys(labels) as (keyof Bindings)[]).map((k) => (
         <div key={k}>
-          {labels[k]}
+          {tr(labels[k])}
           <ChoiceMenu
-            label={labels[k] + "快捷键"}
+            label={tr(labels[k]) + " " + tr("快捷键")}
             value={keys[k]}
             change={(value) => save({ ...keys, [k]: value })}
             choices={choices.map((key) => [
               key,
-              shortcutText(key),
+              tr(shortcutText(key)),
               !!key && keys[k] !== key && Object.values(keys).includes(key),
             ])}
           />
         </div>
       ))}
-      <button onClick={() => save(initialKeys)}>恢复默认快捷键</button>
+      <button onClick={() => save(initialKeys)}>{tr("恢复默认快捷键")}</button>
       {[
-        ["显示或隐藏项目终端", "Ctrl 反引号"],
-        ["终端搜索 / 复制 / 粘贴", "Ctrl Shift F / C / V"],
-        ["发送或追加指导", "Enter"],
-        ["消息换行", "Shift Enter"],
-        ["较早的输入", "Ctrl ↑"],
-        ["较新的输入或还原草稿", "Ctrl ↓"],
-        ["打开对话菜单", "Shift F10"],
-        ["调整分隔条宽度", "← →"],
-        ["关闭浮层或退出专注", "Esc"],
+        [tr("显示或隐藏项目终端"), tr("Ctrl 反引号")],
+        [tr("终端搜索 / 复制 / 粘贴"), "Ctrl Shift F / C / V"],
+        [tr("发送或追加指导"), "Enter"],
+        [tr("消息换行"), "Shift Enter"],
+        [tr("较早的输入"), "Ctrl ↑"],
+        [tr("较新的输入或还原草稿"), "Ctrl ↓"],
+        [tr("打开对话菜单"), "Shift F10"],
+        [tr("调整分隔条宽度"), "← →"],
+        [tr("关闭浮层或退出专注"), "Esc"],
       ].map(([action, keys]) => (
         <div key={action}>
           {action}
@@ -299,7 +321,9 @@ export function Shortcuts({
           </span>
         </div>
       ))}
-      <p>macOS 可用 ⌘ 代替 Ctrl。对话菜单和分隔条快捷键需先聚焦对应控件。</p>
+      <p>
+        {tr("macOS 可用 ⌘ 代替 Ctrl。对话菜单和分隔条快捷键需先聚焦对应控件。")}
+      </p>
     </section>
   );
 }
@@ -338,6 +362,7 @@ export function TaskList({
   open: (cwd: string, id: string) => void;
   clear: () => void;
 }) {
+  const { t: tr } = useLocale();
   function item(task: Task, state: string) {
     return (
       <button
@@ -346,10 +371,10 @@ export function TaskList({
         onClick={() => open(task.cwd, task.threadId)}
       >
         <span>
-          {names.get(task.threadId) || task.title || "新对话"}
+          {names.get(task.threadId) || task.title || tr("新对话")}
           <small>{task.cwd}</small>
         </span>
-        <strong data-waiting={state === "待处理"}>{state}</strong>
+        <strong data-waiting={state === "待处理"}>{tr(state)}</strong>
       </button>
     );
   }
@@ -358,7 +383,11 @@ export function TaskList({
   );
   return (
     <section className="tasks">
-      {running.length > 0 && <small>当前任务 · {running.length}</small>}
+      {running.length > 0 && (
+        <small>
+          {tr("当前任务 ·")} {running.length}
+        </small>
+      )}
       {running
         .filter((t) => waiting.includes(t.threadId))
         .map((t) => item(t, "待处理"))}
@@ -368,8 +397,10 @@ export function TaskList({
       {ended.length > 0 && (
         <>
           <div className="bar">
-            <small>未读结果 · {ended.length}</small>
-            <button onClick={clear}>全部标为已读</button>
+            <small>
+              {tr("未读结果 ·")} {ended.length}
+            </small>
+            <button onClick={clear}>{tr("全部标为已读")}</button>
           </div>
           {ended
             .slice()
@@ -378,7 +409,7 @@ export function TaskList({
         </>
       )}
       {!running.length && !ended.length && (
-        <p role="status">当前没有运行中的任务或未读结果。</p>
+        <p role="status">{tr("当前没有运行中的任务或未读结果。")}</p>
       )}
     </section>
   );

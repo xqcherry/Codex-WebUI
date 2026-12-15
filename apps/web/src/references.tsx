@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import {
   useEffect,
   useLayoutEffect,
@@ -33,6 +34,7 @@ export function useReferences(
   enabled: boolean,
   replace: (start: number, end: number, value: string, skill?: Skill) => void,
 ) {
+  const { t: tr } = useLocale();
   const [token, setToken] = useState<Token>();
   const [index, pick] = useState(0);
   const [response, setResponse] = useState<{
@@ -162,7 +164,7 @@ export function useReferences(
           className="slash references"
           id="references"
           role="listbox"
-          aria-label={skills ? "技能补全" : "路径补全"}
+          aria-label={skills ? tr("技能补全") : tr("路径补全")}
         >
           {rows.map((entry, i) => (
             <button
@@ -177,14 +179,16 @@ export function useReferences(
               {entry.skill ? <Sparkles /> : entry.dir ? <Folder /> : <File />}
               <span>{entry.name}</span>
               <small>
-                {entry.skill?.scope ?? (entry.dir ? "目录 · Tab 展开" : "文件")}
+                {entry.skill?.scope ??
+                  (entry.dir ? tr("目录 · Tab 展开") : tr("文件"))}
               </small>
             </button>
           ))}
         </div>
       ) : (
         <small className="slash-hint" role="status">
-          {data?.error ?? (data ? "没有匹配项 · Esc 关闭" : "正在读取…")}
+          {tr(data?.error || "") ||
+            (data ? tr("没有匹配项 · Esc 关闭") : tr("正在读取…"))}
         </small>
       )),
   };

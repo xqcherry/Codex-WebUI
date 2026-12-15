@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Codex Web UI · Local",
   "short_name": "Codex",
-  "lang": "zh-CN",
+  "lang": "en",
   "display": "standalone",
   "start_url": "/",
   "scope": "/",

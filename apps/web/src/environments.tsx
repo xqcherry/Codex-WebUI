@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { useEffect, useState } from "react";
 import { post } from "./api";
@@ -50,16 +51,17 @@ export function Presets({
   cwd: string;
   choose: (cmd: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const { data, error } = useEnvironment(cwd);
-  if (error) return <small>{error}</small>;
+  if (error) return <small>{tr(error)}</small>;
   if (!data?.presets.length) return null;
   return (
     <div className="choice-field">
-      从开发环境填入
+      {tr("从开发环境填入")}{" "}
       <ChoiceMenu
-        label="从开发环境填入"
+        label={tr("从开发环境填入")}
         value=""
-        placeholder="选择初始化命令"
+        placeholder={tr("选择初始化命令")}
         change={(value) => {
           const p = data.presets.find((item) => item.id === value);
           if (p) choose(p.command);
@@ -78,6 +80,7 @@ export function Environments({
   terminal: () => void;
   back: () => void;
 }) {
+  const { t: tr } = useLocale();
   const { data, set, error, warn, reload } = useEnvironment(cwd);
   const [entry, edit] = useState<Preset>(),
     [action, ask] = useState<"run" | "remove" | "save">(),
@@ -110,24 +113,33 @@ export function Environments({
   }
   return (
     <section className="defaultsPanel">
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {data && (
         <>
-          <small>共享配置 · {data.main}</small>
-          {data.locked && <p role="alert">配置只读，请检查环境文件。</p>}
+          <small>
+            {tr("共享配置 ·")} {data.main}
+          </small>
+          {data.locked && (
+            <p role="alert">{tr("配置只读，请检查环境文件。")}</p>
+          )}
           {entry ? (
             action ? (
               <>
                 <b>{entry.name}</b>
                 {action === "run" && (
                   <>
-                    <strong>在此目录的新终端执行</strong>
+                    <strong>{tr("在此目录的新终端执行")}</strong>
                     <code>{cwd}</code>
                   </>
                 )}
                 <pre>{entry.command}</pre>
                 <button className="solid" disabled={busy} onClick={submit}>
-                  确认{{ run: "执行", save: "保存", remove: "删除" }[action]}
+                  {tr("确认")}
+                  {
+                    { run: tr("执行"), save: tr("保存"), remove: tr("删除") }[
+                      action
+                    ]
+                  }
                 </button>
                 <button
                   disabled={busy}
@@ -136,35 +148,37 @@ export function Environments({
                     ask(undefined);
                   }}
                 >
-                  取消
+                  {tr("取消")}
                 </button>
               </>
             ) : (
               <>
                 <input
-                  aria-label="环境名称"
-                  placeholder="环境名称"
+                  aria-label={tr("环境名称")}
+                  placeholder={tr("环境名称")}
                   maxLength={80}
                   value={entry.name}
                   onChange={(e) => edit({ ...entry, name: e.target.value })}
                 />
                 <input
-                  aria-label="环境命令"
-                  placeholder="单行初始化命令"
+                  aria-label={tr("环境命令")}
+                  placeholder={tr("单行初始化命令")}
                   maxLength={4000}
                   value={entry.command}
                   onChange={(e) => edit({ ...entry, command: e.target.value })}
                 />
                 <small>
-                  仅保存到本机，勿写入凭据。主项目与关联工作树共享，运行前需要确认。
+                  {tr(
+                    "仅保存到本机，勿写入凭据。主项目与关联工作树共享，运行前需要确认。",
+                  )}
                 </small>
                 <button
                   disabled={!entry.name.trim() || !entry.command.trim()}
                   onClick={() => ask("save")}
                 >
-                  预览保存
+                  {tr("预览保存")}
                 </button>
-                <button onClick={() => edit(undefined)}>取消</button>
+                <button onClick={() => edit(undefined)}>{tr("取消")}</button>
               </>
             )
           ) : (
@@ -179,10 +193,10 @@ export function Environments({
                       ask("run");
                     }}
                   >
-                    在当前目录运行
+                    {tr("在当前目录运行")}
                   </button>
                   <button disabled={data.locked} onClick={() => edit(p)}>
-                    编辑
+                    {tr("编辑")}
                   </button>
                   <button
                     disabled={data.locked}
@@ -191,7 +205,7 @@ export function Environments({
                       ask("remove");
                     }}
                   >
-                    删除
+                    {tr("删除")}
                   </button>
                 </article>
               ))}
@@ -201,15 +215,15 @@ export function Environments({
                   edit({ id: crypto.randomUUID(), name: "", command: "" })
                 }
               >
-                新建环境
+                {tr("新建环境")}
               </button>
             </>
           )}
         </>
       )}
-      {!entry && <button onClick={reload}>刷新环境</button>}
+      {!entry && <button onClick={reload}>{tr("刷新环境")}</button>}
       <button onClick={back} disabled={busy}>
-        返回设置
+        {tr("返回设置")}
       </button>
     </section>
   );

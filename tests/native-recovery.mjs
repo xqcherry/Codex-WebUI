@@ -1,3 +1,4 @@
+import { chineseUI } from "./chinese-ui.mjs";
 import { offlineProbe } from "./offline.mjs";
 import { roundtrip } from "./roundtrip.mjs";
 // Real Codex, isolated HOME, no credentials. Only the test's own app-server is stopped.
@@ -72,6 +73,7 @@ create(root,'m0_other_client','other-client-marker')
       encoding: "utf8",
     });
     assert(pair.startsWith(origin));
+    await chineseUI(p);
     await p.goto(origin);
     await p.locator("form input").fill(pair.trim().split("：")[1]);
     await p.locator("form button").click();

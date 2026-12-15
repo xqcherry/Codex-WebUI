@@ -1,5 +1,6 @@
 // Observe the real Orca speech generator, not Chrome's accessibility tree.
 // Run only via tests/orca.sh; synthesis and audio output are disabled.
+import { chineseUI } from "./chinese-ui.mjs";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
@@ -55,6 +56,7 @@ try {
     assert(await locator.evaluate((el) => el === document.activeElement));
     await delay(400);
   }
+  await chineseUI(page);
   await page.goto(appUrl);
   await page.bringToFront();
   await delay(800);

@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -72,6 +73,7 @@ export default function ShellPanel({
   cwd: string;
   hide: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [tabs, setTabs] = useState<Tab[]>([]),
     [selected, select] = useState(""),
     [pair, split] = useState(false);
@@ -173,7 +175,7 @@ export default function ShellPanel({
             const v = pool.get(f.id) ?? create(f.id);
             if (f.reset) {
               v.term.reset();
-              v.term.writeln("… 较早输出已截断 …");
+              v.term.writeln(tr("… 较早输出已截断 …"));
             }
             if (f.data) v.term.write(f.data);
             cursors[f.id] = f.offset;
@@ -222,14 +224,14 @@ export default function ShellPanel({
   return (
     <section
       className={"shell-panel" + (max ? " full" : "")}
-      aria-label="项目终端"
+      aria-label={tr("项目终端")}
       style={{ height }}
     >
       {!max && (
         <div
           className="shell-divider"
           role="separator"
-          aria-label="终端高度"
+          aria-label={tr("终端高度")}
           aria-orientation="horizontal"
           tabIndex={0}
           onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
@@ -246,7 +248,7 @@ export default function ShellPanel({
         />
       )}
       <div className="shell-tools">
-        <strong>终端</strong>
+        <strong>{tr("终端")}</strong>
         <div className="shell-tabs">
           {tabs.map((t) => (
             <button
@@ -259,15 +261,15 @@ export default function ShellPanel({
               }}
             >
               {t.name}
-              {t.exit !== undefined ? " · 退出 " + t.exit : ""}
+              {t.exit !== undefined ? tr(" · 退出 ") + t.exit : ""}
             </button>
           ))}
         </div>
-        <button title="新建终端" disabled={busy} onClick={open}>
+        <button title={tr("新建终端")} disabled={busy} onClick={open}>
           <Plus />
         </button>
         <button
-          title="终端分屏"
+          title={tr("终端分屏")}
           aria-pressed={pair}
           disabled={tabs.length < 2}
           onClick={() => split(!pair)}
@@ -275,21 +277,21 @@ export default function ShellPanel({
           <Columns2 />
         </button>
         <button
-          title="搜索终端"
+          title={tr("搜索终端")}
           disabled={!view}
           onClick={() => edit("search")}
         >
           <Search />
         </button>
         <button
-          title="重命名终端"
+          title={tr("重命名终端")}
           disabled={!view}
           onClick={() => edit("rename")}
         >
           <Pencil />
         </button>
         <button
-          title="复制终端选区"
+          title={tr("复制终端选区")}
           disabled={!view}
           onClick={() => {
             if (view?.term.hasSelection())
@@ -302,7 +304,7 @@ export default function ShellPanel({
           <Copy />
         </button>
         <button
-          title="粘贴到终端"
+          title={tr("粘贴到终端")}
           disabled={!view || view.exit !== undefined}
           onClick={() =>
             navigator.clipboard
@@ -314,29 +316,33 @@ export default function ShellPanel({
           <Clipboard />
         </button>
         <button
-          title="清空终端显示"
+          title={tr("清空终端显示")}
           disabled={!view}
           onClick={() => view?.term.clear()}
         >
           <Brush />
         </button>
-        <button title="结束终端" disabled={!view} onClick={() => edit("close")}>
+        <button
+          title={tr("结束终端")}
+          disabled={!view}
+          onClick={() => edit("close")}
+        >
           <Trash2 />
         </button>
         <button
-          title={max ? "还原终端" : "最大化终端"}
+          title={max ? tr("还原终端") : tr("最大化终端")}
           onClick={() => maximize(!max)}
         >
           {max ? <Minimize2 /> : <Maximize2 />}
         </button>
-        <button title="隐藏终端" onClick={hide}>
+        <button title={tr("隐藏终端")} onClick={hide}>
           <ChevronDown />
         </button>
       </div>
       {error && (
         <div role="alert">
-          {error}
-          <button title="关闭终端提示" onClick={() => warn("")}>
+          {tr(error)}
+          <button title={tr("关闭终端提示")} onClick={() => warn("")}>
             <X />
           </button>
         </div>
@@ -373,26 +379,30 @@ export default function ShellPanel({
           }}
         >
           {tool === "close" ? (
-            <span>结束 {active.name} 及其运行中的进程？</span>
+            <span>
+              {tr("结束")} {active.name} {tr("及其运行中的进程？")}
+            </span>
           ) : (
             <input
               autoFocus
               name="value"
               required
               maxLength={tool === "rename" ? 60 : 256}
-              aria-label={tool === "rename" ? "终端名称" : "搜索终端输出"}
+              aria-label={
+                tool === "rename" ? tr("终端名称") : tr("搜索终端输出")
+              }
               defaultValue={tool === "rename" ? active.name : ""}
             />
           )}
           <button>
             {tool === "search"
-              ? "下一个"
+              ? tr("下一个")
               : tool === "rename"
-                ? "保存"
-                : "确认结束"}
+                ? tr("保存")
+                : tr("确认结束")}
           </button>
           <button type="button" onClick={() => edit(undefined)}>
-            取消
+            {tr("取消")}
           </button>
         </form>
       )}
@@ -407,7 +417,7 @@ export default function ShellPanel({
         ))}
         {!active && (
           <button disabled={busy} onClick={open}>
-            在当前项目新建终端
+            {tr("在当前项目新建终端")}
           </button>
         )}
       </div>

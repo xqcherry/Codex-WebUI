@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
@@ -18,13 +19,15 @@ export function ChoiceMenu({
   disabled?: boolean;
   placeholder?: string;
 }) {
+  const { t: tr } = useLocale();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [open, show] = useState(false);
   const preferLast = useRef(false);
   const typing = useRef({ text: "", time: 0 });
-  const selected = choices.find(([key]) => key === value)?.[1] ?? placeholder;
+  const selected =
+    choices.find(([key]) => key === value)?.[1] ?? tr(placeholder);
   const unavailable = disabled || !choices.some(([, , blocked]) => !blocked);
   function rows() {
     return Array.from(
@@ -100,7 +103,7 @@ export function ChoiceMenu({
         type="button"
         className="choice-trigger"
         aria-haspopup="listbox"
-        aria-label={label}
+        aria-label={tr(label)}
         aria-description={selected}
         aria-expanded={open}
         aria-controls={id}
@@ -123,7 +126,7 @@ export function ChoiceMenu({
         ref={popup}
         popover="auto"
         role="listbox"
-        aria-label={label}
+        aria-label={tr(label)}
         id={id}
         onToggle={(e) => show(e.currentTarget.matches(":popover-open"))}
         onKeyDown={(e) => {

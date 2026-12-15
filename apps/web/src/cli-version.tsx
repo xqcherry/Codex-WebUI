@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n";
 import { useState } from "react";
 import { post } from "./api";
 type Version = {
@@ -13,6 +14,7 @@ export function CliVersion({
   running?: string;
   back: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [plan, set] = useState<Version>(),
     [busy, wait] = useState(false),
     [error, warn] = useState(""),
@@ -27,7 +29,12 @@ export function CliVersion({
       if (!expected) set(info);
       else {
         set(undefined);
-        notify("已重连 CLI " + info.version + " · 进程代次 " + info.generation);
+        notify(
+          tr("已重连 CLI ") +
+            info.version +
+            tr(" · 进程代次 ") +
+            info.generation,
+        );
       }
     } catch (e) {
       set(undefined);
@@ -38,39 +45,45 @@ export function CliVersion({
   }
   return (
     <section className="defaultsPanel">
-      <strong>运行版本 · {running || "未连接"}</strong>
+      <strong>
+        {tr("运行版本 ·")} {running || tr("未连接")}
+      </strong>
       <p>
-        CLI
-        由本机安装器更新。检查会重新读取安装入口并核对协议，不下载或替换程序。
+        {tr(
+          "CLI 由本机安装器更新。检查会重新读取安装入口并核对协议，不下载或替换程序。",
+        )}
       </p>
       <p>
-        安装新版本后需重载
-        CLI。仅在空闲时断开并重新连接本客户端的执行进程，保留页面和终端。
+        {tr(
+          "安装新版本后需重载 CLI。仅在空闲时断开并重新连接本客户端的执行进程，保留页面和终端。",
+        )}
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
       {done && <p role="status">{done}</p>}
       {plan && (
         <>
-          <strong>安装版本 · {plan.installed}</strong>
+          <strong>
+            {tr("安装版本 ·")} {plan.installed}
+          </strong>
           <p>
             {plan.installed === plan.running
-              ? "版本一致"
-              : "安装版本有变化，重载后生效"}{" "}
-            · 协议检查通过 · 当前代次 {plan.generation}
+              ? tr("版本一致")
+              : tr("安装版本有变化，重载后生效")}{" "}
+            {tr("· 协议检查通过 · 当前代次")} {plan.generation}
           </p>
           <button
             className="solid"
             disabled={busy}
             onClick={() => inspect(plan.expected)}
           >
-            确认重载 CLI
+            {tr("确认重载 CLI")}
           </button>
         </>
       )}
       <button disabled={busy} onClick={() => inspect()}>
-        {busy ? "正在核对…" : "检查已安装版本"}
+        {busy ? tr("正在核对…") : tr("检查已安装版本")}
       </button>
-      <button onClick={back}>返回设置</button>
+      <button onClick={back}>{tr("返回设置")}</button>
     </section>
   );
 }
