@@ -1,0 +1,298 @@
+// Synthetic races: no local credentials, native data, or model traffic.
+import Fastify from "fastify";
+import assets from "@fastify/static";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { chromium, firefox } from "playwright";
+const app = Fastify();
+app.register(assets, {
+  root: resolve(process.env.TEST_APP_ROOT || ".", "apps/web/dist"),
+});
+const cwd = "/demo";
+const threads = ["one", "two"].map((id) => ({
+  id,
+  cwd,
+  name: id,
+  updatedAt: "2026-01-01",
+}));
+const api = {
+  session: { page: "test", factor: "test" },
+  status: { profile: { username: "test" } },
+  preferences: { theme: "system", left: 264, right: 400 },
+  projects: [{ cwd, available: true }],
+  list: { items: threads },
+  models: [],
+  account: {},
+};
+const turn = (n, text = "段落 " + n) => ({
+  id: "turn-" + n,
+  status: "completed",
+  items: [
+    {
+      type: "userMessage",
+      id: "message-" + n,
+      content: [{ type: "text", text }],
+    },
+  ],
+});
+const range = (from, n) => Array.from({ length: n }, (_, i) => turn(from + i));
+let reads = 0,
+  olderMode = "overlap",
+  actions = [],
+  reply = "failure",
+  receipts = [],
+  connections = [],
+  stream;
+app.post("/api/v1/:name", async (req, res) => {
+  const { name } = req.params;
+  if (name === "events") {
+    connections.push(req.body);
+    stream = res.raw;
+    res.hijack();
+    stream.writeHead(200, { "Content-Type": "text/event-stream" });
+    stream.write(
+      "data: " +
+        JSON.stringify({
+          seq: 0,
+          generation: String(connections.length),
+          type: "sync",
+          payload: {
+            token: "token",
+            state: { online: true, generation: connections.length },
+            requests: [],
+            runs: [],
+          },
+        }) +
+        "\n\n",
+    );
+    return;
+  }
+  if (name === "history") {
+    const thread = threads.find((t) => t.id === req.body.threadId);
+    if (thread.id === "two")
+      return { thread, turns: [turn(201)], nextCursor: null };
+    if (!req.body.cursor)
+      return { thread, turns: range(101, 30), nextCursor: "previous" };
+    reads++;
+    await wait(230);
+    if (olderMode === "unordered")
+      return { thread, turns: [turn(1), turn(32), turn(31)], nextCursor: null };
+    if (olderMode === "cycle")
+      return { thread, turns: [turn(1)], nextCursor: "previous" };
+    if (olderMode === "invalid")
+      return {
+        thread: threads[1],
+        turns: [turn(1, "错误线程")],
+        nextCursor: null,
+      };
+    if (req.body.cursor === "last")
+      return { thread, turns: range(1, 30), nextCursor: null };
+    return {
+      thread,
+      turns: [...range(31, 70), turn(101, "旧边界")],
+      nextCursor: "last",
+    };
+  }
+  if (name === "action") {
+    // A browser may retry a reused TCP connection before response headers.
+    // Count raw requests separately from JS fetch calls and BFF execution.
+    actions.push(req.body);
+    await wait(350);
+    if (reply === "reset") {
+      res.hijack();
+      res.raw.destroy();
+      return;
+    }
+    if (reply === "lost") {
+      res.hijack();
+      res.raw.writeHead(200, { "Content-Type": "application/json" });
+      res.raw.write("{");
+      await wait(40);
+      res.raw.destroy();
+      return;
+    }
+    return { threadId: req.body.threadId, failure: "回执未确认，请核对历史" };
+  }
+  if (name === "receipt") {
+    receipts.push(req.body);
+    return { threadId: "one" };
+  }
+  return api[name] ?? {};
+});
+const browser =
+  process.env.TEST_BROWSER === "firefox"
+    ? await firefox.launch()
+    : await chromium.launch({ executablePath: process.env.CHROMIUM });
+try {
+  const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.writes = [];
+    window.fetch = (url, options) => {
+      if (url === "/api/v1/action")
+        window.writes.push(JSON.parse(options.body).key);
+      return send(url, options);
+    };
+  });
+  await page.goto(origin);
+  await page.locator("form input").fill("test");
+  await page.locator("form button").click();
+  const select = async (name) =>
+    page.locator("nav .thread").filter({ hasText: name }).first().click();
+  const msg = (n) => page.getByText("段落 " + n, { exact: true });
+  const scroll = page.locator(".scroll");
+  const more = page.getByRole("button", { name: "查看更早的消息" });
+  await select("one");
+  await msg(130).waitFor();
+  await scroll.evaluate((el) => (el.scrollTop = 0));
+  await page.waitForTimeout(150);
+  const offset = () =>
+    msg(101).evaluate(
+      (el) =>
+        el.getBoundingClientRect().top -
+        el.closest(".scroll").getBoundingClientRect().top,
+    );
+  const start = await offset();
+  await more.evaluate((button) => {
+    button.click();
+    button.click();
+  });
+  await page.locator('[role="listitem"]').first().waitFor();
+  await page.waitForTimeout(350);
+  assert.equal(reads, 1, "double-click must not submit a second read");
+  assert.equal(await page.getByText("旧边界").count(), 0);
+  assert.equal(
+    await page
+      .locator('[role="listitem"]')
+      .first()
+      .getAttribute("aria-setsize"),
+    "100",
+  );
+  const after = await offset();
+  assert(Math.abs(after - start) < 4, JSON.stringify({ start, after }));
+  console.log(
+    "short-to-virtual prepend kept the same visible row, overlap deduplicated",
+  );
+  await msg(100).evaluate((el) => (el.style.paddingTop = "120px"));
+  await page.waitForTimeout(200);
+  assert(Math.abs((await offset()) - start) < 4, "remeasure shifted anchor");
+  await page.getByTitle("刷新", { exact: true }).click();
+  await page.waitForTimeout(300);
+  assert(Math.abs((await offset()) - start) < 4, "refresh shifted anchor");
+  for (const mode of ["cycle", "invalid", "unordered"]) {
+    olderMode = mode;
+    await more.click();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: /历史|分页|线程/ })
+      .waitFor();
+    await page.getByTitle("关闭提示").click();
+    assert.equal(await page.getByText("错误线程").count(), 0);
+    assert.equal(
+      await page
+        .locator('[role="listitem"]')
+        .first()
+        .getAttribute("aria-setsize"),
+      "100",
+    );
+  }
+  olderMode = "overlap";
+  await more.click();
+  await select("two");
+  await msg(201).waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".scroll .user").count(), 1);
+  assert.equal(await page.getByRole("alert").count(), 0);
+  console.log(
+    "cursor loop, mismatched page and late response leave the active thread intact",
+  );
+  const box = page.getByLabel("消息", { exact: true }),
+    send = page.getByTitle("发送", { exact: true });
+  const files = page.locator("input[type=file]");
+  const attach = (name, mimeType, body) =>
+    files.setInputFiles({ name, mimeType, buffer: Buffer.from(body) });
+  await box.fill("保留草稿");
+  await attach("broken.png", "image/png", "not a png");
+  await send.click();
+  await page.getByRole("alert").filter({ hasText: "无法解码" }).waitFor();
+  assert.equal(await box.inputValue(), "保留草稿");
+  assert.equal(actions.length, 0);
+  await page.getByTitle("移除附件").click();
+  await attach("note.txt", "text/plain", "ok");
+  await send.click();
+  await box.fill("新编辑的文字");
+  await page.getByRole("alert").filter({ hasText: "回执未确认" }).waitFor();
+  assert.equal(await box.inputValue(), "新编辑的文字");
+  assert.equal(await page.getByTitle("移除附件").count(), 1);
+  await select("one");
+  assert.equal(await page.getByTitle("移除附件").count(), 0);
+  await select("two");
+  assert.equal(await box.inputValue(), "新编辑的文字");
+  await page.getByTitle("移除附件").click();
+  await select("one");
+  await msg(130).waitFor();
+  reply = "lost";
+  await box.fill("丢包后核对回执");
+  await send.click();
+  await page.waitForFunction(
+    () => document.querySelector("textarea").value === "",
+  );
+  assert.equal(actions.length, 2);
+  assert.deepEqual(receipts, [{ key: actions[1].key }]);
+  console.log(
+    "attachment decode failure, in-flight edits and receipt-only recovery OK",
+  );
+  reply = "reset";
+  await box.fill("响应头之前断开");
+  await send.click();
+  await page.waitForFunction(
+    () => document.querySelector("textarea").value === "",
+  );
+  assert.deepEqual(
+    await page.evaluate(() => window.writes),
+    actions.slice(0, 3).map((a) => a.key),
+  );
+  assert(actions.slice(2).every((a) => a.key === actions[2].key));
+  assert.deepEqual(
+    receipts.map((r) => r.key),
+    [actions[1].key, actions[2].key],
+  );
+  const frame = (seq, type, payload) =>
+    stream.write(
+      "data: " +
+        JSON.stringify({ seq, type, generation: "1", payload }) +
+        "\n\n",
+    );
+  frame(1, "request", {
+    key: "stale",
+    kind: "command",
+    params: { threadId: "one", cwd, command: "echo test" },
+  });
+  await page.locator(".approval").waitFor();
+  const before = reads;
+  await more.click();
+  await page.getByText("正在加载历史…").waitFor();
+  frame(3, "refresh", {});
+  await page.locator(".approval").waitFor({ state: "hidden" });
+  await page
+    .getByText(/正在重连/)
+    .first()
+    .waitFor();
+  await page.getByRole("alert").filter({ hasText: "本机服务已重启" }).waitFor();
+  assert.deepEqual(connections, [{}, {}]);
+  assert.equal(reads, before + 1);
+  assert.equal(await page.locator('[role="listitem"]').count(), 0);
+  assert.equal((await page.evaluate(() => window.writes)).length, 3);
+  console.log(
+    "early reset, sequence gap, stale approval and pending page invalidation OK",
+  );
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  await app.close();
+}

@@ -10,7 +10,8 @@ import {
   type MenuTarget,
   type Command,
 } from "./workspace";
-import { Timeline, type Reading } from "./timeline";
+import { validate, prepend, refreshHistory } from "./history";
+import { Timeline, captureAnchor, type Anchor, type Reading } from "./timeline";
 import { AddProject, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
@@ -285,6 +286,19 @@ function App({
   const carets = useRef(new Map<string, [number, number]>());
   const positions = useRef(new Map<string, Reading>());
   const reading = useRef<Reading | undefined>(undefined);
+  const anchor = useRef<Anchor | undefined>(undefined);
+  const pending = useRef<AbortController | undefined>(undefined);
+  const [paging, setPaging] = useState(false);
+  const latest = useRef(history);
+  useLayoutEffect(() => {
+    latest.current = history;
+  }, [history]);
+  function cancelPage() {
+    pending.current?.abort();
+    pending.current = undefined;
+    setPaging(false);
+  }
+  useLayoutEffect(() => cancelPage, [id, connected]);
   const snapshot = useRef<(() => NonNullable<Reading["sizes"]>) | undefined>(
     undefined,
   );
@@ -350,6 +364,8 @@ function App({
         [threadId, ...ids.filter((x) => x !== threadId)].slice(0, 12),
       );
     reading.current = positions.current.get(threadId);
+    cancelPage();
+    anchor.current = undefined;
     view.current++;
     showJump(!!reading.current);
     count(0);
@@ -470,9 +486,14 @@ function App({
       if (type === "projects") post("projects").then(P).catch(fail);
       if (type === "state") {
         connection(p);
+        if (!p.online) {
+          cancelPage();
+          W([]);
+        }
         N(p.online);
       }
       if (type === "offline") {
+        cancelPage();
         N(false);
         W([]);
       }
@@ -532,34 +553,24 @@ function App({
   }, []);
   useEffect(() => {
     if (!id || !connected) return;
-    let live = true;
-    post("history", { threadId: id })
+    const controller = new AbortController();
+    const { signal } = controller;
+    post("history", { threadId: id }, signal)
       .then((p) => {
-        if (live) markFailed(false);
-        if (live)
-          H((h: any) => {
-            if (!h.expanded || h.thread?.id !== id) return p;
-            const offset = h.turns.findIndex(
-              (t: any) => t.id === p.turns[0]?.id,
-            );
-            if (offset < 0) return p;
-            return {
-              ...p,
-              expanded: true,
-              turns: [...h.turns.slice(0, offset), ...p.turns],
-              nextCursor: h.nextCursor,
-            };
-          });
+        if (signal.aborted) return;
+        const next = refreshHistory(latest.current, validate(p, id));
+        if (!follow.current) anchor.current = captureAnchor(scroll.current);
+        latest.current = next;
+        H(next);
+        markFailed(false);
       })
       .catch((e) => {
-        if (live && !run) {
+        if (!signal.aborted && !run) {
           markFailed(true);
           fail(e);
         }
       });
-    return () => {
-      live = false;
-    };
+    return () => controller.abort();
   }, [id, refresh, connected]);
   const locked = !run && occupied.includes(id);
   const inProgress = !run && history.turns?.at(-1)?.status === "inProgress";
@@ -575,24 +586,37 @@ function App({
     if (!follow.current && run) count((n) => n + 1);
   }, [run?.items?.length]);
   async function earlier() {
-    const scroller = scroll.current;
-    if (!scroller) return;
     const cursor = history.nextCursor;
-    const v = view.current;
-    const p = await post("history", { threadId: id, cursor });
-    if (v !== view.current) return;
-    const top = scroller.scrollTop,
-      height = scroller.scrollHeight;
-    follow.current = false;
-    H((h: any) =>
-      h.thread?.id === id && h.nextCursor === cursor
-        ? { ...p, expanded: true, turns: [...p.turns, ...h.turns] }
-        : h,
-    );
-    requestAnimationFrame(() => {
-      if (scroller.isConnected && v === view.current)
-        scroller.scrollTop = top + scroller.scrollHeight - height;
-    });
+    if (!connected || !cursor || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setPaging(true);
+    try {
+      const page = await post(
+        "history",
+        { threadId: id, cursor },
+        controller.signal,
+      );
+      const current = latest.current;
+      if (
+        pending.current !== controller ||
+        current.thread?.id !== id ||
+        current.nextCursor !== cursor
+      )
+        return;
+      const next = prepend(current, page, cursor);
+      anchor.current = captureAnchor(scroll.current);
+      follow.current = false;
+      latest.current = next;
+      H(next);
+    } catch (e) {
+      if (!controller.signal.aborted) fail(e as Error);
+    } finally {
+      if (pending.current === controller) {
+        pending.current = undefined;
+        setPaging(false);
+      }
+    }
   }
   useEffect(() => {
     if (follow.current && scroll.current)
@@ -702,15 +726,19 @@ function App({
       fail(e as Error);
     }
   }
+  const writing = useRef(false);
   async function action(op: string, value?: string) {
-    if (busy) return;
+    if (busy || writing.current) return;
+    writing.current = true;
     const at = view.current;
     U(true);
     E("");
     try {
       const sending = op === "send" || op === "steer";
+      const files = sending ? await encodeFiles(extras.files) : undefined;
+      if (at !== view.current) return;
       const out = await writeAction({
-        files: sending ? await encodeFiles(extras.files) : undefined,
+        files,
         skill: sending ? extras.skill?.id : undefined,
         threadId: id || retry?.threadId,
         retry: retry?.retry,
@@ -737,8 +765,10 @@ function App({
         throw Error(out.failure);
       }
       if (retry) discardRetry();
-      if (at === view.current && out.threadId && out.threadId !== id)
-        select(cwd, out.threadId);
+      const opened = at === view.current && out.threadId && out.threadId !== id;
+      if (opened) select(cwd, out.threadId);
+      if (out.failure && (!sending || !out.threadId || out.threadId === key))
+        throw Error(out.failure);
       if (out.failure) {
         B((old) => ({
           ...old,
@@ -746,20 +776,23 @@ function App({
           [out.threadId]: value || "",
         }));
         setMap((old) => ({ ...old, [key]: {}, [out.threadId]: extras }));
-        throw Error(out.failure);
+        if (opened) E(out.failure);
+        reload();
+        return;
       }
       if (sending) update({});
       if (op === "send" || op === "steer")
         B((old) => ({ ...old, [key]: old[key] === value ? "" : old[key] }));
       if (at === view.current && op.includes("archive")) select(cwd);
-      M("");
+      if (at === view.current) M("");
       reload();
     } catch (e) {
       if (id && e instanceof Error && e.message === "线程由其他客户端占用") {
         setOccupied((old) => [...new Set([...old, id])]);
         if (at === view.current) M("");
-      } else fail(e as Error);
+      } else if (at === view.current) fail(e as Error);
     } finally {
+      writing.current = false;
       U(false);
     }
   }
@@ -1187,8 +1220,12 @@ function App({
                   </button>
                 )}
                 {history.nextCursor && (
-                  <button onClick={() => earlier().catch(fail)}>
-                    查看更早的消息
+                  <button
+                    disabled={paging || !connected}
+                    aria-busy={paging}
+                    onClick={earlier}
+                  >
+                    {paging ? "正在加载历史…" : "查看更早的消息"}
                   </button>
                 )}
                 <Timeline
@@ -1198,6 +1235,7 @@ function App({
                   scroll={scroll}
                   follow={follow}
                   reading={reading}
+                  anchor={anchor}
                   snapshot={snapshot}
                   seek={seek}
                 />
@@ -1235,8 +1273,14 @@ function App({
               跳至最新{unread > 0 ? " · " + unread : ""}
             </button>
           )}
+          {!connected && (
+            <div role="status" className="bar">
+              <small>连接中断 · 草稿保留，暂停发送</small>
+              <button onClick={() => M("设置")}>查看连接状态</button>
+            </div>
+          )}
           {retry && (
-            <div className="bar">
+            <div role="status" className="bar">
               <small>首轮未发送 · 10 分钟内可在原线程重试</small>
               <button onClick={discardRetry}>改为新建</button>
             </div>
@@ -1261,7 +1305,10 @@ function App({
             </div>
           )}
           {inProgress && (
-            <small role="status">原生轮次进行中或状态待核对 · 当前只读</small>
+            <div role="status" className="bar">
+              <small>原生轮次进行中或状态待核对 · 当前只读</small>
+              <button onClick={reload}>重新核对</button>
+            </div>
           )}
           {requests
             .filter((q) => q.params.threadId === id)
@@ -1634,6 +1681,7 @@ function App({
               }
               follow.current = false;
               reading.current = undefined;
+              anchor.current = undefined;
               setSeek({ key });
               showJump(true);
               M("");

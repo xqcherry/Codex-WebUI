@@ -69,6 +69,7 @@ export function listen(receive: (type: string, data: any) => void) {
           controller.signal,
         );
         const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+        let replaying = true;
         let buffer = "";
         while (true) {
           const { done, value } = await reader.read();
@@ -86,6 +87,17 @@ export function listen(receive: (type: string, data: any) => void) {
                 lock();
                 return;
               }
+              if (
+                e.type === "caughtUp" &&
+                (!last ||
+                  e.seq !== last.seq ||
+                  e.generation !== last.generation ||
+                  e.payload.token !== last.token)
+              ) {
+                last = undefined;
+                await reader.cancel();
+                throw Error("重放不完整");
+              }
               if (e.type === "sync" || e.type === "caughtUp") {
                 last = {
                   seq: e.seq,
@@ -101,6 +113,13 @@ export function listen(receive: (type: string, data: any) => void) {
                 await reader.cancel();
                 throw Error("重新同步");
               } else last.seq = e.seq;
+              // Approval state is authoritative only once replay has caught up.
+              if (e.type === "caughtUp" || e.type === "sync") replaying = false;
+              if (
+                replaying &&
+                ["request", "resolved", "state"].includes(e.type)
+              )
+                continue;
               deliver(e.type, e.payload);
             }
         }

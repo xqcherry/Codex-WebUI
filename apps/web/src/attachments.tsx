@@ -25,6 +25,7 @@ export async function encodeFiles(files: File[] = []) {
                 data: String(reader.result).split(",")[1],
               });
             reader.onerror = () => reject(Error("读取附件失败"));
+            reader.onabort = () => reject(Error("附件读取已取消"));
             reader.readAsDataURL(file);
           },
         ),

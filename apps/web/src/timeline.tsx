@@ -16,7 +16,18 @@ export type Turn = {
 };
 type Row = { key: string; item?: Turn["items"][number]; notice?: string };
 export type Reading = { top: number; first?: string; sizes?: VirtualItem[] };
+export type Anchor = { key: string; offset: number };
+export function captureAnchor(el: HTMLDivElement | null) {
+  if (!el) return;
+  const { top, bottom } = el.getBoundingClientRect();
+  for (const row of el.querySelectorAll<HTMLElement>("[data-row]")) {
+    const box = (row.firstElementChild ?? row).getBoundingClientRect();
+    if (box.bottom > top && box.top < bottom)
+      return { key: row.dataset.row!, offset: box.top - top };
+  }
+}
 type View = {
+  anchor: RefObject<Anchor | undefined>;
   seek?: { key: string };
   reading: RefObject<Reading | undefined>;
   snapshot: RefObject<(() => VirtualItem[]) | undefined>;
@@ -36,6 +47,7 @@ function LongHistory({
   follow,
   reading,
   snapshot,
+  anchor,
   seek,
 }: { rows: Row[] } & View) {
   const list = useRef<HTMLDivElement>(null);
@@ -59,6 +71,20 @@ function LongHistory({
       snapshot.current = undefined;
     };
   }, [virtual, snapshot]);
+  useLayoutEffect(() => {
+    const target = anchor.current;
+    if (!target || !list.current || !scroll.current) return;
+    const index = rows.findIndex((r) => r.key === target.key);
+    if (index < 0) return;
+    const start = virtual.getOffsetForIndex(index, "start")?.[0];
+    if (start !== undefined)
+      scroll.current.scrollTop =
+        list.current.getBoundingClientRect().top -
+        scroll.current.getBoundingClientRect().top +
+        scroll.current.scrollTop +
+        start -
+        target.offset;
+  }, [rows, anchor, scroll, virtual]);
   const total = virtual.getTotalSize();
   const visited = useRef<typeof seek>(undefined);
   useLayoutEffect(() => {
@@ -83,6 +109,7 @@ function LongHistory({
       {virtual.getVirtualItems().map((row) => (
         <div
           key={row.key}
+          data-row={row.key}
           data-index={row.index}
           role="listitem"
           className={rows[row.index].key === seek?.key ? "located" : undefined}
@@ -111,6 +138,7 @@ export const Timeline = memo(function Timeline({
   follow,
   reading,
   snapshot,
+  anchor,
   seek,
 }: { turns?: Turn[]; active?: string } & View) {
   const rows = useMemo(() => {
@@ -147,15 +175,57 @@ export const Timeline = memo(function Timeline({
         ?.querySelector(".short-history.located")
         ?.scrollIntoView({ block: "center" });
   }, [seek, scroll]);
+  useLayoutEffect(() => {
+    const target = anchor.current,
+      el = scroll.current;
+    if (!target || !el) return;
+    const stop = () => {
+      if (anchor.current === target) anchor.current = undefined;
+      resize.disconnect();
+      changes.disconnect();
+      events.abort();
+    };
+    const align = () => {
+      if (anchor.current !== target || follow.current) return stop();
+      const row = el.querySelector(
+        '[data-row="' + CSS.escape(target.key) + '"]',
+      );
+      if (!row) return;
+      const delta =
+        (row.firstElementChild ?? row).getBoundingClientRect().top -
+        el.getBoundingClientRect().top -
+        target.offset;
+      if (Math.abs(delta) > 0.75) el.scrollTop += delta;
+    };
+    const resize = new ResizeObserver(align);
+    const changes = new MutationObserver(align);
+    const events = new AbortController();
+    for (const name of ["wheel", "touchstart", "pointerdown", "keydown"])
+      window.addEventListener(name, stop, {
+        signal: events.signal,
+        capture: true,
+      });
+    if (el.firstElementChild) resize.observe(el.firstElementChild);
+    changes.observe(el, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["style"],
+    });
+    align();
+    return stop;
+  }, [rows, anchor, scroll, follow]);
   if (rows.length >= 80)
     return (
-      <LongHistory {...{ rows, scroll, follow, reading, snapshot, seek }} />
+      <LongHistory
+        {...{ rows, scroll, follow, reading, snapshot, anchor, seek }}
+      />
     );
   return (
     <>
       {rows.map((row) => (
         <div
           key={row.key}
+          data-row={row.key}
           className={
             row.key === seek?.key ? "short-history located" : "short-history"
           }
