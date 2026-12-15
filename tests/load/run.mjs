@@ -324,6 +324,34 @@ try {
       window.latency = [];
     });
   }
+  // Keep one tab reading an older row while all three streams continue.
+  const reader = pages[1];
+  await reader.bringToFront();
+  await reader.locator(".scroll").evaluate((el) => (el.scrollTop = 2400));
+  await reader.locator(".latest").waitFor();
+  await reader.waitForTimeout(400);
+  const anchor = () =>
+    reader.locator(".scroll").evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const row = Array.from(el.querySelectorAll("[data-row]")).find(
+        (r) => r.getBoundingClientRect().bottom > top,
+      );
+      return row
+        ? {
+            key: row.dataset.row,
+            offset: row.getBoundingClientRect().top - top,
+          }
+        : null;
+    });
+  const original = await anchor();
+  assert(original);
+  await page.bringToFront();
+  const reconnects = pages.map(() => 0);
+  pages.forEach((tab, i) =>
+    tab.on("request", (request) => {
+      if (request.url().endsWith("/events")) reconnects[i]++;
+    }),
+  );
   const begin = Date.now(),
     interval = soak ? 600 : Math.max(5, Math.floor(seconds / 3));
   for (let i = 0; ; i = Math.min(seconds, i + interval)) {
@@ -355,8 +383,14 @@ try {
     });
     child.send("heap");
     const [bff] = await result;
+    const position = await anchor();
+    assert.equal(position?.key, original.key, "reading row changed");
+    const drift = Math.abs(position.offset - original.offset);
+    assert(drift < 3, "reading position shifted by " + drift + "px");
     const sample = {
       elapsed: i,
+      drift,
+      reconnects: [...reconnects],
       measuredMs: Date.now() - begin,
       bff,
       browser: heaps.reduce((x, y) => x + y),
