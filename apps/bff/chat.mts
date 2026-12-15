@@ -123,7 +123,25 @@ export function chat(
   const expires = new Map<string, NodeJS.Timeout>();
   let draining = false,
     automationUnread = 0;
+  const favorites = new Set<string>();
+  type Finished = {
+    threadId: string;
+    cwd: string;
+    status: string;
+    receipt: string;
+  };
+  let inbox: Finished[] = [];
+  function finished(item: Omit<Finished, "receipt">) {
+    const record = { ...item, receipt: secret() };
+    inbox = [
+      ...inbox.filter((v) => v.threadId !== item.threadId),
+      record,
+    ].slice(-50);
+    emit("done", record);
+  }
   const { emit, reset } = channel(app, session, () => ({
+    favorites: [...favorites],
+    inbox,
     automationUnread,
     runs: [...runs.values()],
     requests: [...requests.values()].map(({ id, ...view }) => view),
@@ -227,7 +245,7 @@ export function chat(
           if (runs.get(next.threadId) !== next || next.turnId) return;
           runs.delete(next.threadId);
           void release(next.threadId);
-          emit("done", {
+          finished({
             threadId: next.threadId,
             cwd: next.cwd,
             status: p.turn.status,
@@ -240,7 +258,7 @@ export function chat(
       for (const [k, q] of requests)
         if (q.params.threadId === run.threadId) clear(k);
       if (!runs.has(run.threadId))
-        emit("done", {
+        finished({
           threadId: run.threadId,
           cwd: run.cwd,
           status: p.turn.status,
@@ -304,6 +322,35 @@ export function chat(
     emit("run", run);
   });
   const id = z.string().uuid();
+  app.post("/api/v1/favorite", async (r) => {
+    const { threadId, star } = z
+      .strictObject({ threadId: id, star: z.boolean() })
+      .parse(r.body);
+    await visible(threadId);
+    if (star) {
+      if (!favorites.has(threadId) && favorites.size >= 200)
+        throw new Problem("本次连接最多收藏 200 个对话");
+      favorites.add(threadId);
+    } else favorites.delete(threadId);
+    emit("favorites", [...favorites]);
+    return {};
+  });
+  app.post("/api/v1/acknowledge", async (r) => {
+    const { receipts } = z
+      .strictObject({ receipts: z.array(z.string().max(64)).max(50) })
+      .parse(r.body);
+    const next = inbox.filter((v) => !receipts.includes(v.receipt));
+    if (next.length !== inbox.length) {
+      inbox = next;
+      emit("inbox", inbox);
+    }
+    return {};
+  });
+  app.post("/api/v1/locate", async (r) => {
+    const { threadId } = z.strictObject({ threadId: id }).parse(r.body);
+    const thread = await visible(threadId);
+    return { cwd: thread.cwd };
+  });
   app.post("/api/v1/answer", async (r) => {
     const a = z
       .strictObject({
