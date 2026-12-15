@@ -28,6 +28,7 @@ type View = {
   search: SearchAddon;
   exit?: number;
   pending: Promise<void>;
+  closing?: boolean;
 };
 
 function Pane({
@@ -108,6 +109,7 @@ export default function ShellPanel({
         pending: Promise.resolve(),
       };
       function enqueue(op: string, params: object) {
+        if (view.closing) return;
         view.pending = view.pending
           .then(async () => {
             if (!signal.aborted && pool.has(id) && view.exit === undefined)
@@ -342,7 +344,7 @@ export default function ShellPanel({
       {tool && active && (
         <form
           key={tool + active.id}
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const name = String(
               new FormData(e.currentTarget).get("value") ?? "",
@@ -351,12 +353,20 @@ export default function ShellPanel({
               if (name) view?.search.findNext(name);
               return;
             }
+            if (view?.closing) return;
+            if (tool === "close" && view) {
+              view.closing = true;
+              await view.pending;
+            }
             action(tool, {
               id: active.id,
               ...(tool === "rename" ? { name } : {}),
             })
               .then(() => edit(undefined))
-              .catch(report);
+              .catch((e) => {
+                if (view) view.closing = false;
+                report(e);
+              });
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape") edit(undefined);

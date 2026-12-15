@@ -1,0 +1,72 @@
+// Isolated HOME, real authenticated BFF. No model requests.
+import { chromium } from "playwright";
+
+import { createServer } from "node:http";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { codexLauncher } from "../apps/bff/compat.mts";
+export async function localBrowser(run) {
+  const root = await mkdtemp(join(tmpdir(), "webui-browser-"));
+  const cwd = join(root, "project"),
+    home = join(root, ".codex");
+  let child, browser;
+  try {
+    await mkdir(cwd);
+    await mkdir(home, { mode: 0o700 });
+    const reserved = createServer().listen(0, "127.0.0.1");
+    await once(reserved, "listening");
+    const env = {
+      HOME: root,
+      CODEX_HOME: home,
+      PATH: process.env.PATH,
+      LANG: "C.UTF-8",
+      CODEX_BIN: await codexLauncher(),
+      PORT: String(reserved.address().port),
+    };
+    reserved.close();
+    await once(reserved, "close");
+    child = spawn(process.execPath, ["apps/bff/main.mts"], {
+      env,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    await once(child.stdout, "data", { signal: AbortSignal.timeout(12000) });
+    const [url, code] = execFileSync(process.execPath, ["apps/bff/open.mts"], {
+      env,
+      encoding: "utf8",
+    })
+      .trim()
+      .split("\n");
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+    const page = await browser.newPage();
+    page.setDefaultTimeout(9000);
+    const l = (s) => page.locator(s);
+
+    try {
+      await page.goto(url);
+      await l("form input").fill(code.split("：")[1]);
+      await l("form button").click();
+      await page.getByTitle("添加项目", { exact: true }).click();
+      await l(".projectForm input").fill(cwd);
+      await l(".projectForm button.solid").click();
+      await page.getByText("确认并添加").click();
+      await l(".projectForm").waitFor({ state: "detached" });
+
+      const click = (title) => page.getByTitle(title, { exact: true }).click();
+      await run({ cwd, page, l, click });
+    } catch (e) {
+      console.log((await l("body").innerText()).slice(-350));
+      throw e;
+    }
+  } finally {
+    await browser?.close();
+    if (child && child.exitCode === null) {
+      child.kill();
+      await once(child, "exit");
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+}
