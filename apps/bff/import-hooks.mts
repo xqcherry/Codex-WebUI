@@ -1,0 +1,511 @@
+import { spawn } from "node:child_process";
+import {
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { configFile, documentOf } from "./config-file.mts";
+import { withHandle } from "./files.mts";
+import { withImportNative } from "./import-native.mts";
+import { Problem, type connectNative } from "./native.mts";
+import { authorized } from "./projects.mts";
+import {
+  absent,
+  handlePath,
+  withProjectDotCodex,
+} from "./project-dot-codex.mts";
+import { hash } from "./runtime.mts";
+
+type Native = Awaited<ReturnType<typeof connectNative>>;
+type Source = "claude-code" | "cursor";
+const target = ".codex/hooks.json";
+const changed = () => new Problem("迁移来源或目标已变化，请重新扫描和预览");
+const invalid = () => new Problem("CLI 未确认可迁移的项目 Hooks");
+const sourcePaths = {
+  "claude-code": {
+    json: [".claude/settings.json", ".claude/settings.local.json"],
+    scripts: ".claude/hooks",
+  },
+  cursor: { json: [".cursor/hooks.json"], scripts: ".cursor/hooks" },
+};
+const event = z.enum([
+  "PreModelRequest",
+  "PostModelRequest",
+  "PreToolUse",
+  "PermissionRequest",
+  "PostToolUse",
+  "PreCompact",
+  "PostCompact",
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "SubagentStart",
+  "SubagentStop",
+  "Stop",
+  "Interrupt",
+]);
+const handler = z
+  .strictObject({
+    type: z.literal("command"),
+    command: z.string().min(1).max(32768),
+    timeout: z.number().int().positive().max(86400).optional(),
+    statusMessage: z.string().max(4096).optional(),
+  })
+  .refine((entry) => !entry.command.includes("\0"));
+const group = z.strictObject({
+  matcher: z.string().max(4096).optional(),
+  hooks: z.array(handler).min(1).max(64),
+});
+const convertedHooks = z.strictObject({
+  hooks: z.partialRecord(event, z.array(group).min(1).max(64)),
+});
+const notice = z.object({
+  items: z
+    .array(
+      z.object({
+        cwd: z.string().nullish(),
+        itemType: z.string(),
+        description: z.string(),
+        details: z
+          .object({
+            hooks: z
+              .array(z.object({ name: event }))
+              .max(14)
+              .default([]),
+          })
+          .nullish(),
+      }),
+    )
+    .max(32),
+});
+type Asset = { path: string; data: Buffer; mode: number };
+type Rule = z.infer<typeof handler>;
+type Group = z.infer<typeof group>;
+type Events = z.infer<typeof convertedHooks>["hooks"];
+
+async function fromProject(
+  cwd: string,
+  path: string,
+  max: number,
+): Promise<Asset | undefined> {
+  return withHandle(cwd, path, "preview", async (fd) => {
+    const st = await fd.stat({ bigint: true });
+    if (st.size > BigInt(max))
+      throw new Problem("Hook 来源文件超过迁移大小限制");
+    const data = Buffer.alloc(Number(st.size));
+    const { bytesRead } = await fd.read(data, 0, data.length, 0);
+    if (
+      bytesRead !== data.length ||
+      st.ctimeNs !== (await fd.stat({ bigint: true })).ctimeNs
+    )
+      throw changed();
+    return { path, data, mode: st.mode & 0o100n ? 0o700 : 0o600 };
+  }).catch((e) => {
+    if (e instanceof Problem && e.message === "文件或目录不存在")
+      return undefined;
+    throw e;
+  });
+}
+async function fromScripts(cwd: string, root: string) {
+  const scripts: Asset[] = [];
+  let count = 0,
+    bytes = 0;
+  async function walk(path: string, depth: number) {
+    if (depth > 8) throw new Problem("Hook 脚本目录层级过深");
+    const entries = await withHandle(cwd, path, "list", (fd) =>
+      readdir(handlePath(fd), { withFileTypes: true }),
+    ).catch((e) => {
+      if (!depth && e instanceof Problem && e.message === "文件或目录不存在")
+        return [];
+      throw e;
+    });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (++count > 128) throw new Problem("Hook 脚本目录超过 128 项");
+      const name = path + "/" + entry.name;
+      if (entry.isDirectory()) await walk(name, depth + 1);
+      else if (entry.isFile()) {
+        const file = await fromProject(cwd, name, 4 * 1024 * 1024);
+        if (!file) throw changed();
+        bytes += file.data.length;
+        if (bytes > 8 * 1024 * 1024)
+          throw new Problem("Hook 脚本合计超过 8 MiB");
+        scripts.push(file);
+      } else throw new Problem("Hook 脚本目录包含链接或特殊文件");
+    }
+  }
+  await walk(root, 0);
+  return scripts;
+}
+async function stageFiles(root: string, assets: Asset[]) {
+  for (const asset of assets) {
+    const file = join(root, asset.path);
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+    await writeFile(file, asset.data, { flag: "wx", mode: asset.mode });
+  }
+}
+function shellQuote(path: string) {
+  return "'" + path.replaceAll("'", "'\\''") + "'";
+}
+
+async function convert(cwd: string, origin: Source) {
+  const layout = sourcePaths[origin];
+  const inputs: Asset[] = [];
+  for (const path of layout.json) {
+    const file = await fromProject(cwd, path, 1024 * 1024);
+    if (file) inputs.push(file);
+  }
+  if (!inputs.length) return null;
+  return withImportNative(origin, async (project, cli) => {
+    await stageFiles(project, inputs);
+    const list = notice.safeParse(await cli.detect());
+    if (!list.success || list.data.items.some((item) => item.cwd !== project))
+      throw invalid();
+    const selected = list.data.items.filter(
+      (item) => item.itemType === "HOOKS",
+    );
+    if (!selected.length) return null;
+    if (selected.length !== 1 || !selected[0].details?.hooks.length)
+      throw invalid();
+    const scripts = await fromScripts(cwd, layout.scripts);
+    await stageFiles(project, scripts);
+    const result = await cli.convert(selected);
+    const report = result.itemTypeResults.find(
+      (item) => item.itemType === "HOOKS",
+    );
+    const reported = report?.successes.map((row) => row.target);
+    if (
+      !report ||
+      report.failures.length ||
+      report.successes.some((row) => row.cwd !== project)
+    )
+      throw invalid();
+    const data = convertedHooks.safeParse(
+      JSON.parse(await readFile(join(project, target), "utf8")),
+    );
+    if (
+      !data.success ||
+      !isDeepStrictEqual(Object.keys(data.data.hooks).sort(), reported?.sort())
+    )
+      throw invalid();
+    const output = await Promise.all(
+      scripts.map(async (file) => {
+        const path = "hooks/" + file.path.slice(layout.scripts.length + 1);
+        const nativePath = join(project, ".codex", path);
+        const bytes = await readFile(nativePath);
+        if (!bytes.equals(file.data)) throw invalid();
+        return { ...file, path };
+      }),
+    );
+    for (const groups of Object.values(data.data.hooks)) {
+      for (const group of groups)
+        for (const rule of group.hooks) {
+          for (const asset of output) {
+            rule.command = rule.command.replaceAll(
+              shellQuote(join(project, ".codex", asset.path)),
+              () => shellQuote(join(cwd, ".codex", asset.path)),
+            );
+          }
+          if (rule.command.includes(project)) throw invalid();
+        }
+    }
+    return {
+      hooks: data.data.hooks,
+      scripts: output,
+      sourcePath: inputs.map((item) => item.path).join(" · "),
+      digest: hash(
+        JSON.stringify(
+          inputs.map(({ path, data }) => [path, hash(data.toString("base64"))]),
+        ),
+      ),
+    };
+  });
+}
+
+async function occupied(cwd: string, scripts: boolean) {
+  return !!(await withProjectDotCodex(cwd, [], false, async (fd) => {
+    for (const name of scripts ? ["hooks.json", "hooks"] : ["hooks.json"]) {
+      if (
+        await lstat(join(handlePath(fd), name)).then(
+          () => true,
+          (e) => {
+            if (absent(e)) return false;
+            throw e;
+          },
+        )
+      )
+        return true;
+    }
+    return false;
+  }));
+}
+export async function scanHooks(cwd: string, source: Source) {
+  const found = await convert(cwd, source);
+  if (!found) return [];
+  const conflict = await occupied(cwd, !!found.scripts.length);
+  return Object.keys(found.hooks).map((name) => ({
+    key: "hook:" + name,
+    kind: "HOOKS" as const,
+    title: name,
+    target,
+    sourcePath: found.sourcePath,
+    conflict,
+  }));
+}
+
+const nativeRow = z.object({
+  key: z.string(),
+  currentHash: z.string(),
+  sourcePath: z.string(),
+  eventName: z.string(),
+  handlerType: z.literal("command"),
+  matcher: z.string().nullish(),
+  command: z.string(),
+  timeoutSec: z.number(),
+  trustStatus: z.string(),
+  source: z.string(),
+  isManaged: z.boolean(),
+});
+async function verify(native: Native, cwd: string, events: Events) {
+  const { data } = await native.call("hooks/list", { cwds: [cwd] });
+  const entry = data?.find((row: any) => row.cwd === cwd);
+  const parsed = z
+    .array(nativeRow)
+    .safeParse(
+      entry?.hooks?.filter((row: any) => row.sourcePath === join(cwd, target)),
+    );
+  if (
+    !parsed.success ||
+    parsed.data.some(
+      (row) =>
+        row.trustStatus !== "untrusted" ||
+        row.isManaged ||
+        row.source !== "project",
+    )
+  )
+    throw invalid();
+  const actual = [...parsed.data];
+  for (const [name, groups] of Object.entries(events))
+    for (const g of groups) {
+      for (const h of g.hooks) {
+        const type = name[0].toLowerCase() + name.slice(1);
+        const i = actual.findIndex(
+          (row) =>
+            row.eventName === type &&
+            (row.matcher ?? "") === (g.matcher ?? "") &&
+            row.command === h.command &&
+            (h.timeout === undefined || h.timeout === row.timeoutSec),
+        );
+        if (i < 0) throw invalid();
+        actual.splice(i, 1);
+      }
+    }
+  if (actual.length) throw invalid();
+}
+async function checkRememberedTrust(native: Native, cwd: string) {
+  const { config } = await native.call("config/read", {
+    cwd,
+    includeLayers: false,
+  });
+  const user = documentOf((await configFile()).original);
+  const file = documentOf((await configFile(cwd)).original);
+  for (const scope of [user, file, config]) {
+    for (const [key, value] of Object.entries(
+      (scope?.hooks as any)?.state ?? {},
+    )) {
+      if (
+        key.startsWith(join(cwd, target) + ":") &&
+        ((value as any)?.trusted_hash || (value as any)?.trusted_content_hash)
+      )
+        throw new Problem("该项目仍有历史 Hook 信任记录，请先撤销再导入");
+    }
+  }
+}
+const move = `import ctypes, os, sys
+rename = ctypes.CDLL(None, use_errno=True).renameat2
+if rename(3, os.fsencode(sys.argv[1]), 3, os.fsencode(sys.argv[2]), 1):
+    raise SystemExit(2 if ctypes.get_errno() == 17 else 1)`;
+async function noReplace(fd: number, from: string, to: string) {
+  const code = await new Promise<number | null>((resolve, reject) => {
+    const child = spawn(
+      "/usr/bin/python3",
+      ["-I", "-S", "-c", move, from, to],
+      {
+        stdio: ["ignore", "ignore", "ignore", fd],
+      },
+    );
+    child.once("error", reject);
+    child.once("exit", resolve);
+  });
+  if (code === 2) throw changed();
+  if (code !== 0) throw new Problem("Hook 脚本无法无覆盖写入");
+}
+async function pristine(root: string, assets: Asset[]) {
+  const expected = new Map(assets.map((f) => [f.path, f]));
+  let count = 0;
+  async function walk(path: string): Promise<boolean> {
+    for (const item of await readdir(join(root, path), {
+      withFileTypes: true,
+    })) {
+      const child = join(path, item.name);
+      if (item.isDirectory()) {
+        if (
+          ![...expected.keys()].some((f) => f.startsWith(child + "/")) ||
+          !(await walk(child))
+        )
+          return false;
+      } else if (item.isFile()) {
+        const asset = expected.get(child);
+        if (!asset || !(await readFile(join(root, child))).equals(asset.data))
+          return false;
+        count++;
+      } else return false;
+    }
+    return true;
+  }
+  return (await walk("hooks")) && count === assets.length;
+}
+export async function prepareHooks(
+  native: Native,
+  cwd: string,
+  source: Source,
+  keys: string[],
+) {
+  const found = await convert(cwd, source);
+  if (!found || (await occupied(cwd, !!found.scripts.length))) throw changed();
+  const hooks: Events = {};
+  for (const key of keys) {
+    const name = event.safeParse(key.slice(5));
+    if (!name.success || !found.hooks[name.data]) throw changed();
+    hooks[name.data] = found.hooks[name.data]!;
+  }
+  const text = JSON.stringify({ hooks }, null, 2) + "\n";
+  const generation = native.state().generation;
+  return {
+    expected: hash(
+      JSON.stringify([
+        cwd,
+        source,
+        generation,
+        found.digest,
+        text,
+        found.scripts.map((f) => [
+          f.path,
+          f.mode,
+          hash(f.data.toString("base64")),
+        ]),
+      ]),
+    ),
+    rows: Object.entries(hooks).map(([name, groups]) => ({
+      key: "hook:" + name,
+      kind: "HOOKS" as const,
+      title: name,
+      target,
+      sourcePath: found.sourcePath,
+      hook: groups.map((group: Group) => ({
+        matcher: group.matcher,
+        count: group.hooks.length,
+      })),
+      files: found.scripts.map(({ path, mode }) => ({
+        path,
+        executable: !!(mode & 0o100),
+      })),
+    })),
+    async apply(beforePublish?: () => void) {
+      if (
+        native.state().generation !== generation ||
+        (await occupied(cwd, !!found.scripts.length))
+      )
+        throw changed();
+      await checkRememberedTrust(native, cwd);
+      if (native.state().generation !== generation) throw changed();
+      await withProjectDotCodex(cwd, [], true, async (fd) => {
+        const root = handlePath(fd),
+          tmp = await mkdtemp(join(root, ".webui-hooks-"));
+        const config = join(root, "hooks.json");
+        let installed = false,
+          copied = false,
+          keep = false;
+        let staged: Awaited<ReturnType<typeof lstat>> | undefined;
+        let directory: Awaited<ReturnType<typeof lstat>> | undefined;
+        try {
+          await stageFiles(tmp, [
+            { path: "hooks.json", mode: 0o600, data: Buffer.from(text) },
+            ...found.scripts,
+          ]);
+          staged = await lstat(join(tmp, "hooks.json"));
+          if (found.scripts.length) directory = await lstat(join(tmp, "hooks"));
+          await authorized(cwd);
+          if (
+            (await realpath(root)) !== join(cwd, ".codex") ||
+            native.state().generation !== generation
+          )
+            throw changed();
+          beforePublish?.();
+          if (directory) {
+            await noReplace(fd.fd, basename(tmp) + "/hooks", "hooks");
+            copied = true;
+          }
+          await link(join(tmp, "hooks.json"), config).catch((e) => {
+            if (e.code === "EEXIST") throw changed();
+            throw e;
+          });
+          installed = true;
+          await fd.sync();
+          if (native.state().generation !== generation) throw changed();
+          await verify(native, cwd, hooks);
+          if (native.state().generation !== generation) throw changed();
+        } catch (error) {
+          try {
+            if (installed && staged) {
+              const now = await lstat(config);
+              if (
+                now.dev !== staged.dev ||
+                now.ino !== staged.ino ||
+                (await readFile(config, "utf8")) !== text
+              )
+                throw changed();
+              await unlink(config);
+            }
+            if (copied && directory) {
+              const now = await lstat(join(root, "hooks"));
+              if (
+                now.dev !== directory.dev ||
+                now.ino !== directory.ino ||
+                !(await pristine(root, found.scripts))
+              )
+                throw changed();
+              await noReplace(fd.fd, "hooks", basename(tmp) + "/hooks");
+              if (!(await pristine(tmp, found.scripts))) {
+                await noReplace(fd.fd, basename(tmp) + "/hooks", "hooks").catch(
+                  () => {
+                    keep = true;
+                  },
+                );
+                throw changed();
+              }
+            }
+            await fd.sync();
+          } catch {
+            throw new Problem(
+              "Hook 回读失败且目标已变化，请检查项目 Hook 文件",
+            );
+          }
+          throw error;
+        } finally {
+          if (!keep) await rm(tmp, { recursive: true, force: true });
+        }
+      });
+      return keys.map((key) => ({ key, target, done: true }));
+    },
+  };
+}

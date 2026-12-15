@@ -20,6 +20,7 @@ const completed = z.object({
           "SUBAGENTS",
           "CONFIG",
           "MCP_SERVER_CONFIG",
+          "HOOKS",
         ]),
         failures: z.array(z.unknown()).max(16),
         successes: z
@@ -33,7 +34,7 @@ const completed = z.object({
           .max(128),
       }),
     )
-    .max(6),
+    .max(7),
 });
 type Source = "claude-code" | "cursor";
 const nativeFault = () => new Problem("隔离 CLI 未确认迁移结果，未写入项目");

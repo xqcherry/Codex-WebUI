@@ -1179,6 +1179,45 @@ export const english: Readonly<Record<string, string>> = {
   "MCP 服务配置": "MCP server settings",
   项目与全局指令: "Project & global instructions",
   "Hooks 与扩展": "Hooks & extensions",
+  "打开 Hooks 与扩展": "Open Hooks & extensions",
+  "项目 Hook": "Project Hook",
+  命令数: "Commands",
+  "导入不会信任或运行 Hook。": "Importing does not trust or run hooks.",
+  "已验证导入的 Hook 仍未信任。在 Hooks 页面核对命令后，可单独授予信任。":
+    "The imported hooks are verified as untrusted. Review commands in Hooks before granting trust.",
+  "项目 Hooks 清单未通过校验，其他项目迁移仍可继续":
+    "Project hooks could not be verified. Other project imports can continue.",
+  核对并信任: "Review and trust",
+  撤销信任: "Revoke trust",
+  确认信任: "Confirm trust",
+  确认撤销信任: "Confirm revocation",
+  "。信任当前 Hook 定义后，CLI 可在匹配事件执行这条命令；命令引用的本地脚本也可能自行变化。":
+    ". Trusting this hook definition lets the CLI run the command on matching events. Referenced scripts can change independently.",
+  "。撤销此 Hook 的信任记录，不更改启停状态。":
+    ". Revokes trust without changing whether this hook is enabled.",
+  "此 Hook 的信任状态由来源管理或不支持修改":
+    "Trust for this hook is managed or cannot be edited",
+  "用户配置中没有可撤销的 Hook 信任记录":
+    "There is no user trust record to revoke",
+  "未找到可无损更新的 Hook 信任记录":
+    "The hook trust record cannot be updated without rewriting unrelated configuration",
+  "请等项目任务结束后再更改 Hook 信任":
+    "Wait for project tasks to finish before changing hook trust",
+  "Hook 来源文件超过迁移大小限制": "Hook source exceeds the import size limit",
+  "CLI 未确认可迁移的项目 Hooks":
+    "The CLI did not verify any importable project hooks",
+  "Hook 脚本目录层级过深": "Hook script nesting exceeds the import limit",
+  "Hook 脚本目录超过 128 项":
+    "Hook script directory exceeds the 128-entry limit",
+  "Hook 脚本合计超过 8 MiB": "Hook scripts exceed the combined 8 MiB limit",
+  "Hook 脚本目录包含链接或特殊文件":
+    "Hook script directory contains links or special files",
+  "该项目仍有历史 Hook 信任记录，请先撤销再导入":
+    "Revoke this project's existing hook trust records before importing",
+  "Hook 脚本无法无覆盖写入":
+    "Hook scripts could not be written without overwriting existing files",
+  "Hook 回读失败且目标已变化，请检查项目 Hook 文件":
+    "Hook verification failed and the destination changed. Check the project hook files.",
   "CLI 版本与更新": "CLI version & updates",
   开发环境: "Development environments",
   请先添加项目: "Add a project first",

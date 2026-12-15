@@ -338,9 +338,19 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         : instructions(a);
     },
   );
-  app.post("/api/v1/extensions", async (r) =>
-    extensions(native, extensionRequest.parse(r.body)),
-  );
+  app.post("/api/v1/extensions", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const a = extensionRequest.parse(r.body);
+    if (a.op !== "trust" || !a.expected) return extensions(native, a);
+    const owner = session(r);
+    return gitWrite(a, () =>
+      extensions(native, a, () => {
+        if (session(r) !== owner) throw new Problem("配对已失效");
+        if (tasks.using(a.cwd))
+          throw new Problem("请等项目任务结束后再更改 Hook 信任");
+      }),
+    );
+  });
   app.post("/api/v1/mcp", async (r) => {
     const a = mcpRequest.parse(r.body);
     return (a.op === "add" || a.op === "toggle") && a.cwd && a.expected

@@ -12,8 +12,18 @@ type Entry = {
   id: string;
   enabled: boolean;
   trust?: string;
+  trustMutable?: boolean;
 };
-type Plan = { item: Entry; key: string; expected: string; path: string };
+type Action = "toggle" | "trust" | "revoke";
+type Plan = {
+  item: Entry;
+  key: string;
+  expected: string;
+  path: string;
+  action: Action;
+  execution?: string;
+  sourcePath?: string;
+};
 const trust: Record<string, string> = {
   trusted: "已信任",
   untrusted: "未信任",
@@ -60,21 +70,22 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
     warn("");
     refresh((n) => n + 1);
   }
-  async function submit(item: Entry) {
+  async function submit(item: Entry, action: Action = "toggle") {
     if (busy) return;
     wait(true);
     warn("");
     notify("");
     try {
       const result = await post("extensions", {
-        op: "toggle",
         cwd,
         id: item.id,
-        enabled: !item.enabled,
+        ...(action === "toggle"
+          ? { op: "toggle", enabled: !item.enabled }
+          : { op: "trust", trusted: action === "trust" }),
         expected: plan?.expected,
       });
       if (!plan) {
-        preview({ ...result, item });
+        preview({ ...result, item, action });
         return;
       }
       preview(undefined);
@@ -96,18 +107,26 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
           <strong>
             {plan.item.label} · {plan.item.detail}
           </strong>
-          <code>{plan.key}</code>
+          <code>{plan.sourcePath ?? plan.key}</code>
+          {plan.execution && <pre>{plan.execution}</pre>}
           <p>
             {tr("更新用户配置")} {plan.path}
-            {tr("。启停操作不改变信任状态，也不会执行 Hook。")}
+            {tr(
+              plan.action === "toggle"
+                ? "。启停操作不改变信任状态，也不会执行 Hook。"
+                : plan.action === "trust"
+                  ? "。信任当前 Hook 定义后，CLI 可在匹配事件执行这条命令；命令引用的本地脚本也可能自行变化。"
+                  : "。撤销此 Hook 的信任记录，不更改启停状态。",
+            )}
           </p>
           <button
             className="solid"
             disabled={busy}
-            onClick={() => submit(plan.item)}
+            onClick={() => submit(plan.item, plan.action)}
           >
-            {tr("确认")}
-            {plan.item.enabled ? tr("停用") : tr("启用")}
+            {plan.action === "toggle"
+              ? tr("确认") + (plan.item.enabled ? tr("停用") : tr("启用"))
+              : tr(plan.action === "trust" ? "确认信任" : "确认撤销信任")}
           </button>
           <button disabled={busy} onClick={() => preview(undefined)}>
             {tr("返回列表")}
@@ -180,6 +199,25 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                                 {item.enabled ? tr("停用") : tr("启用")}
                               </button>
                             )}
+                            {item.trustMutable && item.trust !== "trusted" && (
+                              <button
+                                disabled={busy}
+                                onClick={() => submit(item, "trust")}
+                              >
+                                {tr("核对并信任")}
+                              </button>
+                            )}
+                            {item.trustMutable &&
+                              ["trusted", "modified"].includes(
+                                item.trust ?? "",
+                              ) && (
+                                <button
+                                  disabled={busy}
+                                  onClick={() => submit(item, "revoke")}
+                                >
+                                  {tr("撤销信任")}
+                                </button>
+                              )}
                           </article>
                         ))}
                       </section>

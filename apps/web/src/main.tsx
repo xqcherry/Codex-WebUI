@@ -3958,7 +3958,11 @@ export default function App({
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "项目迁移" && registered && (
-          <ProjectImport key={cwd} cwd={cwd} />
+          <ProjectImport
+            key={cwd}
+            cwd={cwd}
+            openHooks={() => M("Hooks 与扩展")}
+          />
         )}
         {(modal === "生成项目指令" || modal === "预览项目指令") && (
           <InitGuide

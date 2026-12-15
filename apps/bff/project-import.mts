@@ -4,14 +4,12 @@ import {
   lstat,
   mkdir,
   mkdtemp,
-  open,
   readFile,
   readdir,
   realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
-import { constants as fs } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
@@ -28,13 +26,15 @@ import {
   scanSettings,
 } from "./import-settings.mts";
 import { hash } from "./runtime.mts";
+import { withProjectDotCodex } from "./project-dot-codex.mts";
+import { prepareHooks, scanHooks } from "./import-hooks.mts";
 
 const source = z.enum(["claude-code", "cursor"]);
 type Source = z.infer<typeof source>;
 const key = z
   .string()
   .regex(
-    /^(?:instructions|skill:[a-z0-9][a-z0-9-]{0,63}|(?:command|agent):[a-f0-9]{64}|config|mcp:[a-zA-Z0-9_-]{1,80})$/,
+    /^(?:instructions|skill:[a-z0-9][a-z0-9-]{0,63}|(?:command|agent):[a-f0-9]{64}|config|mcp:[a-zA-Z0-9_-]{1,80}|hook:[A-Z][a-zA-Z]{1,32})$/,
   );
 const scope = { cwd: z.string().min(1).max(4096), source };
 const selection = { ...scope, keys: z.array(key).min(1).max(8) };
@@ -122,55 +122,9 @@ type Extra = Pick<Candidate, "key" | "sourcePath"> & {
 };
 type Worker = Parameters<Parameters<typeof withImportNative>[1]>[1];
 
-// Restrict .codex access to this fixed subtree. The generic project file
-// browser must continue to reject .codex, including its config and credentials.
-async function withAgentDirectory<T>(
-  cwd: string,
-  create: boolean,
-  fn: (fd: FileHandle) => Promise<T>,
-) {
-  return withHandle(cwd, "", "list", async (root) => {
-    const handles: FileHandle[] = [];
-    let fd = root;
-    let resolved = cwd;
-    const device = (await root.stat()).dev;
-    try {
-      for (const component of [".codex", "agents"]) {
-        const path = join(fdPath(fd), component);
-        resolved = join(resolved, component);
-        if (create)
-          await mkdir(path, { mode: 0o700 }).catch((e) => {
-            if (e.code !== "EEXIST") throw e;
-          });
-        const next = await open(
-          path,
-          fs.O_RDONLY | fs.O_DIRECTORY | fs.O_NOFOLLOW,
-        ).catch((e) => {
-          if (absent(e) && !create) return undefined;
-          throw new Problem("子代理目标目录路径或权限异常");
-        });
-        if (!next) return undefined;
-        handles.push(next);
-        const st = await next.stat();
-        if (
-          st.dev !== device ||
-          st.uid !== process.getuid?.() ||
-          st.mode & 0o002 ||
-          (await realpath(fdPath(next))) !== resolved
-        )
-          throw new Problem("子代理目标目录路径或权限异常");
-        fd = next;
-      }
-      return await fn(fd);
-    } finally {
-      await Promise.all(handles.map((handle) => handle.close()));
-    }
-  });
-}
-
 async function destinationExists(cwd: string, row: Candidate) {
   if (row.kind !== "SUBAGENTS") return exists(cwd, row.target);
-  return !!(await withAgentDirectory(cwd, false, (fd) =>
+  return !!(await withProjectDotCodex(cwd, ["agents"], false, (fd) =>
     lstat(join(fdPath(fd), basename(row.target))).then(
       () => true,
       (e) => {
@@ -616,7 +570,7 @@ async function publishSkill(cwd: string, result: Prepared) {
 }
 
 async function publishAgent(cwd: string, result: Prepared) {
-  await withAgentDirectory(cwd, true, async (fd) => {
+  await withProjectDotCodex(cwd, ["agents"], true, async (fd) => {
     const base = fdPath(fd);
     const asset = result.output[0];
     const tmp = await mkdtemp(join(base, ".webui-import-"));
@@ -645,20 +599,22 @@ export async function projectImport(
   const cwd = await authorized(a.cwd);
   if (a.op === "scan") {
     const files = await scan(cwd, a.source);
-    try {
-      return {
-        rows: [...files.rows, ...(await scanSettings(native, cwd, a.source))],
-      };
-    } catch {
+    const notices: string[] = [];
+    const settings = await scanSettings(native, cwd, a.source).catch(() => {
       // Invalid/sealed project settings do not hide independent file imports.
-      return {
-        rows: files.rows,
-        notice: "项目设置或 MCP 清单未通过校验，其他项目迁移仍可继续",
-      };
-    }
+      notices.push("项目设置或 MCP 清单未通过校验，其他项目迁移仍可继续");
+      return [];
+    });
+    const hooks = await scanHooks(cwd, a.source).catch(() => {
+      notices.push("项目 Hooks 清单未通过校验，其他项目迁移仍可继续");
+      return [];
+    });
+    return { rows: [...files.rows, ...settings, ...hooks], notices };
   }
   if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
-  const fileKeys = a.keys.filter((k) => !isSettingsKey(k));
+  const fileKeys = a.keys.filter(
+    (k) => !isSettingsKey(k) && !k.startsWith("hook:"),
+  );
   const settingsKeys = a.keys.filter(isSettingsKey).sort();
   const plan = fileKeys.length
     ? await prepare(cwd, a.source, fileKeys)
@@ -666,7 +622,13 @@ export async function projectImport(
   const settings = settingsKeys.length
     ? await prepareSettings(native, cwd, a.source, settingsKeys)
     : undefined;
-  const expected = hash(JSON.stringify([plan?.expected, settings?.expected]));
+  const hookKeys = a.keys.filter((k) => k.startsWith("hook:")).sort();
+  const hooks = hookKeys.length
+    ? await prepareHooks(native, cwd, a.source, hookKeys)
+    : undefined;
+  const expected = hash(
+    JSON.stringify([plan?.expected, settings?.expected, hooks?.expected]),
+  );
   if (a.op === "preview")
     return {
       expected,
@@ -685,6 +647,7 @@ export async function projectImport(
           })),
         })),
         ...(settings?.rows ?? []),
+        ...(hooks?.rows ?? []),
       ],
     };
   if (a.expected !== expected) throw changed();
@@ -699,6 +662,21 @@ export async function projectImport(
       error?: string;
     }[] = [];
     if (settings) rows.push(...(await settings.apply()));
+    if (hooks) {
+      try {
+        beforePublish?.();
+        rows.push(...(await hooks.apply(beforePublish)));
+      } catch (e) {
+        rows.push(
+          ...hookKeys.map((key) => ({
+            key,
+            target: ".codex/hooks.json",
+            done: false,
+            error: e instanceof Problem ? e.message : "迁移文件写入失败",
+          })),
+        );
+      }
+    }
     for (const result of plan?.ready ?? []) {
       try {
         if (result.row.key === "instructions") {

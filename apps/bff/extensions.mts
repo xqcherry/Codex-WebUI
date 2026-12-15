@@ -4,12 +4,20 @@ import { configFile, exclusiveConfig, documentOf } from "./config-file.mts";
 import { hash, home } from "./runtime.mts";
 import { authorized } from "./projects.mts";
 import { Problem, type connectNative } from "./native.mts";
+import { join } from "node:path";
 
 const cwd = z.string().min(1).optional(),
   token = z.string().length(64);
 export const extensionRequest = z.discriminatedUnion("op", [
   z.strictObject({ cwd, op: z.literal("read") }),
   z.strictObject({ cwd, op: z.literal("detail"), id: token }),
+  z.strictObject({
+    cwd: z.string().min(1),
+    op: z.literal("trust"),
+    id: token,
+    expected: token.optional(),
+    trusted: z.boolean(),
+  }),
   z.strictObject({
     cwd,
     op: z.literal("toggle"),
@@ -29,6 +37,9 @@ type Item = {
   enabled: boolean;
   managed: boolean;
   trust?: string;
+  currentHash?: string;
+  sourcePath?: string;
+  trustMutable?: boolean;
   execution?: string;
 };
 const hook = z.object({
@@ -41,6 +52,7 @@ const hook = z.object({
   matcher: z.string().nullish(),
   timeoutSec: z.number().optional(),
   source: z.string(),
+  sourcePath: z.string().optional(),
   enabled: z.boolean(),
   currentHash: z.string(),
   isManaged: z.boolean(),
@@ -86,6 +98,12 @@ async function inventory(native: Native, path: string) {
         enabled: item.enabled,
         managed: item.isManaged || !["user", "project"].includes(item.source),
         trust: item.trustStatus,
+        currentHash: item.currentHash,
+        sourcePath: item.sourcePath,
+        trustMutable:
+          !item.isManaged &&
+          item.source === "project" &&
+          item.sourcePath === join(path, ".codex/hooks.json"),
       });
     }
   }
@@ -164,21 +182,138 @@ function toggle(original: string | null, item: Item, enabled: boolean) {
     throw new Problem("扩展配置无法无损更新");
   return next;
 }
+
+function changeTrust(original: string | null, item: Item, trusted: boolean) {
+  const key = item.key;
+  const digest = item.currentHash;
+  if (
+    !item.trustMutable ||
+    !item.sourcePath ||
+    !key.startsWith(item.sourcePath + ":") ||
+    /[\x00-\x1f\x7f]/.test(key) ||
+    !digest ||
+    !/^sha256:[a-f0-9]{64}$/.test(digest)
+  )
+    throw new Problem("此 Hook 的信任状态由来源管理或不支持修改");
+  const doc = documentOf(original);
+  let table = doc;
+  for (const part of ["hooks", "state", key]) {
+    if (!Object.hasOwn(table, part)) table[part] = {};
+    const child = table[part];
+    if (!child || typeof child !== "object" || Array.isArray(child))
+      throw new Problem("配置结构不受支持");
+    table = child as typeof doc;
+  }
+  const hadHash = Object.hasOwn(table, "trusted_hash");
+  if (!trusted && !hadHash)
+    throw new Problem("用户配置中没有可撤销的 Hook 信任记录");
+  const text = original ?? "";
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.split(eol);
+  const header = "[hooks.state." + JSON.stringify(key) + "]";
+  const single = "[hooks.state.'" + key + "']";
+  const keyHeader = (line: string, value: string) =>
+    line.trimStart().startsWith(value) &&
+    /^(?:\s*#.*|\s*)$/.test(line.trimStart().slice(value.length));
+  const index = lines.findIndex(
+    (line) =>
+      keyHeader(line, header) ||
+      (!key.includes("'") && keyHeader(line, single)),
+  );
+  const value = "trusted_hash = " + JSON.stringify(digest);
+  if (hadHash) {
+    const assignment =
+      /^(\s*(?:trusted_hash|"trusted_hash"|'trusted_hash')\s*=\s*)(?:"[a-z0-9:]+"|'[a-z0-9:]+')(\s*(?:#.*)?)$/;
+    let line = index + 1;
+    while (index >= 0 && line < lines.length && !/^\s*\[/.test(lines[line])) {
+      if (assignment.test(lines[line])) break;
+      line++;
+    }
+    const hit = index < 0 ? null : assignment.exec(lines[line] ?? "");
+    if (!hit) throw new Problem("未找到可无损更新的 Hook 信任记录");
+    if (trusted) lines[line] = hit[1] + JSON.stringify(digest) + hit[2];
+    else lines[line] = hit[2].trimStart();
+  } else if (index < 0) lines.push(header, value, "");
+  else lines.splice(index + 1, 0, value);
+  if (trusted) table.trusted_hash = digest;
+  else delete table.trusted_hash;
+  const next = lines.join(eol);
+  if (
+    Buffer.byteLength(next) > 1048576 ||
+    !isDeepStrictEqual(structuredClone(doc), structuredClone(documentOf(next)))
+  )
+    throw new Problem("扩展配置无法无损更新");
+  return next;
+}
+
 export async function extensions(
   native: Native,
   a: z.infer<typeof extensionRequest>,
+  beforeCommit?: () => void,
 ) {
   const path = a.cwd ? await authorized(a.cwd) : home;
   const { entries, errors } = await inventory(native, path);
   if (a.op === "read")
     return {
-      entries: entries.map(({ key, execution, ...item }) => item),
+      entries: entries.map(
+        ({ key, execution, sourcePath, currentHash, ...item }) => item,
+      ),
       errors,
     };
   const item = entries.find((i) => i.id === a.id);
   if (a.op === "detail") {
     if (!item || item.kind !== "hook") throw new Problem("Hook 已变化，请刷新");
     return { execution: item.execution };
+  }
+  if (a.op === "trust") {
+    const generation = native.state().generation;
+    if (
+      !item ||
+      !item.trustMutable ||
+      !["trusted", "untrusted", "modified"].includes(item.trust ?? "") ||
+      (a.trusted && item.trust === "trusted")
+    )
+      throw new Problem("Hook 已变化，请刷新");
+    const f = await configFile();
+    const next = changeTrust(f.original, item, a.trusted);
+    const expected = hash(
+      JSON.stringify([generation, f.version, item, a.trusted, next]),
+    );
+    if (!a.expected)
+      return {
+        expected,
+        label: item.label,
+        key: item.key,
+        path: f.path,
+        execution: item.execution,
+        sourcePath: item.sourcePath,
+      };
+    if (expected !== a.expected)
+      throw new Problem("扩展或配置已变化，请重新核对");
+    return exclusiveConfig(async () => {
+      const actual = (await inventory(native, path)).entries.find(
+        (i) => i.id === a.id,
+      );
+      if (
+        !isDeepStrictEqual(item, actual) ||
+        native.state().generation !== generation
+      )
+        throw new Problem("Hook 已变化，请刷新");
+      beforeCommit?.();
+      await f.commit(next, async () => {
+        const row = (await inventory(native, path)).entries.find(
+          (i) => i.id === a.id,
+        );
+        if (
+          native.state().generation !== generation ||
+          !row?.trustMutable ||
+          row.trust !== (a.trusted ? "trusted" : "untrusted") ||
+          row.enabled !== item.enabled
+        )
+          throw new Error();
+      });
+      return { done: true };
+    });
   }
   if (!item || item.managed || item.enabled === a.enabled)
     throw new Problem("条目已变化或由策略管理，请刷新");

@@ -11,6 +11,7 @@ type Row = {
     | "COMMANDS"
     | "SUBAGENTS"
     | "CONFIG"
+    | "HOOKS"
     | "MCP_SERVER_CONFIG";
   sourcePath: string;
   target: string;
@@ -24,6 +25,7 @@ type Preview = {
     Omit<Row, "conflict"> & {
       markdown?: string;
       sandbox?: string;
+      hook?: { matcher?: string; count: number }[];
       files?: { path: string; executable: boolean }[];
       setting?: {
         fields: { path: string; value?: string }[];
@@ -39,7 +41,13 @@ type Preview = {
 };
 type Outcome = { key: string; target: string; done: boolean; error?: string };
 
-export function ProjectImport({ cwd }: { cwd: string }) {
+export function ProjectImport({
+  cwd,
+  openHooks,
+}: {
+  cwd: string;
+  openHooks: () => void;
+}) {
   const { t: tr } = useLocale();
   const [source, changeSource] = useState<Source>("claude-code");
   const [rows, show] = useState<Row[]>();
@@ -48,11 +56,12 @@ export function ProjectImport({ cwd }: { cwd: string }) {
   const [outcome, finish] = useState<Outcome[]>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
-  const [notice, announce] = useState("");
+  const [notices, announce] = useState<string[]>([]);
   const label = (row: Pick<Row, "key" | "kind" | "title" | "sourcePath">) => {
     if (row.kind === "AGENTS_MD") return tr("项目指令");
     if (row.kind === "SKILLS") return row.key.slice(6);
     if (row.kind === "CONFIG") return tr("项目设置");
+    if (row.kind === "HOOKS") return tr("项目 Hook") + " · " + row.title;
     if (row.kind === "MCP_SERVER_CONFIG")
       return tr("MCP 服务") + " · " + row.title;
     return (
@@ -65,7 +74,6 @@ export function ProjectImport({ cwd }: { cwd: string }) {
   function clear() {
     stage(undefined);
     finish(undefined);
-    announce("");
     fail("");
   }
   async function request(op: "scan" | "preview" | "apply") {
@@ -78,10 +86,10 @@ export function ProjectImport({ cwd }: { cwd: string }) {
         finish(undefined);
         choose([]);
         show(undefined);
-        announce("");
+        announce([]);
         const result = await post("project-import", { op, cwd, source });
         show(result.rows);
-        announce(result.notice ?? "");
+        announce(result.notices ?? []);
       } else if (op === "preview") {
         stage(undefined);
         stage(await post("project-import", { op, cwd, source, keys: chosen }));
@@ -127,6 +135,7 @@ export function ProjectImport({ cwd }: { cwd: string }) {
               changeSource(e.target.value as Source);
               show(undefined);
               choose([]);
+              announce([]);
               clear();
             }}
           >
@@ -138,8 +147,12 @@ export function ProjectImport({ cwd }: { cwd: string }) {
           {tr("扫描迁移项")}
         </button>
       </div>
-      {notice && <p role="status">{tr(notice)}</p>}
-      {rows?.length === 0 && !notice && (
+      {notices.map((notice) => (
+        <p key={notice} role="status">
+          {tr(notice)}
+        </p>
+      ))}
+      {rows?.length === 0 && !notices.length && (
         <p role="status">{tr("当前项目没有可识别的迁移来源。")}</p>
       )}
       {!!rows?.length && !outcome && (
@@ -210,6 +223,23 @@ export function ProjectImport({ cwd }: { cwd: string }) {
                 </p>
               )}
               {row.markdown !== undefined && <pre>{row.markdown}</pre>}
+              {row.hook && (
+                <>
+                  <p>{tr("导入不会信任或运行 Hook。")}</p>
+                  <ul>
+                    {row.hook.map(({ matcher, count }, index) => (
+                      <li key={index}>
+                        {matcher && (
+                          <>
+                            <code>{matcher}</code> ·{" "}
+                          </>
+                        )}
+                        {tr("命令数")}：{count}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {row.setting && (
                 <>
                   <ul>
@@ -245,7 +275,7 @@ export function ProjectImport({ cwd }: { cwd: string }) {
                   )}
                 </>
               )}
-              {row.files && row.files.length > 1 && (
+              {row.files && row.files.length > (row.hook ? 0 : 1) && (
                 <ul>
                   {row.files.map((file) => (
                     <li key={file.path}>
@@ -284,6 +314,16 @@ export function ProjectImport({ cwd }: { cwd: string }) {
               </p>
             );
           })}
+          {outcome.some((row) => row.done && row.key.startsWith("hook:")) && (
+            <>
+              <p>
+                {tr(
+                  "已验证导入的 Hook 仍未信任。在 Hooks 页面核对命令后，可单独授予信任。",
+                )}
+              </p>
+              <button onClick={openHooks}>{tr("打开 Hooks 与扩展")}</button>
+            </>
+          )}
         </section>
       )}
       {busy && <p role="status">{tr("正在核对迁移项…")}</p>}
