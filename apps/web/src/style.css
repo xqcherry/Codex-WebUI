@@ -1914,3 +1914,35 @@ textarea.file-editor {
 .commit-panel small {
   display: block;
 }
+.git-actions {
+  padding: 4px 10px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.git-actions fieldset,
+.git-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border: none;
+  margin: 0;
+  padding: 4px 0;
+  flex-wrap: wrap;
+}
+.git-actions input {
+  flex: 1;
+  min-width: 100px;
+}
+.git-actions code {
+  white-space: pre-wrap;
+  user-select: all;
+}
+.git-actions small {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.git-actions [role="alert"] {
+  color: light-dark(#aa3422, #ffb3a4);
+}
