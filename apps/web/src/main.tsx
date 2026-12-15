@@ -1,3 +1,4 @@
+import { Login } from "./login";
 import { Worktrees } from "./worktrees";
 import {
   ModelPicker,
@@ -598,6 +599,7 @@ function App({
     window.addEventListener("focus", reload);
     let generation = 0;
     const stop = listen((type, p) => {
+      if (type === "account") capabilities();
       if (type === "projects") post("projects").then(P).catch(fail);
       if (type === "state") {
         connection(p);
@@ -1064,7 +1066,7 @@ function App({
   const defaults = useModelDefaults(
     registered ? cwd : "",
     status.generation,
-    modal === "模型与推理强度",
+    modal === "模型与推理强度" || modal === "设置",
   );
   function showMenu(
     trigger: HTMLElement,
@@ -1872,9 +1874,9 @@ function App({
                   </button>
                 )}
               {account.loginRequired && (
-                <small>
-                  请在本机终端运行 codex login，登录后刷新。历史仍可查看。
-                </small>
+                <button onClick={() => M("设置")}>
+                  登录 Codex · 历史仍可查看
+                </button>
               )}
               <div
                 className="editor"
@@ -2354,14 +2356,26 @@ function App({
         )}
         {modal === "设置" && (
           <>
-            <Appearance
-              theme={theme}
-              setTheme={setTheme}
-              compact={compact}
-              toggle={toggleDensity}
-              focus={toggleFocus}
-              help={() => M("快捷键")}
-            />
+            <div className="settingIndex" role="group" aria-label="设置分类">
+              {["账号与模型", "外观与通知", "本机诊断", "授权项目"].map(
+                (title, index) => (
+                  <button
+                    key={title}
+                    onClick={() => {
+                      const el = document.getElementById("settings-" + index);
+                      if (el instanceof HTMLDetailsElement) el.open = true;
+                      el?.focus({ preventScroll: true });
+                      el?.scrollIntoView({ block: "start" });
+                    }}
+                  >
+                    {title}
+                  </button>
+                ),
+              )}
+            </div>
+            <strong id="settings-0" tabIndex={-1}>
+              账号与模型
+            </strong>
             <section className="account-settings">
               <p>
                 Codex CLI ·{" "}
@@ -2369,9 +2383,18 @@ function App({
                   (account.unavailable
                     ? "状态暂不可用"
                     : account.loginRequired
-                      ? "请在终端登录"
+                      ? "未登录"
                       : "本地提供商")}{" "}
                 {account.plan}
+              </p>
+              {account.loginRequired && <Login refresh={K} />}
+              <p className="effectiveModel">
+                {registered ? "当前项目" : "全局"} · 提供商{" "}
+                {defaults?.provider || "CLI 默认"} · 模型{" "}
+                {defaults?.model ||
+                  models.find((m) => m.default)?.label ||
+                  "CLI 默认"}{" "}
+                · 推理 {defaults?.effort || "默认"}
               </p>
               {!models.length && (
                 <p>模型目录暂不可用。发送时将沿用 CLI 配置。</p>
@@ -2385,6 +2408,17 @@ function App({
               <SlidersHorizontal />
               模型与推理强度<small>{models.length} 个模型</small>
             </button>
+            <strong id="settings-1" tabIndex={-1}>
+              外观与通知
+            </strong>
+            <Appearance
+              theme={theme}
+              setTheme={setTheme}
+              compact={compact}
+              toggle={toggleDensity}
+              focus={toggleFocus}
+              help={() => M("快捷键")}
+            />
             <DesktopSettings />
             <button
               className="logout"
@@ -2393,7 +2427,7 @@ function App({
               <Lock />
               锁定并断开
             </button>{" "}
-            <details className="settings-group">
+            <details id="settings-2" tabIndex={-1} className="settings-group">
               <summary>
                 本机诊断
                 {profile.widePermissions && (
@@ -2436,7 +2470,7 @@ function App({
                 · 最近异常 {status.failure || "无"}
               </p>
             </details>
-            <details className="settings-group">
+            <details id="settings-3" tabIndex={-1} className="settings-group">
               <summary>
                 已授权项目 · {projects.length}
                 <ChevronDown />

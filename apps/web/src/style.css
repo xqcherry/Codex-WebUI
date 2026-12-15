@@ -2042,3 +2042,26 @@ header .treeToggle {
   width: 100%;
   min-width: 0;
 }
+.settingIndex {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.settingIndex button {
+  font-size: var(--nav-size);
+  border: 1px solid var(--line);
+}
+.loginFlow,
+.effectiveModel {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.loginFlow a {
+  color: inherit;
+  text-decoration: underline;
+}
+dialog [id^="settings-"] {
+  scroll-margin-top: 55px;
+  display: block;
+}
