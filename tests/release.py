@@ -12,6 +12,31 @@ def require(ok, reason):
         raise SystemExit(reason)
 
 
+def check_desktop(root):
+    launcher = root / 'deploy/desktop.py'
+    shortcut = root / 'Codex Web UI'
+    require(shortcut.is_symlink() and shortcut.readlink() == Path('deploy/desktop.py'),
+            'desktop shortcut mismatch')
+    require(launcher.is_file() and not launcher.is_symlink()
+            and launcher.stat().st_mode & 0o100
+            and launcher.read_bytes().startswith(b'#!/usr/bin/python3 -I\n'),
+            'launcher missing or not executable')
+    for name in ('START.md', 'README.md', 'apps/web/dist/index.html',
+                 'apps/web/dist/local.svg', 'apps/bff/main.mts', 'apps/bff/open.mts',
+                 'deploy/service.mjs', 'deploy/codex-webui.service.in',
+                 'node_modules/node-pty/build/Release/pty.node'):
+        require((root / name).is_file(), 'missing desktop dependency: ' + name)
+
+    for doc in (root / 'README.md', root / 'START.md', *(root / 'docs').rglob('*.md')):
+        for link in re.findall(r'\]\(([^)]+)\)', doc.read_text()):
+            target = link.split('#', 1)[0]
+            if not target or target.startswith(('https://', 'http://')):
+                continue
+            dest = (doc.parent / target).resolve()
+            require(dest.is_relative_to(root) and dest.is_file(),
+                    f'broken local link in {doc.relative_to(root)}: {link}')
+
+
 def audit(archive, root):
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     require(Path(str(archive) + '.sha256').read_text() == f'{digest}  {archive.name}\n',
@@ -21,6 +46,9 @@ def audit(archive, root):
     require(root.name == f'codex-webui-{version}-linux-x64', 'version mismatch')
     require((root / 'BUILD.txt').read_text().splitlines()[0] == 'Version: ' + version,
             'BUILD.txt version mismatch')
+    desktop = int(version.split('.')[0]) >= 2
+    if desktop:
+        check_desktop(root)
     files = {}
     for line in (root / 'SHA256SUMS').read_text().splitlines():
         match = re.fullmatch(r'([0-9a-f]{64})  \./(.+)', line)
@@ -38,6 +66,9 @@ def audit(archive, root):
             seen.add(name)
             path = root / relative
             require(path.resolve(strict=True).is_relative_to(root), 'external link: ' + name)
+            if desktop and name == 'deploy/desktop.py':
+                require(entry.isfile() and entry.mode & 0o100,
+                        'launcher not executable in archive')
             if entry.issym():
                 require(path.is_symlink() and not Path(entry.linkname).is_absolute()
                         and str(path.readlink()) == entry.linkname, 'invalid link: ' + name)
