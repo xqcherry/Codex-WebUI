@@ -21,7 +21,8 @@ test("registered file tree and isolated Git views", async (t) => {
   await mkdir(process.env.CODEX_HOME, { mode: 0o700 });
   await mkdir(cwd);
   const { git } = await import("../apps/bff/git.mts");
-  const { browse, findFiles } = await import("../apps/bff/files.mts");
+  const { browse, findFiles, editFile, editRequest } =
+    await import("../apps/bff/files.mts");
   const { change, resolveProject, projects } =
     await import("../apps/bff/projects.mts");
   const preview = (path) => browse({ cwd, path, mode: "preview" });
@@ -55,6 +56,41 @@ test("registered file tree and isolated Git views", async (t) => {
   ]);
   for (const query of [".env", "link", ".git/"])
     assert.deepEqual((await findFiles({ cwd, query })).matches, []);
+  await t.test(
+    "versioned edits protect outside paths, existing destinations and external changes",
+    async () => {
+      const edit = (op, path, options = {}) =>
+        editFile(editRequest.parse({ cwd, path, op, ...options }));
+      const path = "new.txt";
+      await edit("create", path);
+      const { version } = await preview(path);
+      await assert.rejects(edit("create", path), /已存在/);
+      await assert.rejects(edit("create", "../escape"), /受保护/);
+      await assert.rejects(edit("create", ".env"), /受保护/);
+      await symlink(dir, join(cwd, "outside"));
+      await assert.rejects(edit("create", "outside/new"), /链接/);
+      await edit("save", path, { version, text: "中文\n" });
+      await assert.rejects(edit("delete", path, { version }), /版本/);
+      const saved = await preview(path);
+      await assert.rejects(
+        edit("move", path, { version: saved.version, to: name }),
+        /已存在/,
+      );
+      assert.equal((await preview(name)).text, "work\n");
+      await write(path, "external");
+      await assert.rejects(
+        edit("save", path, { version: saved.version, text: "mine" }),
+        /版本/,
+      );
+      const to = "src/moved.txt";
+      await edit("move", path, { version: (await preview(path)).version, to });
+      assert.equal((await preview(to)).text, "external");
+      await assert.rejects(preview(path));
+      await edit("delete", to, { version: (await preview(to)).version });
+      await assert.rejects(preview(to));
+      await rm(join(cwd, "outside"));
+    },
+  );
   await assert.rejects(patch(".env.local"), /受保护/);
   assert.equal((await patch("binary")).binary, true);
   for (const [input, expected] of [

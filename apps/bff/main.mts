@@ -48,8 +48,14 @@ const tasks = active
 async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { settings } = await import("./settings.mts");
   const { git, gitRequest } = await import("./git.mts");
-  const { browse, fileRequest, findFiles, searchRequest } =
-    await import("./files.mts");
+  const {
+    browse,
+    fileRequest,
+    findFiles,
+    searchRequest,
+    editFile,
+    editRequest,
+  } = await import("./files.mts");
   const { projects, resolveProject, change } = await import("./projects.mts");
   const { chat } = await import("./chat.mts");
   const { terminals } = await import("./terminal.mts");
@@ -158,6 +164,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   });
   app.post("/api/v1/models", async () => catalog(native));
   app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body)));
+  app.post("/api/v1/files/edit", { bodyLimit: 7 * 1024 * 1024 }, async (r) =>
+    editFile(editRequest.parse(r.body)),
+  );
   app.post("/api/v1/files/search", async (r, reply) =>
     findFiles(searchRequest.parse(r.body), () => reply.raw.destroyed),
   );

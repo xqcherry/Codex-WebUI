@@ -1,5 +1,14 @@
 import { constants as f } from "node:fs";
-import { open, readdir, lstat, type FileHandle } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  link,
+  rename,
+  unlink,
+  open,
+  readdir,
+  lstat,
+  type FileHandle,
+} from "node:fs/promises";
 import { authorized } from "./projects.mts";
 import { Problem } from "./native.mts";
 import { z } from "zod";
@@ -26,7 +35,13 @@ export const fileRequest = z.strictObject({
   path: z.string().max(4096),
   mode: z.enum(["list", "preview"]),
 });
-export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
+const limit = 1024 * 1024;
+async function withHandle<T>(
+  cwd: string,
+  path: string,
+  mode: "preview" | "list",
+  fn: (handle: FileHandle) => Promise<T>,
+) {
   const names = parts(path);
   const flags = f.O_RDONLY | f.O_NOFOLLOW | f.O_NONBLOCK;
   const stack: FileHandle[] = [];
@@ -54,6 +69,14 @@ export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
       if (checked.ino !== st.ino || checked.dev !== st.dev)
         throw new Problem("文件已改变");
     }
+    return await fn(handle);
+  } finally {
+    await Promise.all(stack.map((h) => h.close()));
+  }
+}
+
+export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
+  return withHandle(cwd, path, mode, async (handle) => {
     if (mode === "list") {
       const entries = (
         await readdir("/proc/self/fd/" + handle.fd, { withFileTypes: true })
@@ -69,10 +92,29 @@ export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
         ),
       };
     }
-    if (!names.length) throw new Problem("请选择文件");
-    const limit = 1024 * 1024;
+    if (!path) throw new Problem("请选择文件");
+
     const data = Buffer.alloc(limit + 1);
-    const { bytesRead } = await handle.read(data);
+    const before = await handle.stat({ bigint: true });
+    let bytesRead = 0;
+    while (bytesRead < data.length) {
+      const n = await handle.read(
+        data,
+        bytesRead,
+        data.length - bytesRead,
+        bytesRead,
+      );
+      if (!n.bytesRead) break;
+      bytesRead += n.bytesRead;
+    }
+    const after = await handle.stat({ bigint: true });
+    if (
+      before.ctimeNs !== after.ctimeNs ||
+      before.size !== after.size ||
+      BigInt(bytesRead) !==
+        (after.size > BigInt(data.length) ? BigInt(data.length) : after.size)
+    )
+      throw new Problem("读取期间文件发生变化，请刷新");
     const bytes = data.subarray(0, Math.min(limit, bytesRead));
     if (bytes.includes(0)) return { binary: true };
     try {
@@ -81,13 +123,19 @@ export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
           stream: bytesRead > limit,
         }),
         truncated: bytesRead > limit,
+        version:
+          bytesRead > limit
+            ? undefined
+            : createHash("sha256")
+                .update([before.dev, before.ino, before.ctimeNs].join(":"))
+                .update(bytes)
+                .digest("hex"),
+        bom: bytes.subarray(0, 3).equals(Buffer.from([239, 187, 191])),
       };
     } catch {
       return { binary: true };
     }
-  } finally {
-    await Promise.all(stack.map((h) => h.close()));
-  }
+  });
 }
 
 export const searchRequest = z.strictObject({
@@ -134,4 +182,104 @@ export async function findFiles(
     }
   }
   return { matches, partial };
+}
+
+const filePath = z.string().min(1).max(4096);
+const source = { cwd: z.string(), path: filePath };
+const expected = { ...source, version: z.string().regex(/^[a-f0-9]{64}$/) };
+export const editRequest = z.discriminatedUnion("op", [
+  z.strictObject({ ...source, op: z.literal("create") }),
+  z.strictObject({
+    ...expected,
+    op: z.literal("save"),
+    text: z
+      .string()
+      .max(limit)
+      .refine((s) => !s.includes("\0") && Buffer.from(s).toString() === s),
+  }),
+  z.strictObject({ ...expected, op: z.literal("move"), to: filePath }),
+  z.strictObject({ ...expected, op: z.literal("delete") }),
+]);
+const writing = new Set<string>();
+async function parent<T>(
+  cwd: string,
+  path: string,
+  fn: (target: string, dir: FileHandle) => Promise<T>,
+) {
+  const names = parts(path);
+  const name = names.pop();
+  if (!name) throw new Problem("请选择文件");
+  return withHandle(cwd, names.join("/"), "list", (dir) =>
+    fn("/proc/self/fd/" + dir.fd + "/" + name, dir),
+  );
+}
+export async function editFile(a: z.infer<typeof editRequest>) {
+  const { cwd, path } = a;
+  if (writing.has(cwd)) throw new Problem("已有文件操作正在进行");
+  writing.add(cwd);
+  try {
+    return await parent(cwd, path, async (target, dir) => {
+      if (a.op === "create") {
+        const handle = await open(target, "wx", 0o600);
+        await handle.close();
+        return { path };
+      }
+      const stat = await lstat(target, { bigint: true });
+      if (
+        !stat.isFile() ||
+        stat.nlink !== 1n ||
+        stat.uid !== BigInt(process.getuid!())
+      )
+        throw new Problem("只允许修改本人所有的普通文件");
+      async function verify() {
+        const current = await lstat(target, { bigint: true });
+        if (
+          stat.dev !== current.dev ||
+          stat.ino !== current.ino ||
+          stat.ctimeNs !== current.ctimeNs
+        )
+          throw new Problem("文件版本已改变，请重新比较");
+      }
+      const data = await browse({ cwd, path, mode: "preview" });
+      if (!data.version || data.version !== a.version)
+        throw new Problem("文件版本已改变，请重新比较");
+      if (a.op === "delete") {
+        await verify();
+        await unlink(target);
+        return { path };
+      }
+      if (a.op === "move") {
+        return parent(cwd, a.to, async (destination) => {
+          await verify();
+          // link is exclusive: a pre-existing destination must never be replaced.
+          await link(target, destination);
+          await unlink(target);
+          return { path: a.to };
+        });
+      }
+      if (!(stat.mode & 0o200n)) throw new Problem("文件为只读");
+      const bytes = Buffer.from((data.bom ? "\ufeff" : "") + a.text);
+      if (bytes.length > limit) throw new Problem("保存内容超过 1 MiB");
+      const temp = "/proc/self/fd/" + dir.fd + "/.webui-" + randomUUID();
+      const out = await open(temp, "wx", 0o600);
+      try {
+        await out.writeFile(bytes);
+        await out.chmod(Number(stat.mode & 0o777n));
+        await out.sync();
+        await verify();
+        await rename(temp, target);
+      } finally {
+        await out.close();
+        await unlink(temp).catch(() => {});
+      }
+      return { path };
+    });
+  } catch (e) {
+    if (e instanceof Problem) throw e;
+    if ((e as NodeJS.ErrnoException).code === "EEXIST")
+      throw new Problem("目标文件已存在");
+    throw new Problem("文件操作失败，请核对路径、权限和磁盘状态");
+  } finally {
+    writing.delete(cwd);
+  }
 }
