@@ -175,6 +175,17 @@ class Desktop(unittest.TestCase):
         local = self.local
         local.shortcut()
         subprocess.run(["desktop-file-validate", local.desktop], check=True)
+        for key, value in (
+            ("PORT", os.environ["PORT"]),
+            ("CODEX_HOME", local.home),
+            ("CODEX_BIN", local.cli),
+        ):
+            self.assertIn(f'"{key}={value}"', local.desktop.read_text())
+        contents = local.desktop.read_text()
+        local.desktop.write_text(contents.replace(str(ROOT), "/alternate"))
+        with self.assertRaisesRegex(RuntimeError, "另一程序目录"):
+            local.shortcut(remove=True)
+        local.desktop.write_text(contents)
         local.shortcut(remove=True)
         self.assertFalse(local.desktop.exists())
         local.desktop.write_text("user")

@@ -51,6 +51,11 @@ def node_runtime():
 class Local:
     def __init__(self):
         require(os.getuid() != 0, "请使用普通用户打开。")
+        self.port = os.environ.get("PORT", "43101")
+        require(
+            re.fullmatch("[0-9]{4,5}", self.port) and 1024 <= int(self.port) <= 65535,
+            "端口应在 1024 到 65535 之间。",
+        )
         self.home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
         require(
             self.home.is_absolute() and self.home != Path("/"),
@@ -246,18 +251,27 @@ class Local:
                 "已有自定义入口，已保留。",
             )
         if remove:
+            require(
+                not path.exists()
+                or f'"{ROOT}/deploy/desktop.py" --open' in path.read_text(),
+                "入口已切换到另一程序目录，请从该目录移除。",
+            )
             path.unlink(missing_ok=True)
             return
         require(
-            not re.search(r'[\x00-\x1f"\\%$`]', str(ROOT)),
+            not any(
+                re.search(r'[\x00-\x1f"\\%$`]', str(value))
+                for value in (ROOT, self.home, self.cli)
+            ),
             "安装目录含桌面入口不支持的字符。",
         )
+        require(executable(self.cli), "请先安装 Codex CLI。")
         path.parent.mkdir(parents=True, exist_ok=True)
         text = f'''{MARK}
 [Desktop Entry]
 Type=Application
 Name=Codex Web UI
-Exec=/usr/bin/python3 -I "{ROOT}/deploy/desktop.py" --open
+Exec=/usr/bin/env "CODEX_HOME={self.home}" "PORT={self.port}" "CODEX_BIN={self.cli}" /usr/bin/python3 -I "{ROOT}/deploy/desktop.py" --open
 Icon={ICON}
 Terminal=false
 Categories=Development;'''
