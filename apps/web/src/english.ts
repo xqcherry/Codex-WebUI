@@ -1,4 +1,39 @@
 export const english: Readonly<Record<string, string>> = {
+  临时旁问: "Temporary side chat",
+  "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话。":
+    "A temporary read-only side chat uses the main conversation as context without taking over or writing to it.",
+  返回主对话: "Back to main conversation",
+  停止旁问: "Stop side chat",
+  结束临时旁问: "End temporary side chat",
+  "结束后会清空此处的旁问和草稿。":
+    "Ending this side chat clears its messages and draft.",
+  确认结束旁问: "Confirm end side chat",
+  旁问消息: "Side message",
+  发送旁问: "Send to side chat",
+  请先处理现有旁问草稿: "Finish the existing side-chat draft first.",
+  "正在启动旁问…": "Starting side chat…",
+  "正在回答旁问…": "Answering in side chat…",
+  旁问未完成: "Side question did not complete.",
+  旁问已停止: "Side question stopped.",
+  审查期间不能从此对话开始旁问:
+    "Side chats are not available during this review.",
+  "旁问正在启动，请稍后再停止":
+    "Wait for the side chat to start before stopping it.",
+  旁问原对话不可用: "The main conversation for this side chat is unavailable.",
+  "当前 CLI 不支持临时旁问": "This CLI does not support temporary side chats.",
+  请先停止正在运行的旁问: "Stop the running side question first.",
+  "旁问仍在处理，请稍后": "The side chat is still working. Try again shortly.",
+  "此旁问已达轮次上限，请结束后重新开始":
+    "This side chat reached its turn limit. End it before starting another.",
+  "临时旁问过多，请先结束不用的旁问":
+    "Too many temporary side chats. End an unused one first.",
+  "临时旁问已断开，请重新打开":
+    "The temporary side chat disconnected. Open it again.",
+  "CLI 未确认旁问的原生分支":
+    "The CLI did not confirm the native side-chat fork.",
+  "CLI 未确认旁问的只读环境或模型":
+    "The CLI did not confirm the side chat's read-only environment or model.",
+  原生旁问轮次已变化: "The native side-chat turn changed.",
   "退出 Codex 账号": "Sign out of Codex",
   "退出本机 CLI 登录，不锁定 WebUI":
     "Sign out of the local CLI without locking the Web UI.",

@@ -104,7 +104,7 @@ export function recapContext(raw: unknown) {
   return { entries: entries.reverse(), truncated };
 }
 
-function safeConfig(config: unknown) {
+export function isolatedQuestionConfig(config: unknown) {
   if (!config || typeof config !== "object")
     throw new Problem("CLI 未返回可核对的项目配置");
   const mcp =
@@ -237,7 +237,7 @@ export async function nativeRecap(
         sandbox: "read-only",
         approvalPolicy: "never",
         approvalsReviewer: "user",
-        config: safeConfig(config),
+        config: isolatedQuestionConfig(config),
       },
       12000,
     );

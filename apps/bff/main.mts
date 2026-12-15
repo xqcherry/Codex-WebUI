@@ -260,7 +260,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     }
     const result = await change(p.cwd, p.op, confirmed);
     if (p.op === "remove") shells.remove(p.cwd);
-    tasks.projectsChanged();
+    tasks.projectsChanged(p.op === "remove" ? p.cwd : undefined);
     return result;
   });
   app.post("/api/v1/limits", async () => {

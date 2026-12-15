@@ -15,6 +15,7 @@ import {
 } from "./session-status.mts";
 import { spawnedChild, subagents } from "./subagents.mts";
 import { backgroundTerminals } from "./background-terminals.mts";
+import { sideQuestions } from "./side.mts";
 import { reviewSelection, reviewTarget } from "./review-target.mts";
 import { goalOperation, parseGoal, readGoal } from "./goals.mts";
 import {
@@ -191,7 +192,14 @@ export function chat(
     busy = new Set<string>();
   const recaps = new Map<string, AbortController>();
   let accountChanging = false;
-  const atCapacity = () => runs.size + recaps.size >= 3;
+  const side = sideQuestions(app, native, session, visible, (parentId) => {
+    if (draining || accountChanging || !native.state().online)
+      throw new Problem("本机服务暂停接收任务");
+    if (runs.get(parentId)?.reviewing)
+      throw new Problem("审查期间不能从此对话开始旁问");
+    if (atCapacity()) throw new Problem("最多同时运行三个任务");
+  });
+  const atCapacity = () => runs.size + recaps.size + side.count() >= 3;
   app.post("/api/v1/recap", async (r, reply) => {
     const query = recapRequest.parse(r.body);
     if (draining || !native.state().online)
@@ -1718,6 +1726,7 @@ export function chat(
       !accountChanging &&
       !busy.size &&
       !runs.size &&
+      !side.count() &&
       !requests.size &&
       !unsent.size &&
       !releasing.size
@@ -1765,6 +1774,7 @@ export function chat(
     using(path: string) {
       return (
         !!busy.size ||
+        side.using(path) ||
         [...runs.values(), ...unsent.values()].some((t) => t.cwd === path)
       );
     },
@@ -1779,11 +1789,13 @@ export function chat(
         : observed.get(threadId);
       return { model: seen?.model, effort: seen?.effort };
     },
-    projectsChanged() {
+    projectsChanged(removed?: string) {
+      if (removed) side.remove(removed);
       emit("projects", null);
     },
     async drain(interactive: boolean) {
       draining = true;
+      side.drain();
       for (const current of recaps.values())
         current.abort(new Problem("本机服务切换，请重新生成摘要"));
       console.log(
@@ -1791,7 +1803,7 @@ export function chat(
       );
       const until = Date.now() + 26000;
       while (
-        (runs.size || busy.size || accountChanging) &&
+        (runs.size || busy.size || accountChanging || side.count()) &&
         (interactive || Date.now() < until)
       )
         await delay(200);

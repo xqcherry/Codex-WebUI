@@ -3183,3 +3183,9 @@ article.service-row {
 .init-guide-preview { max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .recap-result { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.side-panel { gap: 1rem; }
+.side-panel .side-turn { border-bottom: 1px solid var(--line); padding: 0 0 .8rem; min-width: 0; }
+.side-panel form { display: grid; gap: .5rem; }
+.side-panel textarea { width: 100%; min-height: 4rem; resize: vertical; }
+.side-panel input[type="file"] { display: block; font-size: .8rem; max-width: 100%; }

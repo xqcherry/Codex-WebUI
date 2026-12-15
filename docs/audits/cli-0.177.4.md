@@ -52,7 +52,7 @@
 | `/rename` | 已验证 | /rename、会话菜单重命名；tests/modes.mjs | thread/name/set |
 | `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs | thread/list、thread/read、thread/resume |
 | `/review` | 已验证 | /review 与 Git 侧栏；tests/review-browser.mjs | 四类目标走 review/start；校验基准引用、当前 HEAD 和提交对象，独立只读审查 |
-| `/side` | 部分实现 | 同项目新会话和从末尾分支 | 没有侧问与主会话的联动上下文 |
+| `/side`、`/btw` | 部分实现 | 临时旁问、行内问题或独立输入；tests/side-browser.mjs | 原生临时 thread/fork 与 thread/inject_items；旁问可与主任务并行、独立继续和停止，不写入主历史。0.177.4 的持久附属旁问协议已隔离探测，WebUI 的保存及刷新恢复未接 |
 | `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs | 本地使用已验证，未对照全部原生发现来源 |
 | `/status` | 已验证 | /status 会话面板；tests/session-status-browser.mjs | 区分当前轮次、服务已观测的上一轮、CLI 默认配置；重启后对未观测的历史值标明未知，不回读原始 rollout |
 | `/statusline` | 未实现 | 固定 WebUI 状态栏 | 暂不配置 CLI 页脚字段 |

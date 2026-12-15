@@ -18,6 +18,7 @@ import { CliVersion } from "./cli-version";
 import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
 import { Recap } from "./recap";
+import { emptySideDraft, SidePanel, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
@@ -197,6 +198,7 @@ export default function App({
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>("account");
   const logoutBack = useRef("");
+  const [sideDrafts, setSideDrafts] = useState<Record<string, SideDraft>>({});
   const [linkedProject, setLinkedProject] = useState("");
   const [resourceDetail, setResourceDetail] = useState<
     LinkedDiff | { error: string }
@@ -1991,6 +1993,48 @@ export default function App({
   function dismissModal() {
     M(modal === "退出 Codex 账号" ? logoutBack.current : "");
   }
+  const sideAvailable =
+    !!id &&
+    !!status.temporarySide &&
+    connected &&
+    registered &&
+    !current?.archived &&
+    !run?.reviewing &&
+    !account.loginRequired;
+  function updateSideDraft(change: (old: SideDraft) => SideDraft) {
+    setSideDrafts((all) => {
+      const old = all[id] ?? emptySideDraft;
+      const next = change(old);
+      if (next === old) return all;
+      const others = { ...all };
+      delete others[id];
+      if (!next.text && !next.files?.length) return others;
+      return Object.fromEntries(
+        [[id, next], ...Object.entries(others)].slice(0, 20),
+      );
+    });
+  }
+  function openSide(argument = "", source?: "preset") {
+    if (!sideAvailable) return;
+    if (argument) {
+      if (sideDrafts[id]?.text || sideDrafts[id]?.files?.length) {
+        E("请先处理现有旁问草稿");
+        M("临时旁问");
+        return;
+      }
+      updateSideDraft(() => ({
+        text: argument,
+        auto: true,
+        files: source === "preset" ? undefined : extras.files,
+      }));
+      if (source !== "preset") {
+        edit("");
+        if (extras.files?.length) update({ ...extras, files: undefined });
+      }
+    }
+    E("");
+    M("临时旁问");
+  }
   const actions: AppCommand[] = [
     {
       name: "model",
@@ -2189,6 +2233,14 @@ export default function App({
         M("会话摘要");
       },
     },
+    ...["side", "btw"].map((name) => ({
+      name,
+      label: tr("临时旁问"),
+      argument: tr("旁问消息"),
+      inlineSubmission: true,
+      available: sideAvailable,
+      run: openSide,
+    })),
     {
       name: "pwd",
       label: tr("当前目录"),
@@ -3846,6 +3898,18 @@ export default function App({
             threadId={id}
             model={model || undefined}
             effort={effort || undefined}
+            close={() => M("")}
+          />
+        )}
+        {modal === "临时旁问" && id && (
+          <SidePanel
+            key={id}
+            parentId={id}
+            cwd={cwd}
+            model={model || undefined}
+            effort={effort || undefined}
+            draft={sideDrafts[id] ?? emptySideDraft}
+            update={updateSideDraft}
             close={() => M("")}
           />
         )}
