@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { EventEmitter, once } from "node:events";
 import { home } from "./runtime.mts";
+import { nativeEnvironment } from "./desktop-proxy.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 export class Problem extends Error {}
@@ -30,7 +31,7 @@ async function start() {
   const probeModes = version === "0.177.4";
   const child = spawn(exe, ["app-server", "--stdio"], {
     cwd: home,
-    env,
+    env: await nativeEnvironment(env),
     stdio: ["pipe", "pipe", "ignore"],
     detached: true,
   });
