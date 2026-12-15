@@ -30,13 +30,21 @@ export function usePanels(left: boolean) {
         aria-orientation="vertical"
         aria-label={side === "left" ? "侧栏宽度" : "面板宽度"}
         tabIndex={0}
+        aria-valuemin={clamp(side, 0)}
+        aria-valuemax={clamp(side, Infinity)}
         aria-valuenow={sizes[side]}
+        aria-valuetext={sizes[side] + " 像素"}
+        onDoubleClick={() => update(side === "left" ? 264 : 400)}
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId))
             update(side === "left" ? e.clientX : width - e.clientX);
         }}
         onKeyDown={(e) => {
+          if (["Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key))
+            e.preventDefault();
+          if (e.key === "Home" || e.key === "End")
+            update(e.key === "Home" ? 0 : Infinity);
           if (["ArrowLeft", "ArrowRight"].includes(e.key))
             update(
               sizes[side] +

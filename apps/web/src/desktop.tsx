@@ -7,6 +7,30 @@ window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   install = e as InstallEvent;
 });
+const installed = () => matchMedia("(display-mode: standalone)").matches;
+window.addEventListener("appinstalled", () => {
+  install = undefined;
+});
+async function notificationWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const reg = await navigator.serviceWorker.register(
+    "/notifications/worker.js",
+    { scope: "/notifications/" },
+  );
+  if (reg.active) return reg;
+  const worker = reg.installing ?? reg.waiting;
+  if (!worker) return;
+  return new Promise<ServiceWorkerRegistration | undefined>((resolve) => {
+    function check() {
+      if (worker!.state === "activated" || worker!.state === "redundant") {
+        worker!.removeEventListener("statechange", check);
+        resolve(reg.active ? reg : undefined);
+      }
+    }
+    worker!.addEventListener("statechange", check);
+    check();
+  });
+}
 export function DesktopSettings() {
   const [enabled, toggle] = useState(
     localStorage.notify === "on" &&
@@ -14,17 +38,45 @@ export function DesktopSettings() {
       Notification.permission === "granted",
   );
   const [info, hint] = useState("");
+  const [standalone, markInstalled] = useState(installed);
+  useEffect(() => {
+    function installedNow() {
+      markInstalled(true);
+      hint("安装完成，可从应用列表启动。");
+    }
+    window.addEventListener("appinstalled", installedNow);
+    return () => window.removeEventListener("appinstalled", installedNow);
+  }, []);
   async function notifications() {
-    if (
-      !enabled &&
-      (!("Notification" in window) ||
-        (await Notification.requestPermission()) !== "granted")
-    ) {
-      hint("系统通知未获授权，将使用页内标记。");
+    try {
+      if (
+        !enabled &&
+        (!("Notification" in window) ||
+          (await Notification.requestPermission()) !== "granted")
+      ) {
+        hint("系统通知未获授权，将使用页内标记。");
+        return;
+      }
+      localStorage.notify = enabled ? "off" : "on";
+      if (!enabled) void notificationWorker().catch(() => {});
+      hint(enabled ? "系统通知已关闭" : "已开启，仅在后台提示任务状态。");
+      toggle(!enabled);
+    } catch {
+      hint("系统通知不可用，将使用页内标记。");
+    }
+  }
+  async function installApp() {
+    if (!install) {
+      hint("可通过浏览器菜单中的「安装应用」或「添加到主屏幕」打开独立窗口。");
       return;
     }
-    localStorage.notify = enabled ? "off" : "on";
-    toggle(!enabled);
+    const prompt = install;
+    install = undefined;
+    try {
+      await prompt.prompt();
+    } catch {
+      hint("请使用浏览器菜单安装此应用。");
+    }
   }
   return (
     <>
@@ -32,21 +84,9 @@ export function DesktopSettings() {
         <Bell />
         {enabled ? "关闭系统通知" : "开启系统通知"}
       </button>
-      <button
-        onClick={() => {
-          if (install) {
-            void install.prompt();
-            install = undefined;
-          } else
-            hint(
-              matchMedia("(display-mode: standalone)").matches
-                ? "已在独立窗口中运行"
-                : "可通过浏览器菜单中的「安装应用」或「添加到主屏幕」打开独立窗口。",
-            );
-        }}
-      >
+      <button onClick={installApp} disabled={standalone}>
         <AppWindow />
-        安装为独立窗口
+        {standalone ? "已在独立窗口中运行" : "安装为独立窗口"}
       </button>
       {info && <p role="status">{info}</p>}
     </>
@@ -60,14 +100,35 @@ export function notify(message: string) {
     Notification.permission === "granted"
   ) {
     try {
-      new Notification("Codex", { body: message, tag: "codex-local" });
+      const notice = new Notification("Codex", {
+        body: message,
+        tag: message.includes("等待") ? "codex-approval" : "codex-result",
+      });
+      notice.onclick = () => {
+        window.focus();
+        notice.close();
+      };
     } catch {
-      /* in-page badge remains available */
+      void notificationWorker()
+        .then((reg) => {
+          if (!reg || document.hasFocus() || localStorage.notify !== "on")
+            return;
+          return reg.showNotification("Codex", {
+            body: message,
+            tag: message.includes("等待") ? "codex-approval" : "codex-result",
+          });
+        })
+        .catch(() => {});
     }
   }
 }
 export function useDesktop(pending: number) {
   useEffect(() => {
+    if ("setAppBadge" in navigator && "clearAppBadge" in navigator) {
+      void (
+        pending ? navigator.setAppBadge(pending) : navigator.clearAppBadge()
+      ).catch(() => {});
+    }
     document.title = (pending ? "(" + pending + ") " : "") + "Codex · Local";
     return () => {
       document.title = "Codex · Local";
@@ -83,8 +144,42 @@ export function useDesktop(pending: number) {
     addEventListener("pointerdown", touch);
     addEventListener("keydown", touch);
     return () => {
+      if ("clearAppBadge" in navigator)
+        void navigator.clearAppBadge().catch(() => {});
       removeEventListener("pointerdown", touch);
       removeEventListener("keydown", touch);
+    };
+  }, []);
+}
+
+// The visual viewport can shrink without a layout resize (mobile keyboards).
+// Keep browser pinch-zoom independent from the application's viewport.
+export function useViewport() {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    function sync() {
+      if (!viewport || viewport.scale !== 1) return;
+      root.style.setProperty(
+        "--visible-height",
+        Math.round(viewport.height) + "px",
+      );
+      root.style.setProperty(
+        "--visible-top",
+        Math.round(viewport.offsetTop) + "px",
+      );
+      root.toggleAttribute("data-short", viewport.height < 500);
+    }
+    sync();
+    viewport.addEventListener("resize", sync);
+    viewport.addEventListener("scroll", sync);
+    return () => {
+      viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+      root.style.removeProperty("--visible-height");
+      root.style.removeProperty("--visible-top");
+      root.removeAttribute("data-short");
     };
   }, []);
 }
