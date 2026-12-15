@@ -20,6 +20,7 @@ const root = await mkdtemp(join(tmpdir(), "webui-modes-"));
 const cwd = join(root, "project"),
   home = join(root, ".codex");
 const requests = [];
+let hold;
 const model = createServer(async (req, res) => {
   if (req.url !== "/v1/responses") {
     res.writeHead(404).end();
@@ -29,6 +30,7 @@ const model = createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   const payload = JSON.parse(body);
   const n = requests.push(payload);
+  if (hold) await hold.promise;
   const id = "resp_" + n;
   const item = {
     type: "message",
@@ -174,6 +176,57 @@ stream_max_retries = 0
     assert.equal(await box.inputValue(), "压缩时保留此草稿");
     assert(!JSON.stringify(requests).includes("压缩时保留此草稿"));
     console.log("compact via native RPC, draft retained OK");
+    const enqueue = async (text) => {
+      await box.fill(text);
+      await page.getByRole("button", { name: "加入队列" }).click();
+      await l(".message-queue").getByText(text, { exact: true }).waitFor();
+    };
+    const resume = () => {
+      hold.resolve();
+      hold = undefined;
+    };
+    await l(".execution").waitFor({ state: "hidden" });
+    const start = requests.length;
+    hold = Promise.withResolvers();
+    await box.fill("第一轮");
+    await box.press("Enter");
+    await enqueue("等待执行");
+    await page.reload();
+    await page.getByText("project", { exact: true }).first().click();
+    await l(".thread").first().click();
+    await l(".message-queue").getByText("等待执行").waitFor();
+    await enqueue("撤销这条");
+    const removed = l(".message-queue > div").filter({ hasText: "撤销这条" });
+    await removed.getByText("移除").click();
+    await removed.waitFor({ state: "hidden" });
+    resume();
+    await l(".scroll article")
+      .filter({ hasText: "mode-reply-" + (start + 2) })
+      .first()
+      .waitFor();
+    await l(".execution").waitFor({ state: "hidden" });
+    assert.equal(requests.length, start + 2);
+    assert(JSON.stringify(requests.at(-1).input).includes("等待执行"));
+    assert(!JSON.stringify(requests).includes("撤销这条"));
+    console.log("native queue auto drain and remove OK");
+    hold = Promise.withResolvers();
+    await box.fill("中断这一轮");
+    await box.press("Enter");
+    await enqueue("手动继续");
+    await page.getByTitle("停止", { exact: true }).click();
+    const next = page.getByText("继续队列", { exact: true });
+    await next.waitFor();
+    resume();
+    await box.fill("保留未发送文本");
+    await next.click();
+    await l(".scroll article")
+      .filter({ hasText: "mode-reply-" + (start + 4) })
+      .first()
+      .waitFor();
+    assert.equal(await box.inputValue(), "保留未发送文本");
+    assert(JSON.stringify(requests.at(-1).input).includes("手动继续"));
+    assert.equal(requests.length, start + 4);
+    console.log("native queue pause and continue OK");
     await page.keyboard.press("Control+Shift+o");
     await box.press("Control+ArrowUp");
     assert.equal(await box.inputValue(), "");
@@ -196,11 +249,15 @@ stream_max_retries = 0
       );
     }
     assert.deepEqual(
-      contexts.map((c) => c.collaboration_mode.mode),
+      contexts.slice(0, 3).map((c) => c.collaboration_mode.mode),
       ["plan", "default", "default"],
     );
     assert(contexts.every((c) => c.sandbox_policy.type === "read-only"));
-    assert(contexts.every((c) => c.model === modelId && c.effort === "low"));
+    assert(
+      contexts
+        .slice(0, 3)
+        .every((c) => c.model === modelId && c.effort === "low"),
+    );
     console.log("Chat and compact turns used", modelId, "low");
     console.log(
       "CLI Plan → default, read-only override, path and skill input OK",
@@ -210,6 +267,7 @@ stream_max_retries = 0
     throw e;
   }
 } finally {
+  hold?.resolve();
   await browser?.close();
   if (child && child.exitCode === null) {
     child.kill();
