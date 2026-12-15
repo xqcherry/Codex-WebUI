@@ -144,7 +144,7 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
 
 export async function verifyReopen({ page, cwd, click, l }) {
   await l("nav .folder")
-    .filter({ has: page.getByTitle(cwd, { exact: true }) })
+    .filter({ has: page.getByTitle("~/project", { exact: true }) })
     .getByTitle("新建项目对话")
     .click();
   await click("工作树与环境");

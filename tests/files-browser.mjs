@@ -89,7 +89,8 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await mkdir(other);
   await writeFile(join(other, "notes.md"), "second project");
   await click("添加项目");
-  await l(".projectForm input").fill(other);
+  await page.getByText("手动输入路径", { exact: true }).click();
+  await page.getByLabel("本机目录", { exact: true }).fill(other);
   await l(".projectForm button.solid").click();
   await page.getByText("确认并添加").click();
   await l(".projectForm").waitFor({ state: "detached" });

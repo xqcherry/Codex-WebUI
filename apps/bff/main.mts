@@ -94,7 +94,8 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     editFile,
     editRequest,
   } = await import("./files.mts");
-  const { projects, resolveProject, change } = await import("./projects.mts");
+  const { projects, resolveProject, change, projectDirectories } =
+    await import("./projects.mts");
   const { chat } = await import("./chat.mts");
   const { terminals } = await import("./terminal.mts");
   const shells = terminals(app, session);
@@ -152,6 +153,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   });
   app.post("/api/v1/preferences", async (r) => settings(r.body));
   app.post("/api/v1/projects", async () => projects());
+  app.post("/api/v1/project-directories", async (r) =>
+    projectDirectories(
+      z.strictObject({ parts: z.array(z.string().max(255)).max(64) })
+        .parse(r.body).parts,
+    ),
+  );
   const proposals = new WeakMap<
     object,
     { key: string; expires: number; cwd: string; dev: number; ino: number }

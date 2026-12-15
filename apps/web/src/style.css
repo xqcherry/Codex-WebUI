@@ -760,6 +760,39 @@ progress {
   padding: 12px;
   border-radius: 10px;
 }
+.project-picker section {
+  margin-block-end: 12px;
+}
+.project-picker h3 {
+  font-size: var(--nav-size);
+  color: var(--muted);
+}
+.project-picker button,
+.directory-entries button {
+  width: 100%;
+  text-align: start;
+}
+.project-picker button span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.directory-picker {
+  display: grid;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+.directory-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+}
+.directory-entries {
+  max-height: min(32vh, 260px);
+  overflow: auto;
+}
+.projectForm details {
+  margin-block-end: 10px;
+}
 .quota section {
   margin: 14px 4px 24px;
 }

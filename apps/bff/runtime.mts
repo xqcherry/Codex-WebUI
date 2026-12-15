@@ -20,6 +20,7 @@ if (
 
 export const profile = {
   username: userInfo().username,
+  homeDirectory: await realpath(homedir()).catch(() => homedir()),
   uid: process.getuid(),
   widePermissions: Boolean(owner.mode & 0o077),
 };

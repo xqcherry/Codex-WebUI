@@ -45,7 +45,8 @@ try {
   await first.locator("form button").click();
   await first.getByText("Local", { exact: true }).waitFor();
   await first.getByTitle("添加项目", { exact: true }).click();
-  await first.getByPlaceholder("输入项目的绝对路径").fill(project);
+  await first.getByText("手动输入路径", { exact: true }).click();
+  await first.getByLabel("本机目录", { exact: true }).fill(project);
   await first.getByText("检查目录", { exact: true }).click();
   await first.getByText("确认并添加", { exact: true }).click();
   await first.locator(".projectForm").waitFor({ state: "hidden" });

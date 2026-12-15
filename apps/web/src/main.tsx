@@ -40,7 +40,7 @@ import {
 } from "./workspace";
 import { RecentHistory, validate, prepend, refreshHistory } from "./history";
 import { Timeline, captureAnchor, type Anchor, type Reading } from "./timeline";
-import { AddProject, Quota, type Project } from "./dialogs";
+import { AddProject, displayPath, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
@@ -129,7 +129,12 @@ const ShellPanel = lazy(() => import("./terminal"));
 export default function App({
   profile,
 }: {
-  profile: { username: string; uid: number; widePermissions: boolean };
+  profile: {
+    username: string;
+    uid: number;
+    widePermissions: boolean;
+    homeDirectory?: string;
+  };
 }) {
   const [handoff, reportHandoff] = useState("");
   const [shell, showShell] = useState(false);
@@ -1038,6 +1043,10 @@ export default function App({
       ] as string[],
     [projects, list],
   );
+  const availableProjects = useMemo(
+    () => new Set(projects.filter((p) => p.available).map((p) => p.cwd)),
+    [projects],
+  );
 
   const [pathQuery, filterPaths] = useState("");
   const [pathPage, goToPage] = useState(0);
@@ -1652,7 +1661,7 @@ export default function App({
                 <section key={path}>
                   <div className="folder">
                     <button
-                      title={path}
+                      title={displayPath(path, profile.homeDirectory)}
                       aria-expanded={expanded.has(path)}
                       onClick={() =>
                         setExpandedPaths((old) =>
@@ -2239,7 +2248,7 @@ export default function App({
               </div>
               <footer className={id ? undefined : "project-context"}>
                 <button
-                  title={cwd || undefined}
+                  title={displayPath(cwd, profile.homeDirectory) || undefined}
                   aria-haspopup="dialog"
                   onClick={() => {
                     if (cwd && !registered) return project(cwd);
@@ -2398,6 +2407,7 @@ export default function App({
         {modal === "添加项目" && (
           <AddProject
             initial={pendingPath}
+            home={profile.homeDirectory}
             finish={(path, rows) => {
               P(rows);
               if (!id || cwd !== path) select(path);
@@ -2583,24 +2593,44 @@ export default function App({
         )}
         {modal === "快捷键" && <Shortcuts {...bindings} />}
         {modal === "选择项目" && (
-          <>
-            {paths.map((path) => (
-              <button
-                key={path}
-                onClick={() =>
-                  projects.some((p) => p.cwd === path && p.available)
-                    ? select(path)
-                    : project(path)
-                }
-              >
-                {path}
-              </button>
-            ))}
+          <div className="project-picker">
+            {(
+              [
+                ["已有项目", true],
+                ["最近使用", false],
+              ] as const
+            ).map(([label, available]) => {
+              const items = paths.filter(
+                (path) => availableProjects.has(path) === available,
+              );
+              if (!items.length) return null;
+              return (
+                <section key={label}>
+                  <h3>{label}</h3>
+                  {items.map((path) => (
+                    <button
+                      key={path}
+                      onClick={() => (available ? select(path) : project(path))}
+                    >
+                      <Folder aria-hidden="true" />
+                      <span>
+                        <strong>
+                          {projectNames.get(path) || base(path) || "项目"}
+                        </strong>
+                        <small>
+                          {displayPath(path, profile.homeDirectory)}
+                        </small>
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              );
+            })}
             <button onClick={add}>
               <FolderPlus />
-              添加项目
+              浏览文件夹
             </button>
-          </>
+          </div>
         )}
         {modal === "代码审查" && (
           <form
@@ -2837,7 +2867,7 @@ export default function App({
                 )}
                 {projects.map((p) => (
                   <div key={p.cwd}>
-                    {p.cwd}
+                    {displayPath(p.cwd, profile.homeDirectory)}
                     {!p.available && <small>目录已失效</small>}
                     <footer>
                       {["pin", "up", "down", "remove"].map((op, i) => (

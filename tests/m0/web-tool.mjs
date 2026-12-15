@@ -30,7 +30,8 @@ try {
   await page.getByText("Local", { exact: true }).waitFor();
   if (!tid) {
     await page.getByTitle("添加项目", { exact: true }).click();
-    await page.getByPlaceholder("输入项目的绝对路径").fill(project);
+    await page.getByText("手动输入路径", { exact: true }).click();
+    await page.getByLabel("本机目录", { exact: true }).fill(project);
   } else {
     await page.locator("nav .thread").first().click();
     await page
@@ -44,7 +45,7 @@ try {
         .filter({ hasText: "确认项目" })
         .click();
       assert.equal(
-        await page.getByPlaceholder("输入项目的绝对路径").inputValue(),
+        await page.locator(".projectForm details input").inputValue(),
         project,
       );
     }

@@ -37,7 +37,8 @@ try {
     if (step === "develop") {
       await mkdir(cwd);
       await click("添加项目");
-      await l(".projectForm input").fill(cwd);
+      await page.getByText("手动输入路径", { exact: true }).click();
+      await page.getByLabel("本机目录", { exact: true }).fill(cwd);
       await l(".projectForm button.solid").click();
       await page.getByText("确认并添加").click();
       await l(".projectForm").waitFor({ state: "detached" });

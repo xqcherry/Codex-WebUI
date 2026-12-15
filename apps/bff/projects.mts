@@ -1,9 +1,9 @@
-import { realpath, stat, access } from "node:fs/promises";
+import { realpath, stat, access, readdir } from "node:fs/promises";
 import { store } from "./settings.mts";
 import { homedir } from "node:os";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { home } from "./runtime.mts";
+import { home, profile } from "./runtime.mts";
 import { Problem } from "./native.mts";
 const schema = z.array(
   z.strictObject({
@@ -18,6 +18,39 @@ const projectStore = await store("projects", schema, []);
 let rows = projectStore.get();
 const indexByPath = () => new Map(rows.map((row) => [row.cwd, row]));
 let byPath = indexByPath();
+const inside = (path: string, root: string) =>
+  path === root || path.startsWith(root + "/");
+
+export async function projectDirectories(parts: string[]) {
+  const root = profile.homeDirectory;
+  if (
+    root === "/" ||
+    parts.some((part) => !part || part.startsWith(".") || /[/\x00]/.test(part))
+  )
+    throw new Problem("目录不可浏览");
+  const path = join(root, ...parts);
+  try {
+    if ((await realpath(path)) !== path || inside(path, home))
+      throw new Error();
+    await access(path, 5);
+    const entries = await readdir(path, { withFileTypes: true });
+    return {
+      path,
+      selectable: parts.length > 0 && !inside(home, path),
+      names: entries
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            !entry.name.startsWith(".") &&
+            !inside(join(path, entry.name), home),
+        )
+        .map((entry) => entry.name)
+        .sort((a, b) => a.localeCompare(b, "zh-CN", { numeric: true })),
+    };
+  } catch {
+    throw new Problem("目录不可浏览");
+  }
+}
 export async function resolveProject(path: string) {
   if (!isAbsolute(path)) throw new Problem("请输入绝对路径");
   const cwd = await realpath(path).catch(() => null);
@@ -25,6 +58,7 @@ export async function resolveProject(path: string) {
     !cwd ||
     cwd === "/" ||
     cwd === homedir() ||
+    cwd === profile.homeDirectory ||
     cwd === home ||
     cwd.startsWith(home + "/") ||
     home.startsWith(cwd + "/")

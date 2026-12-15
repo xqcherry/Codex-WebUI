@@ -66,7 +66,8 @@ export async function localBrowser(run, prepare, pageOptions) {
     try {
       await pair();
       await page.getByTitle("添加项目", { exact: true }).click();
-      await l(".projectForm input").fill(cwd);
+      await page.getByRole("button", { name: "project", exact: true }).click();
+      await page.getByRole("button", { name: "选择此文件夹", exact: true }).click();
       await l(".projectForm button.solid").click();
       await page.getByText("确认并添加").click();
       await l(".projectForm").waitFor({ state: "detached" });

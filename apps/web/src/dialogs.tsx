@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FolderCheck, RefreshCw } from "lucide-react";
+import { Folder, FolderCheck, RefreshCw } from "lucide-react";
 import { post } from "./api";
 export type Project = {
   worktreeOf?: string;
@@ -7,11 +7,124 @@ export type Project = {
   pinned: boolean;
   available: boolean;
 };
+export function displayPath(path: string, home?: string) {
+  if (!home || home === "/") return path;
+  if (path === home) return "~/";
+  return path.startsWith(home + "/") ? "~" + path.slice(home.length) : path;
+}
+
+function DirectoryPicker({ choose }: { choose: (path: string) => void }) {
+  const [parts, navigate] = useState<string[]>([]);
+  const [query, filter] = useState("");
+  const [retry, reload] = useState(0);
+  const [result, setResult] = useState<{
+    path: string;
+    selectable: boolean;
+    names: string[];
+  }>();
+  const [error, warn] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    post("project-directories", { parts }, controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) setResult(data);
+      },
+      (e) => {
+        if (!controller.signal.aborted) warn(e.message);
+      },
+    );
+    return () => controller.abort();
+  }, [parts, retry]);
+  function move(next: string[]) {
+    setResult(undefined);
+    warn("");
+    filter("");
+    navigate(next);
+  }
+  const visible = result?.names.filter((name) =>
+    name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <section className="directory-picker" aria-label="浏览文件夹">
+      <nav className="directory-crumbs" aria-label="当前位置">
+        <button type="button" onClick={() => move([])}>
+          ~/
+        </button>
+        {parts.map((part, i) => (
+          <button
+            type="button"
+            key={i}
+            onClick={() => move(parts.slice(0, i + 1))}
+          >
+            {part}/
+          </button>
+        ))}
+      </nav>
+      <input
+        aria-label="筛选当前目录"
+        type="search"
+        placeholder="筛选当前目录"
+        value={query}
+        onChange={(e) => filter(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }}
+      />
+      {parts.length > 0 && (
+        <button type="button" onClick={() => move(parts.slice(0, -1))}>
+          返回上一级
+        </button>
+      )}
+      {error ? (
+        <>
+          <p role="alert">{error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              warn("");
+              reload(retry + 1);
+            }}
+          >
+            重试
+          </button>
+        </>
+      ) : !result ? (
+        <p role="status">正在读取文件夹…</p>
+      ) : (
+        <div className="directory-entries">
+          {visible?.length ? (
+            visible.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => move([...parts, name])}
+              >
+                <Folder aria-hidden="true" /> {name}
+              </button>
+            ))
+          ) : (
+            <p>没有匹配的子文件夹</p>
+          )}
+        </div>
+      )}
+      <button
+        type="button"
+        disabled={!result?.selectable}
+        onClick={() => result && choose(result.path)}
+      >
+        选择此文件夹
+      </button>
+    </section>
+  );
+}
+
 export function AddProject({
   initial,
+  home,
   finish,
 }: {
   initial: string;
+  home?: string;
   finish: (cwd: string, projects: Project[]) => void;
 }) {
   const [path, set] = useState(initial),
@@ -23,8 +136,10 @@ export function AddProject({
     wait(true);
     warn("");
     try {
-      if (!proposal) check(await post("resolve", { cwd: path }));
-      else
+      if (!proposal) {
+        const cwd = home && path.startsWith("~/") ? home + path.slice(1) : path;
+        check(await post("resolve", { cwd }));
+      } else
         finish(proposal.cwd, await post("project", { ...proposal, op: "add" }));
     } catch (e) {
       warn((e as Error).message);
@@ -41,25 +156,37 @@ export function AddProject({
         void submit();
       }}
     >
-      <label>
-        本机目录
-        <input
-          required
-          autoFocus
-          value={path}
-          disabled={busy}
-          placeholder="输入项目的绝对路径"
-          onChange={(e) => {
+      {!proposal && !initial && (
+        <DirectoryPicker
+          choose={(cwd) => {
             check(undefined);
-            set(e.target.value);
+            set(cwd);
           }}
         />
-      </label>
+      )}
+      {!proposal && (
+        <details>
+          <summary>手动输入路径</summary>
+          <label>
+            本机目录
+            <input
+              value={path}
+              disabled={busy}
+              placeholder="例如 ~/rep/project"
+              onChange={(e) => {
+                check(undefined);
+                set(e.target.value);
+              }}
+            />
+          </label>
+        </details>
+      )}
+      {!proposal && path && <p>已选目录：{displayPath(path, home)}</p>}
       {proposal ? (
         <>
           <div>
             <FolderCheck />
-            {proposal.cwd}
+            {displayPath(proposal.cwd, home)}
           </div>
           <p>
             允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex
