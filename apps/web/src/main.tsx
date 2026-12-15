@@ -201,7 +201,9 @@ function App({
   const [recent, setRecent] = useState<string[]>([]);
   const [stars, setStars] = useState<string[]>([]);
   const [leftOpen, S] = useState(innerWidth >= 760),
-    [rightOpen, T] = useState(false),
+    [rightMode, setRightMode] = useState<"closed" | "dock" | "drawer">(
+      "closed",
+    ),
     [modal, M] = useState(""),
     [models, F] = useState<Model[]>([]),
     [model, G] = useState(""),
@@ -211,8 +213,7 @@ function App({
     [refresh, Z] = useState(0),
     [expandedPaths, setExpandedPaths] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
-  const left = leftOpen && !focus,
-    right = rightOpen && !focus;
+  const left = leftOpen && !focus;
   function toggleDensity() {
     localStorage.density = compact ? "normal" : "compact";
     setCompact(!compact);
@@ -224,8 +225,26 @@ function App({
     M("");
   }
   const { sizes, handle, narrow, overlay, restoreSizes } = usePanels(left);
+  // A shrinking window must not silently put the composer behind an inert overlay.
+  const right =
+    !focus && rightMode !== "closed" && (!overlay || rightMode === "drawer");
+  function T(open: boolean) {
+    setRightMode(!open ? "closed" : overlay ? "drawer" : "dock");
+  }
+  useLayoutEffect(() => {
+    if (rightMode === "drawer" && !overlay) setRightMode("dock");
+    if (rightMode === "dock" && overlay) setRightMode("closed");
+  }, [overlay, rightMode]);
   const drawer = right && overlay ? "right" : narrow && left ? "left" : null;
   useDrawer(drawer);
+  const returnFocus = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!returnFocus.current) return;
+    document
+      .querySelector<HTMLElement>(returnFocus.current)
+      ?.focus({ preventScroll: true });
+    returnFocus.current = null;
+  }, [left, right]);
   const lastNarrow = useRef(false);
   useLayoutEffect(() => {
     if (narrow && !lastNarrow.current) S(false);
@@ -1090,7 +1109,14 @@ function App({
             <b className="brand">
               <CodeXml /> Codex
             </b>
-            <button title="收起侧栏" onClick={() => S(false)}>
+            <button
+              title="收起侧栏"
+              data-collapse="left"
+              onClick={() => {
+                if (!drawer) returnFocus.current = '[data-opener="left"]';
+                S(false);
+              }}
+            >
               <PanelLeft />
             </button>
           </div>
@@ -1202,6 +1228,7 @@ function App({
               data-opener="left"
               onClick={() => {
                 if (narrow) T(false);
+                if (!narrow) returnFocus.current = '[data-collapse="left"]';
                 S(true);
               }}
             >
@@ -1655,7 +1682,13 @@ function App({
                 {t}
               </button>
             ))}
-            <button title="关闭变更面板" onClick={() => T(false)}>
+            <button
+              title="关闭变更面板"
+              onClick={() => {
+                if (!drawer) returnFocus.current = '[data-opener="right"]';
+                T(false);
+              }}
+            >
               <X />
             </button>
           </div>
