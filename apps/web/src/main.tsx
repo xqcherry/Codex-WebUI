@@ -4,6 +4,12 @@ import {
   useModelDefaults,
   type Model,
 } from "./models";
+import {
+  TurnControl,
+  TurnSettings,
+  initialOptions,
+  type TurnOptions,
+} from "./modes";
 import { Library, Templates } from "./library";
 import {
   Appearance,
@@ -316,6 +322,8 @@ function App({
             ?.content?.[0]?.text?.split("\n")[0] ||
           run?.title ||
           "新对话";
+  const [modes, setModes] = useState<Record<string, TurnOptions>>({});
+  const options = modes[key] ?? initialOptions;
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
   type SentDraft = { value: string; extras: Extras };
   type Submission =
@@ -392,6 +400,13 @@ function App({
     closeMenu();
     if (path && !threadId)
       setExpandedPaths((old) => (old.includes(path) ? old : [...old, path]));
+    if (!id && !cwd && path && !threadId && !drafts["draft:" + path])
+      setModes((old) => {
+        if (!old["draft:"]) return old;
+        const next = { ...old, ["draft:" + path]: old["draft:"] };
+        delete next["draft:"];
+        return next;
+      });
     if (!id && !cwd && path && !threadId)
       B((old) => {
         const target = "draft:" + path;
@@ -808,6 +823,14 @@ function App({
       );
     } else {
       remember();
+      const target = out.threadId;
+      if (!id && target)
+        setModes((old) => {
+          if (!old[key]) return old;
+          const next = { ...old, [target]: old[key] };
+          delete next[key];
+          return next;
+        });
       B((old) => (old[key] === sent.value ? { ...old, [key]: "" } : old));
       // An explicit receipt check may come after more files were added.
       setMap((old) => {
@@ -867,6 +890,7 @@ function App({
         turnId: run?.turnId,
         cwd,
         op,
+        ...(op === "send" ? options : {}),
         text: value,
         model: model || undefined,
         effort: effort || undefined,
@@ -1122,6 +1146,22 @@ function App({
       },
     },
     {
+      name: "plan",
+      label: options.mode === "plan" ? "退出 Plan 模式" : "进入 Plan 模式",
+      available: !!status.planMode && !run && !busy && !current?.archived,
+      run: () => {
+        setModes((old) => ({
+          ...old,
+          [key]: {
+            ...options,
+            mode: options.mode === "plan" ? "default" : "plan",
+          },
+        }));
+        M("");
+      },
+    },
+    { name: "permissions", label: "模式与权限", run: () => M("模式与权限") },
+    {
       name: "new",
       label: "新对话",
       shortcut: "shift+o",
@@ -1197,6 +1237,10 @@ function App({
   const sendBlock =
     (refs.menu && "请先选择补全项或按 Esc 关闭") ||
     (slash.reserved && "请选择命令或修改草稿") ||
+    (!run &&
+      options.mode === "plan" &&
+      !status.planMode &&
+      "本机 Plan 不可用，请切换默认模式") ||
     (unknown && "请先核对上次发送回执") ||
     (external && "当前只读，请核对线程状态") ||
     (account.loginRequired && "请先登录 Codex 并刷新") ||
@@ -1523,7 +1567,8 @@ function App({
                     {requests.some((q) => q.params.threadId === id)
                       ? "等待处理"
                       : "正在执行…"}{" "}
-                    · {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
+                    {run.mode === "plan" && "· Plan "} ·{" "}
+                    {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
                     {run.policy}
                   </small>
                 )}
@@ -1740,6 +1785,11 @@ function App({
                     open={() =>
                       registered ? M("Skills 与 MCP") : E("请先确认项目目录")
                     }
+                  />
+                  <TurnControl
+                    options={options}
+                    run={run}
+                    open={() => M("模式与权限")}
                   />
                   <ModelControl
                     {...{ models, model, effort, defaults }}
@@ -2033,6 +2083,19 @@ function App({
               添加项目
             </button>
           </>
+        )}
+        {modal === "模式与权限" && (
+          <TurnSettings
+            key={key}
+            options={options}
+            planMode={!!status.planMode}
+            run={run}
+            busy={busy}
+            apply={(value) => {
+              setModes((old) => ({ ...old, [key]: value }));
+              M("");
+            }}
+          />
         )}
         {modal === "模型与推理强度" && (
           <ModelPicker

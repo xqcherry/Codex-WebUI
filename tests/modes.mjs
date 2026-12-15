@@ -1,0 +1,175 @@
+// Isolated real CLI and BFF; only the loopback model response is synthetic.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+  mkdtemp,
+  mkdir,
+  rm,
+  readFile,
+  writeFile,
+  glob,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { codexLauncher } from "../apps/bff/compat.mts";
+
+const root = await mkdtemp(join(tmpdir(), "webui-modes-"));
+const cwd = join(root, "project"),
+  home = join(root, ".codex");
+const requests = [];
+const model = createServer(async (req, res) => {
+  if (req.url !== "/v1/responses") {
+    res.writeHead(404).end();
+    return;
+  }
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  const payload = JSON.parse(body);
+  const n = requests.push(payload);
+  const id = "resp_" + n;
+  const item = {
+    type: "message",
+    role: "assistant",
+    id: "msg_" + n,
+    status: "completed",
+    content: [{ type: "output_text", text: "mode-reply-" + n }],
+  };
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  for (const e of [
+    { type: "response.created", response: { id } },
+    { type: "response.output_item.done", output_index: 0, item },
+    { type: "response.completed", response: { id, status: "completed" } },
+  ])
+    res.write("data: " + JSON.stringify(e) + "\n\n");
+  res.end();
+});
+let child, browser;
+try {
+  await mkdir(cwd);
+  await writeFile(join(cwd, "说明.txt"), "sample");
+  const skill = join(home, "skills", "inspect-note");
+  await mkdir(skill, { recursive: true, mode: 0o700 });
+  await writeFile(
+    join(skill, "SKILL.md"),
+    "---\nname: inspect-note\ndescription: Inspect a note\n---\nReport the note marker: isolated-skill-proof",
+  );
+  model.listen(0, "127.0.0.1");
+  await once(model, "listening");
+  await writeFile(
+    join(home, "config.toml"),
+    `model_provider = "offline"
+model = "m0-offline"
+sandbox_mode = "workspace-write"
+[model_providers.offline]
+name = "Loopback"
+base_url = "http://127.0.0.1:${model.address().port}/v1"
+wire_api = "responses"
+request_max_retries = 0
+stream_max_retries = 0
+`,
+  );
+  const reserved = createServer().listen(0, "127.0.0.1");
+  await once(reserved, "listening");
+  const env = {
+    HOME: root,
+    CODEX_HOME: home,
+    PATH: process.env.PATH,
+    LANG: "C.UTF-8",
+    CODEX_BIN: await codexLauncher(),
+    PORT: String(reserved.address().port),
+  };
+  reserved.close();
+  await once(reserved, "close");
+  child = spawn(process.execPath, ["apps/bff/main.mts"], {
+    env,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  await once(child.stdout, "data", { signal: AbortSignal.timeout(12000) });
+  const [url, code] = execFileSync(process.execPath, ["apps/bff/open.mts"], {
+    env,
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n");
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(9000);
+  const l = (s) => page.locator(s);
+  const box = l("textarea");
+  try {
+    await page.goto(url);
+    await l("form input").fill(code.split("：")[1]);
+    await l("form button").click();
+    await page.getByTitle("添加项目", { exact: true }).click();
+    await l(".projectForm input").fill(cwd);
+    await l(".projectForm button.solid").click();
+    await page.getByText("确认并添加").click();
+    await l(".projectForm").waitFor({ state: "detached" });
+    await box.fill("/plan");
+    await box.press("Enter");
+    await l(".turn-control").filter({ hasText: "Plan" }).click();
+    await page.getByText("仅限只读", { exact: true }).click();
+    await page.getByText("应用到当前对话").click();
+    await box.fill("请规划 @说明");
+    await l("#references").getByText("说明.txt").click();
+    await box.pressSequentially("$inspect");
+    await l("#references").getByText("inspect-note").click();
+    await box.press("Enter");
+    await l(".scroll article")
+      .filter({ hasText: "mode-reply-" })
+      .first()
+      .waitFor();
+    await l(".execution").waitFor({ state: "hidden" });
+    assert(
+      requests.some(
+        (r) =>
+          JSON.stringify(r.input).includes("isolated-skill-proof") &&
+          JSON.stringify(r.input).includes("@说明.txt"),
+      ),
+    );
+    await box.fill("/plan");
+    await box.press("Enter");
+    await l(".turn-control").filter({ hasText: "默认" }).waitFor();
+    await box.fill("普通追问");
+    await box.press("Enter");
+    await l(".scroll article")
+      .filter({ hasText: "mode-reply-" })
+      .nth(1)
+      .waitFor();
+    await l(".execution").waitFor({ state: "hidden" });
+    const contexts = [];
+    for await (const file of glob("sessions/**/*.jsonl", { cwd: home })) {
+      const entries = (await readFile(join(home, file), "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      contexts.push(
+        ...entries
+          .filter((r) => r.type === "turn_context")
+          .map((r) => r.payload),
+      );
+    }
+    assert.deepEqual(
+      contexts.map((c) => c.collaboration_mode.mode),
+      ["plan", "default"],
+    );
+    assert(contexts.every((c) => c.sandbox_policy.type === "read-only"));
+    console.log(
+      "CLI Plan → default, read-only override, path and skill input OK",
+    );
+  } catch (e) {
+    console.log((await l("body").innerText()).slice(-420), requests.length);
+    throw e;
+  }
+} finally {
+  await browser?.close();
+  if (child && child.exitCode === null) {
+    child.kill();
+    await once(child, "exit");
+  }
+  model.close();
+  await rm(root, { recursive: true, force: true });
+}

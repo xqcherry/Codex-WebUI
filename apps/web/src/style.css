@@ -1684,3 +1684,34 @@ textarea {
 .slash [aria-selected="true"] {
   background: var(--hover);
 }
+
+.turn-control {
+  gap: 5px;
+  color: var(--fg);
+}
+.turn-settings [role="group"] {
+  display: flex;
+  gap: var(--gap);
+}
+.turn-settings [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.turn-settings p,
+.turn-settings small {
+  font-size: var(--nav-size);
+  line-height: var(--nav-leading);
+  white-space: normal;
+  color: var(--muted);
+}
+.turn-settings .solid {
+  width: 100%;
+}
+@media (max-width: 540px) {
+  .turn-control span {
+    font-size: var(--caption);
+  }
+  .turn-control svg {
+    display: none;
+  }
+}
