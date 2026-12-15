@@ -138,6 +138,9 @@ stream_max_retries = 0
   const l = (s) => page.locator(s);
   const box = page.getByLabel("消息", { exact: true });
   try {
+    const catalog = page.waitForResponse(
+      (r) => r.url().endsWith("/api/v1/models") && r.ok(),
+    );
     await page.goto(url);
     await l("form input").fill(code.split("：")[1]);
     await l("form button").click();
@@ -148,13 +151,18 @@ stream_max_retries = 0
     await page.getByText("确认并添加").click();
     await l(".projectForm").waitFor({ state: "detached" });
     await l(".model-control").click();
-    const choice = l(".models button").nth(1);
-    await choice.click();
-    const modelId = (await choice.locator("small").first().innerText()).split(
-      " · ",
-    )[0];
-    await l(".levels").getByText("low", { exact: true }).click();
-    await page.getByText("应用到输入框").click();
+    const candidate = (await (await catalog).json()).find((m) =>
+      m.efforts.includes("low"),
+    );
+    assert(candidate);
+    const modelId = candidate.model;
+    await l(".models")
+      .getByRole("button", { name: candidate.label, exact: true })
+      .click();
+    await l(".model-effort-marks")
+      .getByRole("button", { name: "低", exact: true })
+      .click();
+    await page.keyboard.press("Escape");
     await box.fill("/plan");
     await box.press("Enter");
     await l(".turn-control").filter({ hasText: "Plan" }).click();

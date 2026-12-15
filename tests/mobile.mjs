@@ -281,17 +281,26 @@ try {
   await page.keyboard.press("Control+Shift+m");
   await page.getByLabel("搜索模型").fill("multi");
   await page.locator(".models").getByText("多模态模型", { exact: true }).tap();
-  await page.locator(".levels").getByText("high", { exact: true }).tap();
-  await text("应用到输入框").tap();
+  await page
+    .locator(".model-effort-marks")
+    .getByText("高", { exact: true })
+    .tap();
+  await page.keyboard.press("Escape");
   const model = page.locator(".model-control");
   assert.equal(await model.locator("span").innerText(), "多模态模型");
-  assert.equal(await model.locator("small").innerText(), "high");
+  assert.equal(await model.locator("small").innerText(), "高");
   await model.tap();
   await page.locator(".models").getByText("文本模型", { exact: true }).tap();
-  assert.equal(await page.locator(".levels").getByText("high").count(), 0);
-  await page.locator(".levels").getByText("low", { exact: true }).tap();
-  await text("应用到输入框").tap();
-  assert.equal(await model.locator("small").innerText(), "low");
+  assert.equal(
+    await page.locator(".model-effort-marks").getByText("高").count(),
+    0,
+  );
+  await page
+    .locator(".model-effort-marks")
+    .getByText("低", { exact: true })
+    .tap();
+  await page.keyboard.press("Escape");
+  assert.equal(await model.locator("small").innerText(), "低");
   await title("Skills 与 MCP").tap();
   await text("已就绪").waitFor();
   await page.getByLabel("搜索技能与服务").fill("说明");

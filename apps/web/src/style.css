@@ -517,6 +517,62 @@ h1 {
   width: 14px;
   color: var(--muted);
 }
+.model-control {
+  border-radius: 999px;
+}
+.model-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 8px 32px #0003;
+}
+.model-popover:not([data-positioned]) {
+  visibility: hidden;
+}
+.model-popover .models button {
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: start;
+}
+.model-popover .models button[aria-pressed] {
+  padding-inline: 8px;
+}
+.model-effort {
+  margin-top: 8px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--line);
+}
+.model-effort-heading,
+.model-effort-marks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.model-effort-heading > span {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.model-effort input[type="range"] {
+  width: 100%;
+  margin-block: 8px 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.model-effort-marks {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.model-effort-marks button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+}
 .models button > div {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1604,12 +1660,10 @@ textarea {
   overflow: auto;
 }
 .models button,
-.model-picker > .solid,
 .integrations button.skill {
   width: 100%;
 }
-.models button[aria-pressed="true"],
-.levels button[aria-pressed="true"] {
+.models button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--tint);
 }
@@ -1619,18 +1673,9 @@ textarea {
 .models small {
   white-space: normal;
 }
-.levels {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
 .model-picker p {
   font-size: var(--nav-size);
   margin: 12px 8px 6px;
-}
-.model-picker .solid {
-  margin-top: 14px;
 }
 .service-row {
   padding: 6px 9px;

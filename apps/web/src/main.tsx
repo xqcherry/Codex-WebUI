@@ -9,7 +9,6 @@ import { DefaultsPanel } from "./defaults";
 import { Login } from "./login";
 import { Worktrees } from "./worktrees";
 import {
-  ModelPicker,
   ModelControl,
   useModelDefaults,
   type Model,
@@ -1106,7 +1105,7 @@ export default function App({
   const defaults = useModelDefaults(
     registered ? cwd : "",
     status.generation,
-    modal === "模型与推理强度" || modal === "设置",
+    modal === "设置",
   );
   function showMenu(
     trigger: HTMLElement,
@@ -1300,6 +1299,11 @@ export default function App({
     </button>
   );
   const add = () => project("");
+  const [modelRequest, openModel] = useState<{ query: string }>();
+  const updateModel = (name: string, level: string) => {
+    G(name);
+    J(level);
+  };
   const [commandQuery, setCommandQuery] = useState("");
   const openSearch =
     (target: string) =>
@@ -1318,7 +1322,12 @@ export default function App({
       label: "模型与推理强度",
       argument: "名称或 ID",
       shortcut: bindings.keys.model,
-      run: openSearch("模型与推理强度"),
+      available: !current?.archived,
+      run: (query = "") => {
+        M("");
+        if (narrow) S(false);
+        openModel({ query });
+      },
     },
     { name: "status", label: "设置与连接状态", run: () => M("设置") },
     {
@@ -2202,7 +2211,9 @@ export default function App({
                         : ""
                     }
                     {...{ models, model, effort, defaults }}
-                    open={() => M("模型与推理强度")}
+                    request={modelRequest}
+                    disabled={!!run || busy}
+                    apply={updateModel}
                   />
                   {run &&
                     !run.compacting &&
@@ -2693,19 +2704,6 @@ export default function App({
             }}
           />
         )}
-        {modal === "模型与推理强度" && (
-          <ModelPicker
-            initialQuery={commandQuery}
-            {...{ models, model, effort, defaults }}
-            disabled={!!run || busy}
-            apply={(name, level) => {
-              G(name);
-              J(level);
-              M("");
-              if (narrow) S(false);
-            }}
-          />
-        )}
         {modal === "默认模型与权限" && (
           <DefaultsPanel
             key={cwd}
@@ -2766,10 +2764,12 @@ export default function App({
                   查看使用额度
                 </button>
               </section>
-              <button onClick={() => M("模型与推理强度")}>
-                <SlidersHorizontal />
-                模型与推理强度<small>{models.length} 个模型</small>
-              </button>
+              <ModelControl
+                settings
+                {...{ models, model, effort, defaults }}
+                disabled={!!run || busy}
+                apply={updateModel}
+              />
               <button onClick={() => M("默认模型与权限")}>
                 <SlidersHorizontal />
                 默认模型与权限
