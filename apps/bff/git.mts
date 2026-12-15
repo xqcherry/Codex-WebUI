@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { constants as f } from "node:fs";
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   lstat,
@@ -29,13 +29,23 @@ export const gitRequest = z.strictObject({
     .optional(),
 });
 const limit = 2 * 1024 * 1024;
-// Only expose an immutable view of the registered directory. Mask repo config
-// before Git starts: even a status read could otherwise execute clean filters.
-async function readGit(
+// Repository settings stay masked, even for writes. Only typed server actions
+// opt in to a writable metadata directory, worktree or specific transport.
+export type Transport = {
+  protocol: "https" | "ssh" | "file";
+  remoteFd?: number;
+  push?: boolean;
+};
+type Options = {
+  configOnly?: boolean;
+  stage?: string;
+  write?: "refs" | "tree";
+  transport?: Transport;
+};
+export async function readGit(
   cwd: string,
   args: string[],
-  configOnly = false,
-  stage?: string,
+  { configOnly, stage, write, transport }: Options = {},
 ) {
   await authorized(cwd);
   const root = await open(cwd, f.O_DIRECTORY | f.O_NOFOLLOW);
@@ -59,12 +69,57 @@ async function readGit(
       throw new Problem("此目录不是标准 Git 仓库根目录");
     if (stage && !(await lstat(gitdir + "/objects")).isDirectory())
       throw new Problem("Git 对象目录异常");
+    const network = transport && transport.protocol !== "file";
+    const ssh = transport?.protocol === "ssh";
+    const mounts: string[] = [];
+    if (transport) mounts.push("--ro-bind", "/bin/sh", "/bin/sh");
+    if (network) {
+      mounts.push("--share-net");
+      for (const file of [
+        "/etc/resolv.conf",
+        "/etc/hosts",
+        "/etc/nsswitch.conf",
+        "/etc/ssl/certs",
+      ])
+        mounts.push("--ro-bind", file, file);
+    }
+    if (ssh) {
+      const hosts = join(homedir(), ".ssh/known_hosts"),
+        agent = process.env.SSH_AUTH_SOCK;
+      if (
+        !agent ||
+        !(await lstat(agent).catch(() => null))?.isSocket() ||
+        !(await lstat(hosts).catch(() => null))?.isFile()
+      )
+        throw new Problem("SSH 需要本机已连接的密钥代理和已确认的主机记录");
+      mounts.push(
+        "--ro-bind",
+        agent,
+        "/agent",
+        "--ro-bind",
+        hosts,
+        "/known_hosts",
+        "--ro-bind",
+        "/etc/passwd",
+        "/etc/passwd",
+      );
+    }
+    if (transport?.remoteFd !== undefined)
+      mounts.push(
+        transport.push ? "--bind" : "--ro-bind",
+        "/proc/self/fd/4",
+        "/remote",
+        "--ro-bind-data",
+        "5",
+        "/remote/config",
+      );
     return await new Promise<{ bytes: Buffer; truncated: boolean }>(
       (resolve, reject) => {
         const proc = spawn(
           "/usr/bin/bwrap",
           [
             "--unshare-all",
+            ...mounts,
             "--die-with-parent",
             "--new-session",
             "--ro-bind",
@@ -78,10 +133,10 @@ async function readGit(
             "/lib64",
             "--dev",
             "/dev",
-            "--ro-bind",
+            write === "tree" ? "--bind" : "--ro-bind",
             "/proc/self/fd/3",
             "/project",
-            ...(args[0] === "update-ref"
+            ...(write === "refs" || args[0] === "update-ref"
               ? ["--bind", "/proc/self/fd/3/.git", "/project/.git"]
               : []),
             ...(stage
@@ -112,6 +167,12 @@ async function readGit(
             "core.hooksPath=/dev/null",
             "-c",
             "core.quotePath=false",
+            "-c",
+            "http.followRedirects=false",
+            "-c",
+            "maintenance.auto=false",
+            "-c",
+            "gc.auto=0",
             ...args,
           ],
           {
@@ -120,13 +181,34 @@ async function readGit(
               GIT_CONFIG_NOSYSTEM: "1",
               GIT_CONFIG_GLOBAL: "/dev/null",
               GIT_TERMINAL_PROMPT: "0",
-              GIT_ALLOW_PROTOCOL: "",
+              GIT_ALLOW_PROTOCOL: transport?.protocol ?? "",
+              GIT_NO_REPLACE_OBJECTS: "1",
+              LC_ALL: "C",
+              ...(ssh
+                ? {
+                    SSH_AUTH_SOCK: "/agent",
+                    GIT_SSH_COMMAND:
+                      "/usr/bin/ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/known_hosts",
+                  }
+                : {}),
               ...(stage ? { GIT_INDEX_FILE: "/stage/index" } : {}),
             },
-            stdio: ["ignore", "pipe", "ignore", root.fd],
-            timeout: 12000,
+            stdio: [
+              "ignore",
+              "pipe",
+              "pipe",
+              root.fd,
+              transport?.remoteFd ?? "ignore",
+              transport?.remoteFd !== undefined ? "pipe" : "ignore",
+            ],
+            timeout: transport ? 120000 : 12000,
           },
         );
+        if (transport?.remoteFd !== undefined) {
+          const stream = proc.stdio.at(5) as import("node:stream").Writable;
+          stream.on("error", () => {});
+          stream.end("[core]\n bare = true\n hooksPath = /dev/null\n");
+        }
         const chunks: Buffer[] = [];
         let size = 0;
         proc.stdout!.on("data", (chunk: Buffer) => {
@@ -135,17 +217,36 @@ async function readGit(
           size += chunk.length;
           if (size > limit) proc.kill();
         });
+        let diagnostic = "";
+        proc.stderr!.on("data", (chunk) => {
+          if (diagnostic.length < 8192) diagnostic += chunk.toString();
+        });
         const failed = () =>
           reject(
             new Problem(
-              stage || args[0] === "update-ref"
-                ? "Git 写入失败，请刷新并核对仓库状态"
-                : "隔离读取 Git 失败，请检查 bubblewrap 和仓库状态",
+              /non-fast-forward|fetch first|failed to push|Not possible to fast-forward/i.test(
+                diagnostic,
+              )
+                ? "分支已分叉或远端更新，请先获取并比较，未强制覆盖"
+                : /would be overwritten/i.test(diagnostic)
+                  ? "操作会覆盖本地文件，请先保存或暂存到 Stash"
+                  : /couldn't find remote ref/.test(diagnostic)
+                    ? "远端没有对应分支"
+                    : /authentication|permission denied|could not read username|host key verification/i.test(
+                          diagnostic,
+                        )
+                      ? "远端认证或主机校验失败，请检查访问权限"
+                      : transport
+                        ? "同步失败，请检查远端地址、网络和访问权限，刷新后核对结果"
+                        : stage || write || args[0] === "update-ref"
+                          ? "Git 写入失败，请刷新并核对仓库状态"
+                          : "隔离读取 Git 失败，请检查 bubblewrap 和仓库状态",
             ),
           );
         proc.once("error", failed);
         proc.once("close", (code) => {
-          if (code !== 0 && size <= limit) return failed();
+          if (code !== 0 && (size <= limit || write || transport || stage))
+            return failed();
           resolve({ bytes: Buffer.concat(chunks), truncated: size > limit });
         });
       },
@@ -156,19 +257,26 @@ async function readGit(
 }
 // Parse config as data, without includes. Never load repository hooks, credentials,
 // URLs or filters; only pass tracking names and fetch mappings back to status.
-async function tracking(cwd: string) {
+export async function configPairs(cwd: string) {
   const { bytes, truncated } = await readGit(
     cwd,
     ["config", "--no-includes", "--null", "--list", "--file", "/settings"],
-    true,
+    { configOnly: true },
   );
   if (truncated) throw new Problem("Git 配置过大，无法核对跟踪关系");
-  const flags: string[] = [];
+  const pairs: [string, string][] = [];
   for (const pair of bytes.toString().split("\0")) {
     const at = pair.indexOf("\n");
     if (at === -1) continue;
     const k = pair.slice(0, at),
       v = pair.slice(at + 1);
+    pairs.push([k, v]);
+  }
+  return pairs;
+}
+async function tracking(cwd: string) {
+  const flags: string[] = [];
+  for (const [k, v] of await configPairs(cwd)) {
     if (!/^(branch\..+\.(remote|merge)|remote\..+\.fetch)$/.test(k)) continue;
     if (/[\x00-\x20=]/.test(k + v) || k.length + v.length > 4096) continue;
     flags.push("-c", k + "=" + v);
@@ -368,7 +476,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
             "/stage/selected.patch",
           ];
         }
-        await readGit(cwd, args, false, temp);
+        await readGit(cwd, args, { stage: temp });
         const bytes = await readFile(join(temp, "index"));
         if (bytes.toString("ascii", 0, 4) !== "DIRC")
           throw new Problem("临时索引无效");
@@ -488,7 +596,7 @@ export async function commit(a: z.infer<typeof commitRequest>) {
       temp = await mkdtemp(join(tmpdir(), "webui-commit-"));
       await copyFile(dir + "/index", join(temp, "index"));
       const create = async (args: string[]) => {
-        const oid = (await readGit(cwd, args, false, temp)).bytes
+        const oid = (await readGit(cwd, args, { stage: temp })).bytes
           .toString()
           .trim();
         if (!/^[a-f0-9]{40}$/.test(oid)) throw new Problem("创建 Git 对象失败");

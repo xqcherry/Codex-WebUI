@@ -47,6 +47,7 @@ const tasks = active
   : null;
 async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { settings } = await import("./settings.mts");
+  const { remoteList, syncRequest, syncRemote } = await import("./remote.mts");
   const {
     git,
     gitRequest,
@@ -179,6 +180,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     findFiles(searchRequest.parse(r.body), () => reply.raw.destroyed),
   );
   app.post("/api/v1/git", async (r) => git(gitRequest.parse(r.body)));
+  app.post("/api/v1/git/remotes", async (r) =>
+    remoteList(z.strictObject({ cwd }).parse(r.body).cwd),
+  );
+  app.post("/api/v1/git/sync", async (r) =>
+    syncRemote(syncRequest.parse(r.body)),
+  );
   app.post("/api/v1/git/stage", async (r) => stage(stageRequest.parse(r.body)));
   app.post("/api/v1/git/preview", async (r) =>
     commitPreview(z.strictObject({ cwd }).parse(r.body).cwd),
