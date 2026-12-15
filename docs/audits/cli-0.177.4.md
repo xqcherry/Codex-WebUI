@@ -51,7 +51,7 @@
 | `/recap` | 未实现 | 支持压缩，但不等同于不改历史的摘要 | 单独核对原生摘要执行 |
 | `/rename` | 已验证 | /rename、会话菜单重命名；tests/modes.mjs | thread/name/set |
 | `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs | thread/list、thread/read、thread/resume |
-| `/review` | 部分实现 | /review 与 Git 侧栏；tests/review-browser.mjs | review/start 已覆盖未提交变更及自定义要求；目标分支/提交预设仍缺 |
+| `/review` | 已验证 | /review 与 Git 侧栏；tests/review-browser.mjs | 四类目标走 review/start；校验基准引用、当前 HEAD 和提交对象，独立只读审查 |
 | `/side` | 部分实现 | 同项目新会话和从末尾分支 | 没有侧问与主会话的联动上下文 |
 | `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs | 本地使用已验证，未对照全部原生发现来源 |
 | `/status` | 部分实现 | /status、输入区和诊断设置 | 现有入口分散，缺当前会话的聚合状态和可写根目录回读 |
@@ -82,4 +82,4 @@
 | 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。对用户可操作的实验选项，先核对原生元数据和持久化行为再开放。 |
 | 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；供应商设置向导、原生会话后台终端、跨客户端命令中心、剩余状态聚合待后续独立验证。 |
 
-会话和设置快捷入口已补首批。Fast 档位已接入，下一批按实际依赖推进 Review 目标、实验功能视图、后台终端和子代理导航；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
+会话和设置快捷入口已补首批。Fast 档位和 Review 目标已接入，下一批按实际依赖推进实验功能视图、后台终端和子代理导航；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。

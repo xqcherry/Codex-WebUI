@@ -1,3 +1,4 @@
+import { ReviewPanel, type ReviewSelection } from "./review-target";
 import { GoalBadge, GoalPanel, useGoal, type GoalAction } from "./goals";
 import { useLocale } from "./i18n";
 import { grouped } from "./tool-groups";
@@ -1051,6 +1052,7 @@ export default function App({
     op: string,
     value?: string,
     queuedSubmissionId?: string,
+    reviewTarget?: ReviewSelection,
   ) {
     const sending = op === "send" || op === "steer" || op === "enqueue";
     if (busy || writing.current || (sending && unknown)) return;
@@ -1070,6 +1072,7 @@ export default function App({
         queuedSubmissionId,
         cwd,
         op,
+        reviewTarget,
         ...(op === "send"
           ? options
           : op === "continueQueue"
@@ -3346,37 +3349,15 @@ export default function App({
           </div>
         )}
         {modal === "代码审查" && (
-          <form
-            className="defaultsPanel"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const input = String(
-                new FormData(e.currentTarget).get("instructions") ?? "",
-              ).trim();
-              void action("review", input || undefined);
-            }}
-          >
-            <code>{cwd}</code>
-            <p>
-              {tr(
-                "将在独立只读会话中启动 CLI 审查。默认检查未提交改动，填写要求后改为自定义审查。",
-              )}
-            </p>
-            <textarea
-              name="instructions"
-              aria-label={tr("审查要求")}
-              placeholder={tr("留空检查未提交改动")}
-              defaultValue={commandQuery}
-              rows={4}
-              maxLength={8000}
-            />
-            <button
-              className="solid"
-              disabled={!registered || busy || !connected || !status.review}
-            >
-              {tr("开始审查")}
-            </button>
-          </form>
+          <ReviewPanel
+            key={cwd}
+            cwd={cwd}
+            initial={commandQuery}
+            disabled={!registered || busy || !connected || !status.review}
+            start={(text, target) =>
+              void action("review", text, undefined, target)
+            }
+          />
         )}
         {modal === "压缩上下文" && (
           <section className="turn-settings">

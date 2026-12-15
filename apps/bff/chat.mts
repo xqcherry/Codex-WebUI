@@ -1,3 +1,4 @@
+import { reviewSelection, reviewTarget } from "./review-target.mts";
 import { goalOperation, parseGoal, readGoal } from "./goals.mts";
 import {
   nativePermission,
@@ -524,6 +525,7 @@ export function chat(
   });
   const schema = z.strictObject({
     goal: goalOperation.optional(),
+    reviewTarget: reviewSelection.optional(),
     queuedSubmissionId: z.string().min(1).max(256).optional(),
     retry: z.string().max(64).optional(),
     files: attachments.optional(),
@@ -566,6 +568,8 @@ export function chat(
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
     const reviewing = a.op === "review";
+    if (a.reviewTarget && (!reviewing || a.text))
+      throw new Problem("审查目标与操作不匹配");
     const goal = a.op === "goal" ? a.goal : undefined;
     const activatingGoal = goal?.kind === "start" || goal?.kind === "resume";
     if (
@@ -860,6 +864,9 @@ export function chat(
       throw new Problem("缺少线程或内容");
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
+    const target = reviewing
+      ? await reviewTarget(cwd, a.reviewTarget, a.text)
+      : undefined;
     const fork = a.op === "fork";
     if (generation !== native.state().generation || draining)
       throw new Problem("服务正在切换，请检查线程状态");
@@ -1151,9 +1158,7 @@ export function chat(
         const result = await call("review/start", {
           threadId,
           delivery: "inline",
-          target: a.text
-            ? { type: "custom", instructions: a.text }
-            : { type: "uncommittedChanges" },
+          target,
         });
         if (result.reviewThreadId !== threadId || !result.turn?.id)
           throw new Problem("原生审查回执异常，请核对任务");

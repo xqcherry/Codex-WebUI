@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { pickChoice } from "./choice-menu.mjs";
 import { localBrowser } from "./local-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, glob } from "node:fs/promises";
@@ -25,7 +26,7 @@ const model = createServer(async (req, res) => {
         text: JSON.stringify({
           findings: [],
           overall_correctness: "patch is correct",
-          overall_explanation: "Review result marker",
+          overall_explanation: "Review result marker " + n,
           overall_confidence_score: 0.8,
         }),
       },
@@ -61,6 +62,20 @@ try {
         "-qm",
         "base",
       );
+      const base = git("rev-parse", "HEAD").toString().trim();
+      git("branch", "review-base", base);
+      await writeFile(join(cwd, "example.txt"), "committed change");
+      git("add", "example.txt");
+      git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "target commit",
+      );
+      const head = git("rev-parse", "HEAD").toString().trim();
       await writeFile(join(cwd, "example.txt"), "changed");
       const box = page.getByLabel("消息", { exact: true });
       await page.getByTitle("工作树与环境").waitFor();
@@ -94,8 +109,102 @@ try {
         ),
       );
       assert.equal(await readFile(join(cwd, "example.txt"), "utf8"), "changed");
+      const trigger = page.getByRole("button", {
+        name: "开始审查",
+        exact: true,
+      });
+      const dialog = page.getByRole("dialog", {
+        name: "代码审查",
+        exact: true,
+      });
+      const options = (name) =>
+        dialog.getByRole("button", { name, exact: true });
+      async function open(type) {
+        await box.fill("/review");
+        await box.press("Enter");
+        if (type !== "uncommitted")
+          await pickChoice(page, options("审查目标"), { key: type });
+      }
+      async function submit(nativeInput, expectedTarget) {
+        const before = requests.length;
+        const received = page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/api/v1/action") &&
+            r.request().postDataJSON()?.op === "review",
+        );
+        await trigger.click();
+        const res = await received;
+        const body = res.request().postDataJSON();
+        const response = await res.json();
+        assert.equal(res.status(), 200, JSON.stringify(response));
+        assert(!response.failure, response.failure);
+        assert.deepEqual(body.reviewTarget, expectedTarget);
+        assert.equal(body.threadId, undefined);
+        await l(".scroll")
+          .getByText("Review result marker " + (before + 1), { exact: false })
+          .first()
+          .waitFor();
+        await l(".execution").waitFor({ state: "hidden" });
+        assert.equal(requests.length, before + 1);
+        assert.match(JSON.stringify(requests.at(-1).input), nativeInput);
+      }
+      await open("baseBranch");
+      await pickChoice(page, options("基准分支"), {
+        key: "refs/heads/review-base",
+      });
+      git("branch", "-f", "review-base", head);
+      await trigger.click();
+      await dialog.getByText(/审查分支或当前 HEAD 已变化/).waitFor();
+      assert.equal(requests.length, 1);
+      git("branch", "-f", "review-base", base);
+      await options("重新读取").click();
+      await pickChoice(page, options("基准分支"), {
+        key: "refs/heads/review-base",
+      });
+      await submit(/review-base/, {
+        type: "baseBranch",
+        ref: "refs/heads/review-base",
+        tip: base,
+        head,
+      });
+
+      await open("commit");
+      const hashInput = page.getByLabel("完整提交 ID", { exact: true });
+      await hashInput.fill("0".repeat(40));
+      await trigger.click();
+      await dialog
+        .getByText("当前仓库中没有此审查提交", { exact: true })
+        .waitFor();
+      assert.equal(requests.length, 2);
+      await pickChoice(page, options("选择提交"), { key: head });
+      assert.equal(await hashInput.inputValue(), head);
+      await submit(new RegExp(head), { type: "commit", sha: head });
+      await open("uncommitted");
+      await submit(
+        /current code changes \(staged, unstaged, and untracked files\)/i,
+        undefined,
+      );
+
+      let readOnlyReviews = 0;
+      for await (const file of glob("sessions/**/*.jsonl", { cwd: home })) {
+        const rows = (await readFile(join(home, file), "utf8"))
+          .trim()
+          .split("\n")
+          .map(JSON.parse);
+        for (const row of rows.filter((r) => r.type === "turn_context")) {
+          assert.equal(row.payload.sandbox_policy.type, "read-only");
+          readOnlyReviews++;
+        }
+      }
+      assert(
+        readOnlyReviews >= 4,
+        "Native review turns must be recorded under read-only sandbox",
+      );
+      assert.equal(git("rev-parse", "HEAD").toString().trim(), head);
+      assert.equal(git("rev-parse", "review-base").toString().trim(), base);
+      assert.equal(await readFile(join(cwd, "example.txt"), "utf8"), "changed");
       console.log(
-        "CLI native review/start: explicit confirmation, custom target and result OK",
+        "CLI native review/start: all four targets, stale refs and unknown commits, read-only sandbox and unchanged Git tree OK",
       );
     },
     async ({ home }) =>

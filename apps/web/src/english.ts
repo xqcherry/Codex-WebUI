@@ -639,6 +639,28 @@ export const english: Readonly<Record<string, string>> = {
   "快速档位可能增加用量。此默认值也会影响随后启动的 CLI 会话。":
     "Fast may increase usage. This default also affects future CLI sessions.",
   "设置 CLI 默认档位": "Set the CLI default tier",
+  未提交改动: "Uncommitted changes",
+  审查目标: "Review target",
+  对比基准分支: "Compare against a base branch",
+  指定提交: "Specific commit",
+  自定义审查要求: "Custom review instructions",
+  "将在独立只读会话中启动 CLI 审查。":
+    "Start a CLI review in a separate read-only conversation.",
+  基准分支: "Base branch",
+  提交来源分支: "Commit history branch",
+  "当前 HEAD": "Current HEAD",
+  选择分支: "Choose branch",
+  "正在读取 Git 分支…": "Loading Git branches\u2026",
+  选择提交: "Choose commit",
+  加载更多提交: "Load more commits",
+  "正在读取提交…": "Loading commits\u2026",
+  "完整提交 ID": "Full commit ID",
+  "审查分支或当前 HEAD 已变化，请刷新后重新选择":
+    "The review branch or current HEAD changed. Refresh and select again.",
+  当前仓库中没有此审查提交:
+    "The review commit does not exist in this repository.",
+  审查目标与操作不匹配:
+    "The review target does not match the requested operation.",
   请求审批: "Ask for approval",
   自动判断审批: "Approve for me",
   完全访问: "Full Access",

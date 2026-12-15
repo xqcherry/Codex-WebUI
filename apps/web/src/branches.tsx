@@ -5,15 +5,15 @@ import { ChoiceMenu } from "./select";
 import { Diff } from "./code";
 import { post } from "./api";
 
-type Ref = { ref: string; name: string; remote: boolean; id: string };
-type Refs = {
+export type Ref = { ref: string; name: string; remote: boolean; id: string };
+export type Refs = {
   refs: Ref[];
   head?: string;
   branch?: string;
   expected: string;
   dirty: boolean;
 };
-type Commit = {
+export type Commit = {
   id: string;
   parents: string[];
   author: string;
