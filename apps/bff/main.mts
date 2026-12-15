@@ -1,3 +1,4 @@
+import { login } from "./login.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
 import Fastify from "fastify";
@@ -83,6 +84,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { terminals } = await import("./terminal.mts");
   const shells = terminals(app, session);
   const { call } = native;
+  login(app, native, session);
   let indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
   const id = z.string().uuid(),
     cwd = z.string().max(4096);
