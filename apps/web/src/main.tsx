@@ -43,7 +43,7 @@ import { Timeline, captureAnchor, type Anchor, type Reading } from "./timeline";
 import { AddProject, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
-import { DesktopSettings, notify, useDesktop, useViewport } from "./desktop";
+import { DesktopSettings, notify, useDesktop } from "./desktop";
 import {
   attach,
   Chips,
@@ -66,7 +66,6 @@ import {
   useState,
   useRef,
 } from "react";
-import { createRoot } from "react-dom/client";
 import {
   Lock,
   SlidersHorizontal,
@@ -116,85 +115,6 @@ import { Item, Request, Diff } from "./messages";
 import { CopyButton } from "./code";
 import { useReferences, pathReference } from "./references";
 import { useSlash, type AppCommand } from "./slash";
-import "./style.css";
-function Gate() {
-  useViewport();
-  const [ready, set] = useState<any>(null),
-    [error, fail] = useState("");
-  function login(data: object) {
-    post("session", data)
-      .then(() => post("status"))
-      .then(set)
-      .catch((e) => {
-        set(false);
-        fail(e.message);
-      });
-  }
-  useEffect(() => {
-    function reset() {
-      set(false);
-      fail("已锁定，请重新配对");
-    }
-    addEventListener("webui-lock", reset);
-    const factor = sessionStorage.getItem("factor");
-    if (factor) login({ factor });
-    else set(false);
-    return () => removeEventListener("webui-lock", reset);
-  }, []);
-  if (ready === null) return <div role="status">正在恢复连接…</div>;
-  if (ready?.startupFault)
-    return (
-      <div className="gate">
-        <div className="diagnosis">
-          <Monitor />
-          <h2>本机诊断</h2>
-          <p>{ready.startupFault}</p>
-          <p>请修复后重新启动服务。未开放历史、文件或执行接口。</p>
-          <button onClick={() => post("logout").finally(lock)}>断开连接</button>
-        </div>
-      </div>
-    );
-  return ready ? (
-    <App profile={ready.profile} />
-  ) : (
-    <div className="gate">
-      <form
-        autoComplete="off"
-        data-bwignore="true"
-        onSubmit={(e) => {
-          e.preventDefault();
-          login({
-            code: String(new FormData(e.currentTarget).get("code")).trim(),
-          });
-        }}
-      >
-        <CodeXml size={34} />
-        <h2>连接本机 Codex</h2>
-        <p>
-          在项目终端运行 <code>pnpm open</code>
-          ，输入一次性配对码。发行包可直接运行{" "}
-          <code>node apps/bff/open.mts</code>。
-        </p>
-        <input
-          autoFocus
-          type="text"
-          autoCapitalize="none"
-          spellCheck={false}
-          name="code"
-          required
-          aria-label="一次性配对码"
-          placeholder="配对码"
-          autoComplete="one-time-code"
-          data-bwignore="true"
-          data-1p-ignore="true"
-          data-lpignore="true"
-        />
-        <small role="alert">{error}</small>
-        <button className="solid">连接</button>
-      </form>
-    </div>
-  );
-}
 type Thread = {
   id: string;
   cwd: string;
@@ -206,7 +126,7 @@ type Thread = {
 const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
 const base = (p: string) => p.split("/").pop();
 const ShellPanel = lazy(() => import("./terminal"));
-function App({
+export default function App({
   profile,
 }: {
   profile: { username: string; uid: number; widePermissions: boolean };
@@ -2768,4 +2688,3 @@ function App({
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<Gate />);
