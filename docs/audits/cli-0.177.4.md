@@ -17,7 +17,7 @@
 | `/clear` | 已验证 | /clear、新对话；tests/modes.mjs | 保留旧会话，不清除浏览器历史 |
 | `/compact` | 已验证 | /compact 和会话菜单；tests/modes.mjs | thread/compact/start |
 | `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs | 覆盖常用应用配置；尚非原生终端配置面板的完整选项 |
-| `/copy` | 部分实现 | 消息/代码块复制 | 缺少 CLI 的响应、代码块、引文统一选择面板 |
+| `/copy` | 已验证 | /copy、消息/代码块复制；tests/copy-options.mjs、tests/copy-browser.mjs | 隔离 TUI 和真实浏览器核对完整回复、围栏代码块及外层引文的顺序和剪贴板文本；空对话、跨会话隔离、无需模型回合 |
 | `/daemon` | 部分实现 | 本机服务诊断与应用启动器 | 管理的是 WebUI 服务，不是原生 daemon 各项操作 |
 | `/delete` | 未实现 | 仅归档可用 | thread/delete 永久删除及后代关系尚未接入 |
 | `/diff` | 已验证 | /diff、变更面板；tests/git-browser.mjs | 追加显示 Git 及轮次变更入口，具体展示不同 |

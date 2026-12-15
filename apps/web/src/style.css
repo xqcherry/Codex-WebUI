@@ -3143,3 +3143,19 @@ article.service-row {
   overflow-wrap: anywhere;
 }
 .mcp-inventory-service ul { margin-top: 4px; padding-inline-start: 24px; }
+
+.copy-response ol { padding-inline-start: 24px; }
+.copy-response li + li { margin-top: 4px; }
+.copy-response li button {
+  display: grid;
+  padding: 6px 9px;
+  width: 100%;
+  text-align: start;
+}
+.copy-response li small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.copy-response [role="status"] { min-height: 1.5em; }

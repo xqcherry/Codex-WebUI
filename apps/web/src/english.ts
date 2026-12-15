@@ -1,4 +1,9 @@
 export const english: Readonly<Record<string, string>> = {
+  复制到剪贴板: "Copy to clipboard",
+  没有可复制的回复: "No agent response to copy",
+  完整回复: "Whole response",
+  引文: "Blockquote",
+  代码块: "Code block",
   任务中心: "Agent command center",
   任务详情: "Task details",
   按任务状态筛选: "Filter tasks by status",

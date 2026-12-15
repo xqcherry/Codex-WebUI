@@ -1,4 +1,6 @@
 import { AgentTasks } from "./agent-tasks";
+import { CopyResponse } from "./copy-response";
+import { latestResponse } from "./copy-options";
 import { McpInventory } from "./mcp-inventory";
 import { PlanApproval } from "./plan-approval";
 import { SessionStatusPanel } from "./session-status";
@@ -228,6 +230,7 @@ export default function App({
     [theme, setTheme] = useState(localStorage.theme || "system");
   const openProxy = useCallback(() => M("网络与代理"), []);
   const [mcpVerbose, setMcpVerbose] = useState(false);
+  const [copySource, setCopySource] = useState("");
   const left = leftOpen && !focus;
   function toggleDensity() {
     localStorage.density = compact ? "normal" : "compact";
@@ -374,6 +377,10 @@ export default function App({
   const visibleTurns =
     history.turns ??
     (connected && !run && !historyFailed ? previewPage?.turns : undefined);
+  function openCopyResponse() {
+    setCopySource(latestResponse(visibleTurns, run?.turnId) ?? "");
+    M("复制到剪贴板");
+  }
   function goToRow(key: string, highlight = false) {
     follow.current = false;
     reading.current = undefined;
@@ -1758,6 +1765,7 @@ export default function App({
       run: () => openSpeed(true),
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
+    { name: "copy", label: tr("复制到剪贴板"), run: openCopyResponse },
     { name: "agents", label: tr("任务中心"), run: () => M("任务中心") },
     {
       name: "diff",
@@ -3504,6 +3512,7 @@ export default function App({
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
+        {modal === "复制到剪贴板" && <CopyResponse text={copySource} />}
         {modal === "MCP 服务清单" && (
           <McpInventory
             key={id}
