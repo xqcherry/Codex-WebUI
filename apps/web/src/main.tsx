@@ -896,8 +896,12 @@ function App({
       U(false);
     }
   }
-  async function action(op: string, value?: string) {
-    const sending = op === "send" || op === "steer";
+  async function action(
+    op: string,
+    value?: string,
+    queuedSubmissionId?: string,
+  ) {
+    const sending = op === "send" || op === "steer" || op === "enqueue";
     if (busy || writing.current || (sending && unknown)) return;
     writing.current = true;
     const at = view.current;
@@ -912,16 +916,17 @@ function App({
         threadId: id || retry?.threadId,
         retry: retry?.retry,
         turnId: run?.turnId,
+        queuedSubmissionId,
         cwd,
         op,
         ...(op === "send"
           ? options
-          : op === "compact"
+          : op === "compact" || op === "continueQueue"
             ? { readOnly: options.readOnly }
             : {}),
         text: value,
-        model: model || undefined,
-        effort: effort || undefined,
+        model: op === "continueQueue" ? undefined : model || undefined,
+        effort: op === "continueQueue" ? undefined : effort || undefined,
       });
       if (op === "handoff") {
         reportHandoff(
@@ -996,6 +1001,24 @@ function App({
   );
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
+  const [pendingQueue, setQueue] = useState<{
+    threadId: string;
+    entries: { id: string; preview: string }[];
+  }>();
+  const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : [];
+  useEffect(() => {
+    if (!status.nativeQueue || !connected || !id || !registered) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    post("queue", { threadId: id }, signal)
+      .then(({ entries }) => {
+        if (!signal.aborted) setQueue({ threadId: id, entries });
+      })
+      .catch((e) => {
+        if (!signal.aborted) fail(e);
+      });
+    return () => controller.abort();
+  }, [id, refresh, connected, registered, status.nativeQueue]);
   const projectNames = useMemo(() => {
     const byName = new Map<string, number>();
     for (const path of paths) {
@@ -1037,6 +1060,7 @@ function App({
     id &&
     registered &&
     status.compact &&
+    !queued.length &&
     connected &&
     !run &&
     !external &&
@@ -1301,6 +1325,8 @@ function App({
       !status.planMode &&
       "本机 Plan 不可用，请切换默认模式") ||
     (unknown && "请先核对上次发送回执") ||
+    (!run && queued.length > 0 && "请先继续或移除排队消息") ||
+    (run && !run.turnId && "正在启动下一轮") ||
     (run?.compacting && "请等待压缩完成") ||
     (external && "当前只读，请核对线程状态") ||
     (account.loginRequired && "请先登录 Codex 并刷新") ||
@@ -1734,6 +1760,38 @@ function App({
                 fail={fail}
               />
             ))}
+          {!!queued.length && (
+            <section className="message-queue" aria-label="排队消息">
+              {queued.map((entry, i) => (
+                <div key={entry.id}>
+                  <small>排队 {i + 1}</small>
+                  <span title={entry.preview}>{entry.preview}</span>
+                  {!run && i === 0 && (
+                    <button
+                      disabled={
+                        !connected ||
+                        external ||
+                        busy ||
+                        account.loginRequired ||
+                        unknown
+                      }
+                      onClick={() =>
+                        action("continueQueue", undefined, entry.id)
+                      }
+                    >
+                      继续队列
+                    </button>
+                  )}
+                  <button
+                    disabled={!connected || external || busy}
+                    onClick={() => action("dequeue", undefined, entry.id)}
+                  >
+                    移除
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
           <Plan steps={run?.plan} explanation={run?.explanation} />
           {current?.archived ? (
             <button disabled={external} onClick={() => action("unarchive")}>
@@ -1862,6 +1920,15 @@ function App({
                     {...{ models, model, effort, defaults }}
                     open={() => M("模型与推理强度")}
                   />
+                  {run && !run.compacting && status.nativeQueue && (
+                    <button
+                      disabled={!!sendBlock || !!slash.run}
+                      title="当前轮次完成后按顺序执行，沿用当前轮次设置"
+                      onClick={() => action("enqueue", text)}
+                    >
+                      加入队列
+                    </button>
+                  )}
                   {run && (
                     <button
                       title="停止"
