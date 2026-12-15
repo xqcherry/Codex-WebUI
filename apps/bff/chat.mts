@@ -41,6 +41,7 @@ type Run = {
   usage?: any;
   model?: string;
   compacting?: boolean;
+  queued?: number;
 };
 export function chat(
   app: FastifyInstance,
@@ -190,6 +191,7 @@ export function chat(
       return;
     }
     const run = runs.get(p?.threadId);
+    if (method === "thread/queue/changed") emit("refresh", p.threadId);
     if (!run) return;
     if (method === "turn/started") run.turnId = p.turn.id;
     if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
@@ -198,15 +200,44 @@ export function chat(
         if (usage.size >= 256) usage.delete(usage.keys().next().value!);
         usage.set(run.threadId, { turnId: run.turnId, usage: run.usage });
       }
-      runs.delete(run.threadId);
-      void release(run.threadId);
+      // CLI drains the queue itself. Keep the subscription and concurrency
+      // slot across the gap, but never carry items/approvals into a new turn.
+      if (run.queued && p.turn.status === "completed") {
+        const next: Run = {
+          ...run,
+          turnId: "",
+          items: [],
+          queued: run.queued - 1,
+          plan: undefined,
+          explanation: undefined,
+          diff: undefined,
+          usage: undefined,
+        };
+        runs.set(run.threadId, next);
+        emit("run", next);
+        emit("refresh", run.threadId);
+        setTimeout(() => {
+          if (runs.get(next.threadId) !== next || next.turnId) return;
+          runs.delete(next.threadId);
+          void release(next.threadId);
+          emit("done", {
+            threadId: next.threadId,
+            cwd: next.cwd,
+            status: p.turn.status,
+          });
+        }, 3000).unref();
+      } else {
+        runs.delete(run.threadId);
+        void release(run.threadId);
+      }
       for (const [k, q] of requests)
         if (q.params.threadId === run.threadId) clear(k);
-      emit("done", {
-        threadId: run.threadId,
-        cwd: run.cwd,
-        status: p.turn.status,
-      });
+      if (!runs.has(run.threadId))
+        emit("done", {
+          threadId: run.threadId,
+          cwd: run.cwd,
+          status: p.turn.status,
+        });
       return;
     }
     if (method === "item/started" || method === "item/completed") {
@@ -290,7 +321,31 @@ export function chat(
     send({ id: q.id, result });
     return {};
   });
+  async function queue(threadId: string) {
+    const { data, nextCursor } = await call("thread/queue/list", {
+      threadId,
+      limit: 50,
+    });
+    return {
+      more: !!nextCursor,
+      entries: data.map((q: any) => ({
+        id: q.id as string,
+        preview:
+          q.input
+            .find((part: UserInput) => part.type === "text")
+            ?.text?.slice(0, 160) || "附件",
+      })),
+    };
+  }
+  app.post("/api/v1/queue", async (r) => {
+    const { threadId } = z.strictObject({ threadId: id }).parse(r.body);
+    if (!native.state().nativeQueue) throw new Problem("当前 CLI 不支持队列");
+    const t = await visible(threadId);
+    await authorized(t.cwd);
+    return queue(threadId);
+  });
   const schema = z.strictObject({
+    queuedSubmissionId: z.string().min(1).max(256).optional(),
     retry: z.string().max(64).optional(),
     files: attachments.optional(),
     skill: z.string().length(64).optional(),
@@ -300,6 +355,9 @@ export function chat(
     op: z.enum([
       "send",
       "compact",
+      "enqueue",
+      "dequeue",
+      "continueQueue",
       "interrupt",
       "handoff",
       "steer",
@@ -318,11 +376,12 @@ export function chat(
   });
   async function execute(a: z.infer<typeof schema>, owner: object) {
     const { generation, planMode } = native.state();
+    const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
     if (compacting && !native.state().compact)
       throw new Problem("当前 CLI 不支持上下文压缩");
     if (
-      (a.mode || (a.readOnly !== undefined && !compacting)) &&
+      (a.mode || (a.readOnly !== undefined && !compacting && !continuing)) &&
       a.op !== "send"
     )
       throw new Problem("仅新轮次允许切换模式");
@@ -348,10 +407,25 @@ export function chat(
       throw new Problem("首条消息未发送，请回到原标签重试");
     const t = a.threadId && !pending ? await visible(a.threadId) : null;
     const run = t && runs.get(t.id);
+    if (continuing || a.op === "enqueue" || a.op === "dequeue") {
+      if (!native.state().nativeQueue || !t || t.archived)
+        throw new Problem("当前线程不支持队列");
+      await authorized(t.cwd);
+      if (a.op === "dequeue") {
+        if (!a.queuedSubmissionId) throw new Problem("缺少队列项");
+        const { deleted } = await call("thread/queue/delete", {
+          threadId: t.id,
+          queuedSubmissionId: a.queuedSubmissionId,
+        });
+        if (!deleted) throw new Problem("队列已变化，请刷新");
+        if (run?.queued) run.queued--;
+        return {};
+      }
+    }
     const input: UserInput[] = [
       { type: "text", text: a.text ?? "", text_elements: [] },
     ];
-    if (a.op === "send" || a.op === "steer") {
+    if (a.op === "send" || a.op === "steer" || a.op === "enqueue") {
       const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
       input.push(...decodeFiles(a.files ?? []));
       await checkModel(
@@ -362,6 +436,29 @@ export function chat(
         cwd,
       );
       if (a.skill) input.push(await skillInput(native, cwd, a.skill));
+    }
+    if (a.op === "enqueue") {
+      if (
+        !run?.turnId ||
+        run.compacting ||
+        run.turnId !== a.turnId ||
+        runs.get(run.threadId) !== run ||
+        !a.text
+      )
+        throw new Problem("请核对轮次及排队内容");
+      if ((run.queued ?? 0) >= 50) throw new Problem("队列已满");
+      run.queued = (run.queued ?? 0) + 1;
+      try {
+        await call("thread/queue/add", {
+          threadId: run.threadId,
+          clientUserMessageId: a.key,
+          input,
+        });
+      } catch (error) {
+        if (error instanceof NativeRejection) run.queued--;
+        throw error;
+      }
+      return { threadId: run.threadId };
     }
     if (a.op === "interrupt" || a.op === "steer") {
       if (run?.compacting && a.op === "steer")
@@ -430,7 +527,21 @@ export function chat(
       await native.retire();
       return { released: true };
     }
-    if (!compacting && a.op !== "send" && a.op !== "fork") {
+    let remaining = 0;
+    if (
+      t &&
+      native.state().nativeQueue &&
+      (continuing || compacting || a.op === "send" || a.op === "archive")
+    ) {
+      await authorized(t.cwd);
+      const { entries, more } = await queue(t.id);
+      if (continuing) {
+        if (!entries.length || entries[0].id !== a.queuedSubmissionId || more)
+          throw new Problem("请核对队首及队列长度");
+        remaining = entries.length - 1;
+      } else if (entries.length) throw new Problem("请先继续或移除排队消息");
+    }
+    if (!continuing && !compacting && a.op !== "send" && a.op !== "fork") {
       if (!t) throw new Problem("缺少线程");
       if (a.op === "rename") {
         if (!a.text) throw new Problem("请输入标题");
@@ -439,7 +550,7 @@ export function chat(
       emit("refresh", t.id);
       return {};
     }
-    if (compacting || a.op === "fork" ? !t : !a.text)
+    if (continuing || compacting || a.op === "fork" ? !t : !a.text)
       throw new Problem("缺少线程或内容");
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
@@ -539,14 +650,18 @@ export function chat(
         void release(threadId);
       throw new Problem("服务正在切换或并发已满，请核对线程状态");
     }
-    const model = compacting ? defaultModel : (a.model ?? defaultModel);
+    const model =
+      compacting || continuing ? defaultModel : (a.model ?? defaultModel);
     const effort =
       a.effort ?? (model === defaultModel ? defaultEffort : undefined);
     if (planMode && !model) {
       if (!pending) void release(threadId);
       throw new Problem("未能核实协作模式使用的模型");
     }
-    const mode = planMode && !compacting ? (a.mode ?? "default") : undefined;
+    const mode =
+      planMode && !compacting && !continuing
+        ? (a.mode ?? "default")
+        : undefined;
     if (a.retry) unsent.delete(a.retry);
     const next = {
       threadId,
@@ -554,6 +669,7 @@ export function chat(
       turnId: "",
       items: [],
       compacting,
+      queued: remaining,
       mode,
       effort,
       model,
@@ -569,25 +685,30 @@ export function chat(
         if (runs.get(threadId) === next) emit("run", next);
         return { threadId };
       }
-      const result = await call("turn/start", {
-        clientUserMessageId: a.key,
-        threadId,
-        input,
-        ...(mode
-          ? {
-              collaborationMode: {
-                mode,
-                settings: {
-                  model,
-                  reasoning_effort: effort ?? null,
-                  developer_instructions: null,
-                },
-              },
-            }
-          : { model: a.model, effort: a.effort }),
-      });
+      const result = continuing
+        ? await call("thread/queue/start", {
+            threadId,
+            queuedSubmissionId: a.queuedSubmissionId,
+          })
+        : await call("turn/start", {
+            clientUserMessageId: a.key,
+            threadId,
+            input,
+            ...(mode
+              ? {
+                  collaborationMode: {
+                    mode,
+                    settings: {
+                      model,
+                      reasoning_effort: effort ?? null,
+                      developer_instructions: null,
+                    },
+                  },
+                }
+              : { model: a.model, effort: a.effort }),
+          });
       next.turnId = result.turn.id;
-      if (runs.has(threadId)) emit("run", next);
+      if (runs.get(threadId) === next) emit("run", next);
       return { threadId };
     } catch (e) {
       if (next.turnId) return { threadId };
@@ -651,7 +772,7 @@ export function chat(
         // the same outcome for subsequent read-only receipt checks.
         if (
           error instanceof NativeTimeout &&
-          (a.op === "send" || a.op === "steer")
+          (a.op === "send" || a.op === "steer" || a.op === "enqueue")
         )
           return { threadId: a.threadId, failure: error.message };
         throw error;

@@ -25,7 +25,7 @@ async function start() {
   ])
     Reflect.deleteProperty(env, k);
   const { version, compact } = await probe(exe, env);
-  // Only this protocol revision has been verified for collaborationMode.
+  // Only this protocol revision has been verified for collaborationMode and thread/queue.
   // Stable request, event and approval allowlists remain unchanged.
   const probeModes = version === "0.177.4";
   const child = spawn(exe, ["app-server", "--stdio"], {
@@ -156,6 +156,7 @@ async function start() {
       version,
       planMode,
       compact,
+      nativeQueue: probeModes,
       threads,
       call,
       stop,
@@ -215,6 +216,7 @@ export async function connectNative() {
       attempt,
       version: child?.version,
       planMode: !!child?.planMode,
+      nativeQueue: !!child?.nativeQueue,
       compact: !!child?.compact,
       compatibility: child?.alive()
         ? "稳定协议、stdio 握手和只读探测通过" +
