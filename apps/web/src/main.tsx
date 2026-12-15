@@ -69,7 +69,14 @@ import {
   RefreshCw,
   CodeXml,
 } from "lucide-react";
-import { post, listen, lock, writeAction } from "./api";
+import {
+  post,
+  listen,
+  lock,
+  writeAction,
+  lookupReceipt,
+  ReceiptUnknown,
+} from "./api";
 import { Item, Request, Diff } from "./messages";
 import { CopyButton } from "./code";
 import "./style.css";
@@ -270,14 +277,23 @@ function App({
           run?.title ||
           "新对话";
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
-  const [retryMap, retain] = useState<
-    Record<string, { threadId: string; retry: string }>
-  >({});
-  const retry = retryMap[key];
-  function discardRetry() {
+  type SentDraft = { value: string; extras: Extras };
+  type Submission =
+    | { kind: "retry"; threadId: string; retry: string }
+    | {
+        kind: "unknown";
+        threadId?: string;
+        receipt?: { key: string; sent: SentDraft };
+      };
+  const [submissions, retain] = useState<Record<string, Submission>>({});
+  const submission = submissions[key];
+  const retry = submission?.kind === "retry" ? submission : undefined;
+  const unknown = submission?.kind === "unknown" ? submission : undefined;
+  function remember(result?: Submission) {
     retain((old) => {
       const next = { ...old };
-      delete next[key];
+      if (result) next[key] = result;
+      else delete next[key];
       return next;
     });
   }
@@ -303,7 +319,12 @@ function App({
     undefined,
   );
   const hasDraft = (k: string) =>
-    !!(drafts[k] || extraMap[k]?.files?.length || extraMap[k]?.skill);
+    !!(
+      submissions[k] ||
+      drafts[k] ||
+      extraMap[k]?.files?.length ||
+      extraMap[k]?.skill
+    );
   useLayoutEffect(() => {
     const input = editor.current;
     if (!input) return;
@@ -688,6 +709,7 @@ function App({
     }
     function unload(e: BeforeUnloadEvent) {
       if (
+        Object.keys(submissions).length > 0 ||
         Object.values(drafts).some(Boolean) ||
         Object.values(extraMap).some((v) => v.files?.length || v.skill)
       ) {
@@ -706,6 +728,7 @@ function App({
     right,
     cwd,
     drafts,
+    submissions,
     extraMap,
     narrow,
     id,
@@ -727,14 +750,75 @@ function App({
     }
   }
   const writing = useRef(false);
+  // A first turn may allocate an ID without confirming the write. Never
+  // move its draft into another editor until the outcome is known.
+  function settle(
+    out: {
+      threadId?: string;
+      retry?: string;
+      rejected?: boolean;
+      failure?: string;
+    },
+    sent: SentDraft,
+    at: number,
+  ) {
+    if (out.retry && out.threadId) {
+      remember({ kind: "retry", threadId: out.threadId, retry: out.retry });
+    } else if (out.failure) {
+      remember(
+        out.rejected ? undefined : { kind: "unknown", threadId: out.threadId },
+      );
+    } else {
+      remember();
+      B((old) => (old[key] === sent.value ? { ...old, [key]: "" } : old));
+      // An explicit receipt check may come after more files were added.
+      setMap((old) => {
+        const current = old[key];
+        if (!current) return old;
+        return {
+          ...old,
+          [key]: {
+            files: current.files?.filter(
+              (file) => !sent.extras.files?.includes(file),
+            ),
+            skill:
+              current.skill === sent.extras.skill ? undefined : current.skill,
+          },
+        };
+      });
+      return true;
+    }
+    if (at === view.current) E(out.failure || "首轮未发送");
+    reload();
+    return false;
+  }
+  async function reconcile() {
+    if (!unknown?.receipt || writing.current) return;
+    const at = view.current;
+    writing.current = true;
+    U(true);
+    E("");
+    try {
+      const out = await lookupReceipt(unknown.receipt.key);
+      if (settle(out, unknown.receipt.sent, at)) {
+        reload();
+        if (at === view.current) E("已确认原请求成功，未重复发送。");
+      }
+    } catch (e) {
+      if (at === view.current) fail(e as Error);
+    } finally {
+      writing.current = false;
+      U(false);
+    }
+  }
   async function action(op: string, value?: string) {
-    if (busy || writing.current) return;
+    const sending = op === "send" || op === "steer";
+    if (busy || writing.current || (sending && unknown)) return;
     writing.current = true;
     const at = view.current;
     U(true);
     E("");
     try {
-      const sending = op === "send" || op === "steer";
       const files = sending ? await encodeFiles(extras.files) : undefined;
       if (at !== view.current) return;
       const out = await writeAction({
@@ -757,36 +841,20 @@ function App({
         );
         return;
       }
-      if (out.retry) {
-        retain((old) => ({
-          ...old,
-          [key]: { threadId: out.threadId, retry: out.retry },
-        }));
-        throw Error(out.failure);
-      }
-      if (retry) discardRetry();
-      const opened = at === view.current && out.threadId && out.threadId !== id;
-      if (opened) select(cwd, out.threadId);
-      if (out.failure && (!sending || !out.threadId || out.threadId === key))
-        throw Error(out.failure);
-      if (out.failure) {
-        B((old) => ({
-          ...old,
-          [key]: old[key] === value ? "" : old[key],
-          [out.threadId]: value || "",
-        }));
-        setMap((old) => ({ ...old, [key]: {}, [out.threadId]: extras }));
-        if (opened) E(out.failure);
-        reload();
-        return;
-      }
-      if (sending) update({});
-      if (op === "send" || op === "steer")
-        B((old) => ({ ...old, [key]: old[key] === value ? "" : old[key] }));
+      if (sending && !settle(out, { value: value!, extras }, at)) return;
+      if (out.failure) throw Error(out.failure);
+      if (at === view.current && out.threadId && out.threadId !== id)
+        select(cwd, out.threadId);
       if (at === view.current && op.includes("archive")) select(cwd);
       if (at === view.current) M("");
       reload();
     } catch (e) {
+      if (sending && e instanceof ReceiptUnknown)
+        remember({
+          kind: "unknown",
+          threadId: id || retry?.threadId,
+          receipt: { key: e.key, sent: { value: value!, extras } },
+        });
       if (id && e instanceof Error && e.message === "线程由其他客户端占用") {
         setOccupied((old) => [...new Set([...old, id])]);
         if (at === view.current) M("");
@@ -952,6 +1020,7 @@ function App({
   const send = () => {
     if (
       !external &&
+      !unknown &&
       !account.loginRequired &&
       connected &&
       registered &&
@@ -1279,10 +1348,40 @@ function App({
               <button onClick={() => M("设置")}>查看连接状态</button>
             </div>
           )}
+          {unknown && (
+            <div role="status" className="bar receipt">
+              <small>发送结果待核对 · 已保留草稿</small>
+              {unknown.receipt && (
+                <button disabled={busy || !connected} onClick={reconcile}>
+                  再次核对回执
+                </button>
+              )}
+              {unknown.threadId && unknown.threadId !== id ? (
+                <button onClick={() => select(cwd, unknown.threadId)}>
+                  查看相关对话
+                </button>
+              ) : (
+                <button disabled={!connected} onClick={reload}>
+                  刷新历史
+                </button>
+              )}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  remember();
+                  E("");
+                }}
+              >
+                已核对历史
+              </button>
+            </div>
+          )}
           {retry && (
             <div role="status" className="bar">
               <small>首轮未发送 · 10 分钟内可在原线程重试</small>
-              <button onClick={discardRetry}>改为新建</button>
+              <button disabled={busy} onClick={() => remember()}>
+                改为新建
+              </button>
             </div>
           )}
           {registration && !registered && (
@@ -1444,6 +1543,7 @@ function App({
                     title={retry ? "重试" : run ? "追加指导" : "发送"}
                     disabled={
                       external ||
+                      !!unknown ||
                       account.loginRequired ||
                       !connected ||
                       busy ||

@@ -19,6 +19,11 @@ export async function post(
     body: JSON.stringify(body),
     signal,
   });
+  // A 5xx may have been generated after the action reached the server.
+  if (path === "action" && res.status >= 500) {
+    await res.body?.cancel();
+    throw new TypeError("提交结果待核对");
+  }
   if (res.status === 401 && path !== "session") lock();
   if (!res.ok)
     throw Error((await res.json()).error || "配对已失效，请重新获取配对码");
@@ -137,18 +142,35 @@ export function listen(receive: (type: string, data: any) => void) {
   };
 }
 
+// Keep only the opaque key in the error, never a replayable request body.
+export class ReceiptUnknown extends Error {
+  key: string;
+  constructor(key: string) {
+    super("提交结果未知，请核对原生历史。没有自动重发。");
+    this.key = key;
+  }
+}
+export async function lookupReceipt(key: string) {
+  try {
+    return await post("receipt", { key }, AbortSignal.timeout(15000));
+  } catch {
+    throw new ReceiptUnknown(key);
+  }
+}
+
 // On transport loss ask about the original request key; never repeat a write.
 export async function writeAction(body: Record<string, unknown>) {
   const key = crypto.randomUUID();
   try {
-    return await post("action", { ...body, key });
+    return await post("action", { ...body, key }, AbortSignal.timeout(120000));
   } catch (error) {
-    if (!(error instanceof TypeError || error instanceof SyntaxError))
+    if (!(
+      error instanceof TypeError ||
+      error instanceof SyntaxError ||
+      (error instanceof DOMException &&
+        ["TimeoutError", "AbortError"].includes(error.name))
+    ))
       throw error;
-    try {
-      return await post("receipt", { key });
-    } catch {
-      throw Error("提交结果未知，请核对原生历史。没有自动重发。");
-    }
+    return lookupReceipt(key);
   }
 }

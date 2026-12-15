@@ -11,6 +11,7 @@ import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 export class Problem extends Error {}
 
 export class NativeRejection extends Problem {}
+export class NativeTimeout extends Problem {}
 async function start() {
   const exe = await realpath(await codexLauncher());
   const env = { ...process.env, CODEX_HOME: home };
@@ -66,7 +67,9 @@ async function start() {
         pending.delete(id);
         if (!msg) {
           failure = "本机请求中断或超时";
-          return fail(new Problem("请求结果未知，请刷新核对，不要重复提交"));
+          return fail(
+            new NativeTimeout("请求结果未知，请刷新核对，不要重复提交"),
+          );
         }
         if (msg.error) {
           const m = String(msg.error.message);

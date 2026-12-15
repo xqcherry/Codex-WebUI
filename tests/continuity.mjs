@@ -104,7 +104,23 @@ app.post("/api/v1/:name", async (req, res) => {
       res.raw.destroy();
       return;
     }
-    if (reply === "lost") {
+    if (reply === "gateway")
+      return res.code(502).send({ error: "gateway unavailable" });
+    if (reply === "denied")
+      return {
+        threadId: req.body.threadId,
+        rejected: true,
+        failure: "未接受本次追问",
+      };
+    if (reply === "first-unknown")
+      return { threadId: "two", failure: "首轮结果未知" };
+    if (reply === "retry")
+      return {
+        threadId: "two",
+        retry: "retry-handle",
+        failure: "首轮明确拒绝",
+      };
+    if (reply === "lost" || reply === "unreachable") {
       res.hijack();
       res.raw.writeHead(200, { "Content-Type": "application/json" });
       res.raw.write("{");
@@ -116,7 +132,9 @@ app.post("/api/v1/:name", async (req, res) => {
   }
   if (name === "receipt") {
     receipts.push(req.body);
-    return { threadId: "one" };
+    if (reply === "unreachable")
+      return res.code(409).send({ error: "暂无回执" });
+    return { threadId: actions.find((a) => a.key === req.body.key).threadId };
   }
   return api[name] ?? {};
 });
@@ -290,6 +308,97 @@ try {
   assert.equal((await page.evaluate(() => window.writes)).length, 3);
   console.log(
     "early reset, sequence gap, stale approval and pending page invalidation OK",
+  );
+  await page.keyboard.press("Control+Shift+o");
+  await page.getByTitle("对话操作").waitFor({ state: "hidden" });
+  await box.fill("新会话第一条");
+  await attach("draft.txt", "text/plain", "draft");
+  reply = "first-unknown";
+  await send.click();
+  await box.fill("仍在输入的下一条");
+  await page.getByRole("alert").filter({ hasText: "首轮结果未知" }).waitFor();
+  assert.equal(
+    await box.inputValue(),
+    "仍在输入的下一条",
+    "uncertain first turn must not replace current edits",
+  );
+  assert.equal(await page.getByTitle("移除附件").count(), 1);
+  assert(await send.isDisabled());
+  await box.press("Enter");
+  await page.getByRole("button", { name: "查看相关对话" }).click();
+  await msg(201).waitFor();
+  assert.equal(await box.inputValue(), "新编辑的文字");
+  assert.equal(await page.getByTitle("移除附件").count(), 0);
+  await page.keyboard.press("Control+Shift+o");
+  await page.getByRole("button", { name: "已核对历史" }).click();
+  assert.equal(await box.inputValue(), "仍在输入的下一条");
+  assert.equal((await page.evaluate(() => window.writes)).length, 4);
+  reply = "retry";
+  await send.click();
+  await page.getByRole("alert").filter({ hasText: "首轮明确拒绝" }).waitFor();
+  const repeat = page.getByTitle("重试", { exact: true });
+  assert(await repeat.isEnabled());
+  reply = "unreachable";
+  await repeat.click();
+  await page.getByRole("button", { name: "再次核对回执" }).waitFor();
+  const key = actions.at(-1).key;
+  assert.equal(actions.at(-1).retry, "retry-handle");
+  assert.deepEqual(receipts.at(-1), { key });
+  await box.fill("等待核对时的新文字");
+  await attach("next.txt", "text/plain", "new");
+  assert.equal(await page.getByTitle("移除附件").count(), 2);
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert(
+    await page
+      .locator(".receipt")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTitle("展开侧栏").click();
+  await select("one");
+  await msg(130).waitFor();
+  assert.equal(await page.getByText("再次核对回执").count(), 0);
+  await page.keyboard.press("Control+Shift+o");
+  await box.press("Enter");
+  reply = "confirmed";
+  await page.getByRole("button", { name: "再次核对回执" }).click();
+  await page.getByText("再次核对回执").waitFor({ state: "hidden" });
+  assert.deepEqual(receipts.slice(-2), [{ key }, { key }]);
+  assert.equal((await page.evaluate(() => window.writes)).length, 6);
+  assert.equal(await box.inputValue(), "等待核对时的新文字");
+  console.log(
+    "uncertain first turn, explicit retry and original-key receipt check preserve per-draft edits",
+  );
+  assert.equal(await page.getByTitle("移除附件").count(), 1);
+  assert.match(await page.getByTitle("移除附件").innerText(), /next.txt/);
+  await select("one");
+  await msg(130).waitFor();
+  reply = "denied";
+  await box.fill("明确拒绝");
+  await send.click();
+  await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
+  assert(await send.isEnabled());
+  const checked = page.waitForResponse((r) => r.url().endsWith("/receipt"));
+  reply = "gateway";
+  await send.click();
+  await select("two");
+  await msg(201).waitFor();
+  assert.equal((await checked).status(), 200);
+  await page
+    .locator("button:enabled")
+    .filter({ hasText: "已核对历史" })
+    .waitFor();
+  assert(
+    await send.isDisabled(),
+    "other thread still has a separate unconfirmed send",
+  );
+  assert.equal(await box.inputValue(), "新编辑的文字");
+  assert.deepEqual(receipts.at(-1), { key: actions.at(-1).key });
+  assert.equal((await page.evaluate(() => window.writes)).length, 8);
+  await select("one");
+  assert.equal(await box.inputValue(), "");
+  console.log(
+    "later files preserved, explicit refusal and 502 receipt while away OK",
   );
   assert.deepEqual(errors, []);
 } finally {

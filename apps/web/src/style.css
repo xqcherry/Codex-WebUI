@@ -1605,3 +1605,11 @@ textarea {
   top: var(--visible-top);
   bottom: auto;
 }
+.compose .receipt {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 4px;
+}
+.receipt small {
+  flex: 1 1 10rem;
+}

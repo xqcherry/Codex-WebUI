@@ -17,7 +17,8 @@ test("turn lifecycle and approvals", async (t) => {
   await mkdir(cwd);
   await mkdir(process.env.CODEX_HOME, { mode: 0o700 });
   const { chat } = await import("../apps/bff/chat.mts");
-  const { NativeRejection, Problem } = await import("../apps/bff/native.mts");
+  const { NativeRejection, NativeTimeout, Problem } =
+    await import("../apps/bff/native.mts");
   const { resolveProject, change } = await import("../apps/bff/projects.mts");
   const { WEB_ORIGIN } = await import("../packages/protocol/src/origin.mts");
   const events = new EventEmitter(),
@@ -71,12 +72,20 @@ test("turn lifecycle and approvals", async (t) => {
             sandbox: { type: sandbox },
           };
         }
+        case "thread/resume":
+          return {
+            thread: threads.get(p.threadId),
+            approvalsReviewer: p.approvalsReviewer,
+            approvalPolicy: policy,
+            sandbox: { type: sandbox },
+          };
         case "thread/turns/list":
           return { data: [{ status: "completed" }] };
         case "thread/loaded/list":
           return { data: [...threads.keys()], nextCursor };
         case "thread/read":
           return { thread: threads.get(p.threadId) };
+        case "turn/steer":
         case "turn/start":
           if (rejection) throw rejection;
           return { turn: { id: turnId } };
@@ -176,6 +185,51 @@ test("turn lifecycle and approvals", async (t) => {
         409,
       );
       assert.equal(count("thread/start"), before + 1);
+      finish(threadId);
+    },
+  );
+  await t.test(
+    "existing thread: only native refusal is a definite rejection",
+    async () => {
+      const threadId = threads.keys().next().value;
+      const before = count("turn/start");
+      for (const fault of [
+        new NativeRejection("denied"),
+        new Problem("unknown"),
+      ]) {
+        rejection = fault;
+        const msg = { ...message(), threadId };
+        const result = (await post("action", msg)).json();
+        assert.equal(result.threadId, threadId);
+        assert.equal(
+          result.rejected === true,
+          fault instanceof NativeRejection,
+        );
+        assert.equal(result.retry, undefined);
+        assert.deepEqual(
+          (await post("receipt", { key: msg.key })).json(),
+          result,
+        );
+      }
+      rejection = undefined;
+      assert.equal(count("turn/start"), before + 2);
+    },
+  );
+  await t.test(
+    "interrupted steer remains unconfirmed on receipt lookup",
+    async () => {
+      const { threadId } = (await post("action", message())).json();
+      const msg = { ...message(), threadId, turnId, op: "steer" };
+      rejection = new NativeTimeout("unknown steer");
+      const result = await post("action", msg);
+      assert.equal(result.statusCode, 200);
+      assert.deepEqual(result.json(), { threadId, failure: "unknown steer" });
+      assert.deepEqual(
+        (await post("receipt", { key: msg.key })).json(),
+        result.json(),
+      );
+      assert.equal(count("turn/steer"), 1);
+      rejection = undefined;
       finish(threadId);
     },
   );
@@ -334,4 +388,31 @@ test("turn lifecycle and approvals", async (t) => {
     assert.deepEqual(sent.at(-1), { id: 10, result: { decision: "decline" } });
     finish(threadId);
   });
+  await t.test(
+    "a recycled native request ID cannot revive an old approval",
+    async () => {
+      const { threadId } = (await post("action", message())).json();
+      const params = { threadId, turnId, itemId: "reused", command: "fixture" };
+      const before = sent.length;
+      request(11, params);
+      const [previous] = await pending();
+      events.emit("lost");
+      events.emit("ready");
+      // This mock deliberately reuses even the thread, turn and item identifiers.
+      const resumed = await post("action", { ...message(), threadId });
+      assert.equal(resumed.statusCode, 200, resumed.body);
+      assert.equal(resumed.json().threadId, threadId);
+      request(11, params);
+      const [current] = await pending();
+      assert.notEqual(previous.key, current.key);
+      assert.equal((await answer(previous.key)).statusCode, 409);
+      assert.equal(sent.length, before);
+      assert.deepEqual(await pending(), [current]);
+      assert.equal((await answer(current.key, false)).statusCode, 200);
+      assert.deepEqual(sent.slice(before), [
+        { id: 11, result: { decision: "decline" } },
+      ]);
+      finish(threadId);
+    },
+  );
 });

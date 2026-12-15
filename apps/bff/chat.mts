@@ -15,7 +15,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { secret, hash } from "./runtime.mts";
 import { authorized } from "./projects.mts";
-import { NativeRejection, Problem, type connectNative } from "./native.mts";
+import {
+  NativeRejection,
+  NativeTimeout,
+  Problem,
+  type connectNative,
+} from "./native.mts";
 import type { access } from "./access.mts";
 import {
   localRuntime,
@@ -501,8 +506,10 @@ export function chat(
         e instanceof NativeRejection &&
         generation === native.state().generation
       ) {
-        if (t) void release(threadId);
-        else {
+        if (t) {
+          void release(threadId);
+          return { threadId, rejected: true, failure: e.message };
+        } else {
           const retry = secret();
           unsent.set(retry, {
             owner,
@@ -546,7 +553,18 @@ export function chat(
     if (busy.has(k)) throw new Problem("当前操作尚未完成");
     busy.add(k);
     const owner = session(r);
-    const result = execute(a, owner).finally(() => busy.delete(k));
+    const result = execute(a, owner)
+      .catch((error) => {
+        // A dropped RPC during creation or steering isn't a refusal. Store
+        // the same outcome for subsequent read-only receipt checks.
+        if (
+          error instanceof NativeTimeout &&
+          (a.op === "send" || a.op === "steer")
+        )
+          return { threadId: a.threadId, failure: error.message };
+        throw error;
+      })
+      .finally(() => busy.delete(k));
     if (records.size >= 2000) records.delete(records.keys().next().value!);
     records.set(a.key, { owner, digest, result });
     return result;
