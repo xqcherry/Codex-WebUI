@@ -17,11 +17,16 @@ import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { parse as parseToml } from "smol-toml";
 import { authorized } from "./projects.mts";
-import { Problem } from "./native.mts";
+import { Problem, type connectNative } from "./native.mts";
 import { withHandle } from "./files.mts";
 import { skillBundle } from "./skill-manager.mts";
 import { configFile, exclusiveConfig } from "./config-file.mts";
 import { withImportNative } from "./import-native.mts";
+import {
+  isSettingsKey,
+  prepareSettings,
+  scanSettings,
+} from "./import-settings.mts";
 import { hash } from "./runtime.mts";
 
 const source = z.enum(["claude-code", "cursor"]);
@@ -29,7 +34,7 @@ type Source = z.infer<typeof source>;
 const key = z
   .string()
   .regex(
-    /^(?:instructions|skill:[a-z0-9][a-z0-9-]{0,63}|(?:command|agent):[a-f0-9]{64})$/,
+    /^(?:instructions|skill:[a-z0-9][a-z0-9-]{0,63}|(?:command|agent):[a-f0-9]{64}|config|mcp:[a-zA-Z0-9_-]{1,80})$/,
   );
 const scope = { cwd: z.string().min(1).max(4096), source };
 const selection = { ...scope, keys: z.array(key).min(1).max(8) };
@@ -633,36 +638,68 @@ async function publishAgent(cwd: string, result: Prepared) {
 }
 
 export async function projectImport(
+  native: Awaited<ReturnType<typeof connectNative>>,
   a: z.infer<typeof projectImportRequest>,
   beforePublish?: () => void,
 ) {
   const cwd = await authorized(a.cwd);
-  if (a.op === "scan") return scan(cwd, a.source);
-  const plan = await prepare(cwd, a.source, a.keys);
+  if (a.op === "scan") {
+    const files = await scan(cwd, a.source);
+    try {
+      return {
+        rows: [...files.rows, ...(await scanSettings(native, cwd, a.source))],
+      };
+    } catch {
+      // Invalid/sealed project settings do not hide independent file imports.
+      return {
+        rows: files.rows,
+        notice: "项目设置或 MCP 清单未通过校验，其他项目迁移仍可继续",
+      };
+    }
+  }
+  if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
+  const fileKeys = a.keys.filter((k) => !isSettingsKey(k));
+  const settingsKeys = a.keys.filter(isSettingsKey).sort();
+  const plan = fileKeys.length
+    ? await prepare(cwd, a.source, fileKeys)
+    : undefined;
+  const settings = settingsKeys.length
+    ? await prepareSettings(native, cwd, a.source, settingsKeys)
+    : undefined;
+  const expected = hash(JSON.stringify([plan?.expected, settings?.expected]));
   if (a.op === "preview")
     return {
-      expected: plan.expected,
-      rows: plan.ready.map(({ row, markdown, output, sandbox }) => ({
-        key: row.key,
-        kind: row.kind,
-        title: row.title,
-        sandbox,
-        sourcePath: row.sourcePath,
-        target: row.target,
-        markdown,
-        files: output.map(({ path, mode }) => ({
-          path,
-          executable: !!(mode & 0o100),
+      expected,
+      rows: [
+        ...(plan?.ready ?? []).map(({ row, markdown, output, sandbox }) => ({
+          key: row.key,
+          kind: row.kind,
+          title: row.title,
+          sandbox,
+          sourcePath: row.sourcePath,
+          target: row.target,
+          markdown,
+          files: output.map(({ path, mode }) => ({
+            path,
+            executable: !!(mode & 0o100),
+          })),
         })),
-      })),
+        ...(settings?.rows ?? []),
+      ],
     };
-  if (a.expected !== plan.expected) throw changed();
+  if (a.expected !== expected) throw changed();
   return exclusiveConfig(async () => {
-    for (const { row } of plan.ready)
+    for (const { row } of plan?.ready ?? [])
       if (await destinationExists(cwd, row)) throw changed();
     beforePublish?.();
-    const rows = [];
-    for (const result of plan.ready) {
+    const rows: {
+      key: string;
+      target: string;
+      done: boolean;
+      error?: string;
+    }[] = [];
+    if (settings) rows.push(...(await settings.apply()));
+    for (const result of plan?.ready ?? []) {
       try {
         if (result.row.key === "instructions") {
           if (await exists(cwd, "AGENTS.override.md")) throw changed();

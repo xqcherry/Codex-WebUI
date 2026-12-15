@@ -13,7 +13,14 @@ const completed = z.object({
   itemTypeResults: z
     .array(
       z.object({
-        itemType: z.enum(["AGENTS_MD", "SKILLS", "COMMANDS", "SUBAGENTS"]),
+        itemType: z.enum([
+          "AGENTS_MD",
+          "SKILLS",
+          "COMMANDS",
+          "SUBAGENTS",
+          "CONFIG",
+          "MCP_SERVER_CONFIG",
+        ]),
         failures: z.array(z.unknown()).max(16),
         successes: z
           .array(
@@ -23,10 +30,10 @@ const completed = z.object({
               cwd: z.string().nullish(),
             }),
           )
-          .max(16),
+          .max(128),
       }),
     )
-    .max(4),
+    .max(6),
 });
 type Source = "claude-code" | "cursor";
 const nativeFault = () => new Problem("隔离 CLI 未确认迁移结果，未写入项目");

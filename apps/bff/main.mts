@@ -382,13 +382,13 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     try {
       return a.op === "apply"
         ? await gitWrite(a, () =>
-            projectImport(a, () => {
+            projectImport(native, a, () => {
               if (session(r) !== owner) throw new Problem("配对已失效");
               if (tasks.using(a.cwd))
                 throw new Problem("请等项目任务结束后再应用迁移");
             }),
           )
-        : await projectImport(a);
+        : await projectImport(native, a);
     } finally {
       migrations.delete(a.cwd);
     }

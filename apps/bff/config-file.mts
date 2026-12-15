@@ -196,7 +196,18 @@ export async function configFile(
         JSON.stringify({ path, before: original, after: digest(next) }),
         saved,
       );
-      await write(target, next, original);
+      try {
+        await write(target, next, original, original === null);
+      } catch (error) {
+        // The configuration may have been created between preview and the
+        // atomic create. Preserve its contents and restore our previous backup.
+        await write(
+          backup,
+          saved,
+          JSON.stringify({ path, before: original, after: digest(next) }),
+        ).catch(() => {});
+        throw error;
+      }
       try {
         await handle.sync();
         await verify();

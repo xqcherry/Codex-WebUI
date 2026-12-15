@@ -5,7 +5,13 @@ import { useLocale } from "./i18n";
 type Source = "claude-code" | "cursor";
 type Row = {
   key: string;
-  kind: "AGENTS_MD" | "SKILLS" | "COMMANDS" | "SUBAGENTS";
+  kind:
+    | "AGENTS_MD"
+    | "SKILLS"
+    | "COMMANDS"
+    | "SUBAGENTS"
+    | "CONFIG"
+    | "MCP_SERVER_CONFIG";
   sourcePath: string;
   target: string;
   conflict: boolean;
@@ -16,9 +22,18 @@ type Preview = {
   expected: string;
   rows: Array<
     Omit<Row, "conflict"> & {
-      markdown: string;
+      markdown?: string;
       sandbox?: string;
-      files: { path: string; executable: boolean }[];
+      files?: { path: string; executable: boolean }[];
+      setting?: {
+        fields: { path: string; value?: string }[];
+        preserved: string[];
+      };
+      service?: {
+        transport: "http" | "stdio";
+        origin?: string;
+        credentials: boolean;
+      };
     }
   >;
 };
@@ -33,9 +48,13 @@ export function ProjectImport({ cwd }: { cwd: string }) {
   const [outcome, finish] = useState<Outcome[]>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
+  const [notice, announce] = useState("");
   const label = (row: Pick<Row, "key" | "kind" | "title" | "sourcePath">) => {
     if (row.kind === "AGENTS_MD") return tr("项目指令");
     if (row.kind === "SKILLS") return row.key.slice(6);
+    if (row.kind === "CONFIG") return tr("项目设置");
+    if (row.kind === "MCP_SERVER_CONFIG")
+      return tr("MCP 服务") + " · " + row.title;
     return (
       (row.kind === "COMMANDS" ? tr("项目命令") : tr("子代理配置")) +
       " · " +
@@ -46,6 +65,7 @@ export function ProjectImport({ cwd }: { cwd: string }) {
   function clear() {
     stage(undefined);
     finish(undefined);
+    announce("");
     fail("");
   }
   async function request(op: "scan" | "preview" | "apply") {
@@ -58,7 +78,10 @@ export function ProjectImport({ cwd }: { cwd: string }) {
         finish(undefined);
         choose([]);
         show(undefined);
-        show((await post("project-import", { op, cwd, source })).rows);
+        announce("");
+        const result = await post("project-import", { op, cwd, source });
+        show(result.rows);
+        announce(result.notice ?? "");
       } else if (op === "preview") {
         stage(undefined);
         stage(await post("project-import", { op, cwd, source, keys: chosen }));
@@ -87,7 +110,7 @@ export function ProjectImport({ cwd }: { cwd: string }) {
     <section className="defaultsPanel project-import">
       <p>
         {tr(
-          "从当前项目迁移指令、技能、命令和子代理配置。先预览 CLI 转换结果，再确认写入；已有目标保持不变。",
+          "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。",
         )}
       </p>
       <p>
@@ -115,7 +138,8 @@ export function ProjectImport({ cwd }: { cwd: string }) {
           {tr("扫描迁移项")}
         </button>
       </div>
-      {rows?.length === 0 && (
+      {notice && <p role="status">{tr(notice)}</p>}
+      {rows?.length === 0 && !notice && (
         <p role="status">{tr("当前项目没有可识别的迁移来源。")}</p>
       )}
       {!!rows?.length && !outcome && (
@@ -185,8 +209,43 @@ export function ProjectImport({ cwd }: { cwd: string }) {
                   {row.sandbox ? <code>{row.sandbox}</code> : tr("未显式设置")}
                 </p>
               )}
-              <pre>{row.markdown}</pre>
-              {row.files.length > 1 && (
+              {row.markdown !== undefined && <pre>{row.markdown}</pre>}
+              {row.setting && (
+                <>
+                  <ul>
+                    {row.setting.fields.map(({ path, value }) => (
+                      <li key={path}>
+                        <code>{path}</code> ·{" "}
+                        {value === undefined ? (
+                          tr("值已隐藏")
+                        ) : (
+                          <code>{value}</code>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {row.setting.preserved.length > 0 && (
+                    <p>
+                      {tr("保留已有配置项")} ·{" "}
+                      <code>{row.setting.preserved.join(" · ")}</code>
+                    </p>
+                  )}
+                </>
+              )}
+              {row.service && (
+                <>
+                  <p>
+                    {row.service.transport === "http"
+                      ? row.service.origin
+                      : tr("本地进程")}
+                  </p>
+                  <p>{tr("迁移后默认停用；可在 MCP 设置中单独启用。")}</p>
+                  {row.service.credentials && (
+                    <p>{tr("认证和环境变量值已隐藏。")}</p>
+                  )}
+                </>
+              )}
+              {row.files && row.files.length > 1 && (
                 <ul>
                   {row.files.map((file) => (
                     <li key={file.path}>
@@ -215,12 +274,16 @@ export function ProjectImport({ cwd }: { cwd: string }) {
       {outcome && (
         <section aria-label={tr("迁移结果")}>
           <h3>{tr("迁移结果")}</h3>
-          {outcome.map((row) => (
-            <p key={row.key} role={row.done ? "status" : "alert"}>
-              {row.done ? tr("已迁移") : tr(row.error ?? "迁移文件写入失败")} ·{" "}
-              <code>{row.target}</code>
-            </p>
-          ))}
+          {outcome.map((row) => {
+            const item = rows?.find((candidate) => candidate.key === row.key);
+            return (
+              <p key={row.key} role={row.done ? "status" : "alert"}>
+                {row.done ? tr("已迁移") : tr(row.error ?? "迁移文件写入失败")}{" "}
+                · {item && <>{label(item)} · </>}
+                <code>{row.target}</code>
+              </p>
+            );
+          })}
         </section>
       )}
       {busy && <p role="status">{tr("正在核对迁移项…")}</p>}

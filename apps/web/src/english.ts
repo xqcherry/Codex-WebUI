@@ -1,4 +1,17 @@
 export const english: Readonly<Record<string, string>> = {
+  "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。":
+    "Preview the CLI migration before writing to the current project. Existing settings and files are preserved.",
+  值已隐藏: "Value hidden",
+  保留已有配置项: "Keep existing settings",
+  "迁移后默认停用；可在 MCP 设置中单独启用。":
+    "Imported disabled. Enable it separately in MCP settings.",
+  "认证和环境变量值已隐藏。":
+    "Authentication and environment values are hidden.",
+  "项目设置或 MCP 清单未通过校验，其他项目迁移仍可继续":
+    "Project settings or MCP entries did not pass validation. Other migration items are still available.",
+  "目标 TOML 格式无法无损追加，已保留原配置":
+    "The target TOML could not be extended without changing existing content.",
+  请选择当前配置层中的服务: "Select a server in this configuration layer.",
   项目命令: "Project command",
   子代理配置: "Subagent configuration",
   "当前原生 CLI 不支持转换此项":
@@ -14,6 +27,9 @@ export const english: Readonly<Record<string, string>> = {
   "所选迁移项包含同一目标，请只保留其中一项":
     "Select only one migration item per destination.",
   项目迁移: "Project migration",
+  项目设置: "Project settings",
+  本地进程: "Local process",
+  "MCP 服务": "MCP server",
   项目指令: "Project instructions",
   "从 Claude Code 或 Cursor 导入项目内容":
     "Import project assets from Claude Code or Cursor.",

@@ -47,6 +47,8 @@ export function McpSettings({ cwd, back }: { cwd?: string; back: () => void }) {
 }
 function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
   const { t: tr } = useLocale();
+  const serverOrigin = (origin: string) =>
+    origin === "本地进程" ? tr("本地进程") : origin;
   const [state, set] = useState<{
       items: Item[];
       path: string;
@@ -132,7 +134,7 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
           {plan ? (
             <>
               <strong>
-                {plan.name} · {plan.origin}
+                {plan.name} · {serverOrigin(plan.origin)}
               </strong>
               <p>
                 {plan.request.op === "add"
@@ -178,7 +180,7 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                       )}
                     </summary>
                     <div>
-                      {s.origin}
+                      {serverOrigin(s.origin)}
                       {!s.local && tr(" · 继承")}
                     </div>
                     {tools.get(s.name)?.map((tool) => (

@@ -3,13 +3,14 @@ import { isDeepStrictEqual } from "node:util";
 import { dirname } from "node:path";
 import { configFile, documentOf, exclusiveConfig } from "./config-file.mts";
 import { Problem, type connectNative } from "./native.mts";
-import { hash } from "./runtime.mts";
+import { hash, secret } from "./runtime.mts";
 
 const name = z
   .string()
   .regex(/^[A-Za-z0-9_-]{1,80}$/)
   .refine((v) => !["__proto__", "constructor", "prototype"].includes(v));
 const token = z.string().length(64);
+const versionSalt = secret();
 const versioned = { name, version: token },
   edit = {
     ...versioned,
@@ -24,6 +25,20 @@ export const mcpRequest = z.discriminatedUnion("op", [
 ]);
 type Request = z.infer<typeof mcpRequest>;
 type Server = { url?: string; command?: string; enabled?: boolean };
+const canToggle = (server: Server | undefined, cwd?: string) =>
+  !!server && (!!server.url || (!!cwd && !!server.command && !server.url));
+function stableConfig(value: unknown) {
+  // Native maps can be serialized in a different order on each config/read.
+  return JSON.stringify(value, (_key, member) =>
+    member && typeof member === "object" && !Array.isArray(member)
+      ? Object.fromEntries(
+          Object.keys(member)
+            .sort()
+            .map((key) => [key, member[key]]),
+        )
+      : member,
+  );
+}
 function endpoint(url: string) {
   const u = URL.parse(url);
   if (
@@ -113,7 +128,8 @@ export async function mcp(
   };
   const { servers, disabled } = await load();
   const version = hash(
-    JSON.stringify([
+    stableConfig([
+      versionSalt,
       file.version,
       servers,
       disabled,
@@ -138,7 +154,7 @@ export async function mcp(
           name.safeParse(id).success &&
           Object.hasOwn(own, id) &&
           !disabled &&
-          !!c.url,
+          canToggle(c, cwd),
         checkable:
           !cwd && !!c.url && name.safeParse(id).success && c.enabled !== false,
       })),
@@ -172,7 +188,8 @@ export async function mcp(
   }
   if (disabled) throw new Problem("CLI 未启用此项目配置");
   if (a.op === "add" && server) throw new Problem("已有同名服务");
-  if (a.op === "toggle" && !server?.url) throw new Problem("请选择 HTTP 服务");
+  if (a.op === "toggle" && !canToggle(server, cwd))
+    throw new Problem("请选择当前配置层中的服务");
   const next = update(file.original ?? "", a);
   const expected = hash(JSON.stringify([version, next]));
   const enabled = a.op === "toggle" && a.enabled;
@@ -198,7 +215,8 @@ export async function mcp(
         (cwd && !state.project) ||
         !row ||
         (row.enabled !== false) !== enabled ||
-        (a.op === "add" && row.url !== endpoint(a.url))
+        (a.op === "add" && row.url !== endpoint(a.url)) ||
+        (a.op === "toggle" && row.command !== server?.command)
       )
         throw new Error();
     });
