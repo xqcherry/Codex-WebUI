@@ -1,0 +1,27 @@
+# 10 · 本机 Codex CLI 能力映射
+
+以安装版本、原生协议及实际生效结果为准。以下是实现起点，不假定 CLI 文本命令都有同名 RPC。参考[原生协议](https://developers.openai.com/codex/app-server/)。在对应阶段记录版本、界面入口、适配方式、验证结果和剩余差异。
+
+| 用户能力 | 入口及执行方式 | 初始差距 |
+| --- | --- | --- |
+| 创建、恢复、追问 | 新会话 → thread/start 或 thread/resume → turn/start | 0.177.4 实测首轮、追问和刷新重开后续聊通过 |
+| 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享浮层；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
+| 状态、变更 | /status 与 /diff 打开真实状态或工作区视图 | 已接通设置与本轮变更面板 |
+| 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/permissions、/compact、/review（原生 review/start） |
+| 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |
+| Skills、MCP、附件 | 命令、补全及设置共用目录和能力查询 | 已接入 @ 路径、$ 技能及 /skills 参数；本机 CLI 请求已核验路径、技能正文。已接入项目目录安装、原生技能启停、HTTP MCP 配置、显式握手和工具发现 |
+| 提供商、登录、配置、Hooks | 图形设置 → 本机支持的配置及认证通道 | 已显示生效提供商和模型，接通原生浏览器登录与取消；已核验全局/项目默认配置、恢复、AGENTS.md、hooks/list 和 plugin/installed 启停；不改变信任。安装器负责 CLI 更新，设置检查安装版本、协议并空闲重载 |
+| 终端、文件、Git、Worktree | 本地服务执行，不依赖模型代操作 | 已接入独立 PTY、文件读写和选区发送；Git 已支持同步、提交、分支及冲突处理，Worktree 关联真实目录与独立索引，支持并行任务及转移最新提交 |
+| 自动化和后台任务 | 本地调度并关联原生线程 | 已接入运行记录、收件箱和提醒，重启不重复提交 |
+
+原生服务缺少能力时优先提供本地等效工作流。明确说明不可用原因，保留缺口，禁止伪造成功或默默改变模型、权限及工作目录。
+
+### Plan 协议例外（2026-12-15）
+
+仅 0.177.4 在 initialize 声明 experimentalApi，核对 collaborationMode/list 同时返回 plan、default 后开放切换。turn/start.collaborationMode.settings 传入模型、强度和 null developer_instructions，明确切回 default；其他版本保持稳定协议。只读选项在 thread/start 或 thread/resume 请求 read-only，并在发起轮次前核对沙箱。浏览器不提供放宽 CLI 权限的选项。
+
+`node tests/modes.mjs` 使用隔离配置、真实浏览器和 CLI、本地回环模型，核对两轮原生 turn_context（模式、模型、强度、只读沙箱）及模型请求内文件路径和技能正文。非云端推理效果测试。
+
+### 轮次队列与压缩（2026-12-15）
+
+仅 CLI 0.177.4 使用上述实验握手开放 thread/queue/{add,list,delete,start}。追加指导仍走 turn/steer；队列由 CLI 在本轮成功后自动消费，中断后须手动继续，Web 不重发消息。浏览器只读取当前项目已授权线程的队列预览。稳定协议另行探测 thread/compact/start，压缩须确认，轮次 ID 取自原生开始事件。
