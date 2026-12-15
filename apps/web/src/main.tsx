@@ -37,6 +37,7 @@ import {
   useCallback,
   useLayoutEffect,
   useEffect,
+  useEffectEvent,
   useState,
   useRef,
 } from "react";
@@ -85,7 +86,7 @@ import {
 } from "./api";
 import { Item, Request, Diff } from "./messages";
 import { CopyButton } from "./code";
-import { useSlash } from "./slash";
+import { useSlash, type AppCommand } from "./slash";
 import "./style.css";
 function Gate() {
   useViewport();
@@ -728,31 +729,7 @@ function App({
     function keys(e: KeyboardEvent) {
       if (menu || e.isComposing) return;
       if (!modal && (e.ctrlKey || e.metaKey)) {
-        if (id && history.turns && e.key.toLowerCase() === "f" && !e.shiftKey) {
-          e.preventDefault();
-          M("对话内查找");
-        }
-        if (e.shiftKey && e.key.toLowerCase() === "m") {
-          e.preventDefault();
-          M("模型与推理强度");
-        }
-        if (e.key === "/") {
-          e.preventDefault();
-          M("快捷键");
-        }
-        if (e.shiftKey && e.key.toLowerCase() === "f") {
-          e.preventDefault();
-          toggleFocus();
-        }
-
-        if (e.key.toLowerCase() === "k") {
-          e.preventDefault();
-          M("搜索");
-        }
-        if (e.shiftKey && e.key.toLowerCase() === "o") {
-          e.preventDefault();
-          select(cwd);
-        }
+        if (!e.altKey) invokeShortcut(e);
       }
       if (e.key === "Escape" && !modal) {
         if (focus) setFocus(false);
@@ -1106,17 +1083,98 @@ function App({
     </button>
   );
   const add = () => project("");
-  const slash = useSlash(text, key, (command) => {
-    edit("");
-    if (command === "model") M("模型与推理强度");
-    if (command === "status") M("设置");
-    if (command === "diff") {
-      if (narrow) S(false);
-      setFocus(false);
-      setTab("本轮变更");
-      T(true);
-    }
+  const [commandQuery, setCommandQuery] = useState("");
+  const openSearch =
+    (target: string) =>
+    (argument = "") => {
+      setCommandQuery(argument);
+      M(target);
+    };
+  useEffect(() => {
+    if (!modal) setCommandQuery("");
+  }, [modal]);
+  const actions: AppCommand[] = [
+    {
+      name: "model",
+      label: "模型与推理强度",
+      argument: "名称或 ID",
+      shortcut: "shift+m",
+      run: openSearch("模型与推理强度"),
+    },
+    { name: "status", label: "设置与连接状态", run: () => M("设置") },
+    {
+      name: "diff",
+      label: "本轮变更",
+      run: () => {
+        M("");
+        if (narrow) S(false);
+        setFocus(false);
+        setTab("本轮变更");
+        T(true);
+      },
+    },
+    {
+      name: "new",
+      label: "新对话",
+      shortcut: "shift+o",
+      run: () => select(cwd),
+    },
+    {
+      name: "resume",
+      label: "搜索对话",
+      argument: "关键词",
+      shortcut: "k",
+      run: openSearch("搜索"),
+    },
+    {
+      name: "skills",
+      label: "Skills 与 MCP",
+      argument: "技能或服务",
+      available: registered && !current?.archived,
+      run: openSearch("Skills 与 MCP"),
+    },
+    {
+      name: "templates",
+      label: "提示词模板",
+      available: !current?.archived,
+      run: () => M("提示词模板"),
+    },
+    {
+      name: "find",
+      label: "对话内查找",
+      available: !!(history.turns && id),
+      shortcut: "f",
+      run: () => M("对话内查找"),
+    },
+    { name: "tasks", label: "任务动态", run: () => M("任务动态") },
+    { name: "help", label: "快捷键", shortcut: "/", run: () => M("快捷键") },
+    {
+      name: "focus",
+      label: focus ? "退出专注模式" : "专注模式",
+      shortcut: "shift+f",
+      run: toggleFocus,
+    },
+    {
+      name: "density",
+      label: compact ? "标准间距" : "紧凑模式",
+      run: () => {
+        toggleDensity();
+        M("");
+      },
+    },
+    { name: "usage", label: "使用额度", run: () => M("使用额度") },
+    { name: "project", label: "添加项目", run: add },
+  ];
+  const invokeShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const key = (event.shiftKey ? "shift+" : "") + event.key.toLowerCase();
+    const match = actions.find(
+      (c) => c.shortcut === key && c.available !== false,
+    );
+    if (!match) return;
+    event.preventDefault();
+    match.run();
   });
+  const slash = useSlash(text, key, actions, () => edit(""));
   const sendBlock =
     (slash.reserved && "请选择命令或修改草稿") ||
     (unknown && "请先核对上次发送回执") ||
@@ -1850,6 +1908,7 @@ function App({
         )}
         {modal === "Skills 与 MCP" && (
           <Integrations
+            initialQuery={commandQuery}
             cwd={cwd}
             id={id}
             select={(skill) => {
@@ -1866,28 +1925,8 @@ function App({
             starred={stars}
             running={running}
             waiting={waiting}
-            commands={[
-              ...(!current?.archived
-                ? [{ label: "提示词模板", run: () => M("提示词模板") }]
-                : []),
-              ...(history.turns && id
-                ? [{ label: "对话内查找", run: () => M("对话内查找") }]
-                : []),
-              { label: "任务动态", run: () => M("任务动态") },
-              { label: "模型与推理强度", run: () => M("模型与推理强度") },
-              { label: "设置", run: () => M("设置") },
-              { label: "快捷键", run: () => M("快捷键") },
-              { label: focus ? "退出专注模式" : "专注模式", run: toggleFocus },
-              {
-                label: compact ? "标准间距" : "紧凑模式",
-                run: () => {
-                  toggleDensity();
-                  M("");
-                },
-              },
-              { label: "使用额度", run: () => M("使用额度") },
-              { label: "添加项目", run: add },
-            ]}
+            initialQuery={commandQuery}
+            commands={actions.filter((c) => c.name !== "resume")}
             archived={archive}
           />
         )}
@@ -1967,6 +2006,7 @@ function App({
         )}
         {modal === "模型与推理强度" && (
           <ModelPicker
+            initialQuery={commandQuery}
             {...{ models, model, effort, defaults }}
             disabled={!!run || busy}
             apply={(name, level) => {

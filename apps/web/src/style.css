@@ -1661,14 +1661,25 @@ textarea {
 }
 
 .slash {
+  max-height: min(224px, calc(var(--visible-height) * 0.26));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-bottom: 1px solid var(--line);
   margin-bottom: 8px;
   padding-bottom: 6px;
 }
+.slash-hint {
+  white-space: normal;
+  margin: 0 4px 8px;
+}
+.slash button span {
+  color: var(--muted);
+  font-size: var(--caption);
+}
 .editor .slash button {
   width: 100%;
   justify-content: flex-start;
-  gap: 16px;
+  gap: var(--gap);
 }
 .slash [aria-selected="true"] {
   background: var(--hover);

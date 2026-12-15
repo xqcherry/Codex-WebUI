@@ -71,6 +71,7 @@ export function ModelControl({
 }
 
 export function ModelPicker({
+  initialQuery = "",
   models,
   defaults,
   model,
@@ -79,6 +80,7 @@ export function ModelPicker({
   apply,
 }: Selection & {
   disabled: boolean;
+  initialQuery?: string;
   apply: (model: string, effort: string) => void;
 }) {
   const [choice, pick] = useState(model);
@@ -87,7 +89,7 @@ export function ModelPicker({
   const available = models.find((m) =>
     selected ? m.model === selected : m.default,
   );
-  const [query, search] = useState("");
+  const [query, search] = useState(initialQuery);
   const options = models.filter((m) =>
     (m.label + " " + m.model + " " + (m.description || ""))
       .toLowerCase()

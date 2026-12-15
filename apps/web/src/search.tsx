@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { matchCommands, type AppCommand } from "./slash";
 import { post } from "./api";
 import { Search, Command } from "lucide-react";
 type Hit = {
@@ -17,6 +18,7 @@ function Highlight({ value, query }: { value: string; query: string }) {
     .map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }
 export function Finder({
+  initialQuery = "",
   paths,
   choose,
   commands,
@@ -26,16 +28,17 @@ export function Finder({
   running,
   waiting,
 }: {
+  initialQuery?: string;
   paths: string[];
   choose: (path: string, id?: string) => void;
-  commands: { label: string; run: () => void }[];
+  commands: AppCommand[];
   archived: boolean;
   recent: string[];
   starred: string[];
   running: string[];
   waiting: string[];
 }) {
-  const [query, Q] = useState(""),
+  const [query, Q] = useState(initialQuery),
     [cwd, D] = useState(""),
     [archive, A] = useState(archived),
     [hits, H] = useState<Hit[]>([]),
@@ -59,10 +62,7 @@ export function Finder({
   if (scope === "recent")
     visible.sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
   const commandMode = query.startsWith(">");
-  const options = [
-    { label: "新对话", run: () => choose(cwd) },
-    ...commands,
-  ].filter((c) => c.label.includes(query.replace(/^>/, "").trim()));
+  const options = matchCommands(commands, query.replace(/^>\s*\/?/, ""));
   useEffect(() => {
     if (commandMode) {
       B(false);
@@ -199,7 +199,12 @@ export function Finder({
         <section className="commands">
           <small>快捷命令</small>
           {options.map((c) => (
-            <button data-result key={c.label} onClick={c.run}>
+            <button
+              data-result
+              key={c.name}
+              title={"/" + c.name}
+              onClick={() => c.run()}
+            >
               <Command />
               {c.label}
             </button>

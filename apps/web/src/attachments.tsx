@@ -164,12 +164,14 @@ const labels: Record<string, string> = {
   cancelled: "已取消",
 };
 export function Integrations({
+  initialQuery = "",
   cwd,
   id,
   select,
 }: {
   cwd: string;
   id: string;
+  initialQuery?: string;
   select: (s: Skill) => void;
 }) {
   const [data, set] = useState<{
@@ -177,7 +179,7 @@ export function Integrations({
       servers: { name: string; status: string }[];
     }>(),
     [err, error] = useState(""),
-    [query, search] = useState(""),
+    [query, search] = useState(initialQuery),
     [attempt, retry] = useState(0);
   useEffect(() => {
     const ctrl = new AbortController();

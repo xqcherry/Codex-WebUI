@@ -1,54 +1,80 @@
-import { useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useState, type KeyboardEvent } from "react";
 
-const registry = [
-  { name: "model", label: "模型与推理强度" },
-  { name: "status", label: "账户和连接状态" },
-  { name: "diff", label: "本轮变更" },
-] as const;
-type Command = (typeof registry)[number]["name"];
+export type AppCommand = {
+  name: string;
+  label: string;
+  argument?: string;
+  shortcut?: string;
+  available?: boolean;
+  run: (argument?: string) => void;
+};
+
+export function matchCommands(commands: AppCommand[], text: string) {
+  const query = text.trim().toLowerCase();
+  function score({ name, label }: AppCommand) {
+    if (!query || name === query || label === query) return 0;
+    if (name.startsWith(query) || label.startsWith(query)) return 1;
+    const value = name + " " + label.toLowerCase();
+    if (value.includes(query)) return 2;
+    let position = 0;
+    for (const char of query) {
+      const next = value.indexOf(char, position);
+      if (next < 0) return Infinity;
+      position = next + 1;
+    }
+    return 3;
+  }
+  return commands
+    .filter((c) => c.available !== false && score(c) < Infinity)
+    .sort((a, b) => score(a) - score(b));
+}
 
 export function useSlash(
   text: string,
   draft: string,
-  execute: (name: Command) => void,
+  commands: AppCommand[],
+  clear: () => void,
 ) {
   const [cursor, setCursor] = useState({ draft, index: 0 });
-  const query = text.slice(1).toLowerCase();
-  const matches = /^\/[^\s/]*$/u.test(text)
-    ? registry.filter(
-        ({ name, label }) => name.startsWith(query) || label.includes(query),
+  // Only a single line with a command-shaped first token participates.
+  // Paths such as /src/app.ts and multiline prompts remain ordinary text.
+  const parsed = /^\/([\p{L}\d_-]*)(?:[ \t]+([^\r\n]*))?$/u.exec(text);
+  const query = parsed?.[1].toLowerCase() ?? "";
+  const argument = parsed?.[2]?.trim() || "";
+  const matches = parsed
+    ? matchCommands(commands, query).filter(
+        (c) => !argument || (c.argument && c.name === query),
       )
     : [];
   const index = cursor.draft === draft ? cursor.index : 0;
   const active = matches[index];
   const reset = () => setCursor({ draft, index: 0 });
-  function choose(name: Command) {
+  useLayoutEffect(() => {
+    if (active)
+      document
+        .getElementById("slash-" + active.name)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [active?.name, draft]);
+  function choose(command: AppCommand) {
     reset();
-    execute(name);
+    clear();
+    command.run(argument);
   }
   function keydown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!active || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey)
+    if (!parsed || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey)
       return false;
-    switch (e.key) {
-      case "ArrowDown":
-      case "ArrowUp":
-        setCursor({
-          draft,
-          index:
-            (index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
-            matches.length,
-        });
-        break;
-      case "Escape":
-        setCursor({ draft, index: -1 });
-        break;
-      case "Tab":
-      case "Enter":
-        choose(active.name);
-        break;
-      default:
-        return false;
-    }
+    if (e.key === "Escape" && index >= 0) {
+      setCursor({ draft, index: -1 });
+    } else if (active && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      setCursor({
+        draft,
+        index:
+          (index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
+          matches.length,
+      });
+    } else if (active && (e.key === "Tab" || e.key === "Enter")) {
+      choose(active);
+    } else return false;
     e.preventDefault();
     e.stopPropagation();
     return true;
@@ -56,31 +82,39 @@ export function useSlash(
   return {
     reset,
     keydown,
-    reserved: matches.length > 0,
-    run: active ? () => choose(active.name) : undefined,
-    menu: active && (
-      <div
-        className="slash"
-        role="listbox"
-        aria-label="斜杠命令"
-        id="slash-list"
-      >
-        {matches.map(({ name, label }, i) => (
-          <button
-            key={name}
-            id={"slash-" + name}
-            role="option"
-            tabIndex={-1}
-            aria-selected={index === i}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => choose(name)}
-          >
-            /{name}
-            <small>{label}</small>
-          </button>
-        ))}
-      </div>
-    ),
+    reserved: !!parsed,
+    run: active ? () => choose(active) : undefined,
+    menu:
+      parsed &&
+      index >= 0 &&
+      (matches.length ? (
+        <div
+          className="slash"
+          role="listbox"
+          aria-label="斜杠命令"
+          id="slash-list"
+        >
+          {matches.map((command, i) => (
+            <button
+              key={command.name}
+              id={"slash-" + command.name}
+              role="option"
+              tabIndex={-1}
+              aria-selected={index === i}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(command)}
+            >
+              /{command.name}
+              {command.argument && <span>[{command.argument}]</span>}
+              <small>{command.label}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <small className="slash-hint" role="status">
+          命令或参数不可用。输入 / 查看列表，普通消息请在 / 前加空格。
+        </small>
+      )),
     selected: active && "slash-" + active.name,
   };
 }
