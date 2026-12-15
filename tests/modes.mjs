@@ -32,13 +32,35 @@ const model = createServer(async (req, res) => {
   const n = requests.push(payload);
   if (hold) await hold.promise;
   const id = "resp_" + n;
-  const item = {
-    type: "message",
-    role: "assistant",
-    id: "msg_" + n,
-    status: "completed",
-    content: [{ type: "output_text", text: "mode-reply-" + n }],
-  };
+  const item =
+    n === 1
+      ? {
+          type: "function_call",
+          name: "request_user_input",
+          id: "fc_1",
+          call_id: "choice_1",
+          status: "completed",
+          arguments: JSON.stringify({
+            questions: [
+              {
+                id: "format",
+                header: "格式",
+                question: "选择输出格式",
+                options: [
+                  { label: "表格", description: "按字段排列" },
+                  { label: "列表", description: "按条目排列" },
+                ],
+              },
+            ],
+          }),
+        }
+      : {
+          type: "message",
+          role: "assistant",
+          id: "msg_" + n,
+          status: "completed",
+          content: [{ type: "output_text", text: "mode-reply-" + n }],
+        };
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   for (const e of [
     { type: "response.created", response: { id } },
@@ -128,6 +150,8 @@ stream_max_retries = 0
     await box.pressSequentially("$inspect");
     await l("#references").getByText("inspect-note").click();
     await box.press("Enter");
+    await page.getByRole("button", { name: /表格 · 按字段排列/ }).click();
+    await page.getByRole("button", { name: "提交", exact: true }).click();
     await l(".scroll article")
       .filter({ hasText: "mode-reply-" })
       .first()
@@ -140,6 +164,17 @@ stream_max_retries = 0
           JSON.stringify(r.input).includes("@说明.txt"),
       ),
     );
+    assert(
+      requests.some(({ input }) =>
+        input.some(
+          (part) =>
+            part.type === "function_call_output" &&
+            part.call_id === "choice_1" &&
+            JSON.stringify(part.output).includes("表格"),
+        ),
+      ),
+    );
+    console.log("native Plan question submitted OK");
     await box.fill("/plan");
     await box.press("Enter");
     await l(".turn-control").filter({ hasText: "默认" }).waitFor();
