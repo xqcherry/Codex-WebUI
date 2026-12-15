@@ -54,13 +54,26 @@ const model = createServer(async (req, res) => {
             ],
           }),
         }
-      : {
-          type: "message",
-          role: "assistant",
-          id: "msg_" + n,
-          status: "completed",
-          content: [{ type: "output_text", text: "mode-reply-" + n }],
-        };
+      : n === 2 || n === 3
+        ? {
+            type: "function_call",
+            name: "exec_command",
+            call_id: "review_" + n,
+            id: "fc_" + n,
+            status: "completed",
+            arguments: JSON.stringify({
+              cmd: "printf approval-" + n,
+              sandbox_permissions: "require_escalated",
+              justification: "验证按钮 " + n,
+            }),
+          }
+        : {
+            type: "message",
+            role: "assistant",
+            id: "msg_" + n,
+            status: "completed",
+            content: [{ type: "output_text", text: "mode-reply-" + n }],
+          };
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   for (const e of [
     { type: "response.created", response: { id } },
@@ -87,6 +100,7 @@ try {
     `model_provider = "offline"
 model = "m0-offline"
 sandbox_mode = "workspace-write"
+approval_policy = "on-request"
 [model_providers.offline]
 name = "Loopback"
 base_url = "http://127.0.0.1:${model.address().port}/v1"
@@ -152,6 +166,10 @@ stream_max_retries = 0
     await box.press("Enter");
     await page.getByRole("button", { name: /表格 · 按字段排列/ }).click();
     await page.getByRole("button", { name: "提交", exact: true }).click();
+    await page.getByText("验证按钮 2", { exact: false }).first().waitFor();
+    await page.getByRole("button", { name: "拒绝", exact: true }).click();
+    await page.getByText("验证按钮 3", { exact: false }).first().waitFor();
+    await page.getByRole("button", { name: "仅允许一次", exact: true }).click();
     await l(".scroll article")
       .filter({ hasText: "mode-reply-" })
       .first()
@@ -174,7 +192,16 @@ stream_max_retries = 0
         ),
       ),
     );
-    console.log("native Plan question submitted OK");
+    const result = (n) =>
+      requests
+        .flatMap((r) => r.input)
+        .find(
+          (p) =>
+            p.type === "function_call_output" && p.call_id === "review_" + n,
+        )?.output;
+    assert.match(result(2), /reject|declin/i);
+    assert.match(result(3), /approval-3/);
+    console.log("native Plan question, command denial and single approval OK");
     await box.fill("/plan");
     await box.press("Enter");
     await l(".turn-control").filter({ hasText: "默认" }).waitFor();
