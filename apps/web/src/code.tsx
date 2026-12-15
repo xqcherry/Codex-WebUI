@@ -153,7 +153,7 @@ export function Code({ text, language }: { text: string; language: string }) {
   );
 }
 
-function parsePatch(text: string) {
+function parsePatch(text: string, split: boolean) {
   let old = 1,
     next = 1,
     plus = 0,
@@ -162,7 +162,9 @@ function parsePatch(text: string) {
   let inHunk = !text.startsWith("diff --git") && !text.startsWith("--- ");
   const lines = text.replace(/\n$/, "").split("\n", 10001);
   if (lines.length > 10000) return null;
+  let consumed = -1;
   const rows = lines.map((line, i) => {
+    if (i <= consumed) return null;
     if (line.startsWith("diff --git ")) inHunk = false;
     const match = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
     if (match) {
@@ -194,6 +196,36 @@ function parsePatch(text: string) {
       );
     const added = line.startsWith("+"),
       removed = line.startsWith("-");
+    if (split) {
+      const left: string[] = [],
+        right: string[] = [];
+      if (added || removed) {
+        let j = i;
+        while (lines[j]?.startsWith("-")) left.push(lines[j++]);
+        while (lines[j]?.startsWith("+")) right.push(lines[j++]);
+        consumed = j - 1;
+        minus += left.length;
+        plus += right.length;
+      } else {
+        left.push(line);
+        right.push(line);
+      }
+      return Array.from(
+        { length: Math.max(left.length, right.length) },
+        (_, k) => (
+          <div className="diff-pair" key={i + ":" + k}>
+            <span className={left[k]?.startsWith("-") ? "minus" : ""}>
+              <i>{k < left.length ? old++ : ""}</i>
+              {left[k]}
+            </span>
+            <span className={right[k]?.startsWith("+") ? "plus" : ""}>
+              <i>{k < right.length ? next++ : ""}</i>
+              {right[k]}
+            </span>
+          </div>
+        ),
+      );
+    }
     if (added) plus++;
     if (removed) minus++;
     return (
@@ -207,7 +239,8 @@ function parsePatch(text: string) {
   return { rows, hunks, plus, minus };
 }
 export function Diff({ text }: { text: string }) {
-  const patch = useMemo(() => parsePatch(text), [text]);
+  const [split, columns] = useState(false);
+  const patch = useMemo(() => parsePatch(text, split), [text, split]);
   const [wrapped, wrap] = useState(false);
   const [index, pick] = useState(-1);
   const pre = useRef<HTMLPreElement>(null);
@@ -253,6 +286,15 @@ export function Diff({ text }: { text: string }) {
             </button>
           </>
         )}
+        {patch && (
+          <button
+            title="双栏差异"
+            aria-pressed={split}
+            onClick={() => columns(!split)}
+          >
+            {split ? "单栏" : "双栏"}
+          </button>
+        )}
         <button
           title="差异自动换行"
           aria-pressed={wrapped}
@@ -262,7 +304,12 @@ export function Diff({ text }: { text: string }) {
         </button>
         <CopyButton text={text} label="复制差异" />
       </div>
-      <pre ref={pre} className={"patch" + (wrapped ? " wrapped" : "")}>
+      <pre
+        ref={pre}
+        className={
+          "patch" + (split ? " side-by-side" : "") + (wrapped ? " wrapped" : "")
+        }
+      >
         {patch ? patch.rows : text}
       </pre>
     </section>

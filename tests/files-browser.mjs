@@ -39,6 +39,10 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   assert(await button("保存文件").isDisabled());
   await l(".patch .minus").filter({ hasText: "external" }).waitFor();
   await l(".patch .plus").filter({ hasText: "local" }).waitFor();
+  await click("双栏差异");
+  const row = l(".diff-pair").filter({ hasText: "external" });
+  await row.locator(".plus").filter({ hasText: "local" }).waitFor();
+  await click("双栏差异");
   await button("已核对，基于新版本继续编辑").click();
   await contents.fill("one\nexternal\nlocal\n");
   await contents.evaluate((el) => el.setSelectionRange(4, 12));
