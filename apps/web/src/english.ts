@@ -1,4 +1,29 @@
 export const english: Readonly<Record<string, string>> = {
+  永久删除对话: "Delete conversation permanently",
+  对话已永久删除: "Conversation permanently deleted",
+  "永久删除以下会话及其原生历史。此操作不可撤销，不会改动项目文件。":
+    "Permanently delete this conversation and the listed history. This cannot be undone and will not change project files.",
+  "请先保存或移走这条会话的未发送草稿。":
+    "Save or move this conversation's unsent draft first.",
+  "正在核对删除范围…": "Checking deletion scope…",
+  "正在核对删除结果…": "Verifying deletion…",
+  确认永久删除: "Confirm permanent deletion",
+  重新预览删除: "Preview deletion again",
+  请等任务和待处理请求结束后再永久删除对话:
+    "Wait for tasks and pending requests to finish before permanently deleting the conversation",
+  正在永久删除对话: "Permanently deleting conversation",
+  "对话或关联会话已变化，请重新预览删除":
+    "The conversation or a related session changed. Preview deletion again.",
+  "CLI 未确认对话关系，已保留会话":
+    "The CLI could not verify conversation relationships. Conversations were kept.",
+  "CLI 尚未确认永久删除，请刷新核对会话":
+    "Permanent deletion has not been verified. Refresh to check the conversation.",
+  请先停止对话及其关联任务:
+    "Stop this conversation and its related tasks first",
+  "仍有独立分支依赖此对话，请先处理分支或改用归档":
+    "Independent forks still depend on this conversation. Handle those forks first or archive the conversation instead.",
+  "当前 CLI 未验证永久删除":
+    "Permanent deletion is not verified for this CLI version",
   历史会话迁移: "Conversation migration",
   "导入当前项目的 Claude Code 或 Cursor 历史并续聊":
     "Import this project's Claude Code or Cursor history and continue the conversation",

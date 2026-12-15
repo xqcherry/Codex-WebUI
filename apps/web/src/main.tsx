@@ -21,6 +21,7 @@ import { Recap } from "./recap";
 import { ProjectImport } from "./project-import";
 import { MemoryImport } from "./memory-import";
 import { SessionImport } from "./session-import";
+import { ThreadDelete } from "./thread-delete";
 import { PluginImport } from "./plugin-import";
 import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
@@ -128,6 +129,7 @@ import {
   Minimize2,
   Pencil,
   GitFork,
+  Trash2,
   MessageSquare,
   Star,
   ArchiveRestore,
@@ -679,6 +681,15 @@ export default function App({
     };
   }, [refresh, projectRevision]);
 
+  const noticeDeleted = useEffectEvent((threadId: string) => {
+    recentHistory.entries.delete(threadId);
+    setRecent((old) => old.filter((value) => value !== threadId));
+    reload();
+    if (id === threadId && modal !== "永久删除对话") {
+      select(cwd);
+      E("对话已永久删除");
+    }
+  });
   useEffect(() => {
     function capabilities() {
       post("account")
@@ -795,6 +806,7 @@ export default function App({
       }
       if (type === "goal") refreshGoal((n) => n + 1);
       if (type === "refresh") reload();
+      if (type === "threadDeleted") noticeDeleted(p.threadId);
     });
     return () => {
       stop();
@@ -1505,6 +1517,7 @@ export default function App({
     fork: () => action("fork"),
     archive: () => action("archive"),
     unarchive: () => action("unarchive"),
+    delete: () => M("永久删除对话"),
     export: () => M("导出 Markdown"),
   };
   const [stopBackground, promptStopBackground] = useState(false);
@@ -1788,6 +1801,16 @@ export default function App({
             ? sessionCommands.unarchive
             : sessionCommands.archive,
         },
+        ...(status.threadDeletion
+          ? [
+              {
+                label: tr("永久删除对话"),
+                icon: <Trash2 />,
+                disabled: !canModifyThread,
+                run: sessionCommands.delete,
+              },
+            ]
+          : []),
       );
     return result;
   }
@@ -2234,6 +2257,12 @@ export default function App({
       label: tr("归档"),
       available: canModifyThread && !current?.archived,
       run: sessionCommands.archive,
+    },
+    {
+      name: "delete",
+      label: tr("永久删除对话"),
+      available: !!status.threadDeletion && canModifyThread,
+      run: sessionCommands.delete,
     },
     {
       name: "export",
@@ -3878,6 +3907,26 @@ export default function App({
         {modal === "退出 Codex 账号" && (
           <AccountLogout refresh={K} close={dismissModal} />
         )}
+        {modal === "永久删除对话" &&
+          id &&
+          (() => {
+            const at = view.current;
+            return (
+              <ThreadDelete
+                key={id}
+                id={id}
+                close={() => M("")}
+                hasDraft={!!(text.trim() || extras.files?.length || extras.skill)}
+                deleted={() => {
+                  if (view.current === at) {
+                    select(cwd);
+                    E("对话已永久删除");
+                  }
+                  reload();
+                }}
+              />
+            );
+          })()}
         {modal === "交还终端" && (
           <div className="projectForm">
             <b>{title}</b>

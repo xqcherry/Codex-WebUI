@@ -408,6 +408,21 @@ export function chat(
     }, 3500).unref();
   }
   events.on("notice", ({ method, params: p }) => {
+    if (
+      method === "thread/deleted" &&
+      z.string().uuid().safeParse(p?.threadId).success
+    ) {
+      const threadId = p.threadId as string;
+      if (favorites.delete(threadId)) emit("favorites", [...favorites]);
+      const remaining = inbox.filter((entry) => entry.threadId !== threadId);
+      if (remaining.length !== inbox.length) {
+        inbox = remaining;
+        emit("inbox", inbox);
+      }
+      observed.delete(threadId);
+      emit("threadDeleted", { threadId });
+      return;
+    }
     if (method === "thread/goal/updated" || method === "thread/goal/cleared") {
       const run = runs.get(p?.threadId);
       if (!run) return;

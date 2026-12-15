@@ -19,7 +19,7 @@
 | `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs | 覆盖常用应用配置；尚非原生终端配置面板的完整选项 |
 | `/copy` | 已验证 | /copy、消息/代码块复制；tests/copy-options.mjs、tests/copy-browser.mjs | 隔离 TUI 和真实浏览器核对完整回复、围栏代码块及外层引文的顺序和剪贴板文本；空对话、跨会话隔离、无需模型回合 |
 | `/daemon` | 部分实现 | 本机服务诊断与应用启动器 | 管理的是 WebUI 服务，不是原生 daemon 各项操作 |
-| `/delete` | 未实现 | 仅归档可用 | thread/delete 永久删除及后代关系尚未接入 |
+| `/delete` | 已验证 | /delete、会话菜单；tests/thread-delete-browser.mjs | thread/delete；预览已保存旁问和子代理，确认后核对原生清单和历史文件消失。独立分支依赖、活跃任务或过期确认阻止提交 |
 | `/diff` | 已验证 | /diff、变更面板；tests/git-browser.mjs | 追加显示 Git 及轮次变更入口，具体展示不同 |
 | `/exit` | 不适用 | 浏览器/窗口关闭与服务退出分离 | 不能把关闭标签页等同于终止本机服务 |
 | `/experimental` | 已验证 | /experimental、设置 → 技能与扩展；tests/experimental-browser.mjs | 原生 beta 目录、全局配置预览保存与回读；不热重载或启用内部旗标 |
@@ -82,7 +82,7 @@
 | 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。面向用户的 beta 选项已按原生目录接入与验证保存；其余旗标不出现在实验面板。 |
 | 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；/status 已聚合本次服务观测的配置与用量；供应商向导、跨客户端命令中心仍待独立验证。 |
 
-会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，会话状态、Plan 内联提交与确认后新会话实施已接入；接下来核对其余交互缺口，数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
+会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，会话状态、Plan 内联提交与确认后新会话实施已接入；接下来核对其余交互缺口，永久删除及历史迁移已有独立验证，外部上传与远控仍单独验收，不因标明协议方法就算交付。
 
 
 后台终端输出验证（0.177.4）：隔离的实际 `exec_command` 后台进程仍在运行时，`thread/backgroundTerminals/list` 仅返回命令和进程元数据；`thread/turns/list` 与按它的 itemId 调用 `thread/items/read` 均未返回该进程的输出。后台输出仍缺少可复用的原生读取接口，不把新建独立 PTY 或让模型再调用命令当作读取现有输出。

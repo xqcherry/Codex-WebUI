@@ -27,6 +27,7 @@
 | 摘要当前对话 | `/recap` → 原生临时只读轮次 → 摘要与可选下一步 | 只取近期消息正文，排除工具记录、附件和草稿；支持重试和取消，不追加或压缩源历史 |
 | 临时旁问 | `/side` / `/btw` → 原生临时 `thread/fork` → 独立问题、追问和停止 | 沿用原生来源上下文但加旁问边界；支持附件、返回主对话再打开。临时会话不落盘，不发送主输入区未提交内容 |
 | 已保存旁问 | `/side` → 已保存旁问；`thread/fork.attachToSource`、`thread/list.attachedToThreadId`、原生分页与恢复 | 原生侧聊独立保存、刷新续聊，不进入普通会话列表；仅在验证主线程关系和旁问检查点后操作，确认后只删除所选旁问 |
+| 永久删除会话 | `/delete`、会话菜单 → `thread/list`、`thread/read`、`thread/delete` | 已授权本机会话（含归档）；预览级联的已保存旁问和子代理，明确确认后检查原生清单和历史文件。保留依赖其历史的独立分支及原会话，不改项目文件 |
 | 项目迁移 | `/import`、设置 → 项目迁移；`externalAgentConfig/detect`、`externalAgentConfig/import` | 隔离 CLI 转换 Claude Code / Cursor 项目指令、技能、命令、子代理和 Hooks；项目设置及 MCP 仅补缺失值并保留注释。迁移预览隐藏凭据，MCP 默认停用；Hooks 按事件导入，保留现有目标，CLI 回读校验仍未信任 |
 | 用户设置迁移 | `/import` → 用户设置迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`config/read` | 从 Claude Code / Cursor 用户目录隔离转换设置及 MCP。用户 `config.toml` 只补缺失项、保留注释；拒绝把项目 MCP 导成全局，预览隐藏凭据，CLI 回读用户层和实际生效配置，MCP 默认停用 |
 | 用户指令及能力文件迁移 | `/import` → 用户设置迁移；原生发现和转换、`skills/list` | CLI 支持迁移 Claude Code 用户指令及 Claude Code / Cursor 用户技能、命令与子代理。技能和命令写到 `CODEX_HOME` 上级的 `.agents/skills`，子代理写到 `CODEX_HOME/agents`；Claude 同步技能保留目录层级。逐项预览，不替换已有文件或覆盖指令 |

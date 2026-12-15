@@ -17,6 +17,7 @@ import {
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import { memoryImport, memoryImportRequest } from "./import-memory.mts";
 import { importSessions, sessionImportRequest } from "./import-sessions.mts";
+import { deleteThread, threadDeleteRequest } from "./delete-thread.mts";
 import { userSettingsImportRequest } from "./import-settings.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
@@ -392,6 +393,25 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  app.post("/api/v1/thread-delete", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const input = threadDeleteRequest.parse(r.body);
+    const owner = session(r);
+    const checkSession = () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+    };
+    return deleteThread(
+      native,
+      visible,
+      input,
+      () =>
+        tasks.lockIdleAccount(
+          "请等任务和待处理请求结束后再永久删除对话",
+          "正在永久删除对话",
+        ),
+      checkSession,
+    );
+  });
   let movingSessions = false;
   app.post("/api/v1/session-import", async (r, res) => {
     res.header("Cache-Control", "no-store");
