@@ -228,19 +228,23 @@ export async function readGit(
                 diagnostic,
               )
                 ? "分支已分叉或远端更新，请先获取并比较，未强制覆盖"
-                : /would be overwritten/i.test(diagnostic)
-                  ? "操作会覆盖本地文件，请先保存或暂存到 Stash"
-                  : /couldn't find remote ref/.test(diagnostic)
-                    ? "远端没有对应分支"
-                    : /authentication|permission denied|could not read username|host key verification/i.test(
-                          diagnostic,
-                        )
-                      ? "远端认证或主机校验失败，请检查访问权限"
-                      : transport
-                        ? "同步失败，请检查远端地址、网络和访问权限，刷新后核对结果"
-                        : stage || write || args[0] === "update-ref"
-                          ? "Git 写入失败，请刷新并核对仓库状态"
-                          : "隔离读取 Git 失败，请检查 bubblewrap 和仓库状态",
+                : /not fully merged/i.test(diagnostic)
+                  ? "该分支有未合并提交，已保留分支"
+                  : /already checked out|used by worktree/i.test(diagnostic)
+                    ? "该分支已被其他工作树使用"
+                    : /would be overwritten/i.test(diagnostic)
+                      ? "操作会覆盖本地文件，请先保存或暂存到 Stash"
+                      : /couldn't find remote ref/.test(diagnostic)
+                        ? "远端没有对应分支"
+                        : /authentication|permission denied|could not read username|host key verification/i.test(
+                              diagnostic,
+                            )
+                          ? "远端认证或主机校验失败，请检查访问权限"
+                          : transport
+                            ? "同步失败，请检查远端地址、网络和访问权限，刷新后核对结果"
+                            : stage || write || args[0] === "update-ref"
+                              ? "Git 写入失败，请刷新并核对仓库状态"
+                              : "隔离读取 Git 失败，请检查 bubblewrap 和仓库状态",
             ),
           );
         proc.once("error", failed);

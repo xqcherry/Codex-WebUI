@@ -46,6 +46,15 @@ const tasks = active
     })
   : null;
 async function register(native: Awaited<ReturnType<typeof connectNative>>) {
+  const {
+    branches,
+    branchAction,
+    compare,
+    history,
+    branchRequest,
+    compareRequest,
+    historyRequest,
+  } = await import("./branches.mts");
   const { settings } = await import("./settings.mts");
   const { remoteList, syncRequest, syncRemote } = await import("./remote.mts");
   const {
@@ -179,19 +188,47 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/files/search", async (r, reply) =>
     findFiles(searchRequest.parse(r.body), () => reply.raw.destroyed),
   );
+  const writes = new Set<string>();
+  async function gitWrite<A extends { cwd: string }, R>(
+    input: A,
+    apply: (a: A) => Promise<R>,
+  ) {
+    if (writes.has(input.cwd))
+      throw new Problem("当前项目已有 Git 操作，请等待完成后刷新");
+    writes.add(input.cwd);
+    try {
+      return await apply(input);
+    } finally {
+      writes.delete(input.cwd);
+    }
+  }
+  app.post("/api/v1/git/branches", async (r) =>
+    branches(z.strictObject({ cwd }).parse(r.body).cwd),
+  );
+  app.post("/api/v1/git/branch", async (r) =>
+    gitWrite(branchRequest.parse(r.body), branchAction),
+  );
+  app.post("/api/v1/git/history", async (r) =>
+    history(historyRequest.parse(r.body)),
+  );
+  app.post("/api/v1/git/compare", async (r) =>
+    compare(compareRequest.parse(r.body)),
+  );
   app.post("/api/v1/git", async (r) => git(gitRequest.parse(r.body)));
   app.post("/api/v1/git/remotes", async (r) =>
     remoteList(z.strictObject({ cwd }).parse(r.body).cwd),
   );
   app.post("/api/v1/git/sync", async (r) =>
-    syncRemote(syncRequest.parse(r.body)),
+    gitWrite(syncRequest.parse(r.body), syncRemote),
   );
-  app.post("/api/v1/git/stage", async (r) => stage(stageRequest.parse(r.body)));
+  app.post("/api/v1/git/stage", async (r) =>
+    gitWrite(stageRequest.parse(r.body), stage),
+  );
   app.post("/api/v1/git/preview", async (r) =>
     commitPreview(z.strictObject({ cwd }).parse(r.body).cwd),
   );
   app.post("/api/v1/git/commit", async (r) =>
-    commit(commitRequest.parse(r.body)),
+    gitWrite(commitRequest.parse(r.body), commit),
   );
   const tasks = chat(app, native, session, visible);
   return tasks;
