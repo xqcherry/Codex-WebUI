@@ -1,4 +1,10 @@
 export const english: Readonly<Record<string, string>> = {
+  从当前窗口标题生成: "Capture current window title",
+  从当前状态栏生成: "Capture current status line",
+  当前窗口标题: "Current window title",
+  当前状态栏: "Current status line",
+  "当前布局含未识别的字段，已保留原布局。":
+    "This layout contains unrecognized fields. The existing layout was kept.",
   "CLI 状态栏": "CLI status line",
   "状态栏字段或选项": "Status-line fields or options",
   "状态栏字段或参数无效": "Invalid status-line field or option",

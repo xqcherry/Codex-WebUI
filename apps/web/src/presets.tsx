@@ -18,10 +18,16 @@ export function Presets({
   run,
   modelInput,
   permissionInput,
+  titleInput,
+  statusLineInput,
+  layoutBlocked,
 }: {
   run: (input: string) => string | void;
   modelInput?: string;
   permissionInput?: () => Promise<string>;
+  titleInput?: string;
+  statusLineInput?: string;
+  layoutBlocked?: boolean;
 }) {
   const { t: tr } = useLocale();
   const [view, show] = useState<View>();
@@ -266,6 +272,25 @@ export function Presets({
               >
                 {tr("从当前权限设置生成")}
               </button>
+              <button
+                disabled={!titleInput || !writable.length || busy}
+                onClick={() =>
+                  titleInput && capture(titleInput, "当前窗口标题")
+                }
+              >
+                {tr("从当前窗口标题生成")}
+              </button>
+              <button
+                disabled={!statusLineInput || !writable.length || busy}
+                onClick={() =>
+                  statusLineInput && capture(statusLineInput, "当前状态栏")
+                }
+              >
+                {tr("从当前状态栏生成")}
+              </button>
+              {layoutBlocked && (
+                <p>{tr("当前布局含未识别的字段，已保留原布局。")}</p>
+              )}
               <ol className="preset-slots">
                 {slots.map((slot, index) => {
                   const row = view.rows.find((entry) => entry.slot === slot);

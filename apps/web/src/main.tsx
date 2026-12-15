@@ -80,6 +80,10 @@ import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } f
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
 import { statusArguments } from "../../../packages/protocol/src/status-line-items.mts";
 import {
+  formatStatusLinePreset,
+  formatTitlePreset,
+} from "../../../packages/protocol/src/layout-preset.mts";
+import {
   AuthorizedProjects,
   SettingLink,
   SettingRow,
@@ -1975,6 +1979,14 @@ export default function App({
       "context-window-size": titleCount(titleUsage?.modelContextWindow),
     },
   };
+  const titlePresetInput = titleAvailable
+    ? formatTitlePreset(windowTitle.effective)
+    : undefined;
+  const statusLineColorsKnown =
+    typeof (statusLine.temporary?.colors ?? statusLine.state?.colors) === "boolean";
+  const statusLinePresetInput = titleAvailable && statusLineColorsKnown
+    ? formatStatusLinePreset(statusLine.effective, statusLine.colors)
+    : undefined;
   const canChangeSpeed =
     !!status.serviceTiers &&
     registered &&
@@ -4272,6 +4284,15 @@ export default function App({
           <Presets
             run={invokePreset}
             modelInput={currentModelPreset}
+            titleInput={titlePresetInput}
+            statusLineInput={statusLinePresetInput}
+            layoutBlocked={
+              titleAvailable &&
+              ((windowTitle.effective !== undefined && !titlePresetInput) ||
+                (statusLineColorsKnown &&
+                  statusLine.effective !== undefined &&
+                  !statusLinePresetInput))
+            }
             permissionInput={
               canCapturePermission ? capturePermissionInput : undefined
             }
