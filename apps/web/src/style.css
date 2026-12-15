@@ -3049,3 +3049,18 @@ article.service-row {
 .current-directory { overflow-wrap: anywhere; user-select: text; }
 
 .review-target-actions { display: flex; flex-wrap: wrap; gap: var(--gap); }
+
+.experimental-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+.experimental-row div {
+  display: grid;
+  gap: 2px;
+}
+.experimental-row small {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}

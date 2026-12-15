@@ -1,3 +1,4 @@
+import { experimentalFeatures, featureRequest } from "./features.mts";
 import { automations } from "./automations.mts";
 import { cliVersion } from "./cli-version.mts";
 import { extensions, extensionRequest } from "./extensions.mts";
@@ -302,6 +303,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   });
   app.post("/api/v1/skills", async (r) =>
     manageSkills(native, skillRequest.parse(r.body)),
+  );
+  app.post("/api/v1/experimental-features", async (r) =>
+    experimentalFeatures(native, featureRequest.parse(r.body)),
   );
   app.post("/api/v1/defaults", async (r) => {
     const a = defaultsRequest.parse(r.body);

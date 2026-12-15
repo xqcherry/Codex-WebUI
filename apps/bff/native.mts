@@ -30,10 +30,14 @@ async function start(proxy: ProxyMode) {
     "CODEX_SANDBOX",
   ])
     Reflect.deleteProperty(env, k);
-  const { version, compact, review, goals, serviceTiers } = await probe(
-    exe,
-    env,
-  );
+  const {
+    version,
+    compact,
+    review,
+    goals,
+    serviceTiers,
+    experimentalFeatures,
+  } = await probe(exe, env);
   // Only this protocol revision has been verified for collaborationMode and thread/queue.
   // Stable request, event and approval allowlists remain unchanged.
   const probeModes = version === "0.177.4";
@@ -186,6 +190,7 @@ async function start(proxy: ProxyMode) {
       review,
       goals: goals && features?.get("goals") !== false,
       serviceTiers,
+      experimentalFeatures,
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue: probeModes,
       permissionProfiles: probeModes,
@@ -256,6 +261,7 @@ export async function connectNative(proxy = automaticProxy) {
       review: !!child?.review,
       goals: !!child?.goals,
       serviceTiers: !!child?.serviceTiers,
+      experimentalFeatures: !!child?.experimentalFeatures,
       fastMode: !!child?.fastMode,
       compatibility: child?.alive()
         ? "稳定协议、stdio 握手和只读探测通过" +

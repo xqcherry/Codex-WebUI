@@ -640,6 +640,33 @@ export const english: Readonly<Record<string, string>> = {
     "Fast may increase usage. This default also affects future CLI sessions.",
   "设置 CLI 默认档位": "Set the CLI default tier",
   未提交改动: "Uncommitted changes",
+  实验选项: "Experimental features",
+  "查看并保存 CLI 实验选项": "View and save CLI experimental features",
+  "正在读取 CLI 实验选项…": "Loading CLI experimental features\u2026",
+  "这里显示 CLI 原生实验菜单中的选项。终端专用选项只影响 CLI。":
+    "These options come from the CLI experimental menu. Terminal-only features affect the CLI.",
+  "当前 CLI 没有可显示的实验选项。":
+    "The CLI has no experimental features to show.",
+  "此选项由 CLI 策略管理。": "This feature is managed by CLI policy.",
+  "用户配置与当前生效值不同。":
+    "The user configuration differs from the effective state.",
+  "修改将写入 CLI 用户配置，不会自动重启服务。某些选项需开启新会话或重启 CLI 才完全生效。":
+    "Changes are saved to your CLI user configuration without restarting the service. Some options need a new conversation or CLI restart to take full effect.",
+  确认实验选项: "Confirm experimental features",
+  "实验选项已保存并核对。": "Experimental features saved and verified.",
+  "当前 CLI 不支持实验选项目录":
+    "This CLI does not support the experimental feature catalog.",
+  "CLI 返回了重复的实验选项":
+    "The CLI returned duplicate experimental features.",
+  "CLI 实验选项分页异常":
+    "The experimental feature catalog returned invalid pagination.",
+  "实验选项使用复杂配置，已保留原文件":
+    "The feature configuration could not be edited without disturbing the original file.",
+  "实验选项已变化，请重新读取":
+    "Experimental features changed. Reload and try again.",
+  实验选项重复: "Duplicate experimental features.",
+  "实验选项已变化或受管理，请重新读取":
+    "The experimental feature changed or is managed. Reload and try again.",
   审查目标: "Review target",
   对比基准分支: "Compare against a base branch",
   指定提交: "Specific commit",

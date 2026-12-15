@@ -120,7 +120,8 @@ for (const name of [
 export async function checkSchema(dir: string) {
   const schema = async (name: string) =>
     JSON.parse(await readFile(join(dir, name + ".json"), "utf8"));
-  let goals = false;
+  let goals = false,
+    experimentalFeatures = false;
   let compact = false,
     review = false;
   for (const [name, methods] of Object.entries(required)) {
@@ -139,6 +140,10 @@ export async function checkSchema(dir: string) {
       goals = ["get", "set", "clear"].every((op) =>
         names.has("thread/goal/" + op),
       );
+    if (name === "ClientRequest")
+      experimentalFeatures =
+        names.has("experimentalFeature/list") &&
+        names.has("configRequirements/read");
     if (name === "ClientRequest") review = names.has("review/start");
     if (name === "ClientRequest") compact = names.has("thread/compact/start");
     for (const m of methods)
@@ -174,7 +179,7 @@ export async function checkSchema(dir: string) {
   const serviceTiers = (
     await Promise.all(tierFields.map((name) => schema("v2/" + name)))
   ).every((doc) => !!doc.properties?.serviceTier);
-  return { compact, review, goals, serviceTiers };
+  return { compact, review, goals, serviceTiers, experimentalFeatures };
 }
 
 export async function probe(exe: string, env: NodeJS.ProcessEnv) {

@@ -1,3 +1,4 @@
+import { ExperimentalSettings } from "./experimental";
 import { ReviewPanel, type ReviewSelection } from "./review-target";
 import { GoalBadge, GoalPanel, useGoal, type GoalAction } from "./goals";
 import { useLocale } from "./i18n";
@@ -1722,6 +1723,12 @@ export default function App({
     },
     { name: "config", label: tr("设置"), run: () => M("设置") },
     { name: "mcp", label: tr("MCP 服务配置"), run: () => M("MCP 服务配置") },
+    {
+      name: "experimental",
+      label: tr("实验选项"),
+      available: !!status.experimentalFeatures && connected,
+      run: () => M("实验选项"),
+    },
     { name: "hooks", label: tr("Hooks 与扩展"), run: () => M("Hooks 与扩展") },
     {
       name: "plugins",
@@ -1897,6 +1904,8 @@ export default function App({
             back={back}
           />
         );
+      case "实验选项":
+        return <ExperimentalSettings back={back} />;
       case "Hooks 与扩展":
         return <Extensions key={cwd} cwd={scope} back={back} />;
       case "CLI 版本与更新":
@@ -2030,6 +2039,13 @@ export default function App({
               description={tr("查看钩子与扩展的启用状态")}
               action={() => open("Hooks 与扩展")}
             />
+            {status.experimentalFeatures && (
+              <SettingLink
+                label={tr("实验选项")}
+                description={tr("查看并保存 CLI 实验选项")}
+                action={() => open("实验选项")}
+              />
+            )}
           </SettingsSection>
         );
       case "network":
@@ -3211,6 +3227,7 @@ export default function App({
         )}
         {modal === "网络与代理" && <NetworkSettings back={() => M("设置")} />}
         {modal === "CLI 版本与更新" && renderSettingPage(modal, backToSettings)}
+        {modal === "实验选项" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
