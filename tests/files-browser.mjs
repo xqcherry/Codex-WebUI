@@ -1,6 +1,6 @@
 import { localBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 await localBrowser(async ({ cwd, page, l, click }) => {
   await mkdir(join(cwd, "src"));
@@ -26,4 +26,46 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await click("关闭 src/文件.ts");
   await l(".preview pre").getByText("two", { exact: true }).waitFor();
   console.log("project search, highlight, multiple tabs and reopen OK");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("编辑文件").click();
+  const contents = page.getByLabel("文件内容", { exact: true });
+  await contents.fill("one\nlocal\n");
+  await click("关闭变更面板");
+  await click("变更");
+  assert.equal(await contents.inputValue(), "one\nlocal\n");
+  await writeFile(join(cwd, "notes.md"), "one\nexternal\n");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByText(/磁盘版本已变化/).waitFor();
+  assert(await button("保存文件").isDisabled());
+  await l(".patch .minus").filter({ hasText: "external" }).waitFor();
+  await l(".patch .plus").filter({ hasText: "local" }).waitFor();
+  await button("已核对，基于新版本继续编辑").click();
+  await contents.fill("one\nexternal\nlocal\n");
+  await contents.evaluate((el) => el.setSelectionRange(4, 12));
+  await button("引用选区或当前行").click();
+  assert.match(
+    await page.getByLabel("消息", { exact: true }).inputValue(),
+    /@notes.md 第 2–2 行：\nexternal/,
+  );
+  await contents.press("Control+s");
+  await contents.waitFor({ state: "hidden" });
+  assert.equal(
+    await readFile(join(cwd, "notes.md"), "utf8"),
+    "one\nexternal\nlocal\n",
+  );
+  await button("返回文件树").click();
+  await button("新建文件").click();
+  await page.getByLabel("新文件相对路径").fill("foo.txt");
+  await button("创建").click();
+  await button("重命名或移动").click();
+  await page.getByLabel("目标相对路径").fill("src/bar.txt");
+  await button("确认移动").click();
+  await l(".preview b").getByText("src/bar.txt", { exact: true }).waitFor();
+  await button("删除文件").click();
+  await button("确认删除").click();
+  await l(".file-tabs").getByText("bar.txt").waitFor({ state: "hidden" });
+  await assert.rejects(readFile(join(cwd, "src/bar.txt")));
+  console.log(
+    "edit, external conflict, merge, line reference, create, move, delete OK",
+  );
 });

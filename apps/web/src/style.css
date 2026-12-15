@@ -1841,3 +1841,30 @@ dialog [role="status"],
   max-height: 30vh;
   overflow: auto;
 }
+.file-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 6px;
+}
+.file-ops input {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+textarea.file-editor {
+  font: 13px/1.6 monospace;
+  width: 100%;
+  min-height: 35dvh;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.preview [role="alert"] {
+  padding: 8px;
+  overflow-wrap: anywhere;
+}

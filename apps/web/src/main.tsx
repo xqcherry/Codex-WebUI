@@ -499,10 +499,22 @@ function App({
       editor.current?.setSelectionRange(pos, pos);
     });
   }
-  function reference(path: string) {
+  function reference(
+    path: string,
+    selection?: { start: number; end: number; text: string },
+  ) {
     const start = carets.current.get(key)?.[0] ?? text.length;
     const gap = start > 0 && !/\s$/.test(text.slice(0, start)) ? " " : "";
-    insertText(gap + pathReference(path));
+    const snippet = selection
+      ? "第 " +
+        selection.start +
+        "–" +
+        selection.end +
+        " 行：\n" +
+        selection.text +
+        "\n"
+      : "";
+    insertText(gap + pathReference(path) + snippet);
   }
   function edit(v: string) {
     inputs.reset();
@@ -798,6 +810,7 @@ function App({
     }
     function unload(e: BeforeUnloadEvent) {
       if (
+        workspace.dirty ||
         Object.keys(submissions).length > 0 ||
         Object.values(drafts).some(Boolean) ||
         Object.values(extraMap).some((v) => v.files?.length || v.skill)
@@ -815,6 +828,7 @@ function App({
   }, [
     modal,
     registered,
+    workspace.dirty,
     right,
     cwd,
     drafts,
