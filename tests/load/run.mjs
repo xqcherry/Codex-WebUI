@@ -101,7 +101,7 @@ try {
   for (let i = 0; i < 30; i++) {
     const begin = Date.now();
     const response = page.waitForResponse((r) => r.url().endsWith("/list"));
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByTitle("刷新", { exact: true }).click();
     assert.equal((await response).status(), 200);
     await paint();
     list.push(Date.now() - begin);
@@ -125,6 +125,90 @@ try {
     }),
   );
   assert(p95(list) <= 1000 && p95(history) <= 1000);
+  // Measure from DOM event dispatch through the next paint, not Playwright
+  // locator polling or response time. Wait for revalidation between samples.
+  const input = [],
+    panel = [],
+    cached = [],
+    network = [];
+  await page.evaluate(() => {
+    window.measure = (el, event, valid) =>
+      new Promise((resolve, reject) => {
+        el.addEventListener(
+          event,
+          () => {
+            const start = performance.now();
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                if (!valid())
+                  return reject(Error("expected state missing after paint"));
+                resolve(performance.now() - start);
+              }),
+            );
+          },
+          { capture: true, once: true },
+        );
+      });
+  });
+  for (let i = 0; i < 30; i++) {
+    const editor = page.locator("textarea").first();
+    await editor.evaluate((el) => {
+      const old = el.value;
+      window.timing = window.measure(el, "input", () => el.value !== old);
+    });
+    await editor.press("x");
+    input.push(await page.evaluate(() => window.timing));
+    await editor.fill("");
+    panel.push(
+      await page.getByTitle("变更", { exact: true }).evaluate((el) => {
+        const before = el.getAttribute("aria-expanded");
+        const timing = window.measure(
+          el,
+          "click",
+          () => el.getAttribute("aria-expanded") !== before,
+        );
+        el.click();
+        return timing;
+      }),
+    );
+    const index = i % 2;
+    const response = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/history") &&
+        JSON.parse(r.request().postData()).threadId.endsWith(String(index)),
+    );
+    cached.push(
+      await page
+        .locator("nav .thread")
+        .nth(index)
+        .evaluate((el, index) => {
+          const timing = window.measure(el, "click", () =>
+            document
+              .querySelector(".scroll")
+              .textContent.includes("样本 " + index + " / 消息 9999"),
+          );
+          el.click();
+          return timing;
+        }, index),
+    );
+    const reply = await response;
+    assert.equal(reply.status(), 200);
+    await reply.finished();
+    const timings = reply.request().timing();
+    network.push(timings.responseEnd - timings.requestStart);
+    await page
+      .getByText("正在核对最近的对话…", { exact: true })
+      .waitFor({ state: "hidden" });
+  }
+  console.log(
+    JSON.stringify({
+      inputP95: p95(input),
+      panelP95: p95(panel),
+      cachedP95: p95(cached),
+      historyRequestP95: p95(network),
+    }),
+  );
+  assert(p95(input) <= 50 && p95(panel) <= 100 && p95(cached) <= 150);
   pages.push(await open(), await open());
   for (const [i, p] of pages.entries()) {
     await p.locator("nav .thread").nth(i).click();
