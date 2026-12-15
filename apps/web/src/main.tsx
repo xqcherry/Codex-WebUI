@@ -73,6 +73,7 @@ import {
   Download,
   Shrink,
   TextSearch,
+  AppWindow,
   CalendarClock,
   Activity as TaskIcon,
   BookOpenText,
@@ -315,11 +316,17 @@ function App({
   const [scheduleRev, scheduleRefresh] = useState(0),
     [automationUnread, setAutomationUnread] = useState(0);
   const [finished, setFinished] = useState<Task[]>([]);
+  function acknowledgeTasks(rows: Task[]) {
+    const receipts = rows.flatMap((t) => (t.receipt ? [t.receipt] : []));
+    if (receipts.length)
+      post("acknowledge", { receipts }).catch((e) => E(e.message));
+    else setFinished((old) => old.filter((t) => !rows.includes(t)));
+  }
   const [occupied, setOccupied] = useState<string[]>([]);
   useEffect(() => {
     function acknowledge() {
       if (document.hasFocus() && finished.some((t) => t.threadId === id))
-        setFinished((old) => old.filter((t) => t.threadId !== id));
+        acknowledgeTasks(finished.filter((t) => t.threadId === id));
     }
     acknowledge();
     window.addEventListener("focus", acknowledge);
@@ -612,12 +619,16 @@ function App({
     window.addEventListener("focus", reload);
     let generation = 0;
     const stop = listen((type, p) => {
+      if (type === "favorites") setStars(p);
+      if (type === "inbox") setFinished(p);
       if (type === "automations") {
         setAutomationUnread(p.unread);
         scheduleRefresh((n) => n + 1);
       }
       if (type === "sync") {
         setAutomationUnread(p.automationUnread ?? 0);
+        if (p.favorites) setStars(p.favorites);
+        if (p.inbox) setFinished(p.inbox);
         scheduleRefresh((n) => n + 1);
       }
       if (type === "account") capabilities();
@@ -1124,6 +1135,45 @@ function App({
     !account.loginRequired &&
     !unknown
   );
+  function openWindow(threadId?: string) {
+    const child = window.open(
+      "about:blank",
+      "_blank",
+      "popup,width=1024,height=820",
+    );
+    if (!child) {
+      E("浏览器阻止了新窗口，请允许此站点弹出窗口");
+      return;
+    }
+    try {
+      // A same-origin child receives a copy of the recovery factor, never a page credential.
+      child.opener = null;
+      if (threadId) child.sessionStorage.setItem("openThread", threadId);
+      else child.sessionStorage.removeItem("openThread");
+      child.location.replace(location.origin + "/");
+    } catch {
+      child.close();
+      E("独立窗口初始化失败，请检查浏览器站点存储设置");
+    }
+  }
+  useEffect(() => {
+    const threadId = sessionStorage.getItem("openThread");
+    if (!threadId) return;
+    sessionStorage.removeItem("openThread");
+    const at = view.current;
+    const c = new AbortController();
+    post("locate", { threadId }, c.signal)
+      .then(({ cwd }) => {
+        if (at === view.current && !c.signal.aborted) {
+          select(cwd, threadId);
+          S(false);
+        }
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) fail(e);
+      });
+    return () => c.abort();
+  }, []);
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
@@ -1132,9 +1182,14 @@ function App({
         label: starred ? "取消收藏" : "收藏对话",
         icon: <Star />,
         run: () =>
-          setStars((old) =>
-            starred ? old.filter((v) => v !== target.id) : [target.id, ...old],
+          void post("favorite", { threadId: target.id, star: !starred }).catch(
+            fail,
           ),
+      },
+      {
+        label: "在独立窗口打开",
+        icon: <AppWindow />,
+        run: () => openWindow(target.id),
       },
       {
         label: "在此项目新建",
@@ -1360,6 +1415,14 @@ function App({
       },
     },
     { name: "usage", label: "使用额度", run: () => M("使用额度") },
+    {
+      name: "window",
+      label: "新建窗口",
+      run: () => {
+        M("");
+        openWindow();
+      },
+    },
     { name: "project", label: "添加项目", run: add },
   ];
   const invokeShortcut = useEffectEvent((event: KeyboardEvent) => {
@@ -1453,6 +1516,13 @@ function App({
             <button onClick={() => select(cwd)}>
               <SquarePen />
               新对话
+            </button>
+            <button
+              title="新建窗口"
+              aria-label="新建窗口"
+              onClick={() => openWindow()}
+            >
+              <AppWindow />
             </button>
             <button
               title="提示词模板"
@@ -2394,7 +2464,7 @@ function App({
                     ?.scrollIntoView({ block: "nearest" }),
                 );
             }}
-            clear={() => setFinished([])}
+            clear={() => acknowledgeTasks(finished)}
           />
         )}
         {modal === "快捷键" && <Shortcuts {...bindings} />}

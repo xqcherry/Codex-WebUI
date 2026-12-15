@@ -300,6 +300,7 @@ export function Shortcuts({
 }
 
 export type Task = {
+  receipt?: string;
   threadId: string;
   cwd: string;
   status?: string;
