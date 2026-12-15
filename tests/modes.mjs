@@ -393,6 +393,70 @@ stream_max_retries = 0
     console.log(
       "native read-only commit suggestion used only staged changes OK",
     );
+    git(
+      "-c",
+      "user.name=Tester",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "-m",
+      "initial",
+    );
+    await page.reload();
+    await page.getByTitle("新建项目对话", { exact: true }).click();
+    const trees = l(".trees");
+    const openTrees = () =>
+      page.getByTitle("工作树与环境", { exact: true }).click();
+    await openTrees();
+    await trees.getByLabel("新分支名").fill("parallel");
+    await trees.getByText("预览创建").click();
+    await trees.getByText("确认创建").waitFor();
+    const linked = await trees.locator("code").innerText();
+    await trees.getByText("确认创建").click();
+    await trees.waitFor({ state: "detached" });
+    const before = requests.length;
+    hold = Promise.withResolvers();
+    async function task(msg, dir, n) {
+      await box.fill(msg);
+      await box.press("Enter");
+      for (let i = 0; i < 100 && requests.length < before + n; i++)
+        await page.waitForTimeout(100);
+      const body = JSON.stringify(requests[before + n - 1]?.input || []);
+      assert(
+        body.includes(msg) && body.includes(dir),
+        "native task cwd: " + msg,
+      );
+    }
+    await task("linked-only-task", linked, 1);
+    await openTrees();
+    await trees
+      .getByText(/仍有任务/)
+      .first()
+      .waitFor();
+    await trees
+      .locator("article")
+      .filter({ hasText: "Local · main" })
+      .getByText("新对话", { exact: true })
+      .first()
+      .click();
+    await task("main-only-task", cwd, 2);
+    assert(!JSON.stringify(requests[before + 1].input).includes(linked));
+    resume();
+    const reply = (n) =>
+      l(".scroll article").filter({ hasText: "mode-reply-" + (before + n) });
+    await reply(2).first().waitFor();
+    await openTrees();
+    await trees
+      .locator("article")
+      .filter({ hasText: "Worktree · parallel" })
+      .getByText("linked-only-task")
+      .first()
+      .click();
+    await reply(1).first().waitFor();
+    assert.equal(await reply(2).count(), 0);
+    console.log(
+      "concurrent CLI turns in two checkouts, busy guard and isolated histories OK",
+    );
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);
     throw e;
