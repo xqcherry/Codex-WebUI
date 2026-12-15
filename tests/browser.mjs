@@ -1,9 +1,14 @@
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
+const useFirefox = process.env.TEST_BROWSER === "firefox";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+// Installability requires a non-incognito profile. Playwright removes the temporary profile on close.
+const context = useFirefox
+  ? await firefox.launchPersistentContext("")
+  : await chromium.launchPersistentContext("", {
+      executablePath: process.env.CHROMIUM,
+    });
 try {
-  const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const [url, code] = execFileSync(process.execPath, ["apps/bff/open.mts"], {
@@ -33,6 +38,8 @@ try {
   await page.getByText("Local", { exact: true }).waitFor();
   console.log("session recovered");
   await page.waitForTimeout(1500);
+  if (process.env.EXPECTED_THREAD)
+    await page.locator("nav .thread").first().waitFor();
   if (await page.locator("nav .thread").count()) {
     const response = page.waitForResponse((r) => r.url().endsWith("/history"));
     await page.locator("nav .thread").first().click();
@@ -41,6 +48,11 @@ try {
       .locator(".scroll .user, .scroll article, .scroll details")
       .first()
       .waitFor();
+    if (process.env.EXPECTED_THREAD)
+      await page
+        .locator(".scroll .user")
+        .filter({ hasText: process.env.EXPECTED_THREAD })
+        .waitFor();
     console.log("native history rendered");
   }
   assert.equal(await page.locator(".error").count(), 0);
@@ -65,15 +77,17 @@ try {
     ),
   );
   console.log("two tabs recovered, logout cleared both");
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Page.enable");
-  const manifest = await cdp.send("Page.getAppManifest");
-  console.log("manifest", manifest.errors.length, manifest.data?.length);
-  assert.equal(manifest.errors.length, 0);
-  assert.deepEqual(
-    (await cdp.send("Page.getInstallabilityErrors")).installabilityErrors,
-    [],
-  );
+  if (!useFirefox) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Page.enable");
+    const manifest = await cdp.send("Page.getAppManifest");
+    console.log("manifest", manifest.errors.length, manifest.data?.length);
+    assert.equal(manifest.errors.length, 0);
+    assert.deepEqual(
+      (await cdp.send("Page.getInstallabilityErrors")).installabilityErrors,
+      [],
+    );
+  }
 } finally {
-  await browser.close();
+  await context.close();
 }
