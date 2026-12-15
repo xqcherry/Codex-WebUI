@@ -273,12 +273,13 @@ try {
   await page.getByRole("menuitem", { name: "收藏对话" }).click();
   await page.locator(".favorites .thread").waitFor();
   await page.keyboard.press("Control+k");
-  const state = page.getByLabel("状态筛选");
+  const state = page.getByRole("button", { name: "状态筛选" });
   await state.click();
   await page.keyboard.press("Escape");
   await page.locator("dialog[open]").waitFor();
   assert(await state.evaluate((el) => document.activeElement === el));
   await state.press("ArrowDown");
+  await page.locator(".choice-popup [role=option]:focus").waitFor();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   assert.equal(await state.innerText(), "执行中");
@@ -301,7 +302,7 @@ try {
   );
   await state.click();
   await page.getByRole("option", { name: "全部状态" }).click();
-  await page.getByLabel("更新时间").click();
+  await page.getByRole("button", { name: "更新时间" }).click();
   await page.getByRole("option", { name: "近 24 小时" }).click();
   assert.equal(await page.locator(".finder>button[data-result]").count(), 1);
   await page.getByLabel("搜索对话与命令").fill(">提示词");
@@ -381,6 +382,15 @@ try {
     items: [
       { type: "agentMessage", id: "s", text: "逐字" },
       { type: "reasoning", id: "r", summary: [] },
+      ...["read", "read", "search"].map((type, n) => ({
+        type: "commandExecution",
+        id: "call" + n,
+        command: "inspect-" + n,
+        commandActions: [{ type }],
+        status: "completed",
+        exitCode: 0,
+        aggregatedOutput: "result-" + n,
+      })),
       {
         type: "collabAgentToolCall",
         id: "sub",
@@ -436,6 +446,17 @@ try {
     .locator(".activity.broken[open]")
     .filter({ hasText: "文件变更" })
     .waitFor();
+  const group = page.locator(".activity.grouped");
+  await group.getByText("读取文件 · 2 次").click();
+  await group.locator("summary").filter({ hasText: "inspect-0" }).click();
+  await group.getByText("result-0", { exact: true }).waitFor();
+  const colors = await page
+    .locator(".activity[data-kind] > summary > svg:first-child")
+    .evaluateAll(
+      (icons) => new Set(icons.map((el) => getComputedStyle(el).color)).size,
+    );
+  assert(colors >= 4);
+  await group.getByText("读取文件 · 2 次").click();
   const tool = page.locator(".activity").filter({ hasText: "check-project" });
   assert.equal(await tool.getAttribute("open"), null);
   emit("request", {

@@ -52,7 +52,8 @@ export function classifyLink(raw: string, origin: string): ResourceLink {
     let local = href;
     if (/^https?:/i.test(href)) {
       const url = new URL(href);
-      if (url.origin !== origin) return { kind: "external", href: url.href };
+      if (url.origin !== origin || !url.pathname.startsWith("/api/"))
+        return { kind: "external", href: url.href };
       local = url.pathname + url.search + url.hash;
     } else if (/^file:/i.test(href)) {
       // Never pass a file URI to the browser, or interpret a remote file host.
@@ -124,4 +125,40 @@ export function resolveResource(
     cwd: root,
     path: path.startsWith("/") ? path.slice(root.length + 1) : path,
   };
+}
+
+// Only link unambiguous path-shaped code; never rewrite a code fence or nested link.
+type Node = { type: string; value?: string; url?: string; children?: Node[] };
+export function inlineFiles() {
+  function visit(node: Node) {
+    if (node.type === "link" || node.type === "linkReference") return;
+    node.children?.forEach((child, index) => {
+      if (child.type !== "inlineCode") return visit(child);
+      const raw = child.value ?? "";
+      if (
+        !raw ||
+        raw.length > 4096 ||
+        !/^(?:(?:~|\.)?\/)?(?:[\p{L}\p{N}_.@-]+\/)*[\p{L}\p{N}_.@-]+(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)?$/u.test(
+          raw,
+        )
+      )
+        return;
+      const name = raw.split(/[:#]/)[0];
+      if (
+        !/(?:^|\/)(?:Makefile|Dockerfile|LICENSE|README)$|\.(?:tsx?|jsx?|[cm][jt]s|py|go|rs|java|cpp|c|h|cs|rb|php|sh|css|html?|vue|svelte|mdx?|txt|jsonl?|ya?ml|xml|toml|ini|conf|sql|csv|log|pdf|png|jpe?g|gif|webp|svg|zip)$/i.test(
+          name,
+        ) &&
+        !name.includes("/")
+      )
+        return;
+      if (
+        !name.includes(".") &&
+        !/(?:^|\/)(?:Makefile|Dockerfile|LICENSE|README)$/.test(name)
+      )
+        return;
+      if (classifyLink(raw, "").kind === "file")
+        node.children![index] = { type: "link", url: raw, children: [child] };
+    });
+  }
+  return visit;
 }

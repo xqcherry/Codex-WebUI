@@ -3,7 +3,7 @@ import { Code, CopyButton } from "./code";
 export { Diff } from "./code";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import { ResourceAnchor } from "./resource-view";
-import { classifyLink } from "./resource-link";
+import { classifyLink, inlineFiles } from "./resource-link";
 import gfm from "remark-gfm";
 import { memo, useId, useState } from "react";
 
@@ -41,7 +41,7 @@ export const Item = memo(function Item({
       <article className={i.type === "plan" ? "proposed-plan" : undefined}>
         {i.type === "plan" && <b>建议计划</b>}
         <Markdown
-          remarkPlugins={[gfm]}
+          remarkPlugins={[gfm, inlineFiles]}
           skipHtml
           urlTransform={(url, key) =>
             key === "href" &&

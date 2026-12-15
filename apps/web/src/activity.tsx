@@ -3,12 +3,14 @@ import {
   ChevronRight,
   CircleCheck,
   FileDiff,
+  FileText,
   Search,
   Terminal,
   Wrench,
   Brain,
   ListChecks,
 } from "lucide-react";
+import { actionKind } from "./tool-groups";
 import { Diff } from "./code";
 
 const status: Record<string, string> = {
@@ -68,6 +70,26 @@ export function Activity({
   item: any;
   pending?: boolean;
 }) {
+  if (i.type === "activityGroup")
+    return (
+      <details
+        className="activity grouped"
+        data-kind={actionKind(i.children[0])}
+      >
+        <summary>
+          <CircleCheck />
+          <span>
+            {i.title} · {i.children.length} 次
+          </span>
+          <small>已完成</small>
+          <ChevronRight />
+        </summary>
+        {i.children.map((child: any) => (
+          <Activity key={child.id} item={child} />
+        ))}
+      </details>
+    );
+  const kind = actionKind(i);
   const file = i.type === "fileChange",
     agent = i.type === "collabAgentToolCall",
     sub = i.type === "subAgentActivity",
@@ -81,36 +103,50 @@ export function Activity({
     ["failed", "errored", "declined"].includes(i.status) ||
     i.exitCode > 0 ||
     states.some((s) => s.status === "errored" || s.status === "notFound");
-  const title = file
-    ? "文件变更 · " + i.changes.length + " 项"
-    : agent
-      ? "子代理 · " + i.tool
-      : sub
-        ? "子代理 · " + i.agentPath
-        : reason
-          ? "思考摘要"
-          : i.type === "mcpToolCall"
-            ? i.server + " / " + i.tool
-            : i.type === "webSearch"
-              ? "搜索 · " + i.query
-              : i.type === "contextCompaction"
-                ? "已压缩上下文"
-                : i.command || i.tool || i.type;
-  const Icon = file
-    ? FileDiff
-    : agent || sub
-      ? Bot
-      : reason
-        ? Brain
-        : i.type === "webSearch"
-          ? Search
-          : i.command
-            ? Terminal
-            : Wrench;
+  const action = i.commandActions?.[0];
+  const subject =
+    kind === "read"
+      ? action?.name || action?.path
+      : kind === "search"
+        ? action?.query
+        : undefined;
+  const title = subject
+    ? (kind === "read" ? "读取 · " : "搜索 · ") + subject
+    : file
+      ? "文件变更 · " + i.changes.length + " 项"
+      : agent
+        ? "子代理 · " + i.tool
+        : sub
+          ? "子代理 · " + i.agentPath
+          : reason
+            ? "思考摘要"
+            : i.type === "mcpToolCall"
+              ? i.server + " / " + i.tool
+              : i.type === "webSearch"
+                ? "搜索 · " + i.query
+                : i.type === "contextCompaction"
+                  ? "已压缩上下文"
+                  : i.command || i.tool || i.type;
+  const Icon =
+    kind === "read"
+      ? FileText
+      : kind === "search"
+        ? Search
+        : file
+          ? FileDiff
+          : agent || sub
+            ? Bot
+            : reason
+              ? Brain
+              : i.command
+                ? Terminal
+                : Wrench;
   const output = i.aggregatedOutput ?? JSON.stringify(i, null, 2);
   return (
     <details
       className={"activity" + (broken ? " broken" : "")}
+      data-kind={kind}
+      data-state={broken ? "failed" : i.status}
       open={broken || pending}
     >
       <summary>

@@ -1,3 +1,4 @@
+import { grouped } from "./tool-groups";
 import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { Item } from "./messages";
@@ -159,7 +160,7 @@ export const Timeline = memo(function Timeline({
     const result: Row[] = [];
     for (const t of turns ?? []) {
       if (t.id === active) continue;
-      for (const item of t.items) {
+      for (const item of grouped(t.items)) {
         if (item.type === "reasoning" && !item.summary?.length) continue;
         if (
           item.type === "exitedReviewMode" &&

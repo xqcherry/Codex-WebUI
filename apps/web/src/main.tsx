@@ -1,3 +1,4 @@
+import { grouped } from "./tool-groups";
 import { ConnectionNotice, NetworkSettings } from "./network";
 import { Environments } from "./environments";
 import { Automations } from "./automations";
@@ -818,6 +819,14 @@ export default function App({
   }, [theme]);
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
+  const pendingItems = new Set(
+    requests
+      .filter(
+        ({ params: p, kind }) =>
+          kind !== "input" && p.threadId === id && p.turnId === run?.turnId,
+      )
+      .map(({ params: p }) => p.itemId),
+  );
   const fileCwd = linkedProject || cwd;
   const workspace = useFileTabs(fileCwd);
   const selectFileAt = workspace.selectAt;
@@ -2239,19 +2248,16 @@ export default function App({
                     snapshot={snapshot}
                     seek={seek}
                   />
-                  {run?.items.map((i: any) => (
-                    <Item
-                      item={i}
-                      key={i.id}
-                      pending={requests.some(
-                        ({ params: p, kind }) =>
-                          kind !== "input" &&
-                          p.threadId === id &&
-                          p.turnId === run.turnId &&
-                          p.itemId === i.id,
-                      )}
-                    />
-                  ))}
+                  {run &&
+                    grouped(run.items, (i) => pendingItems.has(i.id)).map(
+                      (i) => (
+                        <Item
+                          item={i}
+                          key={i.id}
+                          pending={pendingItems.has(i.id)}
+                        />
+                      ),
+                    )}
                 </OpenResource.Provider>
                 {run?.issue && (
                   <ConnectionNotice issue={run.issue} open={openProxy} />

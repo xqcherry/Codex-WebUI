@@ -67,7 +67,25 @@ try {
       await answer.waitFor();
       const initialPages = page.context().pages().length;
       const panel = page.getByRole("complementary", { name: "文件和变更" });
-      await link("代码第 2 行").click();
+      assert.equal(await link("obj.value").count(), 0);
+      const inline = answer.locator("code").filter({ hasText: "obj.value" });
+      const tokens = answer.locator(".source .code-line span");
+      await tokens.first().waitFor();
+      for (const colorScheme of ["dark", "light"]) {
+        await page.emulateMedia({ colorScheme });
+        assert(
+          await inline.evaluate(
+            (el) => Number(getComputedStyle(el).fontWeight) >= 600,
+          ),
+        );
+        assert(
+          await tokens.evaluateAll(
+            (els) =>
+              new Set(els.map((el) => getComputedStyle(el).color)).size >= 4,
+          ),
+        );
+      }
+      await link("script.txt:2").click();
       await panel
         .locator('[data-linked-line="2"]')
         .filter({ hasText: "new" })
@@ -84,6 +102,22 @@ try {
       assert.match(
         await panel.locator(".preview pre").innerText(),
         /\n\s*"value": 7/,
+      );
+      const tabs = panel.locator(".file-tabs");
+      const top = await page.locator(".scroll").evaluate((el) => el.scrollTop);
+      await tabs.getByTitle("script.txt", { exact: true }).click();
+      assert.equal(
+        await panel.getByLabel("文件内容").inputValue(),
+        "first\nunsaved\nthird\n",
+      );
+      await tabs.getByTitle("关闭 data.json").click();
+      assert.equal(
+        await tabs.getByTitle("data.json", { exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await page.locator(".scroll").evaluate((el) => el.scrollTop),
+        top,
       );
       await link("开放文档").click();
       await panel.getByRole("heading", { name: "渲染后的标题" }).waitFor();
@@ -154,6 +188,16 @@ try {
         "https://example.org/docs",
       );
       assert.equal(page.context().pages().length, initialPages);
+      await page
+        .context()
+        .route("https://example.org/docs", (route) =>
+          route.fulfill({ status: 200, body: "external" }),
+        );
+      const popup = page.context().waitForEvent("page");
+      await external.click();
+      const other = await popup;
+      await other.waitForURL("https://example.org/docs");
+      await other.close();
       assert.equal(page.url(), original);
       await click("关闭变更面板");
 
@@ -173,6 +217,7 @@ try {
     },
     async ({ root, cwd, home }) => {
       reply = [
+        "`script.txt:2` · `obj.value` · `const x = 2`",
         "[代码第 2 行](script.txt#L2)",
         "[JSON 结果](/api/v1/files?mode=preview&path=data.json)",
         "[开放文档](file://" + cwd + "/notes.md)",
@@ -184,6 +229,7 @@ try {
         "[项目外链接](file:///outside/other.txt)",
         "[非文件接口](/api/v1/preferences)",
         "[外部网页](https://example.org/docs)",
+        "```ts\nconst sum = (n: number) => n + 2; // example\nconsole.log('result',sum(1));\n```",
       ].join("\n\n");
       const git = (...args) => execFileSync("git", args, { cwd });
       git("init", "--quiet");

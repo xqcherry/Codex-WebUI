@@ -2834,6 +2834,62 @@ article.service-row {
   outline: none;
   box-shadow: none;
 }
+.activity > summary {
+  padding: 5px 7px;
+  min-height: 30px;
+  gap: 7px;
+}
+.activity[data-kind="command"] {
+  --action: light-dark(#007972, #51cec3);
+}
+.activity[data-kind="search"],
+.activity[data-kind="mcp"] {
+  --action: light-dark(#7544b7, #c5a3ff);
+}
+.activity[data-kind="read"] {
+  --action: light-dark(#136ec6, #74baff);
+}
+.activity[data-kind="change"] {
+  --action: light-dark(#ae5500, #ffb363);
+}
+.activity > summary > svg:first-child {
+  color: var(--action, var(--muted));
+}
+.activity:is([data-state="completed"], .grouped) > summary small {
+  color: light-dark(#19744a, #78dca7);
+}
+.activity.broken > summary :is(svg, small) {
+  color: var(--danger);
+}
+.activity.grouped > details {
+  margin-left: 14px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+.scroll :is(pre, code),
+.source pre {
+  font:
+    550 14px/1.6 ui-monospace,
+    "Cascadia Code",
+    "Liberation Mono",
+    monospace;
+}
+.scroll article :not(pre) > code {
+  color: light-dark(#633794, #dbbbff);
+  background: light-dark(#f3eff9, #352944);
+  font-weight: 600;
+  padding: 0.12em 0.36em;
+  overflow-wrap: anywhere;
+}
+.scroll article button.resource-link > code {
+  color: light-dark(#145fa8, #91caff);
+  background: light-dark(#eaf3ff, #22354a);
+}
+.source pre {
+  background: light-dark(#f6f8fb, #15181e);
+  color: light-dark(#1e2634, #edf1f8);
+  filter: saturate(1.15);
+}
 .service-actions {
   display: flex;
   justify-content: space-between;
