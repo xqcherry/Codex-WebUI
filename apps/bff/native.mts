@@ -15,11 +15,15 @@ import { networkIssue } from "./network-error.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 import { importedSessionOrigin } from "./session-import-origin.mts";
+import type { createWarningJournal } from "./warnings.mts";
 export class Problem extends Error {}
 
 export class NativeRejection extends Problem {}
 export class NativeTimeout extends Problem {}
-async function start(proxy: ProxyMode) {
+async function start(
+  proxy: ProxyMode,
+  observeWarning?: (packet: { method?: unknown; params?: unknown }) => void,
+) {
   const exe = await realpath(await codexLauncher());
   const env = { ...process.env, CODEX_HOME: home };
   for (const k of [
@@ -130,7 +134,10 @@ async function start(proxy: ProxyMode) {
     else if (msg.id != null) {
       if (!events.emit("request", msg))
         send({ id: msg.id, error: { code: -32601, message: "Unsupported" } });
-    } else events.emit("notice", msg);
+    } else {
+      observeWarning?.(msg);
+      events.emit("notice", msg);
+    }
   });
   try {
     const info = await call(
@@ -250,7 +257,10 @@ async function start(proxy: ProxyMode) {
 
 // The HTTP process and authenticated pages survive a native generation change.
 // Never queue calls while unavailable or retry a possibly committed operation.
-export async function connectNative(proxy = automaticProxy) {
+export async function connectNative(
+  proxy = automaticProxy,
+  warnings?: ReturnType<typeof createWarningJournal>,
+) {
   let fault: string | null = null;
   const events = new EventEmitter();
   type Child = Awaited<ReturnType<typeof start>>;
@@ -259,6 +269,10 @@ export async function connectNative(proxy = automaticProxy) {
     generation = 0,
     attempt = 0,
     handoffGeneration = 0;
+  function launch() {
+    const nextGeneration = generation + 1;
+    return start(proxy, (packet) => warnings?.observe(packet, nextGeneration));
+  }
   function live() {
     if (!child?.alive())
       throw new Problem("app-server 不可用，请检查本机连接状态");
@@ -329,7 +343,7 @@ export async function connectNative(proxy = automaticProxy) {
       await delay(backoff);
       if (stopped) return;
       try {
-        attach(await start(proxy));
+        attach(await launch());
         return;
       } catch (e) {
         fault = e instanceof SetupProblem ? e.message : "本机握手失败";
@@ -338,7 +352,7 @@ export async function connectNative(proxy = automaticProxy) {
     attempt = -1;
     events.emit("state", state());
   }
-  attach(await start(proxy));
+  attach(await launch());
   return {
     events,
     state,

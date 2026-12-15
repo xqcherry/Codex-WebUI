@@ -5,6 +5,7 @@ import { Monitor, CodeXml } from "lucide-react";
 import { useViewport } from "./desktop";
 import { AccessDenied, post, lock } from "./api";
 import { NetworkSettings } from "./network";
+import { WarningsPanel } from "./warnings";
 
 import "./style.css";
 function Gate() {
@@ -17,6 +18,7 @@ function Gate() {
   const request = useRef<AbortController | null>(null);
   const [connecting, pending] = useState(false);
   const [retryStatus, retry] = useState(false);
+  const [startupWarnings, showStartupWarnings] = useState(false);
   async function login(data?: {
     code?: string;
     factor?: string;
@@ -72,6 +74,7 @@ function Gate() {
       request.current = null;
       pending(false);
       retry(false);
+      showStartupWarnings(false);
       set(false);
       fail("已锁定");
     }
@@ -134,6 +137,10 @@ function Gate() {
           <details>
             <summary>{tr("网络与代理")}</summary>
             <NetworkSettings />
+          </details>
+          <details onToggle={(e) => showStartupWarnings(e.currentTarget.open)}>
+            <summary>{tr("CLI 警告")}</summary>
+            {startupWarnings && <WarningsPanel />}
           </details>
           <button onClick={() => post("logout").finally(lock)}>
             {tr("断开连接")}

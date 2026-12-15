@@ -78,6 +78,7 @@ import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
 import { SyntaxTheme } from "./syntax-theme-context";
 import { SyntaxThemePicker, useSyntaxTheme } from "./syntax-theme";
+import { WarningsPanel } from "./warnings";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
 import { statusArguments } from "../../../packages/protocol/src/status-line-items.mts";
@@ -2184,6 +2185,7 @@ export default function App({
       run: () => openSpeed(true),
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
+    { name: "warnings", label: tr("CLI 警告"), run: () => M("CLI 警告") },
     {
       name: "theme",
       label: tr("语法主题"),
@@ -2667,6 +2669,8 @@ export default function App({
         return <WindowTitleEditor key={cwd} control={statusLine} back={back} />;
       case "语法主题":
         return <SyntaxThemePicker control={syntaxTheme} back={back} />;
+      case "CLI 警告":
+        return <WarningsPanel startupFault={status.startupFault} back={back} />;
       case "管理本地技能":
         return <SkillManager key={cwd} cwd={cwd} back={back} />;
       case "MCP 服务配置":
@@ -2913,6 +2917,11 @@ export default function App({
         return (
           <>
             <SettingsSection title={tr("运行状态")}>
+              <SettingLink
+                label={tr("CLI 警告")}
+                description={tr("查看保留的全局诊断")}
+                action={() => open("CLI 警告")}
+              />
               <SettingRow
                 label={
                   <span className="cli-version-label">
@@ -4259,6 +4268,14 @@ export default function App({
         )}
         {modal === "语法主题" && (
           <SyntaxThemePicker control={syntaxTheme} />
+        )}
+        {modal === "CLI 警告" && (
+          <WarningsPanel
+            key={id || cwd}
+            threadId={id || undefined}
+            cwd={registered ? cwd : undefined}
+            startupFault={status.startupFault}
+          />
         )}
         {modal === "项目记忆迁移" && registered && (
           <MemoryImport key={cwd} cwd={cwd} back={backToSettings} />

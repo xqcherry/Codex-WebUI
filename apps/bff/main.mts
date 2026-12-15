@@ -34,12 +34,14 @@ import {
   control,
   secret,
   profile,
+  home,
 } from "./runtime.mts";
 import { links } from "./link.mts";
 import { access } from "./access.mts";
 import { networkSettings } from "./network.mts";
 import { publicTurnError } from "./network-error.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
+import { createWarningJournal, warningRequest } from "./warnings.mts";
 import { InvalidCursor } from "../../packages/protocol/src/local-threads.mts";
 const port = z.coerce
   .number()
@@ -61,7 +63,8 @@ app.setErrorHandler((e, resReq, res) => {
 });
 let startupFault = "";
 const network = await networkSettings();
-const active = await connectNative(network.initial).catch((error) => {
+const warnings = createWarningJournal(home);
+const active = await connectNative(network.initial, warnings).catch((error) => {
   startupFault =
     error instanceof SetupProblem
       ? error.message
@@ -80,6 +83,12 @@ const tasks = active
       throw error;
     })
   : null;
+if (!active)
+  app.post("/api/v1/warnings", async (r) => {
+    session(r);
+    const a = warningRequest.parse(r.body);
+    return { ...warnings.read(), scopeUnavailable: !!(a.threadId || a.cwd) };
+  });
 app.post("/api/v1/network", async (r) =>
   network.handle(r.body, active, () => !!tasks?.canReload()),
 );
@@ -197,6 +206,25 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     if (!t) throw new Problem("线程不可用");
     return t;
   }
+  app.post("/api/v1/warnings", async (r) => {
+    const owner = session(r);
+    const a = warningRequest.parse(r.body);
+    const cwd = a.cwd ? await authorized(a.cwd) : undefined;
+    let scopeUnavailable = false;
+    let target: { cwd?: string; threadId?: string } = { cwd };
+    if (a.threadId) {
+      if (!native.state().online) {
+        scopeUnavailable = true;
+      } else {
+        const thread = await visible(a.threadId);
+        const resolved = await authorized(thread.cwd);
+        if (cwd && cwd !== resolved) throw new Problem("警告范围与当前项目不一致");
+        target = { cwd: resolved, threadId: thread.id };
+      }
+    }
+    if (session(r) !== owner) throw new Problem("配对已失效");
+    return { ...warnings.read(target), scopeUnavailable };
+  });
   app.post("/api/v1/history", async (r) => {
     const { threadId, cursor } = z
       .strictObject({ threadId: id, cursor: z.string().optional() })

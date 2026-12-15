@@ -62,7 +62,7 @@
 | `/title` | 已验证 | /title、设置 → 通知与桌面 → 窗口标题；tests/window-title-browser.mjs | 字段顺序共享用户 `tui.terminal_title`，带参和 `--clear` 只影响当前浏览器标签，不改会话名；未观测字段保留但不显示（含 Daybreak 和企业计费） |
 | `/tui` | 不适用 | Web 页面布局由产品设置管理 | 仅切换终端滚屏/全屏渲染模式 |
 | `/vim` | 未实现 | 标准文本输入 | Vim Normal/Insert 尚未接入 |
-| `/warnings` | 部分实现 | 显示当前 CLI 初始化/轮次错误 | 无 CLI 历史警告面板 |
+| `/warnings` | 已验证 | /warnings、本机诊断；tests/warnings-browser.mjs、tests/warnings.mjs | 保留本服务收到的原生 `configWarning`、`warning`、`deprecationNotice`、`guardianWarning` 及 MCP 启动失败。按当前授权项目／主会话读取，脱敏后可复制、隐藏和恢复。跨原生重连保留，不读取其他客户端历史或导出原始日志 |
 | `/worktree` | 已验证 | /worktree、工作树面板；tests/worktrees-browser.mjs、tests/modes.mjs | 复用真实 Git 工作树和独立对话 |
 
 

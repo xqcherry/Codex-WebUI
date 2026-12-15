@@ -3254,3 +3254,28 @@ article.service-row {
 .syntaxThemePicker .source {
   margin: 0;
 }
+
+.warningPanel ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.warningPanel li {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.warningPanel summary {
+  cursor: pointer;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.warningPanel .warningMeta {
+  color: var(--muted);
+}
+.warningPanel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
