@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { codexLauncher } from "../apps/bff/compat.mts";
-export async function localBrowser(run) {
+export async function localBrowser(run, prepare) {
   const root = await mkdtemp(join(tmpdir(), "webui-browser-"));
   const cwd = join(root, "project"),
     home = join(root, ".codex");
@@ -17,6 +17,7 @@ export async function localBrowser(run) {
   try {
     await mkdir(cwd);
     await mkdir(home, { mode: 0o700 });
+    await prepare?.({ root, home, cwd });
     const reserved = createServer().listen(0, "127.0.0.1");
     await once(reserved, "listening");
     const env = {
