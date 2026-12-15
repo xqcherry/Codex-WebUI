@@ -330,6 +330,7 @@ export function Shortcuts({
 
 export type Task = {
   receipt?: string;
+  subagentRoot?: string;
   threadId: string;
   cwd: string;
   status?: string;

@@ -38,6 +38,7 @@ async function start(proxy: ProxyMode) {
     serviceTiers,
     experimentalFeatures,
     backgroundTerminals,
+    subagents,
   } = await probe(exe, env);
   // Only this protocol revision has been verified for collaborationMode and thread/queue.
   // Stable request, event and approval allowlists remain unchanged.
@@ -193,6 +194,7 @@ async function start(proxy: ProxyMode) {
       serviceTiers,
       experimentalFeatures,
       backgroundTerminals: probeModes && backgroundTerminals,
+      subagents: probeModes && subagents,
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue: probeModes,
       permissionProfiles: probeModes,
@@ -265,6 +267,7 @@ export async function connectNative(proxy = automaticProxy) {
       serviceTiers: !!child?.serviceTiers,
       experimentalFeatures: !!child?.experimentalFeatures,
       backgroundTerminals: !!child?.backgroundTerminals,
+      subagents: !!child?.subagents,
       fastMode: !!child?.fastMode,
       compatibility: child?.alive()
         ? "稳定协议、stdio 握手和只读探测通过" +

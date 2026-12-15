@@ -3074,3 +3074,10 @@ article.service-row {
 }
 .background-terminal-row pre { white-space: pre-wrap; }
 .background-terminal-row button { justify-self: start; }
+
+.subagent-list { display: grid; gap: var(--gap); }
+.subagent-list button { text-align: start; min-width: 0; }
+.subagent-list button span { display: block; overflow-wrap: anywhere; }
+.subagent-history { min-width: 0; overflow-wrap: anywhere; }
+.subagent-history > article { padding-block: 8px; border-bottom: 1px solid var(--line); }
+.subagents-panel form { display: grid; gap: var(--gap); }

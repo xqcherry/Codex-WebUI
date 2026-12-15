@@ -1,3 +1,4 @@
+import { spawnedChild, subagents } from "./subagents.mts";
 import { backgroundTerminals } from "./background-terminals.mts";
 import { reviewSelection, reviewTarget } from "./review-target.mts";
 import { goalOperation, parseGoal, readGoal } from "./goals.mts";
@@ -67,6 +68,7 @@ type Run = {
   compacting?: boolean;
   reviewing?: boolean;
   goalActive?: boolean;
+  subagentRoot?: string;
   queued?: number;
   issue?: NetworkIssue & { retry: boolean };
 };
@@ -122,6 +124,10 @@ export function chat(
   const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
+  const agents = subagents(app, native, visible, (threadId, rootId) => {
+    const run = runs.get(threadId);
+    return run?.subagentRoot === rootId ? run.turnId : undefined;
+  });
   backgroundTerminals(
     app,
     native,
@@ -192,6 +198,7 @@ export function chat(
   const favorites = new Set<string>();
   type Finished = {
     threadId: string;
+    subagentRoot?: string;
     cwd: string;
     status: string;
     receipt: string;
@@ -399,6 +406,7 @@ export function chat(
         finished({
           threadId: run.threadId,
           cwd: run.cwd,
+          subagentRoot: run.subagentRoot,
           status: p.turn.status,
         });
       return;
@@ -558,6 +566,7 @@ export function chat(
     skill: z.string().length(64).optional(),
     key: id,
     threadId: id.optional(),
+    subagentRoot: id.optional(),
     cwd: z.string().optional(),
     op: z.enum([
       "send",
@@ -596,6 +605,24 @@ export function chat(
     const reviewing = a.op === "review";
     if (a.reviewTarget && (!reviewing || a.text))
       throw new Problem("审查目标与操作不匹配");
+    if (
+      a.subagentRoot &&
+      (!a.threadId ||
+        bind ||
+        !["send", "interrupt"].includes(a.op) ||
+        a.retry ||
+        a.files ||
+        a.skill ||
+        a.mode ||
+        a.model ||
+        a.effort ||
+        a.permission ||
+        a.serviceTier ||
+        a.readOnly !== undefined ||
+        a.reviewTarget ||
+        a.goal)
+    )
+      throw new Problem("子代理操作只接受只读追问或停止");
     const goal = a.op === "goal" ? a.goal : undefined;
     const activatingGoal = goal?.kind === "start" || goal?.kind === "resume";
     if (
@@ -674,11 +701,33 @@ export function chat(
       throw new Problem("首条消息未发送，请回到原标签重试");
     const localGoalRun =
       goal && !activatingGoal && a.threadId ? runs.get(a.threadId) : undefined;
-    const t =
-      a.threadId && !pending && !localGoalRun
+    const subagent =
+      a.subagentRoot && a.threadId
+        ? await agents.scoped(a.subagentRoot, a.threadId)
+        : undefined;
+    if (subagent && subagent.root.cwd !== a.cwd)
+      throw new Problem("线程目录不符");
+    const t = subagent
+      ? {
+          ...subagent.root,
+          id: subagent.child.id,
+          name: subagent.child.name,
+          preview: subagent.child.preview,
+        }
+      : a.threadId && !pending && !localGoalRun
         ? await visible(a.threadId)
         : null;
     const run = localGoalRun ?? (t && runs.get(t.id));
+    if (subagent && run && run.subagentRoot !== a.subagentRoot)
+      throw new Problem("子代理不属于当前对话或已不可用");
+    if (
+      subagent &&
+      a.op === "send" &&
+      (subagent.child.status.type === "active" ||
+        (native.state().goals &&
+          (await readGoal(call, subagent.child.id))?.status === "active"))
+    )
+      throw new Problem("子代理仍在原生执行，请等待当前任务结束");
     if (goal) {
       if ((goal.kind !== "start" && !a.threadId) || t?.archived)
         throw new Problem("请选择未归档的对话");
@@ -977,7 +1026,7 @@ export function chat(
       }
       if (generation !== native.state().generation || draining)
         throw new Problem("服务正在切换，请检查线程状态");
-      const state = await call(
+      let state = await call(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
           ...(selected ?? { approvalsReviewer: reviewerChoice }),
@@ -988,7 +1037,10 @@ export function chat(
           ...(activatingGoal && a.effort
             ? { config: { model_reasoning_effort: a.effort } }
             : {}),
-          ...(a.readOnly || reviewing ? { sandbox: "read-only" } : {}),
+          ...(a.readOnly || reviewing || subagent
+            ? { sandbox: "read-only" }
+            : {}),
+          ...(subagent ? { approvalPolicy: "never" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
           ...(fork || !t ? NATIVE_CREATION : {}),
@@ -998,11 +1050,49 @@ export function chat(
       const thread = state.thread;
       threadId = thread.id;
       if (
-        !localRuntime(thread, threadId, cwd) ||
-        !classifyOrigin(thread) ||
+        (subagent
+          ? spawnedChild(thread, threadId, cwd)?.parentThreadId !==
+            subagent.child.parentThreadId
+          : !localRuntime(thread, threadId, cwd) || !classifyOrigin(thread)) ||
         (!fork && t && threadId !== t.id)
       )
         throw new Problem("本地运行环境核验失败");
+      if (subagent) {
+        const matches = (reply: any) =>
+          reply.sandbox?.type === "readOnly" &&
+          reply.sandbox?.networkAccess === false &&
+          reply.approvalPolicy === "never" &&
+          reply.approvalsReviewer === "user";
+        try {
+          if (thread.status?.type === "active")
+            throw new Problem("子代理仍在原生执行，请等待当前任务结束");
+          if (!matches(state)) {
+            // Resuming an already loaded subagent preserves its existing
+            // settings. Set them explicitly and verify before starting a turn.
+            await call("thread/settings/update", {
+              threadId,
+              sandboxPolicy: { type: "readOnly", networkAccess: false },
+              approvalPolicy: "never",
+              approvalsReviewer: "user",
+            });
+            state = await call("thread/resume", {
+              threadId,
+              cwd,
+              excludeTurns: true,
+            });
+          }
+          if (
+            !matches(state) ||
+            spawnedChild(state.thread, threadId, cwd)?.parentThreadId !==
+              subagent.child.parentThreadId ||
+            state.thread.status?.type !== "idle"
+          )
+            throw new Problem("CLI 未确认子代理只读追问的审批边界");
+        } catch (error) {
+          void release(threadId);
+          throw error;
+        }
+      }
       if (fork) {
         await release(threadId);
         await visible(threadId);
@@ -1057,7 +1147,10 @@ export function chat(
         throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
       }
 
-      if ((a.readOnly || reviewing) && state.sandbox.type !== "readOnly") {
+      if (
+        (a.readOnly || reviewing || subagent) &&
+        state.sandbox.type !== "readOnly"
+      ) {
         void release(threadId);
         throw new Problem("CLI 未确认只读沙箱，已停止发送");
       }
@@ -1109,6 +1202,7 @@ export function chat(
       compacting,
       reviewing,
       goalActive: activatingGoal,
+      subagentRoot: a.subagentRoot,
       queued: remaining,
       mode,
       effort,
@@ -1140,6 +1234,7 @@ export function chat(
     if (
       !activatingGoal &&
       t &&
+      !subagent &&
       !compacting &&
       !reviewing &&
       native.state().goals
@@ -1207,6 +1302,13 @@ export function chat(
             clientUserMessageId: a.key,
             threadId,
             input,
+            ...(subagent
+              ? {
+                  sandboxPolicy: { type: "readOnly", networkAccess: false },
+                  approvalPolicy: "never",
+                  approvalsReviewer: "user",
+                }
+              : {}),
             ...(a.serviceTier ? { serviceTier } : {}),
             ...(mode
               ? {

@@ -640,6 +640,34 @@ export const english: Readonly<Record<string, string>> = {
     "Fast may increase usage. This default also affects future CLI sessions.",
   "设置 CLI 默认档位": "Set the CLI default tier",
   未提交改动: "Uncommitted changes",
+  子代理: "Subagents",
+  加载更多历史: "Load older messages",
+  原生线程异常: "Native thread error",
+  尚未加载: "Not loaded",
+  子代理路径: "Subagent path",
+  主对话: "Main conversation",
+  "正在读取子代理…": "Loading subagents\u2026",
+  "当前对话没有已发现的子代理。":
+    "No subagents were found for this conversation.",
+  加载更多子代理: "Load more subagents",
+  当前未运行: "Not running",
+  子代理对话: "Subagent conversation",
+  子代理追问: "Subagent follow-up",
+  "追问在此子代理中以只读方式执行，不会向主对话发送消息。":
+    "The follow-up runs read-only in this subagent. It does not send a message to the main conversation.",
+  "请先核对历史，再决定是否重新发送。":
+    "Check the history before deciding whether to send again.",
+  发送只读追问: "Send read-only follow-up",
+  停止子轮次: "Stop subagent turn",
+  "当前 CLI 不支持子代理导航": "This CLI does not support subagent navigation.",
+  子代理不属于当前对话或已不可用:
+    "This subagent does not belong to the current conversation or is unavailable.",
+  子代理操作只接受只读追问或停止:
+    "Subagent actions only accept a read-only follow-up or stop.",
+  "子代理仍在原生执行，请等待当前任务结束":
+    "The subagent is still running. Wait for the current task to finish.",
+  "CLI 未确认子代理只读追问的审批边界":
+    "The CLI did not confirm the approval policy for this read-only follow-up.",
   后台终端: "Background terminals",
   "只管理此对话中由 CLI 启动的后台终端，不影响独立终端。":
     "This only manages CLI background terminals in this conversation, not standalone terminals.",

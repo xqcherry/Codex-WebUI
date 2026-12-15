@@ -1,3 +1,4 @@
+import { SubagentPanel } from "./subagents";
 import { BackgroundTerminalsPanel } from "./background-terminals";
 import { ExperimentalSettings } from "./experimental";
 import { ReviewPanel, type ReviewSelection } from "./review-target";
@@ -1410,6 +1411,13 @@ export default function App({
     promptStopBackground(stop);
     M("后台终端");
   }
+  const [initialChild, chooseChild] = useState<string>();
+  const subagentsAvailable =
+    !!status.subagents && !!id && connected && registered && !current?.archived;
+  function openSubagents(childId?: string) {
+    chooseChild(childId);
+    M("子代理");
+  }
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
@@ -1459,6 +1467,15 @@ export default function App({
           disabled: !canExportThread,
           run: sessionCommands.export,
         },
+        ...(subagentsAvailable
+          ? [
+              {
+                label: tr("子代理"),
+                icon: <MessageSquare />,
+                run: () => openSubagents(),
+              },
+            ]
+          : []),
         ...(backgroundAvailable
           ? [
               {
@@ -1744,6 +1761,12 @@ export default function App({
     },
     { name: "config", label: tr("设置"), run: () => M("设置") },
     { name: "mcp", label: tr("MCP 服务配置"), run: () => M("MCP 服务配置") },
+    {
+      name: "subagents",
+      label: tr("子代理"),
+      available: subagentsAvailable,
+      run: () => openSubagents(),
+    },
     {
       name: "ps",
       label: tr("后台终端"),
@@ -3260,6 +3283,17 @@ export default function App({
         )}
         {modal === "网络与代理" && <NetworkSettings back={() => M("设置")} />}
         {modal === "CLI 版本与更新" && renderSettingPage(modal, backToSettings)}
+        {modal === "子代理" && id && (
+          <SubagentPanel
+            key={id + (initialChild ?? "")}
+            rootId={id}
+            cwd={cwd}
+            initialChild={initialChild}
+            connected={connected}
+            runs={runs}
+            requests={requests}
+          />
+        )}
         {modal === "后台终端" && id && (
           <BackgroundTerminalsPanel
             key={id}
@@ -3359,8 +3393,12 @@ export default function App({
             finished={finished}
             names={new Map(list.map((t) => [t.id, label(t)]))}
             open={(cwd, id) => {
-              select(cwd, id);
-              if (waiting.includes(id))
+              const root =
+                runs[id]?.subagentRoot ??
+                finished.find((task) => task.threadId === id)?.subagentRoot;
+              select(cwd, root ?? id);
+              if (root) openSubagents(id);
+              else if (waiting.includes(id))
                 requestAnimationFrame(() =>
                   document
                     .querySelector(".approval")

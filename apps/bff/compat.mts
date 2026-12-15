@@ -201,7 +201,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       timeout: 15000,
     });
     const stable = await checkSchema(dir);
-    const backgroundTerminals =
+    const experimental =
       version === "0.177.4" &&
       (await run(
         exe,
@@ -218,12 +218,25 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
           const names = new Set(
             schema.oneOf.map((v: any) => v?.properties?.method?.enum?.[0]),
           );
-          return ["list", "terminate", "clean"].every((op) =>
-            names.has("thread/backgroundTerminals/" + op),
+          const list = JSON.parse(
+            await readFile(join(dir!, "v2/ThreadListParams.json"), "utf8"),
           );
+          return {
+            backgroundTerminals: ["list", "terminate", "clean"].every((op) =>
+              names.has("thread/backgroundTerminals/" + op),
+            ),
+            subagents:
+              !!list.properties?.parentThreadId &&
+              names.has("thread/settings/update"),
+          };
         })
-        .catch(() => false));
-    return { version, backgroundTerminals, ...stable };
+        .catch(() => null));
+    return {
+      version,
+      backgroundTerminals: !!experimental && experimental.backgroundTerminals,
+      subagents: !!experimental && experimental.subagents,
+      ...stable,
+    };
   } catch (error) {
     throw new SetupProblem(
       "Codex CLI " +
