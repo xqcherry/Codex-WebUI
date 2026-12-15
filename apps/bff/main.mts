@@ -15,6 +15,7 @@ import {
   userImport,
 } from "./project-import.mts";
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
+import { memoryImport, memoryImportRequest } from "./import-memory.mts";
 import { userSettingsImportRequest } from "./import-settings.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
@@ -390,6 +391,25 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  let movingMemory = false;
+  app.post("/api/v1/memory-import", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const a = memoryImportRequest.parse(r.body);
+    if (movingMemory) throw new Problem("已有迁移正在处理，请稍后再试");
+    const owner = session(r);
+    movingMemory = true;
+    try {
+      return await memoryImport(native, a, () => {
+        if (session(r) !== owner) throw new Problem("配对已失效");
+        return tasks.lockIdleAccount(
+          "请等任务和待处理请求结束后再迁移项目记忆",
+          "正在迁移项目记忆",
+        );
+      });
+    } finally {
+      movingMemory = false;
+    }
+  });
   let migratingUserSettings = false;
   app.post("/api/v1/user-settings-import", async (r, res) => {
     res.header("Cache-Control", "no-store");

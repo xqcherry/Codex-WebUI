@@ -46,6 +46,7 @@ export function ProjectImport({
   openHooks,
   openPlugins,
   openUserSettings,
+  openMemory,
   back,
   openMcp,
 }: (
@@ -53,6 +54,7 @@ export function ProjectImport({
       cwd: string;
       openHooks: () => void;
       openUserSettings: () => void;
+      openMemory: () => void;
       back?: never;
       openMcp?: never;
     }
@@ -60,6 +62,7 @@ export function ProjectImport({
       cwd?: undefined;
       openHooks: () => void;
       openUserSettings?: never;
+      openMemory?: never;
       back: () => void;
       openMcp: () => void;
     }
@@ -369,6 +372,11 @@ export function ProjectImport({
       {openUserSettings && (
         <button disabled={busy} onClick={openUserSettings}>
           {tr("用户设置迁移")}
+        </button>
+      )}
+      {openMemory && (
+        <button disabled={busy} onClick={openMemory}>
+          {tr("项目记忆迁移")}
         </button>
       )}
       {back && (

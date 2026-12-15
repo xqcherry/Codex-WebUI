@@ -19,6 +19,7 @@ import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
 import { Recap } from "./recap";
 import { ProjectImport } from "./project-import";
+import { MemoryImport } from "./memory-import";
 import { PluginImport } from "./plugin-import";
 import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
@@ -2624,6 +2625,13 @@ export default function App({
                   action={() => open("项目迁移")}
                 />
               )}
+              {status.projectImport && registered && (
+                <SettingLink
+                  label={tr("项目记忆迁移")}
+                  description={tr("从 Claude Code 导入此项目的记忆资源")}
+                  action={() => open("项目记忆迁移")}
+                />
+              )}
               {status.projectImport && (
                 <SettingLink
                   label={tr("用户设置迁移")}
@@ -3987,7 +3995,11 @@ export default function App({
             openHooks={() => M("Hooks 与扩展")}
             openPlugins={() => M("用户插件迁移")}
             openUserSettings={() => M("用户设置迁移")}
+            openMemory={() => M("项目记忆迁移")}
           />
+        )}
+        {modal === "项目记忆迁移" && registered && (
+          <MemoryImport key={cwd} cwd={cwd} back={backToSettings} />
         )}
         {modal === "用户设置迁移" && (
           <ProjectImport

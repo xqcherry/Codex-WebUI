@@ -1,4 +1,46 @@
 export const english: Readonly<Record<string, string>> = {
+  项目记忆迁移: "Project memory migration",
+  "从 Claude Code 导入此项目的记忆资源":
+    "Import this project's memory resources from Claude Code",
+  "从 Claude Code 迁移当前项目的记忆。只迁移 Markdown 资源，不导入历史会话。":
+    "Import project memory from Claude Code. Only Markdown resources are migrated, not conversation history.",
+  扫描项目记忆: "Scan project memory",
+  "部分来源未通过校验，未列入可迁移清单。":
+    "Some sources could not be verified and were excluded from the list.",
+  "未找到能确认归属当前项目的 Claude Code 记忆。":
+    "No Claude Code memory could be associated with this project.",
+  文件数: "Files",
+  预览记忆迁移: "Preview memory migration",
+  记忆迁移预览: "Memory migration preview",
+  匹配项目: "Matched project",
+  "将备份并替换之前从此来源导入的项目记忆副本，不会更改其他项目的记忆。":
+    "The previous copy from this source will be backed up and replaced. Other projects' memory will not change.",
+  新版副本不再包含: "The updated copy no longer includes",
+  "本次临时启用 CLI 迁移功能，不启动模型或更改记忆设置。资源会进入原生整合队列。":
+    "This import temporarily enables the CLI migration feature without starting a model or changing memory settings. Resources are queued for native consolidation.",
+  确认迁移记忆: "Confirm memory migration",
+  "CLI 已确认项目记忆资源已导入。":
+    "The CLI verified that project memory resources were imported.",
+  原副本备份: "Previous copy backup",
+  "记忆来源或目标已变化，请重新扫描和预览":
+    "Memory source or destination changed. Scan and preview again.",
+  "原生 CLI 未确认当前项目的记忆资源":
+    "The CLI did not verify memory resources for this project",
+  "原生记忆迁移结果待核对，请刷新迁移清单":
+    "Native memory migration is not yet confirmed. Refresh the import list.",
+  记忆来源或目标超出读取上限:
+    "The memory source or destination exceeds the read limit",
+  "现有记忆资源不属于此项目，已保留目标":
+    "The existing memory resources belong to another project and were left unchanged",
+  "当前 CLI 不支持项目记忆迁移":
+    "This CLI does not support project memory migration",
+  "当前 Codex 配置已停用原生记忆迁移":
+    "The active Codex configuration disables native memory migration",
+  "现有记忆扩展说明与原生模板不符，已保留原件":
+    "Existing memory extension instructions differ from the native template and were kept",
+  请等任务和待处理请求结束后再迁移项目记忆:
+    "Wait for tasks and pending requests to finish before migrating project memory",
+  正在迁移项目记忆: "Project memory migration is in progress",
   用户设置迁移: "User settings migration",
   用户设置: "User settings",
   用户指令: "User instructions",

@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import { codexLauncher } from "./compat.mts";
 import { Problem } from "./native.mts";
+import { home } from "./runtime.mts";
 
 const response = z.object({ importId: z.string().uuid() });
 const completed = z.object({
@@ -21,6 +22,7 @@ const completed = z.object({
           "CONFIG",
           "MCP_SERVER_CONFIG",
           "HOOKS",
+          "MEMORY",
         ]),
         failures: z.array(z.unknown()).max(16),
         successes: z
@@ -51,31 +53,56 @@ export async function withImportNative<T>(
       convert(items: unknown[]): Promise<z.infer<typeof completed>>;
     },
   ) => Promise<T>,
+  memory?: "preview" | "apply",
 ) {
+  if (memory && source !== "claude-code") throw nativeFault();
   const launcher = await codexLauncher();
   const folder = await mkdtemp(join(tmpdir(), "webui-import-"));
   const project = join(folder, "project");
-  const nativeHome = join(folder, "codex");
+  const nativeHome = memory === "apply" ? home : join(folder, "codex");
+  const fault = () =>
+    memory === "apply"
+      ? new Problem("原生记忆迁移结果待核对，请刷新迁移清单")
+      : nativeFault();
   try {
     await mkdir(project);
-    await mkdir(nativeHome);
-    // Same local CLI, fresh home. Never expose production auth/config, npm
-    // overrides or inherited proxy settings to the migration process.
-    const child = spawn(launcher, ["app-server", "--stdio"], {
-      cwd: project,
-      env: {
-        PATH: process.env.PATH,
-        LANG: "C.UTF-8",
-        HOME: folder,
-        CODEX_HOME: nativeHome,
-        XDG_CONFIG_HOME: join(folder, "config"),
-        XDG_DATA_HOME: join(folder, "data"),
-        XDG_STATE_HOME: join(folder, "state"),
-        XDG_CACHE_HOME: join(folder, "cache"),
+    if (memory !== "apply") await mkdir(nativeHome);
+    // Preview has an isolated target. Only confirmed memory imports share
+    // CODEX_HOME/state SQLite with the live app-server; the source is always
+    // a private snapshot and the worker does not generate or consolidate memory.
+    const child = spawn(
+      launcher,
+      [
+        ...(memory
+          ? [
+              "-c",
+              "features.external_agent_memory_import=true",
+              "-c",
+              "features.memories=false",
+            ]
+          : []),
+        "app-server",
+        "--stdio",
+      ],
+      {
+        cwd: memory === "apply" ? home : project,
+        env: {
+          PATH: process.env.PATH,
+          LANG: "C.UTF-8",
+          HOME: folder,
+          CODEX_HOME: nativeHome,
+          ...(memory === "apply" && process.env.CODEX_SQLITE_HOME
+            ? { CODEX_SQLITE_HOME: process.env.CODEX_SQLITE_HOME }
+            : {}),
+          XDG_CONFIG_HOME: join(folder, "config"),
+          XDG_DATA_HOME: join(folder, "data"),
+          XDG_STATE_HOME: join(folder, "state"),
+          XDG_CACHE_HOME: join(folder, "cache"),
+        },
+        detached: true,
+        stdio: ["pipe", "pipe", "ignore"],
       },
-      detached: true,
-      stdio: ["pipe", "pipe", "ignore"],
-    });
+    );
     const exited = new Promise<void>((finish) =>
       child.once("close", () => finish()),
     );
@@ -89,7 +116,7 @@ export async function withImportNative<T>(
     let onReport: ((e?: Error) => void) | undefined;
     let bytes = 0;
     const stop = () => {
-      failure ??= nativeFault();
+      failure ??= fault();
       for (const pending of requests.values()) pending.reject(failure);
       requests.clear();
       onReport?.(failure);
@@ -99,7 +126,7 @@ export async function withImportNative<T>(
         } catch {}
       }
     };
-    const timer = setTimeout(stop, 20000).unref();
+    const timer = setTimeout(stop, memory ? 60000 : 20000).unref();
     child.once("error", stop);
     child.once("exit", stop);
     child.stdin.on("error", stop);
@@ -115,7 +142,7 @@ export async function withImportNative<T>(
         if (requests.has(msg.id)) {
           const pending = requests.get(msg.id)!;
           requests.delete(msg.id);
-          if (msg.error || !("result" in msg)) pending.reject(nativeFault());
+          if (msg.error || !("result" in msg)) pending.reject(fault());
           else pending.resolve(msg.result);
         }
         if (msg.method === "externalAgentConfig/import/completed") {
@@ -142,8 +169,7 @@ export async function withImportNative<T>(
           capabilities: { experimentalApi: true },
         }),
       );
-      if (!init.success || init.data.codexHome !== nativeHome)
-        throw nativeFault();
+      if (!init.success || init.data.codexHome !== nativeHome) throw fault();
       child.stdin.write('{"method":"initialized","params":{}}\n');
       return await run(project, {
         home: folder,
@@ -169,13 +195,34 @@ export async function withImportNative<T>(
           });
         },
         async convert(items) {
+          if (
+            memory &&
+            (items.length !== 1 ||
+              !items.every(
+                (i) =>
+                  z
+                    .object({
+                      itemType: z.literal("MEMORY"),
+                      cwd: z.null().optional(),
+                      details: z
+                        .object({ memory: z.array(z.string()).min(1).max(8) })
+                        .strict(),
+                    })
+                    .safeParse(i).success,
+              ))
+          )
+            throw fault();
+          // Do not terminate a live native write on an observation timeout.
+          // The caller retains the configuration/task lock until receipt or exit.
+          if (memory === "apply") clearTimeout(timer);
           const r = response.safeParse(
             await call("externalAgentConfig/import", {
               migrationSource: source,
               migrationItems: items,
+              ...(memory ? { providerId: "claude-code" } : {}),
             }),
           );
-          if (!r.success) throw nativeFault();
+          if (!r.success) throw fault();
           const id = r.data.importId;
           if (!reports.has(id))
             await new Promise<void>((resolve, reject) => {

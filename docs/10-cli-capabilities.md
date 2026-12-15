@@ -31,6 +31,7 @@
 | 用户设置迁移 | `/import` → 用户设置迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`config/read` | 从 Claude Code / Cursor 用户目录隔离转换设置及 MCP。用户 `config.toml` 只补缺失项、保留注释；拒绝把项目 MCP 导成全局，预览隐藏凭据，CLI 回读用户层和实际生效配置，MCP 默认停用 |
 | 用户指令及能力文件迁移 | `/import` → 用户设置迁移；原生发现和转换、`skills/list` | CLI 支持迁移 Claude Code 用户指令及 Claude Code / Cursor 用户技能、命令与子代理。技能和命令写到 `CODEX_HOME` 上级的 `.agents/skills`，子代理写到 `CODEX_HOME/agents`；Claude 同步技能保留目录层级。逐项预览，不替换已有文件或覆盖指令 |
 | 用户 Hooks 迁移 | `/import` → 用户设置迁移；`hooks/list`、`/hooks` → 全局 | Claude Code / Cursor 按事件预览，原生转换用户 `hooks.json` 并复制所需脚本目录；已有目标保留，回读确认未信任。可在 Hooks 页另行确认或撤销用户级信任 |
+| 项目记忆迁移 | `/import` → 项目记忆迁移；`externalAgentConfig/import`、`externalAgentConfig/import/readHistories` | CLI 0.177.4 的此路径仅支持 Claude Code Markdown 记忆。隔离验证资源归属当前授权项目；预览文件清单，更新前备份已有外部记忆副本，确认后写入原生记忆工作区并入整合队列。只在迁移进程开启原生迁移开关，不改变长期记忆设置或导入会话 |
 | 用户插件迁移 | 设置 → 技能与扩展 → 用户插件迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`plugin/installed` | 从 Claude Code / Cursor 用户目录扫描，逐个预览市场及安装位置，明确确认安装并启用；不接受项目插件来源，原生结果及已安装状态均须核对。未覆盖一般市场搜索、任意插件安装和卸载 |
 | 子代理 | `/subagents`、会话菜单；按父线程查询原生后代和历史 | 已验证层级导航、只读追问、停止自发轮次及重启恢复。子代理不进入普通会话列表，校验父链、项目和本地环境 |
 | 原生后台终端 | 当前会话 `/ps`、`/stop` → `thread/backgroundTerminals/{list,terminate,clean}` | 0.177.4 经过实验协议探测；会话级清单、确认结束及刷新通过。原生清单不提供历史输出，不用独立 PTY 代替 |

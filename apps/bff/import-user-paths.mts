@@ -94,3 +94,13 @@ export function withUserImportTarget<T>(
         : [];
   return within(root, dirs, "list", create, run);
 }
+
+export function withUserMemoryPath<T>(
+  path: string,
+  mode: "preview" | "list",
+  run: (fd: FileHandle) => Promise<T>,
+) {
+  const names = parts(path);
+  if (!["memories", "memories_v2"].includes(names[0])) throw blocked();
+  return within(home, names, mode, false, run);
+}
