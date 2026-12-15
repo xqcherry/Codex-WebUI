@@ -183,8 +183,11 @@ class Desktop(unittest.TestCase):
             self.assertIn(f'"{key}={value}"', local.desktop.read_text())
         contents = local.desktop.read_text()
         local.desktop.write_text(contents.replace(str(ROOT), "/alternate"))
-        with self.assertRaisesRegex(RuntimeError, "另一程序目录"):
-            local.shortcut(remove=True)
+        previous = local.desktop.read_bytes()
+        for remove in (False, True):
+            with self.assertRaisesRegex(RuntimeError, "另一程序目录"):
+                local.shortcut(remove)
+            self.assertEqual(local.desktop.read_bytes(), previous)
         local.desktop.write_text(contents)
         local.shortcut(remove=True)
         self.assertFalse(local.desktop.exists())

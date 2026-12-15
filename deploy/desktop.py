@@ -265,39 +265,45 @@ class Local:
         require(not path.is_symlink(), "桌面入口不是普通文件。")
         if path.exists():
             require(
-                path.is_file() and path.read_text().startswith(MARK + "\n"),
-                "已有自定义入口，已保留。",
+                path.is_file() and path.read_bytes() == self.desktop_entry(ROOT),
+                "入口属于另一程序目录或自定义配置，已保留。请使用切换程序目录。",
             )
         if remove:
-            require(
-                not path.exists()
-                or f'"{ROOT}/deploy/desktop.py" --open' in path.read_text(),
-                "入口已切换到另一程序目录，请从该目录移除。",
-            )
             path.unlink(missing_ok=True)
             return
+        require(executable(self.cli), "请先安装 Codex CLI。")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.replace_entry(path, self.desktop_entry(ROOT))
+
+    def desktop_entry(self, root):
         require(
             not any(
                 re.search(r'[\x00-\x1f"\\%$`]', str(value))
-                for value in (ROOT, self.home, self.cli)
+                for value in (root, self.home, self.cli)
             ),
             "安装目录含桌面入口不支持的字符。",
         )
-        require(executable(self.cli), "请先安装 Codex CLI。")
-        path.parent.mkdir(parents=True, exist_ok=True)
         text = f'''{MARK}
 [Desktop Entry]
 Type=Application
 Name=Codex Web UI
-Exec=/usr/bin/env "CODEX_HOME={self.home}" "PORT={self.port}" "CODEX_BIN={self.cli}" /usr/bin/python3 -I "{ROOT}/deploy/desktop.py" --open
-Icon={ICON}
+Exec=/usr/bin/env "CODEX_HOME={self.home}" "PORT={self.port}" "CODEX_BIN={self.cli}" /usr/bin/python3 -I "{root}/deploy/desktop.py" --open
+Icon={root}/apps/web/dist/local.svg
 Terminal=false
 Categories=Development;'''
-        with tempfile.NamedTemporaryFile(
-            dir=path.parent, mode="w", delete=False
-        ) as tmp:
-            tmp.write(text)
-        os.replace(tmp.name, path)
+        return text.encode()
+
+    @staticmethod
+    def replace_entry(path, data):
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            name = Path(tmp.name)
+            try:
+                tmp.write(data)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+                os.replace(name, path)
+            finally:
+                name.unlink(missing_ok=True)
 
 
 def window(local, open_browser, auto=False):
