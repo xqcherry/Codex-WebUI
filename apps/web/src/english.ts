@@ -1,4 +1,9 @@
 export const english: Readonly<Record<string, string>> = {
+  切换工作目录: "Change working directory",
+  目标目录: "Target directory",
+  请输入有效的目标目录: "Enter a valid target directory.",
+  相对路径需要已授权的当前项目:
+    "Relative paths require an authorized current project.",
   生成项目指令: "Generate project instructions",
   预览项目指令: "Preview project instructions",
   "正在检查项目指令…": "Checking project instructions…",

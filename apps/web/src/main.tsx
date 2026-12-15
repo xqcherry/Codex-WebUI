@@ -1027,6 +1027,31 @@ export default function App({
       fail(e as Error);
     }
   }
+  const projectLookup = useRef(0);
+  async function changeDirectory(path = "") {
+    const request = ++projectLookup.current;
+    const at = view.current;
+    E("");
+    if (!path) {
+      M("选择项目");
+      return;
+    }
+    try {
+      const target = await post("project-target", {
+        path,
+        base: registered ? cwd : undefined,
+      });
+      if (view.current !== at || request !== projectLookup.current) return;
+      if (!target.available) {
+        await project(target.cwd);
+      } else {
+        select(target.cwd);
+      }
+    } catch (e) {
+      if (view.current === at && request === projectLookup.current)
+        fail(e as Error);
+    }
+  }
   const writing = useRef(false);
   // A first turn may allocate an ID without confirming the write. Never
   // move its draft into another editor until the outcome is known.
@@ -2138,6 +2163,12 @@ export default function App({
       label: tr("当前目录"),
       available: !!cwd,
       run: () => M("当前目录"),
+    },
+    {
+      name: "cd",
+      label: tr("切换工作目录"),
+      argument: tr("目标目录"),
+      run: changeDirectory,
     },
     {
       name: "cwd",

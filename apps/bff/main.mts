@@ -107,8 +107,14 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     editFile,
     editRequest,
   } = await import("./files.mts");
-  const { projects, resolveProject, change, projectDirectories, authorized } =
-    await import("./projects.mts");
+  const {
+    projects,
+    resolveProject,
+    projectTarget,
+    change,
+    projectDirectories,
+    authorized,
+  } = await import("./projects.mts");
   const { chat } = await import("./chat.mts");
   const { terminals } = await import("./terminal.mts");
   const shells = terminals(app, session);
@@ -205,6 +211,15 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   });
   app.post("/api/v1/preferences", async (r) => settings(r.body));
   app.post("/api/v1/projects", async () => projects());
+  app.post("/api/v1/project-target", async (r) => {
+    const { path, base } = z
+      .strictObject({
+        path: z.string().min(1).max(4096),
+        base: cwd.optional(),
+      })
+      .parse(r.body);
+    return projectTarget(path, base);
+  });
   app.post("/api/v1/project-directories", async (r) =>
     projectDirectories(
       z

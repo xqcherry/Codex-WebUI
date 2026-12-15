@@ -13,7 +13,7 @@
 | `/agents` | 部分实现 | /agents、侧栏任务中心；tests/agent-tasks-browser.mjs 与 tests/m0/storage.py | 本机跨项目搜索、四类分组、筛选、详情、打开、恢复历史入口、新建、停止 WebUI 发起的轮次、归档已接入。隔离 TUI 还显示新建工作树、分支、重命名、隐藏、删除和固定；多服务器及这些面板直达动作仍待验收 |
 | `/approve` | 未实现 | 现有按钮只处理正在等待的审批 | thread/approveGuardianDeniedAction 是另一个操作，不能用一次批准冒充 |
 | `/archive` | 已验证 | /archive、会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive |
-| `/cd` | 部分实现 | 授权项目切换及新会话 | 不会迁移当前线程；原生支持后续轮次更新目录，需保持目录授权与线程归属 |
+| `/cd` | 已验证 | /cd、项目选择器；tests/cd-browser.mjs | 隔离 TUI 实测切目录（含同目录）后下一轮属于新线程。WebUI 对绝对、相对与 ~/ 路径按授权切换，未授权须确认；不带参数打开项目选择器而不是默认授权整个主目录 |
 | `/clear` | 已验证 | /clear、新对话；tests/modes.mjs | 保留旧会话，不清除浏览器历史 |
 | `/compact` | 已验证 | /compact 和会话菜单；tests/modes.mjs | thread/compact/start |
 | `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs | 覆盖常用应用配置；尚非原生终端配置面板的完整选项 |
