@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source_root=$PWD
+[[ "$(node -p 'process.platform+"-"+process.arch')" == linux-x64 ]]
 ui_version=$(node -p 'require("./package.json").version')
 [[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 version=codex-webui-$ui_version-linux-x64
@@ -39,6 +41,11 @@ printf 'Version: %s\nCommit: %s\nNode: %s\npnpm: %s\nCodex CLI: local (CODEX_BIN
 (
  cd "$dest"
  pnpm install --prod --offline --ignore-scripts --frozen-lockfile
+ # The offline install skips build scripts. Carry just the compiled Linux
+ # binding from the matching locked dependency, then exercise the staged PTY.
+ cmp "$source_root/node_modules/node-pty/package.json" node_modules/node-pty/package.json
+ install -D -m 0755 "$source_root/node_modules/node-pty/build/Release/pty.node" node_modules/node-pty/build/Release/pty.node
+ node "$source_root/tests/production-pty.mjs"
  rm -f node_modules/.modules.yaml node_modules/.pnpm-workspace-state*.json
  find . -type f ! -path ./SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
