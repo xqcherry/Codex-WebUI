@@ -53,6 +53,8 @@ import {
 } from "./attachments";
 import { Git } from "./git";
 import { Files, useFileTabs } from "./files";
+import { OpenResource, ResourceDiff, type LinkedDiff } from "./resource-view";
+import { resolveResource, type ResourceLink } from "./resource-link";
 import { useDrawer, usePanels } from "./panels";
 import {
   lazy,
@@ -139,6 +141,11 @@ export default function App({
   const [shell, showShell] = useState(false);
   const [status, connection] = useState<any>({});
   const [tab, setTab] = useState("本轮变更");
+  const [linkedProject, setLinkedProject] = useState("");
+  const [resourceDetail, setResourceDetail] = useState<
+    LinkedDiff | { error: string }
+  >();
+  const resourceTrigger = useRef<HTMLElement>(null);
   type FetchState = "loading" | "ready" | "error";
   const [projectsState, setProjectsState] = useState<FetchState>("loading");
   const [threadsState, setThreadsState] = useState<FetchState>("loading");
@@ -212,6 +219,11 @@ export default function App({
       ?.focus({ preventScroll: true });
     returnFocus.current = null;
   }, [left, right]);
+  useEffect(() => {
+    if (right || !resourceTrigger.current) return;
+    resourceTrigger.current.focus({ preventScroll: true });
+    resourceTrigger.current = null;
+  }, [right]);
   const lastNarrow = useRef(false);
   useLayoutEffect(() => {
     if (narrow && !lastNarrow.current) S(false);
@@ -387,6 +399,10 @@ export default function App({
       if (narrow) S(false);
       return;
     }
+    resourceTrigger.current = null;
+    setLinkedProject("");
+    setResourceDetail(undefined);
+    if (tab === "链接") setTab("文件");
     if (id && scroll.current && history.turns) {
       const cache = positions.current;
       cache.delete(id);
@@ -795,7 +811,45 @@ export default function App({
   }, [theme]);
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
-  const workspace = useFileTabs(cwd);
+  const fileCwd = linkedProject || cwd;
+  const workspace = useFileTabs(fileCwd);
+  const selectFileAt = workspace.selectAt;
+  const openResource = useCallback(
+    (link: ResourceLink, trigger: HTMLElement) => {
+      if (link.kind === "external") return;
+      resourceTrigger.current = trigger;
+      const target =
+        link.kind !== "error"
+          ? resolveResource(
+              link,
+              cwd,
+              projects.filter((p) => p.available).map((p) => p.cwd),
+              profile.homeDirectory,
+            )
+          : undefined;
+      if (link.kind === "error" || !target) {
+        setResourceDetail({
+          error:
+            link.kind === "error"
+              ? link.message
+              : "此文件不在可用的已授权项目内",
+        });
+        setTab("链接");
+      } else if (link.kind === "diff") {
+        setResourceDetail({ ...target, group: link.group });
+        setTab("链接");
+      } else {
+        setResourceDetail(undefined);
+        setLinkedProject(target.cwd === cwd ? "" : target.cwd);
+        selectFileAt(target.cwd, target.path, true, link.lines);
+        setTab("文件");
+      }
+      if (narrow) S(false);
+      setFocus(false);
+      setRightMode(overlay ? "drawer" : "dock");
+    },
+    [cwd, projects, profile.homeDirectory, selectFileAt, narrow, overlay],
+  );
   const instructions = useInstructions();
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -1903,35 +1957,37 @@ export default function App({
                     {paging ? "正在加载历史…" : "查看更早的消息"}
                   </button>
                 )}
-                <Timeline
-                  key={id}
-                  turns={
-                    history.turns ??
-                    (connected && !run && !historyFailed
-                      ? previewPage?.turns
-                      : undefined)
-                  }
-                  active={run?.turnId}
-                  scroll={scroll}
-                  follow={follow}
-                  reading={reading}
-                  anchor={anchor}
-                  snapshot={snapshot}
-                  seek={seek}
-                />
-                {run?.items.map((i: any) => (
-                  <Item
-                    item={i}
-                    key={i.id}
-                    pending={requests.some(
-                      ({ params: p, kind }) =>
-                        kind !== "input" &&
-                        p.threadId === id &&
-                        p.turnId === run.turnId &&
-                        p.itemId === i.id,
-                    )}
+                <OpenResource.Provider value={openResource}>
+                  <Timeline
+                    key={id}
+                    turns={
+                      history.turns ??
+                      (connected && !run && !historyFailed
+                        ? previewPage?.turns
+                        : undefined)
+                    }
+                    active={run?.turnId}
+                    scroll={scroll}
+                    follow={follow}
+                    reading={reading}
+                    anchor={anchor}
+                    snapshot={snapshot}
+                    seek={seek}
                   />
-                ))}
+                  {run?.items.map((i: any) => (
+                    <Item
+                      item={i}
+                      key={i.id}
+                      pending={requests.some(
+                        ({ params: p, kind }) =>
+                          kind !== "input" &&
+                          p.threadId === id &&
+                          p.turnId === run.turnId &&
+                          p.itemId === i.id,
+                      )}
+                    />
+                  ))}
+                </OpenResource.Provider>
                 {run && (
                   <small className="execution" role="status">
                     {requests.some((q) => q.params.threadId === id)
@@ -2295,7 +2351,12 @@ export default function App({
         >
           {handle("right")}
           <div className="bar">
-            {["本轮变更", "Git", "文件"].map((t) => (
+            {[
+              "本轮变更",
+              "Git",
+              "文件",
+              ...(resourceDetail ? ["链接"] : []),
+            ].map((t) => (
               <button
                 key={t}
                 aria-pressed={tab === t}
@@ -2316,8 +2377,23 @@ export default function App({
             </button>
           </div>
           <nav>
-            {tab !== "本轮变更" ? (
-              registered ? (
+            {tab === "链接" && resourceDetail ? (
+              "error" in resourceDetail ? (
+                <p className="panel-state" role="alert">
+                  {resourceDetail.error}
+                </p>
+              ) : (
+                <ResourceDiff
+                  key={JSON.stringify(resourceDetail)}
+                  {...resourceDetail}
+                />
+              )
+            ) : tab !== "本轮变更" ? (
+              (
+                tab === "文件"
+                  ? projects.some((p) => p.cwd === fileCwd && p.available)
+                  : registered
+              ) ? (
                 tab === "Git" ? (
                   <Git
                     key={cwd}
@@ -2325,12 +2401,23 @@ export default function App({
                     insert={current?.archived || busy ? undefined : reference}
                   />
                 ) : (
-                  <Files
-                    workspace={workspace}
-                    key={cwd}
-                    cwd={cwd}
-                    insert={current?.archived || busy ? undefined : reference}
-                  />
+                  <>
+                    {linkedProject && (
+                      <button onClick={() => setLinkedProject("")}>
+                        返回当前项目文件
+                      </button>
+                    )}
+                    <Files
+                      workspace={workspace}
+                      key={fileCwd}
+                      cwd={fileCwd}
+                      insert={
+                        linkedProject || current?.archived || busy
+                          ? undefined
+                          : reference
+                      }
+                    />
+                  </>
                 )
               ) : (
                 <button onClick={() => (cwd ? project(cwd) : M("选择项目"))}>

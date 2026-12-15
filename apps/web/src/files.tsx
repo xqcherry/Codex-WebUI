@@ -1,6 +1,9 @@
 import { createTwoFilesPatch } from "diff";
 import { Code, CopyButton, Diff } from "./code";
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef, useCallback } from "react";
+import Markdown from "react-markdown";
+import gfm from "remark-gfm";
+import type { LineRange } from "./resource-link";
 import {
   Folder,
   FolderOpen,
@@ -18,6 +21,7 @@ type FileData = {
   entries?: Entry[];
   text?: string;
   binary?: boolean;
+  image?: string;
   truncated?: boolean;
   version?: string;
   error?: string;
@@ -143,7 +147,12 @@ export function PathActions({
   );
 }
 type Draft = { version: string; base: string; text: string };
-type DocumentTab = { path: string; draft?: Draft };
+type DocumentTab = {
+  path: string;
+  draft?: Draft;
+  lines?: LineRange;
+  linked?: boolean;
+};
 type FileWorkspace = ReturnType<typeof useFileTabs>;
 export function Compare({ text, disk }: { text: string; disk: string }) {
   const patch = useMemo(
@@ -180,6 +189,8 @@ function Preview({
   refresh: () => void;
 }) {
   const { data, retry } = useFile(cwd, path, "preview");
+  const [source, showSource] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [operation, setOperation] = useState<{
     tool: "move" | "delete";
     version?: string;
@@ -192,13 +203,46 @@ function Preview({
     [error, fail] = useState(""),
     [compare, toggle] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const draft = workspace.tabs.find((t) => t.path === path)?.draft;
+  const tab = workspace.tabs.find((t) => t.path === path);
+  const draft = tab?.draft;
+  const lines = tab?.lines;
   const edit = (d?: Draft) => workspace.edit(path, d);
   const conflict = !!draft && !!data && draft.version !== data.version;
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    button.current?.focus();
+    button.current?.focus({ preventScroll: true });
   }, []);
+  const editing = !!draft;
+  useEffect(() => {
+    const el = editor.current;
+    if (!lines || !editing || !el) return;
+    const rows = el.value.split("\n");
+    if (lines.start > rows.length) return;
+    const start = rows
+      .slice(0, lines.start - 1)
+      .reduce((sum, row) => sum + row.length + 1, 0);
+    const end =
+      start + rows.slice(lines.start - 1, lines.end).join("\n").length;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(start, end);
+  }, [lines, editing]);
+  async function download() {
+    setDownloading(true);
+    fail("");
+    try {
+      const blob: Blob = await post("files/download", { cwd, path });
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = path.split("/").at(-1) || "file";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 30000);
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      setDownloading(false);
+    }
+  }
   function quote() {
     const el = editor.current;
     if (!el || !insert) return;
@@ -261,7 +305,16 @@ function Preview({
           {data.error} · 重试
         </button>
       )}
-      {data?.binary && <small>二进制文件，无法预览</small>}
+      {data?.image ? (
+        <img className="file-image" src={data.image} alt={path} />
+      ) : (
+        data?.binary && <small>此类型请下载查看</small>
+      )}
+      {(data?.binary || data?.truncated) && (
+        <button disabled={downloading} onClick={download}>
+          {downloading ? "正在读取…" : "下载文件"}
+        </button>
+      )}
       {data?.truncated && <small>仅显示前 1 MiB · 禁止覆盖</small>}
       {error && <p role="alert">{error}</p>}
       {draft ? (
@@ -384,9 +437,14 @@ function Preview({
             </form>
           )}
           {data?.text !== undefined && (
-            <Code
+            <FileContents
               text={data.text}
-              language={path.includes(".") ? path.split(".").pop()! : ""}
+              path={path}
+              focusLines={lines}
+              linked={tab?.linked}
+              truncated={data.truncated}
+              source={source}
+              showSource={showSource}
             />
           )}
         </>
@@ -394,6 +452,92 @@ function Preview({
     </section>
   );
 }
+
+function FileContents({
+  text,
+  path,
+  focusLines,
+  linked,
+  truncated,
+  source,
+  showSource,
+}: {
+  text: string;
+  path: string;
+  focusLines?: LineRange;
+  linked?: boolean;
+  truncated?: boolean;
+  source: boolean;
+  showSource: (source: boolean) => void;
+}) {
+  const language = path.includes(".")
+    ? path.split(".").pop()!.toLowerCase()
+    : "";
+  const special =
+    linked &&
+    !truncated &&
+    !focusLines &&
+    ["md", "markdown", "patch", "diff", "json"].includes(language);
+  let code = text;
+  let firstLine = 1;
+  let inRange = true;
+  if (focusLines) {
+    const rows = text.split("\n");
+    inRange = focusLines.start <= rows.length;
+    if (inRange && (text.length > 200000 || rows.length > 5000)) {
+      firstLine = Math.max(1, focusLines.start - 12);
+      code = rows
+        .slice(
+          firstLine - 1,
+          Math.min(
+            focusLines.start + 200,
+            Math.max(focusLines.end, focusLines.start + 12),
+          ),
+        )
+        .join("\n");
+    }
+  } else if (special && !source && language === "json") {
+    try {
+      code = JSON.stringify(JSON.parse(text), null, 2);
+    } catch {
+      /* Show original text. */
+    }
+  }
+  return (
+    <>
+      {special && (
+        <button aria-pressed={source} onClick={() => showSource(!source)}>
+          {source ? "查看预览" : "查看源码"}
+        </button>
+      )}
+      {!inRange && <p role="status">预览中没有所链接的行号</p>}
+      {special && !source && (language === "md" || language === "markdown") ? (
+        <article className="file-markdown">
+          <Markdown
+            skipHtml
+            remarkPlugins={[gfm]}
+            components={{
+              a: ({ children }) => <span>{children}</span>,
+              img: ({ alt }) => <span>{alt}</span>,
+            }}
+          >
+            {text}
+          </Markdown>
+        </article>
+      ) : special && !source && ["patch", "diff"].includes(language) ? (
+        <Diff text={text} />
+      ) : (
+        <Code
+          text={code}
+          language={language}
+          focusLines={focusLines}
+          firstLine={firstLine}
+        />
+      )}
+    </>
+  );
+}
+
 type Workspace = { active: string; tabs: DocumentTab[] };
 export function useFileTabs(cwd: string) {
   const [projects, set] = useState<Record<string, Workspace>>({});
@@ -402,14 +546,26 @@ export function useFileTabs(cwd: string) {
   function update(fn: (old: Workspace) => Workspace) {
     set((all) => ({ ...all, [cwd]: fn(all[cwd] ?? empty) }));
   }
+  const selectAt = useCallback(
+    (target: string, path: string, linked = false, lines?: LineRange) => {
+      set((all) => {
+        const w = all[target] ?? { active: "", tabs: [] };
+        const tabs = !path
+          ? w.tabs
+          : w.tabs.some((t) => t.path === path)
+            ? linked
+              ? w.tabs.map((t) =>
+                  t.path === path ? { ...t, lines, linked } : t,
+                )
+              : w.tabs
+            : [...w.tabs, { path, lines, linked }];
+        return { ...all, [target]: { active: path, tabs } };
+      });
+    },
+    [],
+  );
   function select(path: string) {
-    update((w) => ({
-      active: path,
-      tabs:
-        path && !w.tabs.some((t) => t.path === path)
-          ? [...w.tabs, { path }]
-          : w.tabs,
-    }));
+    selectAt(cwd, path);
   }
   function close(path: string) {
     update((w) => {
@@ -423,14 +579,16 @@ export function useFileTabs(cwd: string) {
   function edit(path: string, draft?: Draft) {
     update((w) => ({
       ...w,
-      tabs: w.tabs.map((t) => (t.path === path ? { path, draft } : t)),
+      tabs: w.tabs.map((t) => (t.path === path ? { ...t, draft } : t)),
     }));
   }
   function saved(path: string, submitted: Draft) {
     update((w) => ({
       ...w,
       tabs: w.tabs.map((t) =>
-        t.path === path && t.draft === submitted ? { path } : t,
+        t.path === path && t.draft === submitted
+          ? { ...t, draft: undefined }
+          : t,
       ),
     }));
   }
@@ -440,6 +598,7 @@ export function useFileTabs(cwd: string) {
   return {
     ...workspace,
     select,
+    selectAt,
     close,
     edit,
     saved,

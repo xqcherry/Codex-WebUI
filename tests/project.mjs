@@ -9,6 +9,7 @@ import {
   symlink,
   rm,
   rename,
+  truncate,
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -26,7 +27,7 @@ test("registered file tree and isolated Git views", async (t) => {
     commitPreview,
     commit: record,
   } = await import("../apps/bff/git.mts");
-  const { browse, findFiles, editFile, editRequest } =
+  const { browse, download, findFiles, editFile, editRequest } =
     await import("../apps/bff/files.mts");
   const { change, resolveProject, projects } =
     await import("../apps/bff/projects.mts");
@@ -48,6 +49,8 @@ test("registered file tree and isolated Git views", async (t) => {
   await write("binary", Buffer.from([0, 1]));
   await symlink(name, join(cwd, "link"));
   await assert.rejects(preview(name), /确认项目/);
+  const bytes = (path) => download({ cwd, path });
+  await assert.rejects(bytes(name), /确认项目/);
   await change(cwd, "add", await resolveProject(cwd));
   const tree = await browse({ cwd, path: "", mode: "list" });
   assert.deepEqual(
@@ -56,6 +59,18 @@ test("registered file tree and isolated Git views", async (t) => {
   );
   assert.equal((await preview(name)).text, "work\n");
   await assert.rejects(preview("link"), /链接/);
+  assert.deepEqual(await bytes("binary"), Buffer.from([0, 1]));
+  for (const blocked of ["link", ".env.local", "src/../../file"])
+    await assert.rejects(bytes(blocked), /链接|受保护/);
+  await t.test("downloads are bounded", async () => {
+    await write("oversized", "");
+    try {
+      await truncate(join(cwd, "oversized"), 16 * 1024 * 1024 + 1);
+      await assert.rejects(bytes("oversized"), /16 MiB/);
+    } finally {
+      await rm(join(cwd, "oversized"));
+    }
+  });
   assert.deepEqual((await findFiles({ cwd, query: "示例 FILE" })).matches, [
     name,
   ]);

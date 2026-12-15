@@ -1469,6 +1469,31 @@ header button[title][data-opener="left"]:focus-visible:after {
 .preview {
   overflow-wrap: anywhere;
 }
+.layout button.resource-link {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  font: inherit;
+  vertical-align: baseline;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.file-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.file-markdown {
+  padding-inline: 8px;
+}
+.file-markdown table {
+  display: block;
+  overflow: auto;
+}
+.code-line[data-linked-line] {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--accent);
+}
 .preview b {
   display: block;
   padding: 8px;

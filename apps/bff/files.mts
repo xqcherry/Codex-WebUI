@@ -36,6 +36,21 @@ export const fileRequest = z.strictObject({
   mode: z.enum(["list", "preview"]),
 });
 const limit = 1024 * 1024;
+const maxDownload = 16 * limit;
+
+function imageMime(bytes: Buffer) {
+  if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")))
+    return "image/png";
+  if (bytes.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex")))
+    return "image/jpeg";
+  if (["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6)))
+    return "image/gif";
+  if (
+    bytes.toString("ascii", 0, 4) === "RIFF" &&
+    bytes.toString("ascii", 8, 12) === "WEBP"
+  )
+    return "image/webp";
+}
 export async function withHandle<T>(
   cwd: string,
   path: string,
@@ -70,6 +85,13 @@ export async function withHandle<T>(
         throw new Problem("文件已改变");
     }
     return await fn(handle);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR")
+      throw new Problem("文件或目录不存在");
+    if (code === "EACCES" || code === "EPERM")
+      throw new Problem("文件权限不足");
+    throw e;
   } finally {
     await Promise.all(stack.map((h) => h.close()));
   }
@@ -116,6 +138,12 @@ export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
     )
       throw new Problem("读取期间文件发生变化，请刷新");
     const bytes = data.subarray(0, Math.min(limit, bytesRead));
+    const mime = imageMime(bytes);
+    if (mime && bytesRead <= limit)
+      return {
+        binary: true,
+        image: "data:" + mime + ";base64," + bytes.toString("base64"),
+      };
     if (bytes.includes(0)) return { binary: true };
     try {
       return {
@@ -135,6 +163,36 @@ export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
     } catch {
       return { binary: true };
     }
+  });
+}
+
+export const downloadRequest = fileRequest.pick({ cwd: true, path: true });
+export async function download({ cwd, path }: z.infer<typeof downloadRequest>) {
+  if (!path) throw new Problem("请选择文件");
+  return withHandle(cwd, path, "preview", async (handle) => {
+    const before = await handle.stat({ bigint: true });
+    if (before.size > BigInt(maxDownload))
+      throw new Problem("文件超过 16 MiB 下载上限");
+    const bytes = Buffer.alloc(Number(before.size));
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(
+        bytes,
+        offset,
+        bytes.length - offset,
+        offset,
+      );
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    const after = await handle.stat({ bigint: true });
+    if (
+      offset !== bytes.length ||
+      before.ctimeNs !== after.ctimeNs ||
+      before.size !== after.size
+    )
+      throw new Problem("读取期间文件发生变化，请重试");
+    return bytes;
   });
 }
 

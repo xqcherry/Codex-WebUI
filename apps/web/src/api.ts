@@ -28,6 +28,7 @@ export async function post(
   if (!res.ok)
     throw Error((await res.json()).error || "配对已失效，请重新获取配对码");
   if (path === "events") return res.body;
+  if (path === "files/download") return res.blob();
   const data = await res.json();
   if (path === "session") {
     page = data.page;

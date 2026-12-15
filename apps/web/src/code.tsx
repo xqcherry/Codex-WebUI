@@ -9,6 +9,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import type { highlight } from "./highlight";
+import type { LineRange } from "./resource-link";
 export function CopyButton({
   text,
   label = "复制",
@@ -43,8 +44,19 @@ export function CopyButton({
     </button>
   );
 }
-export function Code({ text, language }: { text: string; language: string }) {
+export function Code({
+  text,
+  language,
+  focusLines,
+  firstLine = 1,
+}: {
+  text: string;
+  language: string;
+  focusLines?: LineRange;
+  firstLine?: number;
+}) {
   const [wrapped, wrap] = useState(false);
+  const pre = useRef<HTMLPreElement>(null);
   const [numbered, number] = useState(true);
   const lines = useMemo(
     () => (text.length <= 200000 ? text.split("\n", 5001) : []),
@@ -62,6 +74,20 @@ export function Code({ text, language }: { text: string; language: string }) {
     highlighted?.text === text && highlighted.language === language
       ? highlighted.rows
       : undefined;
+  useEffect(() => {
+    if (!focusLines) return;
+    if (collapsed) return;
+    pre.current?.querySelector("[data-linked-line]")?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [focusLines, collapsed]);
+  function marker(i: number) {
+    const n = i + firstLine;
+    return focusLines && n >= focusLines.start && n <= focusLines.end
+      ? n
+      : undefined;
+  }
   useEffect(() => {
     let active = true;
     update(undefined);
@@ -111,6 +137,8 @@ export function Code({ text, language }: { text: string; language: string }) {
         <CopyButton text={text} label="复制代码" />
       </div>
       <pre
+        ref={pre}
+        style={{ counterReset: "line " + (firstLine - 1) }}
         hidden={collapsed}
         className={
           (wrapped ? "wrapped " : "") +
@@ -120,7 +148,7 @@ export function Code({ text, language }: { text: string; language: string }) {
         {!collapsed &&
           (tokens
             ? tokens.map((line, i) => (
-                <div key={i} className="code-line">
+                <div key={i} className="code-line" data-linked-line={marker(i)}>
                   {line.length
                     ? line.map((t, j) => (
                         <span
@@ -143,7 +171,11 @@ export function Code({ text, language }: { text: string; language: string }) {
               ))
             : canNumber
               ? lines.map((line, i) => (
-                  <div key={i} className="code-line">
+                  <div
+                    key={i}
+                    className="code-line"
+                    data-linked-line={marker(i)}
+                  >
                     {line || " "}
                   </div>
                 ))

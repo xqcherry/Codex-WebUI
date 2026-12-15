@@ -1,7 +1,9 @@
 import { Activity, Change } from "./activity";
 import { Code, CopyButton } from "./code";
 export { Diff } from "./code";
-import Markdown from "react-markdown";
+import Markdown, { defaultUrlTransform } from "react-markdown";
+import { ResourceAnchor } from "./resource-view";
+import { classifyLink } from "./resource-link";
 import gfm from "remark-gfm";
 import { memo, useId, useState } from "react";
 
@@ -41,10 +43,14 @@ export const Item = memo(function Item({
         <Markdown
           remarkPlugins={[gfm]}
           skipHtml
+          urlTransform={(url, key) =>
+            key === "href" &&
+            classifyLink(url, location.origin).kind !== "external"
+              ? url
+              : defaultUrlTransform(url)
+          }
           components={{
-            a: (props) => (
-              <a {...props} target="_blank" rel="noopener noreferrer" />
-            ),
+            a: ResourceAnchor,
             img: () => null,
             pre: ({ node, children }) => {
               const code = node?.children[0];

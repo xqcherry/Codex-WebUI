@@ -89,6 +89,8 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const {
     browse,
     fileRequest,
+    download,
+    downloadRequest,
     findFiles,
     searchRequest,
     editFile,
@@ -210,6 +212,10 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   });
   app.post("/api/v1/models", async () => catalog(native));
   app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body)));
+  app.post("/api/v1/files/download", async (r, reply) => {
+    const bytes = await download(downloadRequest.parse(r.body));
+    return reply.type("application/octet-stream").send(bytes);
+  });
   app.post("/api/v1/files/edit", { bodyLimit: 7 * 1024 * 1024 }, async (r) =>
     gitWrite(editRequest.parse(r.body), editFile),
   );
