@@ -1,4 +1,4 @@
-import {codexLauncher} from "../apps/bff/compat.mts";
+import { codexLauncher } from "../apps/bff/compat.mts";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -83,8 +83,20 @@ if (command === "uninstall") {
     const tmp = path + "." + process.pid;
     writeFileSync(tmp, text, { flag: "wx", mode: 0o600 });
     const { renameSync } = await import("node:fs");
+    const previous = existsSync(path) ? readFileSync(path) : null;
     renameSync(tmp, path);
-    unit("daemon-reload");
+    try {
+      unit("daemon-reload");
+    } catch (error) {
+      // A failed install must not leave a new unit blocking desktop startup.
+      if (readFileSync(path, "utf8") === text) {
+        if (previous) {
+          writeFileSync(tmp, previous, { flag: "wx", mode: 0o600 });
+          renameSync(tmp, path);
+        } else unlinkSync(path);
+      }
+      throw error;
+    }
     console.log(
       "已写入用户服务。停止前台实例后执行 systemctl --user enable --now " +
         name,
