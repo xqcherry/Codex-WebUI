@@ -88,7 +88,7 @@ class Local:
         )
         self.env["CODEX_BIN"] = str(self.cli)
 
-    def prepare(self):
+    def check_dependencies(self):
         require(
             (ROOT / "apps/web/dist/index.html").is_file()
             and (ROOT / "node_modules/fastify").is_dir(),
@@ -100,6 +100,9 @@ class Local:
         require(
             shutil.which("flock", path=self.env["PATH"]), "缺少 util-linux 的 flock。"
         )
+
+    def prepare(self):
+        self.check_dependencies()
         self.home.mkdir(mode=0o700, exist_ok=True)
         st = self.home.stat()
         require(
@@ -423,9 +426,25 @@ class Local:
         if remove:
             path.unlink(missing_ok=True)
             return
+        if path.exists():
+            return
         require(executable(self.cli), "请先安装 Codex CLI。")
         path.parent.mkdir(parents=True, exist_ok=True)
         self.replace_entry(path, self.desktop_entry(ROOT))
+
+    def install_menu(self):
+        self.check_dependencies()
+        if os.path.lexists(self.unit):
+            require(
+                self.unit.is_file() and not self.unit.is_symlink(),
+                "用户服务路径异常，已保留。",
+            )
+            expected = self.command(self.node, "deploy/service.mjs", "print")
+            require(
+                expected.returncode == 0 and expected.stdout == self.unit.read_bytes(),
+                "已有其他版本或自定义用户服务。请使用启动器的「切换程序目录」。",
+            )
+        self.shortcut()
 
     def desktop_entry(self, root):
         require(
@@ -684,12 +703,22 @@ def main():
         gi.require_version("Gtk", "3.0")
         from gi.repository import Gio, Gtk
     except (ImportError, ValueError):
-        if shutil.which("zenity"):
+        if sys.argv[1:] == ["--install-menu"]:
+            print("需要安装 python3-gi 和 GTK 3。", file=sys.stderr)
+        elif shutil.which("zenity"):
             sp.run(
                 check=False,
                 args=["zenity", "--error", "--text=需要安装 python3-gi 和 GTK 3。"],
             )
         return 1
+    if sys.argv[1:] == ["--install-menu"]:
+        try:
+            Local().install_menu()
+            print("已注册应用菜单 / Application menu entry installed: Codex Web UI")
+            return 0
+        except (OSError, RuntimeError, sp.SubprocessError) as e:
+            print(e, file=sys.stderr)
+            return 1
     try:
         local = Local()
         win = window(

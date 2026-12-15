@@ -10,6 +10,14 @@
 
 Codex Web UI 是一个 Linux 客户端，直接连接你已安装的 Codex CLI。你可以在类似桌面端的界面里与 Codex 协作、审查改动和管理项目。任务仍由本机 CLI 执行，原生会话仍由同一个 `CODEX_HOME` 下的 Codex 管理。
 
+## 界面截图
+
+以下是在隔离示例项目中实拍的正式界面。
+
+![Codex 对话、项目侧栏与消息输入区](docs/screenshots/workspace.png)
+
+![Git 审查面板展示项目文件的变更行](docs/screenshots/review.png)
+
 ## 主要功能
 
 - **与 Codex 协作：** 新建或恢复会话、审阅计划、处理审批，并将会话导出为 Markdown。
@@ -19,11 +27,23 @@ Codex Web UI 是一个 Linux 客户端，直接连接你已安装的 Codex CLI�
 
 ## 快速开始
 
-**环境要求：** Linux x64、Node.js 24.12+、已登录的 Codex CLI、`flock` 和系统 Python 3。Git 功能另需 Git、bubblewrap 和非特权用户命名空间。
+### 安装预构建版（推荐）
 
-**使用发行包。** 在 [GitHub Releases](https://github.com/xqcherry/Codex-WebUI/releases) 查看可用发行包。核对 SHA-256 后解压到新目录。如果包内有 **Codex Web UI** 启动器，可用它打开工作区。图形启动器需要 PyGObject、GTK 3 和默认浏览器；安装步骤见随包的 `START.md`，旧包见[运维指南](docs/05-operations.md)。
+**环境要求：** Linux x86_64、Node.js 24.12+、已登录的 Codex CLI、带 PyGObject 和 GTK 3 的系统 Python 3、`flock`、`curl` 和默认浏览器。Git 功能另需 Git、bubblewrap 和非特权用户命名空间。
 
-**从源码启动。** 使用日常运行 Codex 的 Linux 用户，在仓库根目录执行。源码启动另需 pnpm 12.9.1。
+用日常运行 Codex 的 Linux 用户执行，不需要 sudo：
+
+```sh
+(tmp=$(mktemp) && trap 'rm -f -- "$tmp"' EXIT && curl -fsSL https://github.com/xqcherry/Codex-WebUI/releases/latest/download/install-codex-webui.sh -o "$tmp" && bash "$tmp")
+```
+
+安装脚本校验预构建包并注册应用菜单。从应用菜单打开 **Codex Web UI** 即可启动并连接浏览器。不用克隆源码、不用装 pnpm，也不用自己构建。继续使用本机 Codex CLI 和已有登录。
+
+**手动或离线安装：** 在同一个 [GitHub Release](https://github.com/xqcherry/Codex-WebUI/releases) 下载 `.tar.gz`、`.tar.gz.sha256` 与 `install-codex-webui.sh`，在下载目录运行 `bash install-codex-webui.sh --from-dir .`。也可手动校验并解压，按随包的 `START.md` 操作。无桌面环境的 systemd 部署、升级和回滚见[运维指南](docs/05-operations.md)。
+
+### 从源码启动（开发用）
+
+ 使用日常运行 Codex 的 Linux 用户，在仓库根目录执行。源码启动另需 pnpm 12.9.1。
 
 ```sh
 pnpm install --frozen-lockfile

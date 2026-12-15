@@ -24,3 +24,7 @@ node_modules/
 *.[hH][eE][iI][cC]
 *.[hH][eE][iI][fF]
 !/apps/web/public/local.svg
+
+# Reviewed screenshots from the isolated README capture only.
+!/docs/screenshots/workspace.png
+!/docs/screenshots/review.png

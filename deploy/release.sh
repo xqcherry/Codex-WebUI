@@ -6,7 +6,8 @@ source_root=$PWD
 ui_version=$(node -p 'require("./package.json").version')
 [[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 version=codex-webui-$ui_version-linux-x64
-for file in "release/$version.tar.gz"{,.sha256}; do
+installer=install-codex-webui.sh
+for file in "release/$version.tar.gz"{,.sha256} "release/$version-$installer"; do
   if [[ -e "$file" || -L "$file" ]]; then
     echo "已有同版本产物，请选择新版本：$file" >&2
     exit 1
@@ -28,6 +29,11 @@ cp deploy/START.md "$dest/START.md"
 cp docs/{00-roadmap,01-product,02-architecture,03-security,04-delivery,05-operations,06-progress,08-candidate,09-desktop-parity,10-cli-capabilities}.md "$dest/docs/"
 mkdir -p "$dest/docs/stages"
 cp docs/stages/S{01..11}.md "$dest/docs/stages/"
+mkdir -p "$dest/docs/screenshots"
+cp docs/screenshots/{workspace,review}.png "$dest/docs/screenshots/"
+sed "s/@VERSION@/$ui_version/g" deploy/install.sh > "$stage/$installer"
+chmod 0755 "$stage/$installer"
+bash -n "$stage/$installer"
 pnpm licenses list --json > "$stage/licenses.json"
 node --input-type=module - "$stage/licenses.json" "$dest" <<'JS'
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
@@ -59,3 +65,5 @@ python3 -B tests/release.py "$stage/$version.tar.gz" "$dest"
 cp --no-clobber "$stage/$version.tar.gz"{,.sha256} release/
 cmp "$stage/$version.tar.gz" "release/$version.tar.gz"
 cmp "$stage/$version.tar.gz.sha256" "release/$version.tar.gz.sha256"
+cp --no-clobber "$stage/$installer" "release/$version-$installer"
+cmp "$stage/$installer" "release/$version-$installer"

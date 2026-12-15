@@ -10,6 +10,14 @@
 
 Codex Web UI is a Linux client for the Codex CLI already installed on your machine. Use a desktop-inspired interface to work with Codex, review changes, and manage projects. The CLI remains the execution engine and manages native conversations under the same `CODEX_HOME`.
 
+## Screenshots
+
+Screenshots from the real Web UI using an isolated example project.
+
+![Codex conversation, project sidebar, and composer](docs/screenshots/workspace.png)
+
+![Git review panel showing the changed lines in a project file](docs/screenshots/review.png)
+
 ## What you can do
 
 - **Work with Codex:** start or resume conversations, review plans, respond to approval requests, and export conversations as Markdown.
@@ -19,11 +27,23 @@ Codex Web UI is a Linux client for the Codex CLI already installed on your machi
 
 ## Quick start
 
-**Requirements:** Linux x64, Node.js 24.12+, an authenticated Codex CLI, `flock`, and system Python 3. Git integration also requires Git, bubblewrap, and unprivileged user namespaces.
+### Install the prebuilt Linux app
 
-**Release packages.** Check [GitHub Releases](https://github.com/xqcherry/Codex-WebUI/releases) for available packages. Verify the SHA-256 checksum and extract to a new directory. If the package includes the **Codex Web UI** launcher, use it to open the workspace. The launcher needs PyGObject, GTK 3, and a default browser. Follow the bundled `START.md` for setup or the [operations guide](docs/05-operations.md) for older packages.
+**Requirements:** Linux x86_64, Node.js 24.12+, an authenticated Codex CLI, system Python 3 with PyGObject and GTK 3, `flock`, `curl`, and a default browser. Git integration also needs Git, bubblewrap, and unprivileged user namespaces.
 
-**From source.** In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1.
+Run this as the Linux user who runs Codex, without sudo:
+
+```sh
+(tmp=$(mktemp) && trap 'rm -f -- "$tmp"' EXIT && curl -fsSL https://github.com/xqcherry/Codex-WebUI/releases/latest/download/install-codex-webui.sh -o "$tmp" && bash "$tmp")
+```
+
+The installer verifies the prebuilt package and adds **Codex Web UI** to your application menu. Open it from there to start the service and pair your browser. No Git clone, pnpm, or build step is needed. Codex CLI and its existing login are reused.
+
+**Manual or offline install:** Download the `.tar.gz`, `.tar.gz.sha256`, and `install-codex-webui.sh` from the same [GitHub Release](https://github.com/xqcherry/Codex-WebUI/releases), then run `bash install-codex-webui.sh --from-dir .` in the download directory. You can also verify and unpack the archive manually and follow its `START.md`. For headless systemd setup, upgrade, or rollback, see the [operations guide](docs/05-operations.md).
+
+### Build from source (development)
+
+In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1.
 
 ```sh
 pnpm install --frozen-lockfile

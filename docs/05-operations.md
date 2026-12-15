@@ -1,6 +1,6 @@
 # 05 · 运维、升级与回滚
 
-> 本文命令用于 1.x 部署和后续维护。2.0 图形启动器和首次连接步骤见源码 deploy/START.md 或解压包根目录 START.md。
+> 图形启动优先使用 README 的预构建安装入口，详情见解压包根目录 `START.md`。本页也覆盖无桌面环境的部署和维护。
 
 [总览](../README.md) · [安全边界](03-security.md) · [发布验收](04-delivery.md)
 
@@ -8,18 +8,19 @@
 
 Linux x86_64，普通用户，Node 24.12+，Codex CLI，util-linux 的 flock、系统 Python 3（/usr/bin/python3，仅标准库，用于 Linux 对端 UID 校验）。Git 工作区需要 /usr/bin/git 和 /usr/bin/bwrap 可用，且允许非特权用户命名空间；不满足时只关闭 Git 视图。项目预览依赖 Linux /proc/self/fd。请先在同一系统用户下完成正常的 CLI 登录。
 
-源码构建使用 pnpm 12.9.1，执行 `pnpm install --frozen-lockfile`、`pnpm verify`、`pnpm release`。release 仅从包存储离线提取运行依赖。以下从 release 目录安装，先比对可信发布方提供的摘要，解包到私有且全新的版本目录，不覆盖旧版。
+从 [GitHub Releases](https://github.com/xqcherry/Codex-WebUI/releases) 下载同一版本的 Linux 压缩包和校验文件，不需要 pnpm。无桌面环境或希望手动部署时，在下载目录执行下列命令，把 `X.Y.Z` 换成所下载的版本号：
 
 ```sh
-sha256sum -c codex-webui-1.5.4-linux-x64.tar.gz.sha256
-dir=$(mktemp -d "$HOME/codex-webui.XXXXXXXX")
-tar -xzf codex-webui-1.5.4-linux-x64.tar.gz -C "$dir"
-cd "$dir/codex-webui-1.5.4-linux-x64"
-sha256sum -c --quiet SHA256SUMS
-node apps/bff/main.mts
-# 另一终端，在同一发行目录：
-node apps/bff/open.mts
+version=X.Y.Z
+name="codex-webui-$version-linux-x64"
+sha256sum -c "$name.tar.gz.sha256" &&
+  dir=$(mktemp -d "$HOME/codex-webui.XXXXXXXX") &&
+  tar -xzf "$name.tar.gz" -C "$dir" &&
+  cd "$dir/$name" &&
+  sha256sum --strict -c --quiet SHA256SUMS
 ```
+
+确认校验和解压成功后，再选择以下一条启动路径：前台运行 `node apps/bff/main.mts`，或按下节配置用户级 systemd。从解压目录运行 `node apps/bff/open.mts --link` 获取本机私有访问链接。无桌面服务器可经 SSH 本地端口转发访问（浏览器使用同一端口，例如 `ssh -N -L 127.0.0.1:43101:127.0.0.1:43101 user@host`），不需要将 Web UI 监听到公网。链接等同于访问凭据，不要转发给他人。
 
 服务与终端共用一个 Codex。按 `CODEX_BIN`（绝对路径）或 PATH 查找，systemd 生成器记录入口而不展开版本链接，推荐 `CODEX_BIN="$HOME/.local/bin/codex" node deploy/service.mjs print`。原服务若指向 nvm，按相同方式重新 install 并重启。Web UI 不复制或更新 CLI。官方独立安装使用 `codex update` 更新，重启服务后核对实际版本。
 
@@ -33,7 +34,7 @@ PORT=43102 node deploy/service.mjs print
 PORT=43102 node deploy/service.mjs install
 systemctl --user enable --now codex-webui.service
 systemctl --user status codex-webui.service
-node apps/bff/open.mts
+PORT=43102 node apps/bff/open.mts --link
 ```
 
 升级前停止接收新任务，待界面中运行数归零后执行 `systemctl --user stop codex-webui.service`。只备份 Web UI 自有的 projects.json、preferences.json（如存在）。按上述步骤解包新目录，运行新目录的 install 和 start。回滚时停服务，回到保留的旧目录重新执行 install，保持相同 PORT 与 CODEX_HOME，执行 `systemctl --user start codex-webui.service`。卸载执行 `node deploy/service.mjs uninstall`，核实已停止后仅移除该版本解包目录。不修改原生会话、账号文件、项目和偏好。
@@ -44,7 +45,7 @@ node apps/bff/open.mts
 
 - 支持 Linux 普通用户、Node.js 24、固定 pnpm 版本、已通过能力矩阵的本机 Codex CLI。Git 只作为仓库视图依赖。生产包携带前端静态资产和运行依赖，不要求运行时联网安装或下载字体。
 - 规划命令：pnpm dev（同源开发）、pnpm verify（类型、检查、单测及契约）、pnpm test:e2e（隔离浏览器测试）、pnpm build（生产构建）、pnpm start（前台生产服务）、pnpm open（配对已有实例）。
-- 发行包包括锁文件、构建摘要、启动能力说明、许可证清单、用户级 systemd 模板、安装与卸载步骤、故障排查和变更记录。不包含用户配置、历史、认证、真实截图或原始协议抓包。
+- 发行包包括锁文件、构建摘要、启动能力说明、许可证清单、用户级 systemd 模板、安装与卸载步骤、故障排查和变更记录。仅包含已经复核的隔离示例截图，不包含用户配置、历史、认证或原始协议抓包。
 - 默认使用当前用户 CODEX_HOME，未设置时取 HOME/.codex。应用启动时固定 CLI 绝对路径、根目录真实路径与端口，显式配置优先于启动环境，最后取默认值。相对路径、所有权冲突或多重实例直接报错；浏览器不能覆盖。
 
 ## 2. 数据生命周期
