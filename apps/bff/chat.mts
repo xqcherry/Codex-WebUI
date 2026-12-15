@@ -41,6 +41,7 @@ type Run = {
   usage?: any;
   model?: string;
   compacting?: boolean;
+  reviewing?: boolean;
   queued?: number;
 };
 export function chat(
@@ -218,7 +219,16 @@ export function chat(
     const run = runs.get(p?.threadId);
     if (method === "thread/queue/changed") emit("refresh", p.threadId);
     if (!run) return;
-    if (method === "turn/started") run.turnId = p.turn.id;
+    // A native inline review can announce a nested turn under the same thread.
+    // Its receipt, items and completion all use the outer review ID.
+    if (method === "turn/started" && !run.reviewing) run.turnId = p.turn.id;
+    if (
+      run.reviewing &&
+      !run.turnId &&
+      method === "item/started" &&
+      p.item?.type === "enteredReviewMode"
+    )
+      run.turnId = p.turnId;
     if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
     if (method === "turn/completed") {
       if (run.usage) {
@@ -409,6 +419,7 @@ export function chat(
     op: z.enum([
       "send",
       "compact",
+      "review",
       "enqueue",
       "dequeue",
       "continueQueue",
@@ -436,6 +447,20 @@ export function chat(
     const { generation, planMode } = native.state();
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
+    const reviewing = a.op === "review";
+    if (
+      reviewing &&
+      (!native.state().review ||
+        a.threadId ||
+        a.retry ||
+        a.files ||
+        a.skill ||
+        a.mode ||
+        a.model ||
+        a.effort)
+    )
+      throw new Problem("请使用支持审查的 CLI 在独立会话启动");
+
     if (compacting && !native.state().compact)
       throw new Problem("当前 CLI 不支持上下文压缩");
     if (
@@ -499,6 +524,7 @@ export function chat(
       if (
         !run?.turnId ||
         run.compacting ||
+        run.reviewing ||
         run.turnId !== a.turnId ||
         runs.get(run.threadId) !== run ||
         !a.text
@@ -519,6 +545,8 @@ export function chat(
       return { threadId: run.threadId };
     }
     if (a.op === "interrupt" || a.op === "steer") {
+      if (run?.reviewing && a.op === "steer")
+        throw new Problem("请等待审查完成");
       if (run?.compacting && a.op === "steer")
         throw new Problem("压缩中不能追加指导");
       if (!run || run.turnId !== a.turnId) throw new Problem("轮次已改变");
@@ -599,7 +627,13 @@ export function chat(
         remaining = entries.length - 1;
       } else if (entries.length) throw new Problem("请先继续或移除排队消息");
     }
-    if (!continuing && !compacting && a.op !== "send" && a.op !== "fork") {
+    if (
+      !reviewing &&
+      !continuing &&
+      !compacting &&
+      a.op !== "send" &&
+      a.op !== "fork"
+    ) {
       if (!t) throw new Problem("缺少线程");
       if (a.op === "rename") {
         if (!a.text) throw new Problem("请输入标题");
@@ -608,7 +642,9 @@ export function chat(
       emit("refresh", t.id);
       return {};
     }
-    if (continuing || compacting || a.op === "fork" ? !t : !a.text)
+    if (
+      continuing || compacting || a.op === "fork" ? !t : !reviewing && !a.text
+    )
       throw new Problem("缺少线程或内容");
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
@@ -655,7 +691,7 @@ export function chat(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
           approvalsReviewer: "user",
-          ...(a.readOnly ? { sandbox: "read-only" } : {}),
+          ...(a.readOnly || reviewing ? { sandbox: "read-only" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
           ...(fork || !t ? NATIVE_CREATION : {}),
@@ -685,7 +721,7 @@ export function chat(
         throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
       }
 
-      if (a.readOnly && state.sandbox.type !== "readOnly") {
+      if ((a.readOnly || reviewing) && state.sandbox.type !== "readOnly") {
         void release(threadId);
         throw new Problem("CLI 未确认只读沙箱，已停止发送");
       }
@@ -727,11 +763,14 @@ export function chat(
       turnId: "",
       items: [],
       compacting,
+      reviewing,
       queued: remaining,
       mode,
       effort,
       model,
-      title: t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
+      title: reviewing
+        ? "代码审查"
+        : t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox,
       policy,
     };
@@ -752,6 +791,20 @@ export function chat(
     }
     runs.set(threadId, next);
     try {
+      if (reviewing) {
+        const result = await call("review/start", {
+          threadId,
+          delivery: "inline",
+          target: a.text
+            ? { type: "custom", instructions: a.text }
+            : { type: "uncommittedChanges" },
+        });
+        if (result.reviewThreadId !== threadId || !result.turn?.id)
+          throw new Problem("原生审查回执异常，请核对任务");
+        next.turnId = result.turn.id;
+        if (runs.get(threadId) === next) emit("run", next);
+        return { threadId };
+      }
       if (compacting) {
         // This RPC returns {}, not a turn. The native started event binds its ID.
         await call("thread/compact/start", { threadId });
@@ -790,7 +843,7 @@ export function chat(
         e instanceof NativeRejection &&
         generation === native.state().generation
       ) {
-        if (t || bind) {
+        if (t || bind || reviewing) {
           void release(threadId);
           return { threadId, rejected: true, failure: e.message };
         } else {
