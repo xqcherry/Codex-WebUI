@@ -25,7 +25,9 @@ cp deploy/{service.mjs,codex-webui.service.in,desktop.py} "$dest/deploy/"
 ln -s deploy/desktop.py "$dest/Codex Web UI"
 cp deploy/START.md "$dest/START.md"
 # Publish only reviewed docs, not internal handoff paths or temporary unit names.
-cp docs/{01-product,02-architecture,03-security,04-delivery,05-operations,06-progress,08-candidate}.md "$dest/docs/"
+cp docs/{00-roadmap,01-product,02-architecture,03-security,04-delivery,05-operations,06-progress,08-candidate,09-desktop-parity,10-cli-capabilities}.md "$dest/docs/"
+mkdir -p "$dest/docs/stages"
+cp docs/stages/S{01..11}.md "$dest/docs/stages/"
 pnpm licenses list --json > "$stage/licenses.json"
 node --input-type=module - "$stage/licenses.json" "$dest" <<'JS'
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
