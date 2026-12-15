@@ -2224,3 +2224,41 @@ form details { margin-bottom: 14px; font-size: var(--nav-size); }
 .panel-state button {
   justify-self: center;
 }
+
+.welcome .empty h1 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.24em;
+  max-width: 100%;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.welcome .empty h1 span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.welcome .project-context {
+  margin: 0 6px;
+  border-radius: 0 0 14px 14px;
+  padding: 0 4px 2px;
+  background: var(--side);
+}
+.welcome .project-context button {
+  max-width: 100%;
+  color: var(--muted);
+}
+@media (min-width: 760px) {
+  .editor .model-control {
+    margin-left: auto;
+  }
+  .editor footer .round {
+    margin-left: 4px;
+  }
+  .welcome .editor {
+    border-radius: 18px;
+  }
+  .welcome textarea {
+    min-height: 48px;
+  }
+}

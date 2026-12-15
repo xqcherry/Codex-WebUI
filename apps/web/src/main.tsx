@@ -1841,25 +1841,19 @@ export default function App({
           <div className="column">
             {!id ? (
               <div className="empty">
-                <h1>今天想做什么？</h1>
-                <button
-                  aria-haspopup="dialog"
-                  title={cwd || undefined}
-                  onClick={() =>
-                    cwd && !registered
-                      ? project(cwd)
-                      : paths.length
-                        ? M("选择项目")
-                        : add()
-                  }
-                >
-                  <Folder />
-                  <span>
-                    {cwd && !registered ? "确认项目 · " : ""}
-                    {projectNames.get(cwd) || base(cwd) || "选择项目"}
-                  </span>
-                  <ChevronDown />
-                </button>
+                <h1>
+                  {registered ? (
+                    <>
+                      在{" "}
+                      <span title={cwd}>
+                        {projectNames.get(cwd) || base(cwd)}
+                      </span>{" "}
+                      中开始新任务
+                    </>
+                  ) : (
+                    "今天想做什么？"
+                  )}
+                </h1>
               </div>
             ) : (
               <>
@@ -2243,23 +2237,26 @@ export default function App({
                   </button>
                 </footer>
               </div>
-              {id && (
-                <footer>
-                  <button
-                    title={cwd}
-                    aria-haspopup="dialog"
-                    onClick={() => (registered ? M("设置") : project(cwd))}
-                  >
-                    <Folder />
-                    <span>
-                      {!registered && cwd ? "确认项目 · " : ""}
-                      {projectNames.get(cwd) || base(cwd) || "选择项目"}
-                    </span>
-                    <ChevronDown />
-                  </button>
-                  <Usage usage={run?.usage ?? history.usage} />
-                </footer>
-              )}
+              <footer className={id ? undefined : "project-context"}>
+                <button
+                  title={cwd || undefined}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    if (cwd && !registered) return project(cwd);
+                    if (id) M("设置");
+                    else if (paths.length) M("选择项目");
+                    else add();
+                  }}
+                >
+                  <Folder />
+                  <span>
+                    {!registered && cwd ? "确认项目 · " : ""}
+                    {projectNames.get(cwd) || base(cwd) || "选择项目"}
+                  </span>
+                  <ChevronDown />
+                </button>
+                {id && <Usage usage={run?.usage ?? history.usage} />}
+              </footer>
             </>
           )}
         </div>

@@ -1,0 +1,49 @@
+// Full window rectangles estimated from the official app changelog imagery.
+// Capture only isolated local pages, never real accounts or project history.
+import { localBrowser } from "./local-browser.mjs";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+
+await localBrowser(async ({ page, l }) => {
+  const capture = async (name) => {
+    if (process.env.BASELINE_DIR)
+      await page.screenshot({
+        path: join(process.env.BASELINE_DIR, name + ".png"),
+      });
+  };
+  await page.setViewportSize({ width: 1332, height: 880 });
+  await page.getByRole("heading", { name: /project.*开始新任务/ }).waitFor();
+  const editor = l(".editor");
+  const folder = l(".project-context button");
+  await folder.waitFor();
+  await page.getByText("登录 Codex · 历史仍可查看").waitFor();
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.evaluate(() => document.fonts.ready);
+    const frame = await editor.boundingBox();
+    const project = await folder.boundingBox();
+    const side = await l('aside[data-panel="left"]').boundingBox();
+    assert.equal(side.width, 264);
+    assert(Math.abs(frame.x + frame.width / 2 - (1332 + side.width) / 2) < 2);
+    assert(project.y >= frame.y + frame.height - 1);
+    assert(Math.abs(frame.y + frame.height / 2 - 440) < 90);
+    console.log(colorScheme, JSON.stringify({ frame, project }));
+    await capture("new-chat-" + colorScheme);
+  }
+  await folder.click();
+  await page.getByRole("dialog", { name: "选择项目" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /设置/ }).click();
+  await page.getByRole("button", { name: "外观与通知", exact: true }).click();
+  await capture("settings");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await folder.waitFor();
+  assert(
+    await folder.evaluate(
+      (el) => el.getBoundingClientRect().bottom <= innerHeight,
+    ),
+  );
+  assert(await l("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await capture("compact-project");
+});
