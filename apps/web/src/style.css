@@ -2174,3 +2174,19 @@ dialog [id^="settings-"] {
   inset-inline-end: 0;
   pointer-events: none;
 }
+
+.project-filter {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+}
+.project-filter input {
+  min-width: 0;
+  flex: 1;
+  font-size: var(--nav-size);
+}
+.project-filter button {
+  padding: 3px 7px;
+  font-size: 18px;
+}

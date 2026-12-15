@@ -1022,6 +1022,29 @@ export default function App({
     [projects, list],
   );
 
+  const [pathQuery, filterPaths] = useState("");
+  const [pathPage, goToPage] = useState(0);
+  const pageSize = 50;
+  const query = paths.length > pageSize ? pathQuery.trim().toLowerCase() : "";
+  const matched = useMemo(
+    () =>
+      query
+        ? paths.filter((path) => path.toLowerCase().includes(query))
+        : paths,
+    [paths, query],
+  );
+  const lastPage = Math.max(0, Math.ceil(matched.length / pageSize) - 1);
+  const currentPage = Math.min(lastPage, pathPage);
+  const pinned = useMemo(
+    () => new Set(projects.filter((p) => p.pinned).map((p) => p.cwd)),
+    [projects],
+  );
+  const expanded = useMemo(() => new Set(expandedPaths), [expandedPaths]);
+  useEffect(() => {
+    goToPage(0);
+    filterPaths("");
+  }, [archive]);
+
   const [pendingQueue, setQueue] = useState<{
     threadId: string;
     entries: { id: string; preview: string }[];
@@ -1524,53 +1547,88 @@ export default function App({
               <FolderPlus />
             </button>
           </div>
-          <nav>
+          {paths.length > pageSize && (
+            <div className="project-filter">
+              <input
+                type="search"
+                aria-label="筛选项目路径"
+                placeholder="筛选项目路径"
+                value={pathQuery}
+                onChange={(e) => {
+                  filterPaths(e.target.value);
+                  goToPage(0);
+                }}
+              />
+              {lastPage > 0 && (
+                <>
+                  <button
+                    title="上一页项目"
+                    disabled={!currentPage}
+                    onClick={() => goToPage(currentPage - 1)}
+                  >
+                    ‹
+                  </button>
+                  <small>
+                    {currentPage + 1}/{lastPage + 1}
+                  </small>
+                  <button
+                    title="下一页项目"
+                    disabled={currentPage === lastPage}
+                    onClick={() => goToPage(currentPage + 1)}
+                  >
+                    ›
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          <nav key={currentPage + ":" + query}>
+            {!matched.length && query && (
+              <small role="status">没有匹配的项目</small>
+            )}
             {list.some((t) => stars.includes(t.id)) && (
               <section className="favorites">
                 <small>收藏 · 本次连接</small>
                 {list.filter((t) => stars.includes(t.id)).map(row)}
               </section>
             )}
-            {paths.map((path) => (
-              <section key={path}>
-                <div className="folder">
-                  <button
-                    title={path}
-                    aria-expanded={expandedPaths.includes(path)}
-                    onClick={() =>
-                      setExpandedPaths((old) =>
-                        old.includes(path)
-                          ? old.filter((v) => v !== path)
-                          : [...old, path],
-                      )
-                    }
-                  >
-                    <ChevronRight className="disclosure" aria-hidden="true" />
-                    {projects.find((p) => p.cwd === path)?.pinned ? (
-                      <Pin />
-                    ) : (
-                      <Folder />
-                    )}
-                    <span>
-                      {hasDraft("draft:" + path) && (
-                        <b className="draft">草稿</b>
-                      )}
-                      {projectNames.get(path)}
-                    </span>
-                    {!expandedPaths.includes(path) &&
-                      projectActivity.has(path) && (
+            {matched
+              .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+              .map((path) => (
+                <section key={path}>
+                  <div className="folder">
+                    <button
+                      title={path}
+                      aria-expanded={expanded.has(path)}
+                      onClick={() =>
+                        setExpandedPaths((old) =>
+                          old.includes(path)
+                            ? old.filter((v) => v !== path)
+                            : [...old, path],
+                        )
+                      }
+                    >
+                      <ChevronRight className="disclosure" aria-hidden="true" />
+                      {pinned.has(path) ? <Pin /> : <Folder />}
+                      <span>
+                        {hasDraft("draft:" + path) && (
+                          <b className="draft">草稿</b>
+                        )}
+                        {projectNames.get(path)}
+                      </span>
+                      {!expanded.has(path) && projectActivity.has(path) && (
                         <small className="project-activity">
                           {projectActivity.get(path)}
                         </small>
                       )}
-                  </button>
-                  <button title="新建项目对话" onClick={() => select(path)}>
-                    <SquarePen />
-                  </button>
-                </div>
-                {expandedPaths.includes(path) && groups.get(path)?.map(row)}
-              </section>
-            ))}
+                    </button>
+                    <button title="新建项目对话" onClick={() => select(path)}>
+                      <SquarePen />
+                    </button>
+                  </div>
+                  {expanded.has(path) && groups.get(path)?.map(row)}
+                </section>
+              ))}
             {cursor && <button onClick={() => more(cursor)}>加载更多</button>}
           </nav>
           <button onClick={() => A(!archive)}>
