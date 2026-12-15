@@ -38,7 +38,7 @@ import {
   type MenuTarget,
   type Command,
 } from "./workspace";
-import { validate, prepend, refreshHistory } from "./history";
+import { RecentHistory, validate, prepend, refreshHistory } from "./history";
 import { Timeline, captureAnchor, type Anchor, type Reading } from "./timeline";
 import { AddProject, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
@@ -305,6 +305,8 @@ export default function App({
   const anchor = useRef<Anchor | undefined>(undefined);
   const pending = useRef<AbortController | undefined>(undefined);
   const [paging, setPaging] = useState(false);
+  const [recentHistory] = useState(() => new RecentHistory());
+  const [previewPage, preview] = useState<ReturnType<RecentHistory["read"]>>();
   const latest = useRef(history);
   useLayoutEffect(() => {
     latest.current = history;
@@ -401,6 +403,13 @@ export default function App({
     count(0);
     D(path);
     I(threadId);
+    preview(
+      connected && !runs[threadId] && !occupied.includes(threadId)
+        ? recentHistory.read(
+            list.find((t) => t.id === threadId && t.cwd === path),
+          )
+        : undefined,
+    );
     H({});
     markFailed(false);
     M("");
@@ -539,6 +548,21 @@ export default function App({
     window.addEventListener("focus", reload);
     let generation = 0;
     const stop = listen((type, p) => {
+      if (
+        [
+          "offline",
+          "sync",
+          "caughtUp",
+          "refresh",
+          "state",
+          "projects",
+        ].includes(type)
+      ) {
+        recentHistory.entries.clear();
+        preview(undefined);
+      }
+      if (type === "run" || type === "done")
+        recentHistory.entries.delete(p.threadId);
       if (type === "favorites") setStars(p);
       if (type === "inbox") setFinished(p);
       if (type === "automations") {
@@ -638,12 +662,18 @@ export default function App({
       .then((p) => {
         if (signal.aborted) return;
         const next = refreshHistory(latest.current, validate(p, id));
+        preview(undefined);
+        if (!run) recentHistory.remember(p.thread, p.turns, !!p.nextCursor);
         if (!follow.current) anchor.current = captureAnchor(scroll.current);
         latest.current = next;
         H(next);
         markFailed(false);
       })
       .catch((e) => {
+        if (!signal.aborted) {
+          preview(undefined);
+          recentHistory.entries.delete(id);
+        }
         if (!signal.aborted && !run) {
           markFailed(true);
           fail(e);
@@ -1718,7 +1748,12 @@ export default function App({
             ) : (
               <>
                 {!history.turns && !run && connected && !historyFailed && (
-                  <small role="status">正在读取对话…</small>
+                  <small
+                    role="status"
+                    className={previewPage ? "preview-status" : undefined}
+                  >
+                    {previewPage ? "正在核对最近的对话…" : "正在读取对话…"}
+                  </small>
                 )}
                 {!history.turns && !run && connected && historyFailed && (
                   <button
@@ -1731,9 +1766,9 @@ export default function App({
                     重新读取对话
                   </button>
                 )}
-                {history.nextCursor && (
+                {(history.nextCursor || previewPage?.earlier) && (
                   <button
-                    disabled={paging || !connected}
+                    disabled={paging || !connected || !history.nextCursor}
                     aria-busy={paging}
                     onClick={earlier}
                   >
@@ -1742,7 +1777,12 @@ export default function App({
                 )}
                 <Timeline
                   key={id}
-                  turns={history.turns}
+                  turns={
+                    history.turns ??
+                    (connected && !run && !historyFailed
+                      ? previewPage?.turns
+                      : undefined)
+                  }
                   active={run?.turnId}
                   scroll={scroll}
                   follow={follow}

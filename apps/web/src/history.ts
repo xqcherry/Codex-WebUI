@@ -68,3 +68,48 @@ export function refreshHistory(current: Page, page: Page) {
     turns: [...keep, ...page.turns],
   };
 }
+
+// Only for painting while /history revalidates. Never use a preview for
+// commands, pagination, occupancy, or determining whether a turn is active.
+type Version = {
+  id: string;
+  cwd: string;
+  updatedAt: string;
+  archived: boolean;
+};
+export class RecentHistory {
+  entries = new Map<
+    string,
+    { version: Version; turns: Turn[]; earlier: boolean; until: number }
+  >();
+  remember(version: Version, turns: Turn[], earlier: boolean) {
+    this.entries.delete(version.id);
+    if (
+      !version.updatedAt ||
+      version.archived ||
+      !turns.length ||
+      turns.some((t) => t.status === "inProgress") ||
+      JSON.stringify(turns).length > 1_500_000
+    )
+      return;
+    this.entries.set(version.id, {
+      version,
+      earlier,
+      turns,
+      until: performance.now() + 30_000,
+    });
+    if (this.entries.size > 4)
+      this.entries.delete(this.entries.keys().next().value!);
+  }
+  read(thread?: Version) {
+    if (!thread || thread.archived) return;
+    const row = this.entries.get(thread.id);
+    if (
+      row &&
+      row.until > performance.now() &&
+      row.version.cwd === thread.cwd &&
+      row.version.updatedAt === thread.updatedAt
+    )
+      return row;
+  }
+}

@@ -2165,3 +2165,12 @@ dialog [id^="settings-"] {
   max-height: 38vh;
   overflow: auto;
 }
+
+.scroll > .column {
+  position: relative;
+}
+.preview-status {
+  position: absolute;
+  inset-inline-end: 0;
+  pointer-events: none;
+}
