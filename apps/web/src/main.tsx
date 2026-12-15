@@ -1,3 +1,4 @@
+import { Instructions, useInstructions } from "./instructions";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
@@ -796,6 +797,7 @@ function App({
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
   const workspace = useFileTabs(cwd);
+  const instructions = useInstructions();
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (menu || e.isComposing) return;
@@ -816,6 +818,7 @@ function App({
     }
     function unload(e: BeforeUnloadEvent) {
       if (
+        instructions.dirty ||
         workspace.dirty ||
         Object.keys(submissions).length > 0 ||
         Object.values(drafts).some(Boolean) ||
@@ -834,6 +837,7 @@ function App({
   }, [
     modal,
     registered,
+    instructions.dirty,
     workspace.dirty,
     right,
     cwd,
@@ -2139,6 +2143,7 @@ function App({
             threads={list.map((t) => ({ ...t, title: label(t) }))}
             register={project}
             unsaved={(path) =>
+              instructions.dirtyAt(path) ||
               workspace.dirtyAt(path) ||
               hasDraft("draft:" + path) ||
               list.some((t) => t.cwd === path && hasDraft(t.id))
@@ -2213,6 +2218,14 @@ function App({
               保存标题
             </button>
           </form>
+        )}
+        {modal === "项目与全局指令" && (
+          <Instructions
+            key={cwd}
+            store={instructions}
+            cwd={registered ? cwd : undefined}
+            back={() => M("设置")}
+          />
         )}
         {modal === "MCP 服务配置" && (
           <McpSettings
@@ -2445,6 +2458,9 @@ function App({
               管理本地技能{!registered && <small>请先添加项目</small>}
             </button>
             <button onClick={() => M("MCP 服务配置")}>MCP 服务配置</button>
+            <button onClick={() => M("项目与全局指令")}>
+              AGENTS.md 指令{instructions.dirty && <small>草稿</small>}
+            </button>
             <strong id="settings-1" tabIndex={-1}>
               外观与通知
             </strong>

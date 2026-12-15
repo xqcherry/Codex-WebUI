@@ -2125,3 +2125,13 @@ dialog [id^="settings-"] {
   min-width: 0;
   width: 100%;
 }
+.defaultsPanel textarea {
+  min-width: 0;
+  resize: vertical;
+  font: 14px/1.55 monospace;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}

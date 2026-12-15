@@ -145,7 +145,7 @@ export function PathActions({
 type Draft = { version: string; base: string; text: string };
 type DocumentTab = { path: string; draft?: Draft };
 type FileWorkspace = ReturnType<typeof useFileTabs>;
-function Compare({ text, disk }: { text: string; disk: string }) {
+export function Compare({ text, disk }: { text: string; disk: string }) {
   const patch = useMemo(
     () =>
       createTwoFilesPatch("磁盘", "编辑中", disk, text, undefined, undefined, {
@@ -159,6 +159,8 @@ function Compare({ text, disk }: { text: string; disk: string }) {
     <details open>
       <summary>差异较大 · 磁盘内容</summary>
       <pre>{disk}</pre>
+      <strong>编辑中</strong>
+      <pre>{text}</pre>
     </details>
   );
 }
