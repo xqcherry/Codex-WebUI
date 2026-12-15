@@ -88,7 +88,10 @@ function Gate() {
     post("session", data)
       .then(() => post("status"))
       .then(set)
-      .catch((e) => fail(e.message));
+      .catch((e) => {
+        set(false);
+        fail(e.message);
+      });
   }
   useEffect(() => {
     function reset() {
@@ -98,8 +101,10 @@ function Gate() {
     addEventListener("webui-lock", reset);
     const factor = sessionStorage.getItem("factor");
     if (factor) login({ factor });
+    else set(false);
     return () => removeEventListener("webui-lock", reset);
   }, []);
+  if (ready === null) return <div role="status">正在恢复连接…</div>;
   if (ready?.startupFault)
     return (
       <div className="gate">
@@ -117,6 +122,8 @@ function Gate() {
   ) : (
     <div className="gate">
       <form
+        autoComplete="off"
+        data-bwignore="true"
         onSubmit={(e) => {
           e.preventDefault();
           login({
@@ -133,12 +140,17 @@ function Gate() {
         </p>
         <input
           autoFocus
-          type="password"
+          type="text"
+          autoCapitalize="none"
+          spellCheck={false}
           name="code"
           required
           aria-label="一次性配对码"
           placeholder="配对码"
-          autoComplete="off"
+          autoComplete="one-time-code"
+          data-bwignore="true"
+          data-1p-ignore="true"
+          data-lpignore="true"
         />
         <small role="alert">{error}</small>
         <button className="solid">连接</button>
@@ -1494,6 +1506,10 @@ function App({
                     }
                   }}
                   aria-label="消息"
+                  autoComplete="off"
+                  data-bwignore="true"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
                   rows={2}
                   value={text}
                   placeholder={
