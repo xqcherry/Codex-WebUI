@@ -71,6 +71,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       });
       break;
     case "thread/loaded/list":
+    case "thread/queue/list":
     case "model/list":
       ok({ data: [], nextCursor: null });
       break;

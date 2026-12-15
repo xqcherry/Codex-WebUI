@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-const soakSeconds = 3600;
+const soakSeconds = 7200;
 const seconds = Number(process.argv[2] ?? 30);
 const soak = seconds >= soakSeconds;
 assert(Number.isSafeInteger(seconds) && seconds >= 15);
@@ -82,6 +82,7 @@ try {
     await page.locator("form input").fill(line.split("：")[1]);
     const at = Date.now();
     await page.locator("form button").click();
+    await page.locator(".folder button[aria-expanded=false]").first().click();
     await page.locator("nav .thread").first().waitFor();
     const coldMs = Date.now() - at;
     assert.ok(coldMs < 5000);
@@ -100,7 +101,7 @@ try {
   for (let i = 0; i < 30; i++) {
     const begin = Date.now();
     const response = page.waitForResponse((r) => r.url().endsWith("/list"));
-    await page.getByTitle("刷新").click();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     assert.equal((await response).status(), 200);
     await paint();
     list.push(Date.now() - begin);
@@ -205,7 +206,7 @@ try {
     });
   });
   // Let all three tabs render two full synthetic message cycles before the
-  // steady-state baseline. Warm-up time is not part of the measured hour.
+  // steady-state baseline. Warm-up time is not part of the measured interval.
   if (soak) {
     console.log("warm-up: 30s; measured run: " + seconds + "s");
     await wait(30000);
@@ -280,7 +281,7 @@ try {
     await p.locator(".execution").waitFor({ state: "hidden" });
   }
   console.log(
-    soak ? seconds + "s soak passed" : "short run passed; not a 1h soak",
+    soak ? seconds + "s soak passed" : "short run passed; not a 2h soak",
   );
 } finally {
   await browser?.close();

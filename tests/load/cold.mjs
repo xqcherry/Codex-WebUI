@@ -70,10 +70,14 @@ async function measure(root) {
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(10000);
+    const navigation = performance.now();
     await page.goto(origin);
+    await page.locator("form input").waitFor();
+    const loginMs = Math.round(performance.now() - navigation);
     await page.locator("form input").fill(code.split("：")[1]);
     const paired = performance.now();
     await page.locator("form button").click();
+    await page.locator(".folder button[aria-expanded=false]").first().click();
     await page
       .locator("nav .thread")
       .first()
@@ -88,7 +92,7 @@ async function measure(root) {
     const visibleMs = Math.round(performance.now() - paired);
     assert.equal(await page.getByRole("alert").count(), 0);
     assert.deepEqual(errors, []);
-    return { startupMs, visibleMs };
+    return { startupMs, loginMs, visibleMs };
   } finally {
     await context.close();
     child.kill("SIGTERM");
@@ -114,6 +118,7 @@ try {
     JSON.stringify({
       rounds: results.length,
       startupP95: p95("startupMs"),
+      loginP95: p95("loginMs"),
       pairedToVisibleP95: p95("visibleMs"),
     }),
   );
