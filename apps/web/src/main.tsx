@@ -946,15 +946,33 @@ function App({
     }
     return map;
   }, [list, stars]);
-  const paths = [
-    ...new Set([
-      ...projects.filter((p) => p.pinned).map((p) => p.cwd),
-      ...list.map((t) => t.cwd),
-      ...projects.map((p) => p.cwd),
-    ]),
-  ] as string[];
+  const paths = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...projects.filter((p) => p.pinned).map((p) => p.cwd),
+          ...list.map((t) => t.cwd),
+          ...projects.map((p) => p.cwd),
+        ]),
+      ] as string[],
+    [projects, list],
+  );
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
+  const projectNames = useMemo(() => {
+    const byName = new Map<string, number>();
+    for (const path of paths) {
+      const name = base(path) || path;
+      byName.set(name, (byName.get(name) ?? 0) + 1);
+    }
+    return new Map(
+      paths.map((path) => {
+        const name = base(path) || path;
+        const parent = path.split("/").at(-2) || "/";
+        return [path, byName.get(name)! > 1 ? name + " · " + parent : name];
+      }),
+    );
+  }, [paths]);
   const defaults = useModelDefaults(
     registered ? cwd : "",
     status.generation,
@@ -1052,6 +1070,7 @@ function App({
     <button
       className={"thread " + (id === t.id ? "active" : "")}
       key={t.id}
+      title={label(t)}
       aria-current={id === t.id ? "page" : undefined}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -1177,7 +1196,7 @@ function App({
             <Search />
             搜索对话<small>Ctrl K</small>
           </button>
-          <div className="bar">
+          <div className="bar project-heading">
             <small>{archive ? "已归档" : "项目"}</small>
             <button title="添加项目" onClick={add}>
               <FolderPlus />
@@ -1214,10 +1233,7 @@ function App({
                       {hasDraft("draft:" + path) && (
                         <b className="draft">草稿</b>
                       )}
-                      {base(path)}
-                      {paths.some((p) => p !== path && base(p) === base(path))
-                        ? " · " + path.split("/").at(-2)
-                        : ""}
+                      {projectNames.get(path)}
                     </span>
                     {!expandedPaths.includes(path) &&
                       projectActivity.has(path) && (
@@ -1280,10 +1296,12 @@ function App({
           )}
           {cwd && (
             <span className="crumb" title={cwd}>
-              {base(cwd)}　/
+              <Folder />
+              <span>{projectNames.get(cwd) || base(cwd)}</span>
+              <ChevronRight />
             </span>
           )}
-          <strong>{title}</strong>
+          <strong title={title}>{title}</strong>
           {id && (
             <button
               title="对话操作"
@@ -1365,6 +1383,8 @@ function App({
               <div className="empty">
                 <h1>今天想做什么？</h1>
                 <button
+                  aria-haspopup="dialog"
+                  title={cwd || undefined}
                   onClick={() =>
                     cwd && !registered
                       ? project(cwd)
@@ -1373,8 +1393,11 @@ function App({
                         : add()
                   }
                 >
-                  {cwd && !registered ? "确认项目 · " : ""}
-                  {base(cwd) || "选择项目"}
+                  <Folder />
+                  <span>
+                    {cwd && !registered ? "确认项目 · " : ""}
+                    {projectNames.get(cwd) || base(cwd) || "选择项目"}
+                  </span>
                   <ChevronDown />
                 </button>
               </div>
@@ -1603,7 +1626,7 @@ function App({
                   rows={2}
                   value={text}
                   placeholder={
-                    run ? "追加指导…" : "向 Codex 提问，或描述一项任务"
+                    run ? "追加指导…" : "向 Codex 提问，输入 / 查看命令"
                   }
                   onChange={(e) => {
                     slash.reset();
@@ -1660,19 +1683,23 @@ function App({
                   </button>
                 </footer>
               </div>
-              <footer>
-                <button
-                  onClick={() =>
-                    id ? (registered ? M("设置") : project(cwd)) : M("选择项目")
-                  }
-                >
-                  <Folder />
-                  {!registered && cwd ? "确认项目 · " : ""}
-                  {base(cwd) || "选择项目"}
-                  <ChevronDown />
-                </button>
-                <Usage usage={run?.usage ?? history.usage} />
-              </footer>
+              {id && (
+                <footer>
+                  <button
+                    title={cwd}
+                    aria-haspopup="dialog"
+                    onClick={() => (registered ? M("设置") : project(cwd))}
+                  >
+                    <Folder />
+                    <span>
+                      {!registered && cwd ? "确认项目 · " : ""}
+                      {projectNames.get(cwd) || base(cwd) || "选择项目"}
+                    </span>
+                    <ChevronDown />
+                  </button>
+                  <Usage usage={run?.usage ?? history.usage} />
+                </footer>
+              )}
             </>
           )}
         </div>

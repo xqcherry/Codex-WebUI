@@ -64,7 +64,7 @@ export function ModelControl({
       onClick={open}
     >
       <span>{name}</span>
-      <small>{level}</small>
+      {(selected || match || effort) && <small>{level}</small>}
       <ChevronDown />
     </button>
   );

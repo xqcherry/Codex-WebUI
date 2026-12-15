@@ -177,8 +177,10 @@ header {
   min-height: 54px;
   padding: 0 6px;
 }
-aside > .bar:nth-child(5) {
-  margin-top: 12px;
+.project-heading {
+  min-height: 38px;
+  margin-top: 16px;
+  padding-inline: 9px 0;
 }
 nav,
 .scroll {
@@ -187,7 +189,7 @@ nav,
   min-height: 0;
 }
 nav section {
-  margin-bottom: 10px;
+  margin-bottom: 3px;
 }
 .folder .disclosure {
   width: 13px;
@@ -243,8 +245,8 @@ header strong {
 .empty {
   display: grid;
   justify-items: center;
-  padding-top: clamp(36px, 25vh, 340px);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
 }
 h1 {
   font-size: 26px;
@@ -253,7 +255,9 @@ h1 {
   letter-spacing: -0.6px;
 }
 .empty button {
-  font-size: 18px;
+  max-width: 100%;
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
   color: var(--muted);
 }
 .compose {
@@ -417,8 +421,18 @@ aside {
   z-index: 4;
 }
 .crumb {
-  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   max-width: 32%;
+  color: var(--muted);
+  font-size: var(--nav-size);
+}
+.crumb svg {
+  width: 14px;
+}
+.crumb span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -427,22 +441,15 @@ aside {
   flex: 0 1 auto;
   margin-top: auto;
 }
-.welcome .empty {
-  padding: 0;
-  gap: 2px;
-}
 .welcome .scroll .column {
   padding: 16px 0;
 }
 .welcome .compose {
   margin-bottom: auto;
-  padding-bottom: 8vh;
+  padding-bottom: clamp(12px, 10dvh, 100px);
 }
 .welcome .column {
   max-width: 740px;
-}
-.welcome .compose > footer button {
-  visibility: hidden;
 }
 .welcome .editor {
   border-radius: 24px;
@@ -475,7 +482,7 @@ h1 {
     display: none;
   }
   .welcome .compose {
-    padding-bottom: 0;
+    padding-bottom: 6dvh;
   }
 }
 .chips {
@@ -1534,9 +1541,6 @@ textarea {
 [data-short] .layout .welcome .compose {
   padding-bottom: 0;
 }
-[data-short] .welcome .compose > footer {
-  display: none;
-}
 [data-short] .layout .scroll .column {
   padding-block: 8px;
 }
@@ -1614,6 +1618,9 @@ textarea {
   display: block;
   line-height: 1.6;
   color: var(--muted);
+}
+.compose > footer > button {
+  max-width: 60%;
 }
 .compose > footer {
   align-items: start;
