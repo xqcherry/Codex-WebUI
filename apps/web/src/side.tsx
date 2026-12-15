@@ -18,10 +18,15 @@ type SideTurn = {
   answer: string;
   status: "starting" | "running" | "completed" | "interrupted" | "failed";
 };
-type Snapshot = { turns: SideTurn[]; busy: boolean; canStop: boolean };
+type Snapshot = {
+  turns: SideTurn[];
+  busy: boolean;
+  canStop: boolean;
+  cursor?: string | null;
+};
 const empty: Snapshot = { turns: [], busy: false, canStop: false };
 
-export function SidePanel({
+function SidePanel({
   parentId,
   cwd,
   model,
@@ -29,6 +34,8 @@ export function SidePanel({
   draft,
   update,
   close,
+  savedId,
+  deleted,
 }: {
   parentId: string;
   cwd: string;
@@ -37,6 +44,8 @@ export function SidePanel({
   draft: SideDraft;
   update: (change: (draft: SideDraft) => SideDraft) => void;
   close: () => void;
+  savedId?: string;
+  deleted?: () => void;
 }) {
   const { t: tr } = useLocale();
   const [state, show] = useState(empty);
@@ -44,11 +53,16 @@ export function SidePanel({
   const [pending, waiting] = useState(false);
   const [error, fail] = useState("");
   const [confirm, ask] = useState(false);
+  const [older, loadOlder] = useState<SideTurn[]>([]);
+  const [olderCursor, setOlderCursor] = useState<string | null>();
+  const [paging, setPaging] = useState(false);
   const [revision, refresh] = useState(0);
   const working = useRef(false);
   const version = useRef(0);
-  function accept(next: Snapshot) {
-    show(next);
+  function accept(next: Snapshot, statusOnly = false) {
+    show((old) =>
+      statusOnly ? { ...old, busy: next.busy, canStop: next.canStop } : next,
+    );
     update((old) =>
       old.key && next.turns.some((turn) => turn.key === old.key)
         ? emptySideDraft
@@ -66,7 +80,7 @@ export function SidePanel({
       try {
         const next: Snapshot = await post(
           "side",
-          { op: "read", parentId, cwd },
+          { op: "read", parentId, cwd, savedId },
           controller.signal,
         );
         if (controller.signal.aborted || current !== version.current) return;
@@ -89,7 +103,7 @@ export function SidePanel({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [parentId, cwd, revision]);
+  }, [parentId, cwd, savedId, revision]);
 
   async function send(value = draft) {
     if (working.current || !loaded || state.busy || !value.text.trim()) return;
@@ -105,13 +119,14 @@ export function SidePanel({
         op: "send",
         parentId,
         cwd,
-        model,
-        effort,
+        model: savedId ? undefined : model,
+        effort: savedId ? undefined : effort,
+        savedId,
         key,
         text: value.text,
         files,
       });
-      accept(next);
+      accept(next, !!savedId);
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -132,10 +147,11 @@ export function SidePanel({
     waiting(true);
     fail("");
     try {
-      accept(await post("side", { op, parentId, cwd }));
+      accept(await post("side", { op, parentId, cwd, savedId }), !!savedId);
       if (op === "discard") {
         update(() => emptySideDraft);
         ask(false);
+        deleted?.();
       }
     } catch (e) {
       fail((e as Error).message);
@@ -143,6 +159,27 @@ export function SidePanel({
       working.current = false;
       waiting(false);
       refresh((n) => n + 1);
+    }
+  }
+  const nextOlder = olderCursor === undefined ? state.cursor : olderCursor;
+  async function loadPrevious() {
+    if (paging || !savedId || !nextOlder) return;
+    setPaging(true);
+    fail("");
+    try {
+      const result: Snapshot = await post("side", {
+        op: "read",
+        parentId,
+        cwd,
+        savedId,
+        cursor: nextOlder,
+      });
+      loadOlder((old) => [...result.turns, ...old]);
+      setOlderCursor(result.cursor ?? null);
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      setPaging(false);
     }
   }
   const add = (files: File[]) =>
@@ -155,9 +192,11 @@ export function SidePanel({
   return (
     <section className="defaultsPanel side-panel">
       <p>
-        {tr(
-          "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话。",
-        )}
+        {savedId
+          ? tr("此旁问保存在主对话下，可刷新后继续。消息不写入主对话。")
+          : tr(
+              "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话。",
+            )}
       </p>
       <div className="session-status-actions">
         <button onClick={close}>{tr("返回主对话")}</button>
@@ -166,52 +205,71 @@ export function SidePanel({
             {tr("停止旁问")}
           </button>
         )}
-        {!!state.turns.length && !state.busy && !confirm && (
-          <button disabled={pending} onClick={() => ask(true)}>
-            {tr("结束临时旁问")}
-          </button>
-        )}
+        {(savedId || !!state.turns.length) &&
+          loaded &&
+          !state.busy &&
+          !confirm && (
+            <button disabled={pending} onClick={() => ask(true)}>
+              {tr(savedId ? "删除已保存旁问" : "结束临时旁问")}
+            </button>
+          )}
       </div>
       {confirm && (
         <div className="session-status-actions">
-          <span>{tr("结束后会清空此处的旁问和草稿。")}</span>
+          <span>
+            {tr(
+              savedId
+                ? "永久删除此旁问，不影响主对话。"
+                : "结束后会清空此处的旁问和草稿。",
+            )}
+          </span>
           <button disabled={pending} onClick={() => ask(false)}>
             {tr("取消")}
           </button>
           <button disabled={pending} onClick={() => void control("discard")}>
-            {tr("确认结束旁问")}
+            {tr(savedId ? "确认删除旁问" : "确认结束旁问")}
           </button>
         </div>
       )}
-      {state.turns.map((turn) => (
-        <section className="side-turn" key={turn.key}>
-          <Item
-            item={{
-              type: "userMessage",
-              content: [
-                { type: "text", text: turn.text },
-                ...turn.attachments.map((name) => ({ name })),
-              ],
-            }}
-          />
-          {turn.answer && (
-            <Item item={{ type: "agentMessage", text: turn.answer }} />
-          )}
-          {turn.status !== "completed" && (
-            <small role="status">
-              {tr(
-                turn.status === "failed"
-                  ? "旁问未完成"
-                  : turn.status === "interrupted"
-                    ? "旁问已停止"
-                    : turn.status === "starting"
-                      ? "正在启动旁问…"
-                      : "正在回答旁问…",
-              )}
-            </small>
-          )}
-        </section>
-      ))}
+      {nextOlder && (
+        <button disabled={paging} onClick={() => void loadPrevious()}>
+          {tr("加载更早旁问消息")}
+        </button>
+      )}
+      {[...older, ...state.turns]
+        .filter(
+          (turn, i, all) =>
+            all.findLastIndex((row) => row.key === turn.key) === i,
+        )
+        .map((turn) => (
+          <section className="side-turn" key={turn.key}>
+            <Item
+              item={{
+                type: "userMessage",
+                content: [
+                  { type: "text", text: turn.text },
+                  ...turn.attachments.map((name) => ({ name })),
+                ],
+              }}
+            />
+            {turn.answer && (
+              <Item item={{ type: "agentMessage", text: turn.answer }} />
+            )}
+            {turn.status !== "completed" && (
+              <small role="status">
+                {tr(
+                  turn.status === "failed"
+                    ? "旁问未完成"
+                    : turn.status === "interrupted"
+                      ? "旁问已停止"
+                      : turn.status === "starting"
+                        ? "正在启动旁问…"
+                        : "正在回答旁问…",
+                )}
+              </small>
+            )}
+          </section>
+        ))}
       {error && <p role="alert">{tr(error)}</p>}
       {!loaded && (
         <button
@@ -277,5 +335,220 @@ export function SidePanel({
         </div>
       </form>
     </section>
+  );
+}
+
+type SavedRow = { id: string; title: string; updatedAt: number };
+type SavedList = { rows: SavedRow[]; cursor: string | null };
+
+export function SideWorkspace({
+  parentId,
+  cwd,
+  model,
+  effort,
+  drafts,
+  update,
+  close,
+}: {
+  parentId: string;
+  cwd: string;
+  model?: string;
+  effort?: string;
+  drafts: Record<string, SideDraft>;
+  update: (id: string, change: (draft: SideDraft) => SideDraft) => void;
+  close: () => void;
+}) {
+  const { t: tr } = useLocale();
+  const [mode, tab] = useState<"temporary" | "saved">("temporary");
+  const [selected, select] = useState("");
+  const [rows, showRows] = useState<SavedRow[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, wait] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, fail] = useState("");
+  const [revision, refresh] = useState(0);
+  const createKey = useRef<string | undefined>(undefined);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "saved") return;
+    const controller = new AbortController();
+    wait(true);
+    post("side", { op: "listSaved", parentId, cwd }, controller.signal)
+      .then((list: SavedList) => {
+        if (controller.signal.aborted) return;
+        showRows(list.rows);
+        setCursor(list.cursor);
+      })
+      .catch((e: Error) => {
+        if (!controller.signal.aborted) fail(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) wait(false);
+      });
+    return () => controller.abort();
+  }, [mode, parentId, cwd, revision]);
+
+  async function more() {
+    if (!cursor || loading) return;
+    wait(true);
+    fail("");
+    try {
+      const list: SavedList = await post("side", {
+        op: "listSaved",
+        parentId,
+        cwd,
+        cursor,
+      });
+      showRows((old) => [
+        ...new Map([...old, ...list.rows].map((row) => [row.id, row])).values(),
+      ]);
+      setCursor(list.cursor);
+    } catch (e) {
+      if (alive.current) fail((e as Error).message);
+    } finally {
+      if (alive.current) wait(false);
+    }
+  }
+
+  async function create() {
+    if (creating) return;
+    setCreating(true);
+    fail("");
+    try {
+      const key = (createKey.current ??= crypto.randomUUID());
+      const next = await post("side", {
+        op: "createSaved",
+        parentId,
+        cwd,
+        key,
+        model,
+        effort,
+      });
+      createKey.current = undefined;
+      if (alive.current) {
+        select(next.id);
+        refresh((n) => n + 1);
+      }
+    } catch (e) {
+      if (alive.current) {
+        fail((e as Error).message);
+        refresh((n) => n + 1);
+      }
+    } finally {
+      if (alive.current) setCreating(false);
+    }
+  }
+
+  const draftId = mode === "saved" && selected ? "saved:" + selected : parentId;
+  return (
+    <div className="side-workspace">
+      <div className="session-status-actions">
+        <button
+          aria-pressed={mode === "temporary"}
+          disabled={creating}
+          onClick={() => tab("temporary")}
+        >
+          {tr("临时旁问")}
+        </button>
+        <button aria-pressed={mode === "saved"} onClick={() => tab("saved")}>
+          {tr("已保存旁问")}
+        </button>
+      </div>
+      {mode === "saved" && (
+        <section
+          className="defaultsPanel saved-side-list"
+          aria-label={tr("已保存旁问")}
+        >
+          <div className="session-status-actions">
+            <button
+              className="solid"
+              disabled={creating}
+              onClick={() => void create()}
+            >
+              {tr(creating ? "正在创建附属旁问…" : "新建已保存旁问")}
+            </button>
+            {selected ? (
+              <button
+                onClick={() => {
+                  select("");
+                  refresh((n) => n + 1);
+                }}
+              >
+                {tr("返回旁问列表")}
+              </button>
+            ) : (
+              <button onClick={close}>{tr("返回主对话")}</button>
+            )}
+          </div>
+          {!selected && (
+            <>
+              {rows.map((row) => (
+                <button
+                  key={row.id}
+                  className="saved-side-item"
+                  onClick={() => {
+                    fail("");
+                    select(row.id);
+                  }}
+                >
+                  {row.title || tr("未提问的旁问")}
+                </button>
+              ))}
+              {!rows.length && !loading && !error && (
+                <p>{tr("此对话没有已保存旁问。")}</p>
+              )}
+              {loading && (
+                <small role="status">{tr("正在读取附属旁问…")}</small>
+              )}
+              {cursor && (
+                <button disabled={loading} onClick={() => void more()}>
+                  {tr("加载更多")}
+                </button>
+              )}
+            </>
+          )}
+          {error && (
+            <>
+              <p role="alert">{tr(error)}</p>
+              <button
+                disabled={creating || loading}
+                onClick={() => {
+                  // An uncertain create is reconciled through the list, not repeated.
+                  createKey.current = undefined;
+                  fail("");
+                  refresh((n) => n + 1);
+                }}
+              >
+                {tr("重新核对")}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {(mode === "temporary" || !!selected) && (
+        <SidePanel
+          key={draftId}
+          parentId={parentId}
+          cwd={cwd}
+          model={model}
+          effort={effort}
+          draft={drafts[draftId] ?? emptySideDraft}
+          update={(change) => update(draftId, change)}
+          close={close}
+          savedId={mode === "saved" ? selected : undefined}
+          deleted={() => {
+            select("");
+            refresh((n) => n + 1);
+          }}
+        />
+      )}
+    </div>
   );
 }

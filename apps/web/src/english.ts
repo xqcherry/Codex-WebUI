@@ -1,4 +1,31 @@
 export const english: Readonly<Record<string, string>> = {
+  旁问: "Side chat",
+  已保存旁问: "Saved side chats",
+  新建已保存旁问: "New saved side chat",
+  "正在创建附属旁问…": "Creating attached side chat…",
+  "正在读取附属旁问…": "Loading attached side chats…",
+  "此对话没有已保存旁问。": "This conversation has no saved side chats.",
+  未提问的旁问: "Untitled side chat",
+  返回旁问列表: "Back to side chat list",
+  "此旁问保存在主对话下，可刷新后继续。消息不写入主对话。":
+    "This side chat is saved under the main conversation and can be resumed after a refresh. Its messages do not enter the main conversation.",
+  加载更早旁问消息: "Load earlier side-chat messages",
+  删除已保存旁问: "Delete saved side chat",
+  "永久删除此旁问，不影响主对话。":
+    "Permanently delete this side chat without changing the main conversation.",
+  确认删除旁问: "Confirm side-chat deletion",
+  此主对话不支持保存附属旁问:
+    "This main conversation does not support saved side chats.",
+  "旁问连接已变化，请重新打开":
+    "The side-chat connection changed. Open it again.",
+  此附属旁问不属于当前主对话或尚未初始化:
+    "This saved side chat is not attached to the current conversation or is not initialized.",
+  旁问由其他配对会话运行: "Another paired session is running this side chat.",
+  "CLI 尚未确认删除附属旁问":
+    "The CLI did not confirm deletion of the saved side chat.",
+  "CLI 未返回有效的旁问历史": "The CLI did not return valid side-chat history.",
+  "CLI 未返回有效的附属旁问清单":
+    "The CLI did not return a valid saved side-chat list.",
   临时旁问: "Temporary side chat",
   "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话。":
     "A temporary read-only side chat uses the main conversation as context without taking over or writing to it.",

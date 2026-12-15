@@ -18,7 +18,7 @@ import { CliVersion } from "./cli-version";
 import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
 import { Recap } from "./recap";
-import { emptySideDraft, SidePanel, type SideDraft } from "./side";
+import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
@@ -2001,16 +2001,19 @@ export default function App({
     !current?.archived &&
     !run?.reviewing &&
     !account.loginRequired;
-  function updateSideDraft(change: (old: SideDraft) => SideDraft) {
+  function updateSideDraft(
+    draftId: string,
+    change: (old: SideDraft) => SideDraft,
+  ) {
     setSideDrafts((all) => {
-      const old = all[id] ?? emptySideDraft;
+      const old = all[draftId] ?? emptySideDraft;
       const next = change(old);
       if (next === old) return all;
       const others = { ...all };
-      delete others[id];
+      delete others[draftId];
       if (!next.text && !next.files?.length) return others;
       return Object.fromEntries(
-        [[id, next], ...Object.entries(others)].slice(0, 20),
+        [[draftId, next], ...Object.entries(others)].slice(0, 20),
       );
     });
   }
@@ -2019,10 +2022,10 @@ export default function App({
     if (argument) {
       if (sideDrafts[id]?.text || sideDrafts[id]?.files?.length) {
         E("请先处理现有旁问草稿");
-        M("临时旁问");
+        M("旁问");
         return;
       }
-      updateSideDraft(() => ({
+      updateSideDraft(id, () => ({
         text: argument,
         auto: true,
         files: source === "preset" ? undefined : extras.files,
@@ -2033,7 +2036,7 @@ export default function App({
       }
     }
     E("");
-    M("临时旁问");
+    M("旁问");
   }
   const actions: AppCommand[] = [
     {
@@ -3901,14 +3904,14 @@ export default function App({
             close={() => M("")}
           />
         )}
-        {modal === "临时旁问" && id && (
-          <SidePanel
+        {modal === "旁问" && id && (
+          <SideWorkspace
             key={id}
             parentId={id}
             cwd={cwd}
             model={model || undefined}
             effort={effort || undefined}
-            draft={sideDrafts[id] ?? emptySideDraft}
+            drafts={sideDrafts}
             update={updateSideDraft}
             close={() => M("")}
           />

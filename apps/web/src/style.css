@@ -3189,3 +3189,6 @@ article.service-row {
 .side-panel form { display: grid; gap: .5rem; }
 .side-panel textarea { width: 100%; min-height: 4rem; resize: vertical; }
 .side-panel input[type="file"] { display: block; font-size: .8rem; max-width: 100%; }
+.side-workspace > .session-status-actions { padding: .75rem 1rem 0; }
+.side-workspace [aria-pressed="true"] { background: var(--hover); }
+.saved-side-list .saved-side-item { text-align: left; overflow-wrap: anywhere; }

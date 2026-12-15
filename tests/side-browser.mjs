@@ -112,7 +112,7 @@ try {
       try {
         const message = page.getByLabel("消息", { exact: true });
         const side = page.getByRole("dialog", {
-          name: "临时旁问",
+          name: "旁问",
           exact: true,
         });
         const sideBox = side.getByLabel("旁问消息", { exact: true });

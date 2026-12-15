@@ -192,13 +192,20 @@ export function chat(
     busy = new Set<string>();
   const recaps = new Map<string, AbortController>();
   let accountChanging = false;
-  const side = sideQuestions(app, native, session, visible, (parentId) => {
-    if (draining || accountChanging || !native.state().online)
-      throw new Problem("本机服务暂停接收任务");
-    if (runs.get(parentId)?.reviewing)
-      throw new Problem("审查期间不能从此对话开始旁问");
-    if (atCapacity()) throw new Problem("最多同时运行三个任务");
-  });
+  const side = sideQuestions(
+    app,
+    native,
+    session,
+    visible,
+    (parentId, cleanupOnly) => {
+      if (draining || accountChanging || !native.state().online)
+        throw new Problem("本机服务暂停接收任务");
+      if (runs.get(parentId)?.reviewing)
+        throw new Problem("审查期间不能从此对话开始旁问");
+      if (!cleanupOnly && atCapacity())
+        throw new Problem("最多同时运行三个任务");
+    },
+  );
   const atCapacity = () => runs.size + recaps.size + side.count() >= 3;
   app.post("/api/v1/recap", async (r, reply) => {
     const query = recapRequest.parse(r.body);

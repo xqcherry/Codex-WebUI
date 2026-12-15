@@ -8,6 +8,15 @@ import { authorized } from "./projects.mts";
 import { isolatedQuestionConfig } from "./recap.mts";
 import { hash } from "./runtime.mts";
 import {
+  attachedIdentity,
+  listSaved,
+  savedFork,
+  savedHistory,
+  savedSideItems,
+  savedThread,
+  verifySavedDeletion,
+} from "./saved-side.mts";
+import {
   localRuntime,
   type Summary,
 } from "../../packages/protocol/src/local-threads.mts";
@@ -16,16 +25,39 @@ const source = {
   parentId: z.string().uuid(),
   cwd: z.string().min(1).max(4096),
 };
+const cursor = z.string().max(2048).optional();
+const model = z.string().min(1).max(128).optional();
+const effort = z.string().min(1).max(64).optional();
+const savedId = z.string().uuid();
 const request = z.discriminatedUnion("op", [
-  z.strictObject({ ...source, op: z.enum(["read", "stop", "discard"]) }),
+  z.strictObject({
+    ...source,
+    op: z.literal("read"),
+    savedId: savedId.optional(),
+    cursor,
+  }),
+  z.strictObject({
+    ...source,
+    op: z.enum(["stop", "discard"]),
+    savedId: savedId.optional(),
+  }),
+  z.strictObject({ ...source, op: z.literal("listSaved"), cursor }),
+  z.strictObject({
+    ...source,
+    op: z.literal("createSaved"),
+    key: z.string().uuid(),
+    model,
+    effort,
+  }),
   z.strictObject({
     ...source,
     op: z.literal("send"),
     key: z.string().uuid(),
     text: z.string().trim().min(1).max(120000),
     files: attachments.optional(),
-    model: z.string().min(1).max(128).optional(),
-    effort: z.string().min(1).max(64).optional(),
+    model,
+    effort,
+    savedId: savedId.optional(),
   }),
 ]);
 
@@ -56,11 +88,13 @@ type Side = {
   cwd: string;
   generation: ReturnType<Native["state"]>["generation"];
   threadId?: string;
+  savedId?: string;
   turns: Turn[];
   active?: Turn;
   touched: number;
   detached?: boolean;
   closing?: Promise<void>;
+  releasing?: Promise<void>;
   revoke: () => void;
 };
 
@@ -69,11 +103,16 @@ export function sideQuestions(
   native: Native,
   session: ReturnType<typeof access>,
   visible: (id: string) => Promise<Summary>,
-  mayStart: (parentId: string) => void,
+  mayStart: (parentId: string, cleanupOnly?: boolean) => void,
 ) {
   const { call, events } = native;
   const sides = new Set<Side>();
   const byThread = new Map<string, Side>();
+  const maintenance = new Map<string, string>();
+  const creations = new Map<
+    string,
+    { digest: string; result: Promise<{ id: string }> }
+  >();
   const here = (s: Side) => s.generation === native.state().generation;
   const snapshot = (s?: Side) => ({
     turns: (s?.turns ?? []).map(
@@ -85,9 +124,35 @@ export function sideQuestions(
         status,
       }),
     ),
-    busy: !!s?.active,
+    busy: !!(s?.active || s?.releasing),
     canStop: !!s?.active?.nativeId,
   });
+  async function savedView(
+    child: string,
+    s: Side | undefined,
+    owner: Browser,
+    cursor?: string,
+  ) {
+    const history = await savedHistory(call, child, cursor);
+    const active = s?.active;
+    const waiting = snapshot(s);
+    const receipts = new Map(s?.turns.map((t) => [t.nativeId, t.key]));
+    const turns: ReturnType<typeof snapshot>["turns"] = history.turns
+      .filter((t) => t.key !== active?.nativeId)
+      .map((t) => ({ ...t, key: receipts.get(t.key) ?? t.key }));
+    if (!cursor && active) {
+      const live = waiting.turns.find((t) => t.key === active.key);
+      if (live) turns.push(live);
+    }
+    const external =
+      history.turns.some((t) => t.status === "running") && !s?.active;
+    return {
+      turns,
+      cursor: history.cursor,
+      busy: waiting.busy || external,
+      canStop: s?.owner === owner && waiting.canStop,
+    };
+  }
   function forget(s: Side) {
     s.detached = true;
     sides.delete(s);
@@ -111,6 +176,7 @@ export function sideQuestions(
   function close(s: Side): Promise<void> {
     if (s.closing) return s.closing;
     const task = (async () => {
+      await s.releasing;
       if (s.active) await interrupt(s);
       if (s.threadId && here(s))
         await call("thread/unsubscribe", { threadId: s.threadId }, 5000);
@@ -128,6 +194,20 @@ export function sideQuestions(
     s.detached = true;
     if (!s.active || s.active.nativeId) void close(s).catch(() => {});
   }
+  function releaseSaved(s: Side) {
+    const threadId = s.threadId;
+    if (!threadId || s.releasing || !here(s)) return;
+    // Keep the browser's receipt without retaining a native subscription.
+    s.releasing = call("thread/unsubscribe", { threadId }, 5000)
+      .then(() => {
+        if (s.threadId === threadId) s.threadId = undefined;
+        if (byThread.get(threadId) === s) byThread.delete(threadId);
+      })
+      .catch(() => {})
+      .finally(() => {
+        s.releasing = undefined;
+      });
+  }
   async function reconcile(s: Side) {
     const turn = s.active;
     if (!s.threadId || !turn?.uncertain || turn.nativeId) return;
@@ -140,12 +220,19 @@ export function sideQuestions(
       here(s) &&
       s.active === turn &&
       !turn.nativeId &&
-      localRuntime(thread, s.threadId, s.cwd, true) &&
+      localRuntime(
+        thread,
+        s.threadId,
+        s.cwd,
+        !s.savedId,
+        s.savedId ? s.parentId : null,
+      ) &&
       thread.status?.type === "idle"
     ) {
       turn.status = "failed";
       s.active = undefined;
       if (s.detached) abandon(s);
+      else if (s.savedId) releaseSaved(s);
     }
   }
   function cleanup(tick = false) {
@@ -161,6 +248,7 @@ export function sideQuestions(
   app.addHook("onClose", async () => clearInterval(timer));
   events.on("lost", () => {
     for (const s of sides) forget(s);
+    creations.clear();
   });
   events.on("notice", ({ method, params }) => {
     const s = byThread.get(params?.threadId);
@@ -198,8 +286,100 @@ export function sideQuestions(
       s.active = undefined;
       s.touched = Date.now();
       if (s.detached) abandon(s);
+      else if (s.savedId) releaseSaved(s);
     }
   });
+
+  function verifiedSettings(
+    settings: any,
+    selected: { model?: string; effort?: string },
+  ) {
+    if (
+      settings.sandbox?.type !== "readOnly" ||
+      settings.sandbox.networkAccess !== false ||
+      settings.approvalPolicy !== "never" ||
+      settings.approvalsReviewer !== "user" ||
+      (selected.model && settings.model !== selected.model) ||
+      (selected.effort && settings.reasoningEffort !== selected.effort)
+    )
+      throw new Problem("CLI 未确认旁问的只读环境或模型");
+  }
+  const readOnly = {
+    sandbox: "read-only",
+    approvalPolicy: "never",
+    approvalsReviewer: "user",
+  };
+  async function questionConfig(cwd: string, effort?: string) {
+    const { config } = await call("config/read", { cwd, includeLayers: false });
+    return {
+      ...isolatedQuestionConfig(config),
+      "features.goals": false,
+      ...(effort ? { model_reasoning_effort: effort } : {}),
+    };
+  }
+
+  async function createSaved(
+    parent: Summary,
+    choice: { model?: string; effort?: string },
+    verify: () => void,
+  ) {
+    const generation = native.state().generation;
+    const { thread } = await call("thread/read", { threadId: parent.id });
+    if (
+      thread?.id !== parent.id ||
+      thread.ephemeral !== false ||
+      thread.attachedToThreadId !== null ||
+      thread.historyMode !== "paginated"
+    )
+      throw new Problem("此主对话不支持保存附属旁问");
+    await checkModel(native, choice.model, choice.effort, false, parent.cwd);
+    const config = await questionConfig(parent.cwd, choice.effort);
+    await authorized(parent.cwd);
+    verify();
+    const fork = await call("thread/fork", {
+      threadId: parent.id,
+      cwd: parent.cwd,
+      ...savedFork,
+      ...readOnly,
+      excludeTurns: true,
+      ...(choice.model ? { model: choice.model } : {}),
+      config,
+    });
+    const child = fork.thread;
+    if (!attachedIdentity(child, parent, child?.id))
+      throw new Problem("CLI 未确认旁问的原生分支");
+    let initialized = false;
+    try {
+      verify();
+      verifiedSettings(fork, choice);
+      await call("thread/inject_items", {
+        threadId: child.id,
+        items: savedSideItems,
+      });
+      await savedThread(call, parent, child.id);
+      initialized = true;
+      await call("thread/unsubscribe", { threadId: child.id });
+      verify();
+      return { id: child.id as string };
+    } catch (error) {
+      // A confirmed, newly created empty child is the only cleanup target.
+      if (!initialized && native.state().generation === generation) {
+        try {
+          const { thread } = await call("thread/read", { threadId: child.id });
+          if (
+            native.state().generation === generation &&
+            attachedIdentity(thread, parent, child.id) &&
+            ["idle", "notLoaded"].includes(thread.status?.type)
+          ) {
+            await call("thread/unsubscribe", { threadId: child.id });
+            if (native.state().generation === generation)
+              await call("thread/delete", { threadId: child.id });
+          }
+        } catch {}
+      }
+      throw error;
+    }
+  }
 
   app.post("/api/v1/side", { bodyLimit: 36 * 1024 * 1024 }, async (r, res) => {
     res.header("Cache-Control", "no-store");
@@ -213,37 +393,107 @@ export function sideQuestions(
     if (session(r) !== owner) throw new Problem("配对已失效");
     if (!native.state().temporarySide)
       throw new Problem("当前 CLI 不支持临时旁问");
+    const generation = native.state().generation;
+    const verifySession = () => {
+      if (generation !== native.state().generation || session(r) !== owner)
+        throw new Problem("旁问连接已变化，请重新打开");
+    };
+    if (q.op === "listSaved") {
+      const result = await listSaved(call, parent, q.cursor);
+      verifySession();
+      return result;
+    }
+    if (q.op === "createSaved") {
+      const key = page + ":" + q.key;
+      const digest = hash(JSON.stringify(q));
+      const previous = creations.get(key);
+      if (previous) {
+        if (previous.digest !== digest) throw new Problem("请求键冲突");
+        return previous.result;
+      }
+      mayStart(parent.id);
+      maintenance.set(key, parent.cwd);
+      const result = createSaved(parent, q, verifySession).finally(() =>
+        maintenance.delete(key),
+      );
+      if (creations.size >= 128) {
+        const old = [...creations.keys()].find((k) => !maintenance.has(k));
+        if (old) creations.delete(old);
+      }
+      creations.set(key, { digest, result });
+      return result;
+    }
     cleanup();
-    let s = [...sides].find(
-      (s) =>
-        !s.detached &&
-        s.owner === owner &&
-        s.page === page &&
-        s.parentId === q.parentId,
-    );
+    const saved = q.savedId
+      ? await savedThread(call, parent, q.savedId)
+      : undefined;
+    verifySession();
+    let s = q.savedId
+      ? [...sides].find((s) => s.savedId === q.savedId)
+      : [...sides].find(
+          (s) =>
+            !s.savedId &&
+            !s.detached &&
+            s.owner === owner &&
+            s.page === page &&
+            s.parentId === q.parentId,
+        );
+    const view = async (readCursor?: string) => {
+      const result = q.savedId
+        ? await savedView(q.savedId, s, owner, readCursor)
+        : snapshot(s);
+      verifySession();
+      return result;
+    };
     if (s) s.touched = Date.now();
     if (q.op === "read") {
       if (s) await reconcile(s);
-      return snapshot(s);
+      return view(q.cursor);
     }
     if (q.op === "stop") {
+      if (s && s.owner !== owner) throw new Problem("旁问由其他配对会话运行");
       if (s?.active) await interrupt(s);
-      return snapshot(s);
+      return view();
     }
     if (q.op === "discard") {
       if (s?.active) throw new Problem("请先停止正在运行的旁问");
+      if (saved) {
+        if (maintenance.has(saved.id) || saved.status?.type === "active")
+          throw new Problem("请先停止正在运行的旁问");
+        mayStart(parent.id, true);
+        maintenance.set(saved.id, parent.cwd);
+        try {
+          if (s) await close(s);
+          const current = await savedThread(call, parent, saved.id);
+          await authorized(parent.cwd);
+          verifySession();
+          if (!["idle", "notLoaded"].includes(current.status?.type))
+            throw new Problem("请先停止正在运行的旁问");
+          await call("thread/delete", { threadId: saved.id });
+          await verifySavedDeletion(call, parent.id, current);
+          verifySession();
+          return snapshot();
+        } finally {
+          maintenance.delete(saved.id);
+        }
+      }
       if (s) await close(s);
       return snapshot();
     }
     if (q.op !== "send") throw new Problem("参数无效");
+    if (q.savedId && maintenance.has(q.savedId))
+      throw new Problem("旁问仍在处理，请稍后");
+    if (saved?.status?.type === "active" && !s?.active)
+      throw new Problem("旁问由其他配对会话运行");
     const digest = hash(JSON.stringify(q));
     const previous = s?.turns.find((t) => t.key === q.key);
     if (previous) {
       if (previous.digest !== digest) throw new Problem("请求键冲突");
-      return snapshot(s);
+      return view();
     }
-    if (s?.active || s?.closing) throw new Problem("旁问仍在处理，请稍后");
-    if (s && s.turns.length >= 30)
+    if (s?.active || s?.closing || s?.releasing || s?.detached)
+      throw new Problem("旁问仍在处理，请稍后");
+    if (s && !q.savedId && s.turns.length >= 30)
       throw new Problem("此旁问已达轮次上限，请结束后重新开始");
     mayStart(q.parentId);
     const textInput = {
@@ -260,6 +510,7 @@ export function sideQuestions(
         page,
         parentId: q.parentId,
         cwd: parent.cwd,
+        savedId: q.savedId,
         turns: [],
         generation: native.state().generation,
         touched: Date.now(),
@@ -269,6 +520,12 @@ export function sideQuestions(
       sides.add(s);
       owner.close.add(s.revoke);
     }
+    if (s.savedId && s.owner !== owner) {
+      s.owner.close.delete(s.revoke);
+      s.owner = owner;
+      owner.close.add(s.revoke);
+    }
+    if (s.savedId && s.turns.length >= 30) s.turns.shift();
     const current = s;
     const turn: Turn = {
       key: q.key,
@@ -287,7 +544,28 @@ export function sideQuestions(
         throw new Problem("临时旁问已断开，请重新打开");
     };
     try {
-      if (!current.threadId) {
+      if (!current.threadId && current.savedId) {
+        const config = await questionConfig(parent.cwd);
+        verify();
+        const state = await call("thread/resume", {
+          threadId: current.savedId,
+          cwd: parent.cwd,
+          ...readOnly,
+          excludeTurns: true,
+          config,
+        });
+        if (
+          !here(current) ||
+          !attachedIdentity(state.thread, parent, current.savedId)
+        )
+          throw new Problem("CLI 未确认旁问的原生分支");
+        current.threadId = current.savedId;
+        byThread.set(current.threadId, current);
+        if (state.thread.status?.type !== "idle")
+          throw new Problem("旁问由其他配对会话运行");
+        verifiedSettings(state, {});
+        ready = true;
+      } else if (!current.threadId) {
         await checkModel(
           native,
           q.model,
@@ -295,10 +573,7 @@ export function sideQuestions(
           input.some((item) => item.type === "image"),
           parent.cwd,
         );
-        const { config } = await call("config/read", {
-          cwd: parent.cwd,
-          includeLayers: false,
-        });
+        const config = await questionConfig(parent.cwd, q.effort);
         await authorized(current.cwd);
         verify();
         const fork = await call("thread/fork", {
@@ -306,15 +581,9 @@ export function sideQuestions(
           cwd: parent.cwd,
           ephemeral: true,
           excludeTurns: true,
-          sandbox: "read-only",
-          approvalPolicy: "never",
-          approvalsReviewer: "user",
+          ...readOnly,
           ...(q.model ? { model: q.model } : {}),
-          config: {
-            ...isolatedQuestionConfig(config),
-            "features.goals": false,
-            ...(q.effort ? { model_reasoning_effort: q.effort } : {}),
-          },
+          config,
         });
         const child = fork.thread;
         if (
@@ -327,15 +596,7 @@ export function sideQuestions(
           throw new Problem("CLI 未确认旁问的原生分支");
         current.threadId = child.id;
         byThread.set(child.id, current);
-        if (
-          fork.sandbox?.type !== "readOnly" ||
-          fork.sandbox.networkAccess !== false ||
-          fork.approvalPolicy !== "never" ||
-          fork.approvalsReviewer !== "user" ||
-          (q.model && fork.model !== q.model) ||
-          (q.effort && fork.reasoningEffort !== q.effort)
-        )
-          throw new Problem("CLI 未确认旁问的只读环境或模型");
+        verifiedSettings(fork, q);
         verify();
         await call("thread/inject_items", {
           threadId: current.threadId,
@@ -386,9 +647,14 @@ export function sideQuestions(
   });
 
   return {
-    count: () => [...sides].filter((s) => s.active || s.closing).length,
+    count: () =>
+      maintenance.size +
+      [...sides].filter((s) => s.active || s.closing || s.releasing).length,
     using: (cwd: string) =>
-      [...sides].some((s) => s.cwd === cwd && (s.active || s.closing)),
+      [...maintenance.values()].includes(cwd) ||
+      [...sides].some(
+        (s) => s.cwd === cwd && (s.active || s.closing || s.releasing),
+      ),
     remove(cwd: string) {
       for (const s of sides) if (s.cwd === cwd) abandon(s);
     },
