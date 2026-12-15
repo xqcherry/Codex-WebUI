@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
 
-await localBrowser(async ({ page, cwd, l, click }) => {
+export async function develop({ page, cwd, l, click }) {
   const bare = join(cwd, "..", "remote.git");
   const git = (...args) =>
     execFileSync(
@@ -140,4 +140,25 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
   console.log(
     "only B committed and published to disposable origin; A and main preserved",
   );
-});
+}
+
+export async function verifyReopen({ page, cwd, click, l }) {
+  await l("nav .folder")
+    .filter({ has: page.getByTitle(cwd, { exact: true }) })
+    .getByTitle("新建项目对话")
+    .click();
+  await click("工作树与环境");
+  const tree = (name) => l(".trees article").filter({ hasText: name });
+  await tree("feature/b").getByText("新对话").waitFor();
+  await tree("feature/a").getByText("新对话").click();
+  await click("变更");
+  await page.getByRole("button", { name: "Git", exact: true }).click();
+  await l("[data-panel=right]").getByTitle("value.ts", { exact: true }).click();
+  await l(".patch .plus").filter({ hasText: "41" }).first().waitFor();
+  assert.equal(await l(".patch .plus").filter({ hasText: "42" }).count(), 0);
+  console.log(
+    "cold reopen: registered worktrees retained, A still shows independent uncommitted diff",
+  );
+}
+
+if (import.meta.main) await localBrowser(develop);

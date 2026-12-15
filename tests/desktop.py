@@ -1,4 +1,5 @@
 """Isolated Linux launcher integration, real CLI without model calls."""
+# Set DESKTOP_DELIVERY=1 and CHROMIUM for GTK pairing, PTY/Git and cold reopen.
 
 import http.client
 import json
@@ -14,6 +15,7 @@ from pathlib import Path
 ROOT = Path(os.environ.get("TEST_APP_ROOT", Path(__file__).resolve().parents[1]))
 LEGACY = os.environ.get("OLD_DIST")
 CHROMIUM = os.environ.get("CHROMIUM")
+DELIVERY = os.environ.get("DESKTOP_DELIVERY") == "1"
 Local = runpy.run_path(str(ROOT / "deploy/desktop.py"))["Local"]
 
 
@@ -103,7 +105,7 @@ class Desktop(unittest.TestCase):
         self.assertTrue(self.local.desktop.exists())
         other = self.other_release()
 
-        def confirm_change(response):
+        def confirm_change(response, action="切换程序目录"):
             deadline = time.monotonic() + 8
 
             def select():
@@ -124,7 +126,7 @@ class Desktop(unittest.TestCase):
                 return time.monotonic() < deadline
 
             GLib.timeout_add(100, select)
-            click("切换程序目录")
+            click(action)
 
         confirm_change(Gtk.ResponseType.CANCEL)
         self.assertEqual(
@@ -146,18 +148,36 @@ class Desktop(unittest.TestCase):
         self.assertEqual(opened, ["http://127.0.0.1:" + os.environ["PORT"]])
         first = field.get_text()
         self.assertEqual(len(first), 43)
-        if CHROMIUM:
+
+        def browse(step=None):
             subprocess.run(
                 ["node", Path(__file__).with_name("desktop-pair.mjs")],
                 check=True,
-                timeout=25,
+                timeout=95 if step else 25,
                 env=dict(os.environ, CHROMIUM=CHROMIUM),
-                input=json.dumps({"origin": opened[0], "code": first}),
+                input=json.dumps(
+                    {"origin": opened[-1], "code": field.get_text(), "step": step}
+                ),
                 text=True,
             )
+
+        if DELIVERY:
+            self.assertTrue(CHROMIUM, "DESKTOP_DELIVERY requires CHROMIUM")
+            browse("develop")
+        elif CHROMIUM:
+            browse()
         click("重新获取配对码")
         self.assertTrue(len(field.get_text()) == 43 and first != field.get_text())
         self.assertEqual(len(opened), 1)
+        if DELIVERY:
+            original = self.local.child
+            confirm_change(Gtk.ResponseType.OK, "停止服务")
+            self.assertEqual(original.poll(), 0)
+            self.assertIsNone(self.local.child)
+            click("打开工作区")
+            self.assertEqual(len(opened), 2)
+            self.assertNotEqual(field.get_text(), first)
+            browse("reopen")
         click("移除菜单入口")
         self.assertFalse(self.local.desktop.exists())
         self.assertFalse(field.get_text())

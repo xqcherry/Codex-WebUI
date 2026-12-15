@@ -2,8 +2,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { develop, verifyReopen } from "./linked-delivery.mjs";
 
-const { origin, code } = JSON.parse(readFileSync(0, "utf8"));
+const { origin, code, step } = JSON.parse(readFileSync(0, "utf8"));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
@@ -25,6 +28,25 @@ try {
   await page.locator("main").waitFor();
   assert.equal(await page.locator("form input").count(), 0);
   console.log("launcher -> paired workspace -> refresh OK");
+  if (step) {
+    await page.setViewportSize({ width: 1440, height: 920 });
+    const cwd = join(process.env.HOME, "delivery");
+    const click = (title) => page.getByTitle(title, { exact: true }).click();
+    const l = (name) => page.locator(name);
+    await click("展开侧栏");
+    if (step === "develop") {
+      await mkdir(cwd);
+      await click("添加项目");
+      await l(".projectForm input").fill(cwd);
+      await l(".projectForm button.solid").click();
+      await page.getByText("确认并添加").click();
+      await l(".projectForm").waitFor({ state: "detached" });
+      await develop({ page, cwd, l, click });
+    } else {
+      assert.equal(step, "reopen");
+      await verifyReopen({ page, cwd, l, click });
+    }
+  }
 } finally {
   await browser.close();
 }
