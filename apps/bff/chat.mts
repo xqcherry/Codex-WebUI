@@ -1,5 +1,5 @@
 import { lstat } from "node:fs/promises";
-import { checkModel, modelDefaults } from "./models.mts";
+import { checkModel, modelDefaults, invalidateCatalog } from "./models.mts";
 import {
   approvalName,
   kinds,
@@ -180,6 +180,11 @@ export function chat(
     emit("request", { key, kind, params });
   });
   events.on("notice", ({ method, params: p }) => {
+    if (method === "account/updated" || method === "account/login/completed") {
+      invalidateCatalog();
+      emit("account", {});
+      return;
+    }
     if (method === "mcpServer/startupStatus/updated") {
       const key = p.threadId ?? "";
       if (!statuses.has(key)) statuses.set(key, new Map());

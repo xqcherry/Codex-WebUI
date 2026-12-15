@@ -54,6 +54,10 @@ test("turn lifecycle and approvals", async (t) => {
           assert.equal(p.cwd, cwd);
           return {
             config: {
+              model_provider: "offline",
+              model_providers: {
+                offline: { experimental_bearer_token: "not-for-browser" },
+              },
               model: "custom",
               model_reasoning_effort: "medium",
               mcp_servers: { private: {} },
@@ -255,6 +259,7 @@ test("turn lifecycle and approvals", async (t) => {
         409,
       );
       assert.deepEqual((await post("model-defaults", { cwd })).json(), {
+        provider: "offline",
         model: "custom",
         effort: "medium",
       });

@@ -11,7 +11,7 @@ export type Model = {
   images: boolean;
   efforts: string[];
 };
-type Defaults = { model?: string; effort?: string };
+type Defaults = { provider?: string; model?: string; effort?: string };
 
 export function useModelDefaults(
   cwd: string,

@@ -37,6 +37,9 @@ async function readModels(native: Native) {
 let cached:
   | { generation: number; until: number; models: ReturnType<typeof readModels> }
   | undefined;
+export function invalidateCatalog() {
+  cached = undefined;
+}
 export function catalog(native: Native) {
   const { generation, online } = native.state();
   if (!online) throw new Problem("模型目录暂不可用");
@@ -59,6 +62,11 @@ export async function modelDefaults(native: Native, cwd?: string) {
     includeLayers: false,
   });
   return {
+    provider:
+      typeof config.model_provider === "string" &&
+      /^[a-zA-Z0-9_-]{1,64}$/.test(config.model_provider)
+        ? config.model_provider
+        : undefined,
     model: typeof config.model === "string" ? config.model : "",
     effort:
       typeof config.model_reasoning_effort === "string"
