@@ -2,6 +2,66 @@ import { useLocale } from "./i18n";
 import { useState, useEffect } from "react";
 import { post } from "./api";
 
+export function AccountLogout({
+  refresh,
+  close,
+}: {
+  refresh: (value: unknown) => void;
+  close: () => void;
+}) {
+  const { t: tr } = useLocale();
+  const [busy, wait] = useState(false);
+  const [done, complete] = useState(false);
+  const [error, warn] = useState("");
+  async function signOut() {
+    wait(true);
+    warn("");
+    try {
+      const status = await post("account-logout", { confirm: true });
+      refresh(status);
+      complete(true);
+    } catch (e) {
+      warn((e as Error).message);
+      // The connection may have dropped after the native operation was sent.
+      // Refresh read-only state; never automatically repeat the logout.
+      void post("account")
+        .then(refresh)
+        .catch(() => {});
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="defaultsPanel account-logout">
+      {done ? (
+        <>
+          <p role="status">{tr("已退出本机 Codex 账号，WebUI 仍保持配对。")}</p>
+          <button className="solid" onClick={close}>
+            {tr("完成")}
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            {tr(
+              "此操作会退出本机 Codex CLI 保存的登录，其他共用这些凭据的客户端可能需要重新登录。WebUI 配对、项目、对话和草稿不受影响。",
+            )}
+          </p>
+          {error && <p role="alert">{tr(error)}</p>}
+          <div className="session-status-actions">
+            <button autoFocus disabled={busy} onClick={close}>
+              {tr("取消")}
+            </button>
+            <button className="solid" disabled={busy} onClick={signOut}>
+              {busy ? tr("正在退出 Codex 账号") : tr("确认退出 Codex 账号")}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Login({ refresh }: { refresh: (value: unknown) => void }) {
   const { t: tr } = useLocale();
   const [url, set] = useState(""),

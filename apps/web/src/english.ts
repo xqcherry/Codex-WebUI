@@ -1,4 +1,20 @@
 export const english: Readonly<Record<string, string>> = {
+  "退出 Codex 账号": "Sign out of Codex",
+  "退出本机 CLI 登录，不锁定 WebUI":
+    "Sign out of the local CLI without locking the Web UI.",
+  "确认退出 Codex 账号": "Confirm Codex sign-out",
+  "正在退出 Codex 账号": "Signing out of Codex…",
+  "已退出本机 Codex 账号，WebUI 仍保持配对。":
+    "Signed out of the local Codex account. The Web UI is still paired.",
+  "此操作会退出本机 Codex CLI 保存的登录，其他共用这些凭据的客户端可能需要重新登录。WebUI 配对、项目、对话和草稿不受影响。":
+    "This signs out the logins saved by the local Codex CLI. Other clients sharing those credentials may need to sign in again. Web UI pairing, projects, conversations, and drafts are unchanged.",
+  "当前没有可退出的 Codex 登录":
+    "There is no available Codex login to sign out of.",
+  请先结束当前账号操作: "Finish the current account operation first.",
+  "请等任务和待处理请求结束后再退出 Codex 账号":
+    "Wait for active tasks and pending requests before signing out of Codex.",
+  "CLI 未确认已退出账号，请刷新账号状态":
+    "The CLI did not confirm sign-out. Refresh the account status.",
   会话摘要: "Conversation recap",
   建议下一步: "Suggested next action",
   "摘要在原生临时会话中生成，不压缩、不更改原对话。":

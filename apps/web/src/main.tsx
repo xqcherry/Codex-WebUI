@@ -21,7 +21,7 @@ import { Recap } from "./recap";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
-import { Login } from "./login";
+import { AccountLogout, Login } from "./login";
 import { Worktrees } from "./worktrees";
 import {
   ModelControl,
@@ -196,6 +196,7 @@ export default function App({
   const [tab, setTab] = useState("本轮变更");
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>("account");
+  const logoutBack = useRef("");
   const [linkedProject, setLinkedProject] = useState("");
   const [resourceDetail, setResourceDetail] = useState<
     LinkedDiff | { error: string }
@@ -1978,6 +1979,18 @@ export default function App({
           tier: status.serviceTiers ? currentTier : undefined,
         })
       : undefined;
+  function openAccountLogout(back = "") {
+    if (!connected || !account.type) {
+      E("当前没有可退出的 Codex 登录");
+      return;
+    }
+    logoutBack.current = back;
+    E("");
+    M("退出 Codex 账号");
+  }
+  function dismissModal() {
+    M(modal === "退出 Codex 账号" ? logoutBack.current : "");
+  }
   const actions: AppCommand[] = [
     {
       name: "model",
@@ -2195,6 +2208,11 @@ export default function App({
       run: () => M("当前目录"),
     },
     { name: "config", label: tr("设置"), run: () => M("设置") },
+    {
+      name: "logout",
+      label: tr("退出 Codex 账号"),
+      run: () => openAccountLogout(),
+    },
     {
       name: "mcp",
       label: tr(status.mcpInventory ? "MCP 服务清单" : "MCP 服务配置"),
@@ -2458,6 +2476,13 @@ export default function App({
                 {account.plan}
               </SettingRow>
               {account.loginRequired && <Login refresh={K} />}
+              {account.type && (
+                <SettingLink
+                  label={tr("退出 Codex 账号")}
+                  description={tr("退出本机 CLI 登录，不锁定 WebUI")}
+                  action={() => openAccountLogout("设置")}
+                />
+              )}
               <SettingLink
                 label={tr("查看使用额度")}
                 description={tr("了解已用额度和重置时间")}
@@ -3687,12 +3712,12 @@ export default function App({
         ref={dialog}
         onCancel={(event) => {
           event.preventDefault();
-          M("");
+          dismissModal();
         }}
       >
         <div className="bar">
           <b>{tr(modal)}</b>
-          <button title={tr("关闭")} onClick={() => M("")}>
+          <button title={tr("关闭")} onClick={dismissModal}>
             <X />
           </button>
         </div>
@@ -3742,6 +3767,9 @@ export default function App({
           />
         )}
         {modal === "使用额度" && <Quota />}
+        {modal === "退出 Codex 账号" && (
+          <AccountLogout refresh={K} close={dismissModal} />
+        )}
         {modal === "交还终端" && (
           <div className="projectForm">
             <b>{title}</b>

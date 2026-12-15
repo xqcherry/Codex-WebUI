@@ -33,7 +33,7 @@
 | `/import` | 未实现 | 历史浏览不等同于导入 | externalAgentConfig 原生通道尚未接入 |
 | `/init` | 已验证 | /init、草稿预览、项目指令；tests/init-guide-browser.mjs、tests/instructions-browser.mjs | 原生 CLI 启动独立只读生成；复核原生历史后仅创建缺失的 AGENTS.md，已有文件在启动前跳过，预览后并发创建也不覆盖 |
 | `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
-| `/logout` | 部分实现 | 设置支持认证流程；tests/login-browser.mjs | WebUI 锁定不等于 account/logout；暂无同名命令 |
+| `/logout` | 已验证 | /logout、设置 → 账号与模型；tests/logout-browser.mjs | 确认后调用 account/logout，再以 account/read 核对；拒绝进行中任务，保留 WebUI 配对和历史。TUI 退出进程，WebUI 保持可浏览，不把锁定 WebUI 当成退出账号 |
 | `/mcp` | 已验证 | /mcp、/mcp verbose、配置入口；tests/mcp-browser.mjs | 原生服务摘要与完整工具/资源/模板目录；当前授权会话和 CLI 全局显式区分。不调用工具或读取资源内容，不展示原始资源 URI 或配置端点 |
 | `/memories` | 未实现 | 无记忆设置界面 | memory/status 和 thread/memoryMode/set 等处于 gated 协议 |
 | `/mention` | 已验证 | @ 路径补全、文件选区；tests/modes.mjs | 等效入口不是 /mention |

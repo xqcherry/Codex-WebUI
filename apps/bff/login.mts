@@ -4,10 +4,12 @@ import { Problem, type connectNative } from "./native.mts";
 import { z } from "zod";
 
 type Session = ReturnType<ReturnType<typeof access>>;
+type Native = Awaited<ReturnType<typeof connectNative>>;
 export function login(
   app: FastifyInstance,
-  native: Awaited<ReturnType<typeof connectNative>>,
+  native: Native,
   session: ReturnType<typeof access>,
+  lockIdleAccount: () => () => void,
 ) {
   const { events, call } = native;
   let busy = false;
@@ -40,6 +42,44 @@ export function login(
       params?.loginId === pending.id
     )
       clear();
+  });
+  const accountStatus = (a: {
+    account?: { type: string; planType?: string } | null;
+    requiresOpenaiAuth?: boolean;
+  }) => {
+    return {
+      type: a.account?.type ?? null,
+      plan: a.account?.planType ?? null,
+      loginRequired: !!a.requiresOpenaiAuth && !a.account,
+    };
+  };
+  const readAccount = () => call("account/read", { refreshToken: false });
+  app.post("/api/v1/account", async (_, res) => {
+    res.header("Cache-Control", "no-store");
+    return accountStatus(await readAccount());
+  });
+  // Keep this distinct from /api/v1/logout, which only revokes browser access.
+  app.post("/api/v1/account-logout", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    z.strictObject({ confirm: z.literal(true) }).parse(r.body);
+    if (busy || pending) throw new Problem("请先结束当前账号操作");
+    const unlock = lockIdleAccount();
+    busy = true;
+    try {
+      const generation = native.state().generation;
+      await call("account/logout");
+      const account = await readAccount();
+      if (
+        native.state().generation !== generation ||
+        account?.account !== null ||
+        typeof account.requiresOpenaiAuth !== "boolean"
+      )
+        throw new Problem("CLI 未确认已退出账号，请刷新账号状态");
+      return accountStatus(account);
+    } finally {
+      busy = false;
+      unlock();
+    }
   });
   app.post("/api/v1/login", async (r, res) => {
     res.header("Cache-Control", "no-store");

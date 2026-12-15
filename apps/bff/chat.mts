@@ -190,12 +190,14 @@ export function chat(
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
   const recaps = new Map<string, AbortController>();
+  let accountChanging = false;
   const atCapacity = () => runs.size + recaps.size >= 3;
   app.post("/api/v1/recap", async (r, reply) => {
     const query = recapRequest.parse(r.body);
     if (draining || !native.state().online)
       throw new Problem("本机服务暂停接收任务");
     const source = await visible(query.threadId);
+    if (accountChanging) throw new Problem("正在退出 Codex 账号");
     if (source.cwd !== query.cwd) throw new Problem("线程目录不符");
     if (busy.has(source.id) || runs.has(source.id))
       throw new Problem("请等当前轮次结束后再生成摘要");
@@ -1681,6 +1683,7 @@ export function chat(
         throw new Problem("请求键冲突");
       return old.result;
     }
+    if (accountChanging) throw new Problem("正在退出 Codex 账号");
     const k = a.threadId || a.approvedPlan?.threadId || a.key;
     if (busy.has(k)) throw new Problem("当前操作尚未完成");
     busy.add(k);
@@ -1709,14 +1712,38 @@ export function chat(
     return result;
   });
 
+  function canReload() {
+    return (
+      !draining &&
+      !accountChanging &&
+      !busy.size &&
+      !runs.size &&
+      !requests.size &&
+      !unsent.size &&
+      !releasing.size
+    );
+  }
   return {
+    lockIdleAccount() {
+      if (!native.state().online || !canReload())
+        throw new Problem("请等任务和待处理请求结束后再退出 Codex 账号");
+      accountChanging = true;
+      return () => {
+        accountChanging = false;
+      };
+    },
     async scheduled(
       key: string,
       cwd: string,
       text: string,
       bind: (threadId: string) => Promise<void>,
     ) {
-      if (draining || !native.state().online || busy.has(key))
+      if (
+        draining ||
+        accountChanging ||
+        !native.state().online ||
+        busy.has(key)
+      )
         throw new Problem("暂不可用");
       const a = schema.parse({ op: "send", key, cwd, text, readOnly: true });
       busy.add(key);
@@ -1734,16 +1761,7 @@ export function chat(
     turnError(threadId: string, turnId: string) {
       return turnErrors.get(threadId + ":" + turnId);
     },
-    canReload() {
-      return (
-        !draining &&
-        !busy.size &&
-        !runs.size &&
-        !requests.size &&
-        !unsent.size &&
-        !releasing.size
-      );
-    },
+    canReload,
     using(path: string) {
       return (
         !!busy.size ||
@@ -1772,7 +1790,10 @@ export function chat(
         "停止接收任务，运行中：" + runs.size + "，待处理：" + requests.size,
       );
       const until = Date.now() + 26000;
-      while ((runs.size || busy.size) && (interactive || Date.now() < until))
+      while (
+        (runs.size || busy.size || accountChanging) &&
+        (interactive || Date.now() < until)
+      )
         await delay(200);
       if (runs.size) {
         console.log("请求中断未完成任务，请在重启后核对原生状态");

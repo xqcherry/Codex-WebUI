@@ -119,7 +119,6 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { terminals } = await import("./terminal.mts");
   const shells = terminals(app, session);
   const { call } = native;
-  const loggingIn = login(app, native, session);
   let indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
   const id = z.string().uuid(),
     cwd = z.string().max(4096);
@@ -264,14 +263,6 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     tasks.projectsChanged();
     return result;
   });
-  app.post("/api/v1/account", async () => {
-    const a = await call("account/read", { refreshToken: false });
-    return {
-      type: a.account?.type ?? null,
-      plan: a.account?.planType ?? null,
-      loginRequired: !!a.requiresOpenaiAuth && !a.account,
-    };
-  });
   app.post("/api/v1/limits", async () => {
     const { rateLimits: l } = await call("account/rateLimits/read");
     return { primary: l?.primary, secondary: l?.secondary };
@@ -377,6 +368,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  const loggingIn = login(app, native, session, tasks.lockIdleAccount);
   const scheduler = await automations(app, native, tasks);
   app.post("/api/v1/cli-version", async (r) =>
     cliVersion(native, r.body, () => tasks.canReload() && !loggingIn()),
