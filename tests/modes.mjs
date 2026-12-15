@@ -262,6 +262,31 @@ stream_max_retries = 0
     console.log(
       "CLI Plan → default, read-only override, path and skill input OK",
     );
+    const menu = async (name) => {
+      await page.getByTitle("对话操作", { exact: true }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    await l(".thread").first().click();
+    await l(".scroll article").last().waitFor();
+    assert.equal(await box.inputValue(), "保留未发送文本");
+    await menu("从末尾创建分支");
+    await l(".thread").nth(1).waitFor();
+    await l(".scroll article")
+      .filter({ hasText: "mode-reply-" + (start + 4) })
+      .first()
+      .waitFor();
+    assert.equal(await box.inputValue(), "");
+    await menu("归档");
+    await l(".thread").nth(1).waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "已归档", exact: true }).click();
+    await l(".thread").first().click();
+    await page.getByRole("button", { name: "恢复归档", exact: true }).click();
+    await l(".thread").first().waitFor({ state: "hidden" });
+    await page.getByText("返回最近对话", { exact: true }).click();
+    await l(".thread").nth(1).waitFor();
+    await l(".thread").filter({ hasText: "草稿" }).first().click();
+    assert.equal(await box.inputValue(), "保留未发送文本");
+    console.log("native fork, archive and restore, original draft isolated OK");
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);
     throw e;
