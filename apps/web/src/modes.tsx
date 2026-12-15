@@ -1,3 +1,4 @@
+import type { ServiceTier } from "./models";
 import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { post } from "./api";
@@ -15,6 +16,7 @@ export type TurnOptions = {
   mode: "default" | "plan";
   readOnly: boolean;
   permission?: Permission;
+  serviceTier?: ServiceTier | "inherit";
 };
 export const initialOptions: TurnOptions = { mode: "default", readOnly: false };
 

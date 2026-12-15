@@ -625,6 +625,20 @@ export const english: Readonly<Record<string, string>> = {
   "CLI 返回了不匹配的目标":
     "The CLI returned a goal for the wrong conversation.",
   请选择未归档的对话: "Select an unarchived conversation.",
+  服务档位: "Service tier",
+  快速: "Fast",
+  标准: "Standard",
+  "当前 CLI 不支持快速档位": "This CLI does not support Fast.",
+  所选模型不支持快速档位: "The selected model does not support Fast.",
+  此操作不支持选择服务档位: "This operation does not accept a service tier.",
+  "服务档位已变化，请恢复原选择或新建对话":
+    "The service tier changed. Restore the previous selection or start a new conversation.",
+  "CLI 未确认所选服务档位，已停止发送":
+    "The CLI did not confirm the requested tier. The message was not sent.",
+  "快速档位可能增加用量。": "Fast may increase usage.",
+  "快速档位可能增加用量。此默认值也会影响随后启动的 CLI 会话。":
+    "Fast may increase usage. This default also affects future CLI sessions.",
+  "设置 CLI 默认档位": "Set the CLI default tier",
   请求审批: "Ask for approval",
   自动判断审批: "Approve for me",
   完全访问: "Full Access",

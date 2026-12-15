@@ -30,7 +30,10 @@ async function start(proxy: ProxyMode) {
     "CODEX_SANDBOX",
   ])
     Reflect.deleteProperty(env, k);
-  const { version, compact, review, goals } = await probe(exe, env);
+  const { version, compact, review, goals, serviceTiers } = await probe(
+    exe,
+    env,
+  );
   // Only this protocol revision has been verified for collaborationMode and thread/queue.
   // Stable request, event and approval allowlists remain unchanged.
   const probeModes = version === "0.177.4";
@@ -138,15 +141,21 @@ async function start(proxy: ProxyMode) {
     if (info.codexHome !== home)
       throw new SetupProblem("app-server 返回的 CODEX_HOME 不匹配");
     send({ method: "initialized" });
-    const goalFeature = goals
-      ? await call("experimentalFeature/list", { limit: 200 }, 5000)
-          .then((r) =>
-            Array.isArray(r?.data)
-              ? r.data.find((v: { name?: string }) => v?.name === "goals")
-              : null,
-          )
-          .catch(() => null)
-      : null;
+    const features =
+      goals || serviceTiers
+        ? await call("experimentalFeature/list", { limit: 200 }, 5000)
+            .then((r) =>
+              Array.isArray(r?.data)
+                ? new Map<string, boolean>(
+                    r.data.map((v: { name: string; enabled: boolean }) => [
+                      v.name,
+                      v.enabled,
+                    ]),
+                  )
+                : null,
+            )
+            .catch(() => null)
+        : null;
     const modes = probeModes
       ? await call("collaborationMode/list", {}, 5000)
           .then((r) => r?.data)
@@ -175,7 +184,9 @@ async function start(proxy: ProxyMode) {
       planMode,
       compact,
       review,
-      goals: goals && goalFeature?.enabled !== false,
+      goals: goals && features?.get("goals") !== false,
+      serviceTiers,
+      fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue: probeModes,
       permissionProfiles: probeModes,
       threads,
@@ -244,6 +255,8 @@ export async function connectNative(proxy = automaticProxy) {
       compact: !!child?.compact,
       review: !!child?.review,
       goals: !!child?.goals,
+      serviceTiers: !!child?.serviceTiers,
+      fastMode: !!child?.fastMode,
       compatibility: child?.alive()
         ? "稳定协议、stdio 握手和只读探测通过" +
           (child.planMode ? " · Plan 已探测" : "")

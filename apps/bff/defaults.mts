@@ -10,13 +10,14 @@ import {
 import { hash } from "./runtime.mts";
 import { Problem, type connectNative } from "./native.mts";
 import { approvalName } from "./review.mts";
-import { checkModel } from "./models.mts";
+import { checkModel, checkFastTier, tierName } from "./models.mts";
 import { permissionProfiles, permissionReviewers } from "./permissions.mts";
 
 type Native = Awaited<ReturnType<typeof connectNative>>;
 const fields = z.strictObject({
   model: z.string().min(1).max(240).optional(),
   model_reasoning_effort: z.string().min(1).max(32).optional(),
+  service_tier: z.enum(["fast", "default"]).nullable().optional(),
   approval_policy: z.literal("deny-requests").optional(),
   sandbox_mode: z.literal("read-only").optional(),
   default_permissions: z.string().min(1).max(256).nullable().optional(),
@@ -66,6 +67,10 @@ function summary(config: Record<string, unknown>) {
   return {
     model: text(config.model),
     model_reasoning_effort: text(config.model_reasoning_effort),
+    service_tier:
+      tierName(config.service_tier) === "priority"
+        ? "fast"
+        : (tierName(config.service_tier) ?? text(config.service_tier)),
     sandbox_mode: text(config.sandbox_mode),
     default_permissions: text(config.default_permissions),
     approvals_reviewer: text(config.approvals_reviewer),
@@ -86,7 +91,11 @@ function restorable(
     old = documentOf(previous);
   // Never restore weaker permissions or unrelated settings through the model endpoint.
   const keep: Record<string, string | null> = {};
-  for (const key of ["default_permissions", "approvals_reviewer"]) {
+  for (const key of [
+    "default_permissions",
+    "approvals_reviewer",
+    "service_tier",
+  ]) {
     if (!isDeepStrictEqual(now[key], old[key])) {
       if (typeof now[key] === "string") keep[key] = now[key];
       else if (!Object.hasOwn(now, key)) keep[key] = null;
@@ -135,6 +144,8 @@ export async function defaults(native: Native, a: Request) {
       enabled: !!layer && !layer.disabledReason,
       disabled: !!layer?.disabledReason,
       local: summary(layer?.config ?? {}),
+      fastEnabled:
+        native.state().fastMode && config.features?.fast_mode !== false,
       versions: layers?.map((l: Layer) => l.version),
     };
   };
@@ -161,6 +172,9 @@ export async function defaults(native: Native, a: Request) {
   const layer = summary(documentOf(file.original));
   const can = {
     named: namedSupported,
+    serviceTier: !!native.state().serviceTiers,
+    fastEnabled: state.fastEnabled,
+    clearTier: !!native.state().serviceTiers && !!layer.service_tier,
     clearProfile:
       namedSupported &&
       !!layer.default_permissions &&
@@ -239,6 +253,18 @@ export async function defaults(native: Native, a: Request) {
         cwd,
       );
     }
+    if (
+      patch.service_tier !== undefined &&
+      (!can.serviceTier || (patch.service_tier === null && !can.clearTier))
+    )
+      throw new Problem("此操作不支持选择服务档位");
+    if (
+      patch.service_tier === "fast" ||
+      (patch.service_tier === undefined &&
+        patch.model &&
+        current.service_tier === "fast")
+    )
+      await checkFastTier(native, patch.model || current.model, cwd);
     next = replaceFields(file.original, patch);
   }
   if (next === file.original) throw new Problem("配置没有变化");
@@ -266,7 +292,9 @@ export async function defaults(native: Native, a: Request) {
         if (value && after.effective[field] !== value) throw new Error();
         if (
           !value &&
-          (field === "default_permissions" || field === "approvals_reviewer") &&
+          (field === "default_permissions" ||
+            field === "approvals_reviewer" ||
+            field === "service_tier") &&
           after.local[field]
         )
           throw new Error();

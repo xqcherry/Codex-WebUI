@@ -8,6 +8,12 @@ const model = z.object({
   defaultReasoningEffort: z.string().nullish(),
   hidden: z.boolean(),
   inputModalities: z.array(z.string()),
+  serviceTiers: z
+    .array(
+      z.object({ id: z.string(), name: z.string(), description: z.string() }),
+    )
+    .nullish(),
+  defaultServiceTier: z.string().nullish(),
   supportedReasoningEfforts: z.array(z.object({ reasoningEffort: z.string() })),
 });
 type Native = Awaited<ReturnType<typeof connectNative>>;
@@ -27,6 +33,12 @@ async function readModels(native: Native) {
           default: m.isDefault,
           images: m.inputModalities.includes("image"),
           efforts: m.supportedReasoningEfforts.map((v) => v.reasoningEffort),
+          fastTier: native.state().fastMode
+            ? m.serviceTiers?.find((tier) => tier.id === "priority")
+            : undefined,
+          defaultServiceTier: native.state().serviceTiers
+            ? (m.defaultServiceTier ?? undefined)
+            : undefined,
         });
     }
     if (!page.nextCursor || cursor === page.nextCursor) break;
@@ -68,6 +80,17 @@ export async function modelDefaults(native: Native, cwd?: string) {
         ? config.model_provider
         : undefined,
     model: typeof config.model === "string" ? config.model : "",
+    fastEnabled:
+      native.state().fastMode && config.features?.fast_mode !== false,
+    inheritsOtherTier:
+      typeof config.service_tier === "string" &&
+      config.service_tier &&
+      !tierName(config.service_tier)
+        ? true
+        : undefined,
+    serviceTier: native.state().serviceTiers
+      ? tierName(config.service_tier)
+      : undefined,
     effort:
       typeof config.model_reasoning_effort === "string"
         ? config.model_reasoning_effort
@@ -92,4 +115,38 @@ export async function checkModel(
     throw new Problem("所选模型不支持该推理强度");
   if (image && match && !match.images)
     throw new Problem("所选模型不支持图片，附件已保留");
+}
+
+export function tierName(value: unknown) {
+  if (value === "fast" || value === "priority") return "priority";
+  if (value === "default" || value === "standard") return "default";
+}
+
+export async function inheritedTier(
+  native: Native,
+  selected: string | undefined,
+  cwd?: string,
+) {
+  const defaults = await modelDefaults(native, cwd);
+  if (defaults.inheritsOtherTier) return undefined;
+  if (defaults.serviceTier) return defaults.serviceTier;
+  const name = selected || defaults.model;
+  const model = (await catalog(native)).find((m) =>
+    name ? m.model === name : m.default,
+  );
+  return tierName(model?.defaultServiceTier) ?? "default";
+}
+
+export async function checkFastTier(
+  native: Native,
+  selected: string | undefined,
+  cwd?: string,
+) {
+  const defaults = await modelDefaults(native, cwd);
+  if (!defaults.fastEnabled) throw new Problem("当前 CLI 不支持快速档位");
+  const name = selected || defaults.model;
+  const model = (await catalog(native)).find((m) =>
+    name ? m.model === name : m.default,
+  );
+  if (!model?.fastTier) throw new Problem("所选模型不支持快速档位");
 }

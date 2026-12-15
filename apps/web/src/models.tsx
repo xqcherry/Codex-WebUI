@@ -11,8 +11,17 @@ export type Model = {
   default: boolean;
   images: boolean;
   efforts: string[];
+  fastTier?: { id: string; name: string; description: string };
+  defaultServiceTier?: string;
 };
-type Defaults = { provider?: string; model?: string; effort?: string };
+export type ServiceTier = "priority" | "default";
+type Defaults = {
+  provider?: string;
+  model?: string;
+  effort?: string;
+  serviceTier?: ServiceTier;
+  fastEnabled?: boolean;
+};
 
 export function useModelDefaults(
   cwd: string,
@@ -53,7 +62,11 @@ const effortLabels: Record<string, string> = {
 const labelEffort = (effort?: string) =>
   effort ? (effortLabels[effort] ?? effort) : "默认";
 
-function effectiveModel(models: Model[], model: string, defaults?: Defaults) {
+export function effectiveModel(
+  models: Model[],
+  model: string,
+  defaults?: Defaults,
+) {
   const selected = model || defaults?.model;
   return models.find((m) => (selected ? m.model === selected : m.default));
 }

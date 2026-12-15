@@ -7,6 +7,7 @@ import type { Model } from "./models";
 const labels = {
   model: "模型",
   model_reasoning_effort: "推理强度",
+  service_tier: "服务档位",
   approval_policy: "审批策略",
   sandbox_mode: "沙箱",
   default_permissions: "权限配置",
@@ -29,6 +30,9 @@ type View = {
     named: boolean;
     clearProfile: boolean;
     clearReviewer: boolean;
+    serviceTier: boolean;
+    fastEnabled: boolean;
+    clearTier: boolean;
   };
 };
 type Plan = {
@@ -38,6 +42,10 @@ type Plan = {
 };
 function display(s: string) {
   switch (s) {
+    case "fast":
+      return "快速";
+    case "default":
+      return "标准";
     case "deny-requests":
       return "拒绝额外授权请求";
     case "read-only":
@@ -159,6 +167,10 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
   const options: Record<Key, string[]> = {
     model: models.map((m) => m.model),
     model_reasoning_effort: model?.efforts ?? [],
+    service_tier:
+      model?.fastTier && view?.can.fastEnabled
+        ? ["default", "fast"]
+        : ["default"],
     sandbox_mode: view?.can.sandbox ? ["read-only"] : [],
     approval_policy: view?.can.approval ? ["deny-requests"] : [],
     default_permissions:
@@ -202,6 +214,15 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                   )}
                 </p>
               )}
+              {plan.changes.some(
+                ({ key, value }) => key === "service_tier" && value === "fast",
+              ) && (
+                <p>
+                  {tr(
+                    "快速档位可能增加用量。此默认值也会影响随后启动的 CLI 会话。",
+                  )}
+                </p>
+              )}
               <button
                 disabled={busy}
                 className="solid"
@@ -221,6 +242,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                 )}
               </p>
               {(Object.keys(options) as Key[])
+                .filter((k) => k !== "service_tier" || view.can.serviceTier)
                 .filter(
                   (k) =>
                     view.can.named ||
@@ -229,10 +251,12 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                 .map((key) => {
                   const canClear =
                     (key === "default_permissions" && view.can.clearProfile) ||
-                    (key === "approvals_reviewer" && view.can.clearReviewer);
+                    (key === "approvals_reviewer" && view.can.clearReviewer) ||
+                    (key === "service_tier" && view.can.clearTier);
                   const named =
                     key === "default_permissions" ||
-                    key === "approvals_reviewer";
+                    key === "approvals_reviewer" ||
+                    key === "service_tier";
                   const choiceKey = (value: string) =>
                     named ? "set:" + value : value;
                   return (

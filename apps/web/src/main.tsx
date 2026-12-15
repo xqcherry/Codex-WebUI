@@ -12,7 +12,13 @@ import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
 import { Login } from "./login";
 import { Worktrees } from "./worktrees";
-import { ModelControl, useModelDefaults, type Model } from "./models";
+import {
+  ModelControl,
+  effectiveModel,
+  useModelDefaults,
+  type Model,
+  type ServiceTier,
+} from "./models";
 import {
   TurnControl,
   TurnSettings,
@@ -1067,7 +1073,11 @@ export default function App({
         ...(op === "send"
           ? options
           : op === "continueQueue"
-            ? { readOnly: options.readOnly, permission: options.permission }
+            ? {
+                readOnly: options.readOnly,
+                permission: options.permission,
+                serviceTier: options.serviceTier,
+              }
             : op === "compact"
               ? {
                   readOnly:
@@ -1237,6 +1247,7 @@ export default function App({
               readOnly: options.readOnly,
               model: model || undefined,
               effort: effort || undefined,
+              serviceTier: options.serviceTier,
             }
           : {}),
       });
@@ -1292,7 +1303,7 @@ export default function App({
   const defaults = useModelDefaults(
     registered ? cwd : "",
     status.generation,
-    modal === "设置",
+    modal === "设置" || modal === "默认模型与权限",
   );
   function showMenu(
     trigger: HTMLElement,
@@ -1528,6 +1539,38 @@ export default function App({
   }, [modal]);
   const bindings = useBindings();
   const searchKey = bindings.keys.resume;
+  const speedModel = effectiveModel(models, model, defaults);
+  const currentTier =
+    (options.serviceTier === "inherit" ? undefined : options.serviceTier) ??
+    defaults?.serviceTier ??
+    (speedModel?.defaultServiceTier === "priority" ? "priority" : "default");
+  const canChangeSpeed =
+    !!status.serviceTiers &&
+    registered &&
+    connected &&
+    !run &&
+    !external &&
+    !busy &&
+    !unknown &&
+    !retry &&
+    !current?.archived;
+  const supportsFast =
+    !!speedModel?.fastTier && defaults?.fastEnabled !== false;
+  const fastAvailable =
+    canChangeSpeed && (supportsFast || currentTier === "priority");
+  const [tierDraft, setTierDraft] = useState<ServiceTier | "inherit">(
+    "inherit",
+  );
+  function openSpeed(toggle: boolean) {
+    setTierDraft(
+      toggle
+        ? currentTier === "priority"
+          ? "default"
+          : "priority"
+        : (options.serviceTier ?? "inherit"),
+    );
+    M("服务档位");
+  }
   const actions: AppCommand[] = [
     {
       name: "model",
@@ -1540,6 +1583,12 @@ export default function App({
         if (narrow) S(false);
         openModel({ query });
       },
+    },
+    {
+      name: "fast",
+      label: tr("服务档位"),
+      available: fastAvailable,
+      run: () => openSpeed(true),
     },
     { name: "status", label: tr("设置与连接状态"), run: () => M("设置") },
     {
@@ -2551,6 +2600,7 @@ export default function App({
                       {run.reviewer === "auto_review" &&
                         " · " + tr("自动判断审批")}{" "}
                       · {run.policy}
+                      {run.serviceTier === "priority" && " · " + tr("快速")}
                     </small>
                   )}
                 </>
@@ -2842,6 +2892,25 @@ export default function App({
                     disabled={!!run || busy}
                     apply={updateModel}
                   />
+                  {(supportsFast ||
+                    options.serviceTier ||
+                    currentTier === "priority") &&
+                    status.serviceTiers && (
+                      <button
+                        className="turn-control"
+                        title={tr("服务档位")}
+                        aria-label={tr("服务档位")}
+                        aria-haspopup="dialog"
+                        disabled={!canChangeSpeed}
+                        onClick={() => openSpeed(false)}
+                      >
+                        {tr(
+                          (run?.serviceTier ?? currentTier) === "priority"
+                            ? "快速"
+                            : "标准",
+                        )}
+                      </button>
+                    )}
                   {run &&
                     !run.compacting &&
                     !run.reviewing &&
@@ -3323,6 +3392,54 @@ export default function App({
               onClick={() => action("compact")}
             >
               {tr("开始压缩")}
+            </button>
+          </section>
+        )}
+        {modal === "服务档位" && (
+          <section className="turn-settings">
+            <p>{speedModel?.label}</p>
+            <div role="group" aria-label={tr("服务档位")}>
+              <button
+                aria-pressed={tierDraft === "inherit"}
+                onClick={() => setTierDraft("inherit")}
+              >
+                {tr("沿用 CLI")}
+              </button>
+              <button
+                aria-pressed={tierDraft === "default"}
+                onClick={() => setTierDraft("default")}
+              >
+                {tr("标准")}
+              </button>
+              <button
+                disabled={!supportsFast}
+                aria-pressed={tierDraft === "priority"}
+                onClick={() => setTierDraft("priority")}
+              >
+                {tr("快速")}
+              </button>
+            </div>
+            {speedModel?.fastTier?.description && (
+              <p>{speedModel.fastTier.description}</p>
+            )}
+            {tierDraft === "priority" && <p>{tr("快速档位可能增加用量。")}</p>}
+            <button
+              className="solid"
+              disabled={
+                !canChangeSpeed || (tierDraft === "priority" && !supportsFast)
+              }
+              onClick={() => {
+                setModes((old) => ({
+                  ...old,
+                  [key]: { ...options, serviceTier: tierDraft },
+                }));
+                M("");
+              }}
+            >
+              {tr("应用到当前对话")}
+            </button>
+            <button onClick={() => M("默认模型与权限")}>
+              {tr("设置 CLI 默认档位")}
             </button>
           </section>
         )}

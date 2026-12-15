@@ -164,7 +164,17 @@ export async function checkSchema(dir: string) {
     "forkedFromId",
   ])
     if (!thread?.[k]) throw new SetupProblem("缺少线程校验字段 " + k);
-  return { compact, review, goals };
+  const tierFields = [
+    "ThreadStartParams",
+    "ThreadStartResponse",
+    "ThreadResumeParams",
+    "ThreadResumeResponse",
+    "TurnStartParams",
+  ];
+  const serviceTiers = (
+    await Promise.all(tierFields.map((name) => schema("v2/" + name)))
+  ).every((doc) => !!doc.properties?.serviceTier);
+  return { compact, review, goals, serviceTiers };
 }
 
 export async function probe(exe: string, env: NodeJS.ProcessEnv) {

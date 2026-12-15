@@ -8,7 +8,14 @@ import {
 } from "./permissions.mts";
 import { isDeepStrictEqual } from "node:util";
 import { lstat } from "node:fs/promises";
-import { checkModel, modelDefaults, invalidateCatalog } from "./models.mts";
+import {
+  checkModel,
+  checkFastTier,
+  inheritedTier,
+  tierName,
+  modelDefaults,
+  invalidateCatalog,
+} from "./models.mts";
 import {
   approvalName,
   kinds,
@@ -54,6 +61,7 @@ type Run = {
   diff?: string;
   usage?: any;
   model?: string;
+  serviceTier?: "priority" | "default";
   compacting?: boolean;
   reviewing?: boolean;
   goalActive?: boolean;
@@ -130,6 +138,8 @@ export function chat(
     threadId: string;
     policy: string;
     selection?: PermissionChoice;
+    serviceTier?: "priority" | "default";
+    requestedTier?: "priority" | "default" | "inherit";
     profile?: string;
     reviewer?: string;
     sandbox: string;
@@ -542,6 +552,7 @@ export function chat(
     model: z.string().min(1).max(128).optional(),
     mode: z.enum(["default", "plan"]).optional(),
     readOnly: z.boolean().optional(),
+    serviceTier: z.enum(["priority", "default", "inherit"]).optional(),
     permission: permissionChoice.optional(),
     // Validate against the installed CLI catalog before allocating a thread.
     effort: z.string().min(1).max(64).optional(),
@@ -557,6 +568,13 @@ export function chat(
     const reviewing = a.op === "review";
     const goal = a.op === "goal" ? a.goal : undefined;
     const activatingGoal = goal?.kind === "start" || goal?.kind === "resume";
+    if (
+      a.serviceTier &&
+      ((!activatingGoal && !continuing && a.op !== "send") ||
+        bind ||
+        !native.state().serviceTiers)
+    )
+      throw new Problem("此操作不支持选择服务档位");
     if (
       (a.op === "goal") !== !!a.goal ||
       (goal && (!native.state().goals || bind))
@@ -848,6 +866,7 @@ export function chat(
     let threadId: string,
       sandbox: string,
       policy: string,
+      serviceTier: "priority" | "default" | undefined,
       profile: string | undefined,
       reviewer: string | undefined,
       defaultModel: string,
@@ -856,6 +875,9 @@ export function chat(
       threadId = pending.threadId;
       sandbox = pending.sandbox;
       policy = pending.policy;
+      serviceTier = pending.serviceTier;
+      if (a.serviceTier !== pending.requestedTier)
+        throw new Problem("服务档位已变化，请恢复原选择或新建对话");
       profile = pending.profile;
       reviewer = pending.reviewer;
       if (JSON.stringify(a.permission) !== JSON.stringify(pending.selection))
@@ -889,6 +911,12 @@ export function chat(
     } else {
       if (activatingGoal)
         await checkModel(native, a.model, a.effort, false, cwd);
+      const requestedTier =
+        a.serviceTier === "inherit"
+          ? await inheritedTier(native, a.model, cwd)
+          : a.serviceTier;
+      if (requestedTier === "priority" && !continuing)
+        await checkFastTier(native, a.model, cwd);
       const selected = a.permission
         ? await nativePermission(call, cwd, a.permission)
         : undefined;
@@ -920,7 +948,10 @@ export function chat(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
           ...(selected ?? { approvalsReviewer: reviewerChoice }),
-          ...(activatingGoal && a.model ? { model: a.model } : {}),
+          ...((activatingGoal || a.serviceTier) && a.model
+            ? { model: a.model }
+            : {}),
+          ...(requestedTier ? { serviceTier: requestedTier } : {}),
           ...(activatingGoal && a.effort
             ? { config: { model_reasoning_effort: a.effort } }
             : {}),
@@ -948,6 +979,19 @@ export function chat(
       if (state.approvalsReviewer !== reviewerChoice) {
         void release(threadId);
         throw new Problem("CLI 未确认所选审批者，已停止发送");
+      }
+      serviceTier = tierName(state.serviceTier);
+      if (requestedTier && serviceTier !== requestedTier) {
+        void release(threadId);
+        throw new Problem("CLI 未确认所选服务档位，已停止发送");
+      }
+      if (requestedTier === "priority" && continuing) {
+        try {
+          await checkFastTier(native, state.model, cwd);
+        } catch (e) {
+          void release(threadId);
+          throw e;
+        }
       }
       profile =
         typeof state.activePermissionProfile?.id === "string"
@@ -1041,6 +1085,7 @@ export function chat(
         : t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox,
       policy,
+      serviceTier,
       profile,
       reviewer,
     };
@@ -1131,6 +1176,7 @@ export function chat(
             clientUserMessageId: a.key,
             threadId,
             input,
+            ...(a.serviceTier ? { serviceTier } : {}),
             ...(mode
               ? {
                   collaborationMode: {
@@ -1168,6 +1214,8 @@ export function chat(
             profile,
             reviewer,
             selection: a.permission,
+            serviceTier,
+            requestedTier: a.serviceTier,
             defaultModel,
             defaultEffort,
             expires: Date.now() + 600000,
