@@ -76,8 +76,9 @@ import { AddProject, displayPath, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
-import { useWindowTitle, WindowTitleEditor } from "./window-title";
+import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
+import { statusArguments } from "../../../packages/protocol/src/status-line-items.mts";
 import {
   AuthorizedProjects,
   SettingLink,
@@ -1926,6 +1927,12 @@ export default function App({
   const titleWorking = !!(run || external);
   const titleModel = run?.actualModel || run?.model || speedModel?.label || speedModel?.model || model || defaults?.model;
   const titleEffort = run?.effort || effort || defaults?.effort || speedModel?.defaultEffort;
+  const footer = useSurfacePreference(
+    "status-line",
+    titleAvailable,
+    registered ? cwd : undefined,
+    status.generation,
+  );
   const windowTitle = useWindowTitle(
     titleAvailable,
     registered ? cwd : undefined,
@@ -1955,7 +1962,19 @@ export default function App({
         ? run.plan.filter((step: { status: string }) => step.status === "completed").length + "/" + run.plan.length
         : undefined,
     },
+    footer.requested,
   );
+  const statusLine = {
+    ...footer,
+    live: {
+      ...windowTitle.live,
+      hostname: footer.state?.hostname,
+      provider: defaults?.provider,
+      permissions: run?.profile || (run?.sandbox ? tr(sandboxLabel(run.sandbox)) : undefined),
+      "approval-mode": run?.policy,
+      "context-window-size": titleCount(titleUsage?.modelContextWindow),
+    },
+  };
   const canChangeSpeed =
     !!status.serviceTiers &&
     registered &&
@@ -2165,7 +2184,30 @@ export default function App({
           E("标题字段无效");
           return;
         }
-        windowTitle.override(fields);
+        windowTitle.override({ fields });
+        M("");
+        E("");
+      },
+    },
+    {
+      name: "statusline",
+      label: tr("CLI 状态栏"),
+      argument: tr("状态栏字段或选项"),
+      available: titleAvailable,
+      run: (arg = "") => {
+        if (!arg) {
+          M("CLI 状态栏");
+          return;
+        }
+        const settings = statusArguments(arg);
+        if (!settings) {
+          E("状态栏字段或参数无效");
+          return;
+        }
+        footer.override({
+          fields: settings.fields ?? footer.temporary?.fields,
+          colors: settings.colors ?? footer.temporary?.colors,
+        });
         M("");
         E("");
       },
@@ -2600,6 +2642,8 @@ export default function App({
         return <Memories back={back} />;
       case "窗口标题":
         return <WindowTitleEditor key={cwd} control={windowTitle} back={back} />;
+      case "CLI 状态栏":
+        return <WindowTitleEditor key={cwd} control={statusLine} back={back} />;
       case "管理本地技能":
         return <SkillManager key={cwd} cwd={cwd} back={back} />;
       case "MCP 服务配置":
@@ -2714,6 +2758,11 @@ export default function App({
                   label={tr("窗口标题")}
                   description={tr("选择并排列浏览器标签和独立窗口标题中的字段")}
                   action={() => open("窗口标题")}
+                />
+                <SettingLink
+                  label={tr("CLI 状态栏")}
+                  description={tr("选择并排列输入区底部的状态字段")}
+                  action={() => open("CLI 状态栏")}
                 />
               </SettingsSection>
             )}
@@ -3823,6 +3872,13 @@ export default function App({
               </footer>
             </>
           )}
+          {titleAvailable && statusLine.effective && (
+            <StatusLine
+              fields={statusLine.effective}
+              values={statusLine.live}
+              colors={statusLine.colors}
+            />
+          )}
         </div>
         {shell && registered && (
           <Suspense fallback={<small>{tr("正在打开终端…")}</small>}>
@@ -4163,6 +4219,9 @@ export default function App({
         )}
         {modal === "窗口标题" && (
           <WindowTitleEditor key={cwd} control={windowTitle} />
+        )}
+        {modal === "CLI 状态栏" && (
+          <WindowTitleEditor key={cwd} control={statusLine} />
         )}
         {modal === "项目记忆迁移" && registered && (
           <MemoryImport key={cwd} cwd={cwd} back={backToSettings} />

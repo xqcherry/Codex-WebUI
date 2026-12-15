@@ -5,17 +5,33 @@ import {
   titleField,
   type TitleField,
 } from "../../../packages/protocol/src/title-items.mts";
+import {
+  defaultStatusColors,
+  defaultStatusLine,
+  statusFields,
+  type StatusField,
+} from "../../../packages/protocol/src/status-line-items.mts";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
-type Config = { fields: string[]; version: string; locked: boolean };
-type Values = Partial<Record<TitleField, string>>;
+type Config = {
+  fields: string[];
+  version: string;
+  locked: boolean;
+  colors?: boolean;
+  colorsLocked?: boolean;
+  hostname?: string;
+};
+type Override = { fields?: string[]; colors?: boolean };
+type Values = Partial<Record<TitleField | StatusField, string>>;
+type Surface = "window-title" | "status-line";
 type Resolved = { scope: string; value?: Config; error?: string };
 const fallback = "Codex · Local";
-const label = (key: string) => {
-  const known = titleField(key);
-  return known ? titleFields[known] : key;
-};
+function fieldLabel(kind: Surface, key: string) {
+  const fields: Readonly<Record<string, string>> =
+    kind === "status-line" ? statusFields : titleFields;
+  return Object.hasOwn(fields, key) ? fields[key] : key;
+}
 
 export function formatTitle(fields: readonly string[], values: Values) {
   let last = "";
@@ -40,23 +56,16 @@ export function formatTitle(fields: readonly string[], values: Values) {
   return title || fallback;
 }
 
-export function useWindowTitle(
+export function useSurfacePreference(
+  kind: Surface,
   enabled: boolean,
   cwd: string | undefined,
   generation: number,
-  activity: number,
-  pending: number,
-  values: Values,
 ) {
   const [loaded, read] = useState<Resolved>();
   const [revision, retry] = useState(0);
-  const [temporary, override] = useState<TitleField[]>();
+  const [temporary, override] = useState<Override>();
   const [draftFields, previewFields] = useState<string[]>();
-  const [branch, setBranch] = useState<{ cwd: string; value: string }>();
-  const [limits, setLimits] = useState<{
-    primary?: string;
-    secondary?: string;
-  }>();
   const scope = JSON.stringify([cwd, generation, enabled]);
   useEffect(() => {
     if (!enabled) return;
@@ -65,7 +74,7 @@ export function useWindowTitle(
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
-      post("window-title", { op: "read", cwd }, controller.signal).then(
+      post(kind, { op: "read", cwd }, controller.signal).then(
         (value) => {
           if (!controller.signal.aborted) read({ scope, value });
         },
@@ -80,11 +89,62 @@ export function useWindowTitle(
       removeEventListener("focus", load);
       pending?.abort();
     };
-  }, [scope, cwd, enabled, revision]);
+  }, [kind, scope, cwd, enabled, revision]);
   const state = loaded?.scope === scope ? loaded.value : undefined;
   const error = loaded?.scope === scope ? loaded.error : undefined;
-  const effective = temporary ?? state?.fields;
+  const effective = temporary?.fields ?? state?.fields;
   const requested = [...(effective ?? []), ...(draftFields ?? [])];
+  return {
+    kind,
+    state,
+    error,
+    effective,
+    requested,
+    temporary,
+    override,
+    previewFields,
+    colors: temporary?.colors ?? state?.colors ?? defaultStatusColors,
+    readAgain: () => {
+      read(undefined);
+      retry((n) => n + 1);
+    },
+    save: async (fields: string[], version: string, colors?: boolean) => {
+      const value: Config = await post(kind, {
+        op: "save",
+        cwd,
+        fields,
+        version,
+        ...(kind === "status-line" ? { colors } : {}),
+      });
+      read({ scope, value });
+      override(undefined);
+      retry((n) => n + 1);
+    },
+  };
+}
+
+export function useWindowTitle(
+  enabled: boolean,
+  cwd: string | undefined,
+  generation: number,
+  activity: number,
+  pending: number,
+  values: Values,
+  additional: string[],
+) {
+  const preference = useSurfacePreference(
+    "window-title",
+    enabled,
+    cwd,
+    generation,
+  );
+  const { effective } = preference;
+  const requested = [...preference.requested, ...additional];
+  const [branch, setBranch] = useState<{ cwd: string; value: string }>();
+  const [limits, setLimits] = useState<{
+    primary?: string;
+    secondary?: string;
+  }>();
   const branchWanted = requested.includes("git-branch");
   const limitsWanted = requested.some(
     (key) => key === "five-hour-limit" || key === "weekly-limit",
@@ -145,32 +205,47 @@ export function useWindowTitle(
       document.title = fallback;
     };
   }, [currentTitle]);
-  return {
-    state,
-    error,
-    live,
-    temporary,
-    override,
-    previewFields,
-    readAgain: () => {
-      read(undefined);
-      retry((n) => n + 1);
-    },
-    save: async (fields: string[], version: string) => {
-      const value: Config = await post("window-title", {
-        op: "save",
-        cwd,
-        fields,
-        version,
-      });
-      read({ scope, value });
-      override(undefined);
-      retry((n) => n + 1);
-    },
-  };
+  return { ...preference, live };
 }
 
-type Controller = ReturnType<typeof useWindowTitle>;
+type Controller = ReturnType<typeof useSurfacePreference> & { live: Values };
+
+export function StatusLine({
+  fields,
+  values,
+  colors,
+  preview = false,
+}: {
+  fields: string[];
+  values: Values;
+  colors: boolean;
+  preview?: boolean;
+}) {
+  const { t } = useLocale();
+  const rendered = fields.filter(
+    (field) =>
+      Object.hasOwn(statusFields, field) && !!values[field as StatusField],
+  );
+  if (!rendered.length) return null;
+  return (
+    <ul
+      className="native-statusline"
+      data-colors={colors || undefined}
+      aria-label={t(preview ? "状态栏预览" : "CLI 状态栏")}
+    >
+      {rendered.map((field) => (
+        <li
+          key={field}
+          data-field={field}
+          title={t(fieldLabel("status-line", field))}
+        >
+          {values[field as StatusField]}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function WindowTitleEditor({
   control,
   back,
@@ -189,7 +264,14 @@ export function WindowTitleEditor({
     override,
     previewFields,
   } = control;
-  const [draft, edit] = useState<{ fields: string[]; version: string }>();
+  const status = control.kind === "status-line";
+  const catalog = status ? statusFields : titleFields;
+  const label = (key: string) => fieldLabel(control.kind, key);
+  const [draft, edit] = useState<{
+    fields: string[];
+    version: string;
+    colors?: boolean;
+  }>();
   const [busy, wait] = useState(false);
   const [errorSave, fail] = useState("");
   const [saved, confirm] = useState(false);
@@ -198,12 +280,19 @@ export function WindowTitleEditor({
     previewFields(draft?.fields ?? state?.fields);
     return () => previewFields(undefined);
   }, [draft, state, previewFields]);
+  const colors = draft?.colors ?? state?.colors ?? defaultStatusColors;
   const changed =
-    !!state && JSON.stringify(fields) !== JSON.stringify(state.fields);
+    !!state &&
+    (JSON.stringify(fields) !== JSON.stringify(state.fields) ||
+      (status && colors !== state.colors));
   const disabled = busy || !!state?.locked || !state;
-  function choose(next: string[]) {
+  function choose(next: string[], nextColors = colors) {
     if (!state) return;
-    edit({ fields: next, version: draft?.version ?? state.version });
+    edit({
+      fields: next,
+      colors: nextColors,
+      version: draft?.version ?? state.version,
+    });
     fail("");
     confirm(false);
   }
@@ -213,12 +302,12 @@ export function WindowTitleEditor({
     choose(next);
   }
   async function commit() {
-    if (!draft || disabled) return;
+    if (!draft || busy || !state) return;
     fail("");
     confirm(false);
     wait(true);
     try {
-      await save(draft.fields, draft.version);
+      await save(draft.fields, draft.version, draft.colors);
       edit(undefined);
       confirm(true);
     } catch (e) {
@@ -236,23 +325,33 @@ export function WindowTitleEditor({
       )}
       <p>
         {t(
-          "设置浏览器标签和独立窗口的标题，不改变会话名称。保存后与 CLI 共用设置。",
+          status
+            ? "选择并排列输入区底部的字段。保存后与 CLI 共用状态栏设置。"
+            : "设置浏览器标签和独立窗口的标题，不改变会话名称。保存后与 CLI 共用设置。",
         )}
       </p>
       {temporary && (
         <p>
-          {t("当前标签正在使用临时标题设置。")}{" "}
+          {t(
+            status
+              ? "当前标签正在使用临时状态栏设置。"
+              : "当前标签正在使用临时标题设置。",
+          )}{" "}
           <button onClick={() => override(undefined)}>
-            {t("使用已保存的标题设置")}
+            {t(status ? "使用已保存的状态栏设置" : "使用已保存的标题设置")}
           </button>
         </p>
       )}
       {state && (
         <>
-          <p aria-label={t("标题预览")}>
-            <code>{formatTitle(fields, live)}</code>
-          </p>
-          <ol aria-label={t("已选标题字段")}>
+          {status ? (
+            <StatusLine fields={fields} values={live} colors={colors} preview />
+          ) : (
+            <p aria-label={t("标题预览")}>
+              <code>{formatTitle(fields, live)}</code>
+            </p>
+          )}
+          <ol aria-label={t(status ? "已选状态栏字段" : "已选标题字段")}>
             {fields.map((key, idx) => (
               <li key={key}>
                 <span>
@@ -287,9 +386,9 @@ export function WindowTitleEditor({
             ))}
           </ol>
           <label>
-            {t("添加标题字段")}
+            {t(status ? "添加状态栏字段" : "添加标题字段")}
             <select
-              aria-label={t("添加标题字段")}
+              aria-label={t(status ? "添加状态栏字段" : "添加标题字段")}
               value=""
               disabled={disabled}
               onChange={(e) => choose([...fields, e.target.value])}
@@ -297,7 +396,7 @@ export function WindowTitleEditor({
               <option value="" disabled>
                 {t("选择字段")}
               </option>
-              {Object.entries(titleFields)
+              {Object.entries(catalog)
                 .filter(([key]) => !fields.includes(key))
                 .map(([key, name]) => (
                   <option key={key} value={key}>
@@ -306,27 +405,53 @@ export function WindowTitleEditor({
                 ))}
             </select>
           </label>
-          <p>{t("暂不可用的字段会保留在设置中，标题中暂不显示。")}</p>
-          {state.locked && (
-            <p role="status">{t("标题配置受项目或管理员设置覆盖")}</p>
+          {status && (
+            <label>
+              <input
+                type="checkbox"
+                checked={colors}
+                disabled={busy || !!state.colorsLocked}
+                onChange={(e) => choose(fields, e.target.checked)}
+              />{" "}
+              {t("使用主题颜色")}
+            </label>
+          )}
+          <p>
+            {t(
+              status
+                ? "暂不可用的字段会保留在设置中，状态栏中暂不显示。"
+                : "暂不可用的字段会保留在设置中，标题中暂不显示。",
+            )}
+          </p>
+          {(state.locked || state.colorsLocked) && (
+            <p role="status">
+              {t(
+                status
+                  ? "状态栏配置受项目或管理员设置覆盖"
+                  : "标题配置受项目或管理员设置覆盖",
+              )}
+            </p>
           )}
           <div className="session-status-actions">
             <button
               disabled={disabled}
-              onClick={() => choose([...defaultTitle])}
+              onClick={() =>
+                choose([...(status ? defaultStatusLine : defaultTitle)])
+              }
             >
               {t("恢复默认字段")}
             </button>
-            <button
-              disabled={disabled || !changed}
-              onClick={() => void commit()}
-            >
-              {t("保存标题字段")}
+            <button disabled={busy || !changed} onClick={() => void commit()}>
+              {t(status ? "保存状态栏" : "保存标题字段")}
             </button>
           </div>
         </>
       )}
-      {!state && !error && <p role="status">{t("正在读取标题配置…")}</p>}
+      {!state && !error && (
+        <p role="status">
+          {t(status ? "正在读取状态栏配置…" : "正在读取标题配置…")}
+        </p>
+      )}
       {(errorSave || error) && (
         <>
           <p role="alert">{t(errorSave || error || "")}</p>
@@ -338,11 +463,15 @@ export function WindowTitleEditor({
               fail("");
             }}
           >
-            {t("刷新标题配置")}
+            {t(status ? "刷新状态栏配置" : "刷新标题配置")}
           </button>
         </>
       )}
-      {saved && <p role="status">{t("标题字段已保存并核对")}</p>}
+      {saved && (
+        <p role="status">
+          {t(status ? "状态栏已保存并核对" : "标题字段已保存并核对")}
+        </p>
+      )}
     </section>
   );
 }

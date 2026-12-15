@@ -10,6 +10,7 @@
 | 状态、变更 | /status 会话面板；/diff 本轮变更面板 | 原生状态、用量、权限及根目录已接通；显示项目默认和已观测轮次的区别，未观测的历史数据不猜填 |
 | 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions 已接本机四种交互预设及受允许的自定义 profile；默认设置可编辑命名 profile 和审批者 |
 | 窗口标题 | `/title`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 选排浏览器标签及独立窗口的字段并回读原生用户 `tui.terminal_title`；带字段或 `--clear` 是当前标签临时设置。支持 CLI 旧字段名，缺数据字段不渲染，不改原生会话名 |
+| CLI 状态栏 | `/statusline`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 输入区下方显示按用户 `tui.status_line` 排序的实际会话、Git、模型和用量；`tui.status_line_use_colors` 控制主题色。带参只覆盖当前标签，清空不影响发送和项目入口；保留但不显示未观测字段 |
 | Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、改目标与预算、恢复、原生续跑、完成和清除 |
 | Review 审查目标 | `/review` 调用独立只读原生 `review/start` | 已验证未提交改动、基准分支、指定提交及自定义要求；基准或 HEAD 移动后需刷新确认，不会改工作树 |
 | 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |

@@ -1,9 +1,15 @@
+import { hostname } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   defaultTitle,
   titleField,
 } from "../../packages/protocol/src/title-items.mts";
+import {
+  defaultStatusColors,
+  defaultStatusLine,
+  statusField,
+} from "../../packages/protocol/src/status-line-items.mts";
 import { configFile, exclusiveConfig } from "./config-file.mts";
 import { readGit } from "./git.mts";
 import { Problem, type connectNative } from "./native.mts";
@@ -21,17 +27,55 @@ export const titleRequest = z.discriminatedUnion("op", [
     fields: list,
   }),
 ]);
+export const statusLineRequest = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("read"), cwd: scope }),
+  z.strictObject({
+    op: z.literal("save"),
+    cwd: scope,
+    version: z.string().regex(/^[a-f0-9]{64}$/),
+    fields: list,
+    colors: z.boolean(),
+  }),
+]);
 type Native = Awaited<ReturnType<typeof connectNative>>;
-const path = "tui.terminal_title";
-const stale = () => new Problem("标题配置已变化，请刷新后重新保存");
+type Request = z.infer<typeof titleRequest> | z.infer<typeof statusLineRequest>;
+type Surface = "title" | "status";
+const colorsField = "status_line_use_colors";
+const colorsPath = "tui." + colorsField;
 
-export async function titleSettings(
+export const titleSettings = (
   native: Native,
   request: z.infer<typeof titleRequest>,
   checkSession: () => void,
+) => surfaceSettings("title", native, request, checkSession);
+
+export const statusLineSettings = (
+  native: Native,
+  request: z.infer<typeof statusLineRequest>,
+  checkSession: () => void,
+) => surfaceSettings("status", native, request, checkSession);
+
+async function surfaceSettings(
+  surface: Surface,
+  native: Native,
+  request: Request,
+  checkSession: () => void,
 ) {
+  const status = surface === "status";
+  const key = status ? "status_line" : "terminal_title";
+  const path = "tui." + key;
+  const canonical = status ? statusField : titleField;
+  const fallback = status ? defaultStatusLine : defaultTitle;
+  const stale = () =>
+    new Problem(
+      status
+        ? "状态栏配置已变化，请刷新后重新保存"
+        : "标题配置已变化，请刷新后重新保存",
+    );
   if (native.state().version !== "0.177.4")
-    throw new Problem("当前 CLI 未验证标题配置");
+    throw new Problem(
+      status ? "当前 CLI 未验证状态栏配置" : "当前 CLI 未验证标题配置",
+    );
   async function snapshot() {
     const generation = native.state().generation;
     const cwd = request.cwd ? await authorized(request.cwd) : undefined;
@@ -40,23 +84,37 @@ export async function titleSettings(
       includeLayers: true,
       ...(cwd ? { cwd } : {}),
     });
-    const parsed = list.nullish().safeParse(config?.tui?.terminal_title);
+    const parsed = list.nullish().safeParse(config?.tui?.[key]);
+    const colorsValue = z
+      .boolean()
+      .nullish()
+      .safeParse(config?.tui?.[colorsField]);
+    const colors = status
+      ? (colorsValue.data ?? defaultStatusColors)
+      : undefined;
     const isUser = (name: any) =>
       name?.type === "user" && name.file === file.path && name.profile == null;
     const layer = Array.isArray(layers) && layers.find((l) => isUser(l?.name));
     if (
       !parsed.success ||
+      (status && !colorsValue.success) ||
       !config ||
       !origins ||
       typeof layer?.version !== "string"
     )
-      throw new Problem("CLI 未公开兼容的标题配置");
+      throw new Problem(
+        status ? "CLI 未公开兼容的状态栏配置" : "CLI 未公开兼容的标题配置",
+      );
     if (generation !== native.state().generation) throw stale();
-    const origin = origins[path] ?? origins.tui;
-    const locked = !!origin && !isUser(origin.name);
+    const managed = (keyPath: string) => {
+      const origin = origins[keyPath] ?? origins.tui;
+      return !!origin && !isUser(origin.name);
+    };
+    const locked = managed(path);
+    const colorsLocked = status && managed(colorsPath);
     const raw = parsed.data ?? null;
     const fields = [
-      ...new Set(raw?.map((key) => titleField(key) ?? key) ?? defaultTitle),
+      ...new Set(raw?.map((key) => canonical(key) ?? key) ?? fallback),
     ];
     return {
       file,
@@ -66,14 +124,18 @@ export async function titleSettings(
       result: {
         fields,
         locked,
+        ...(status ? { colors, colorsLocked, hostname: hostname() } : {}),
         version: hash(
           JSON.stringify([
             generation,
             cwd,
             file.version,
             layer.version,
+            surface,
             raw,
             locked,
+            colors,
+            colorsLocked,
           ]),
         ),
       },
@@ -87,21 +149,41 @@ export async function titleSettings(
   }
   return exclusiveConfig(async () => {
     const before = await snapshot();
-    const { fields, version, locked } = before.result;
-    if (locked) throw new Problem("标题配置受项目或管理员设置覆盖");
+    const { fields, version, locked, colors, colorsLocked } = before.result;
     if (version !== request.version) throw stale();
+    const nextColors = "colors" in request ? request.colors : undefined;
+    const changeFields = !isDeepStrictEqual(fields, request.fields);
+    const changeColors =
+      status && nextColors !== undefined && colors !== nextColors;
+    if ((locked && changeFields) || (colorsLocked && changeColors))
+      throw new Problem(
+        status
+          ? "状态栏配置受项目或管理员设置覆盖"
+          : "标题配置受项目或管理员设置覆盖",
+      );
     if (
       new Set(request.fields).size !== request.fields.length ||
       request.fields.some(
-        (key) => titleField(key) !== key && !fields.includes(key),
+        (key) => canonical(key) !== key && !fields.includes(key),
       )
     )
-      throw new Problem("标题字段无效");
+      throw new Problem(status ? "状态栏字段或参数无效" : "标题字段无效");
     checkSession();
-    if (isDeepStrictEqual(fields, request.fields)) return before.result;
+    if (!changeFields && !changeColors) return before.result;
     const written = await native.call("config/batchWrite", {
       edits: [
-        { keyPath: path, value: request.fields, mergeStrategy: "replace" },
+        ...(changeFields
+          ? [{ keyPath: path, value: request.fields, mergeStrategy: "replace" }]
+          : []),
+        ...(changeColors
+          ? [
+              {
+                keyPath: colorsPath,
+                value: nextColors,
+                mergeStrategy: "replace",
+              },
+            ]
+          : []),
       ],
       filePath: before.file.path,
       expectedVersion: before.nativeVersion,
@@ -113,9 +195,12 @@ export async function titleSettings(
       written.filePath !== before.file.path ||
       written.version !== after.nativeVersion ||
       after.generation !== before.generation ||
-      !isDeepStrictEqual(after.raw, request.fields)
+      (changeFields && !isDeepStrictEqual(after.raw, request.fields)) ||
+      (status && after.result.colors !== nextColors)
     )
-      throw new Problem("请刷新后核对 CLI 标题配置");
+      throw new Problem(
+        status ? "请刷新后核对 CLI 状态栏配置" : "请刷新后核对 CLI 标题配置",
+      );
     return after.result;
   });
 }

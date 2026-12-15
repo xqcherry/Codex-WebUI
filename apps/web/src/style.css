@@ -3221,3 +3221,28 @@ article.service-row {
 .titleEditor .titleMove button {
   min-width: 28px;
 }
+
+.native-statusline {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  color: var(--muted);
+  font: 11px/1.5 ui-monospace, monospace;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.native-statusline li {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.native-statusline[data-colors] li:is([data-field="model"], [data-field="model-with-reasoning"], [data-field="run-state"], [data-field="task-progress"]) {
+  color: var(--accent);
+}
+.native-statusline[data-colors] li:is([data-field="project-name"], [data-field="git-branch"], [data-field="context-remaining"]) {
+  color: var(--fg);
+}
