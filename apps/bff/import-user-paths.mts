@@ -71,7 +71,8 @@ export function withUserImportSource<T>(
   return within(profile.homeDirectory, names, mode, false, run);
 }
 
-export function userImportDirectory(kind: "skills" | "agents" | "instruction") {
+type Target = "skills" | "agents" | "instruction" | "hooks";
+export function userImportDirectory(kind: Target) {
   return kind === "skills"
     ? join(dirname(home), ".agents", "skills")
     : kind === "agents"
@@ -80,7 +81,7 @@ export function userImportDirectory(kind: "skills" | "agents" | "instruction") {
 }
 
 export function withUserImportTarget<T>(
-  kind: "skills" | "agents" | "instruction",
+  kind: Target,
   create: boolean,
   run: (fd: FileHandle) => Promise<T>,
 ) {

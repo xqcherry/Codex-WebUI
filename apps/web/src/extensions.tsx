@@ -46,6 +46,8 @@ function HookExecution({ id, cwd }: { id: string; cwd?: string }) {
 }
 export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
   const { t: tr } = useLocale();
+  const [project, chooseProject] = useState(true);
+  const activeCwd = project ? cwd : undefined;
   const [expanded, expand] = useState("");
   const [data, set] = useState<{ entries: Entry[]; errors: string[] }>(),
     [error, warn] = useState(""),
@@ -55,7 +57,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
     [busy, wait] = useState(false);
   useEffect(() => {
     const c = new AbortController();
-    post("extensions", { cwd, op: "read" }, c.signal)
+    post("extensions", { cwd: activeCwd, op: "read" }, c.signal)
       .then((r) => {
         if (!c.signal.aborted) set(r);
       })
@@ -63,7 +65,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
         if (!c.signal.aborted) warn(e.message);
       });
     return () => c.abort();
-  }, [cwd, revision]);
+  }, [activeCwd, revision]);
   function reload() {
     expand("");
     set(undefined);
@@ -77,7 +79,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
     notify("");
     try {
       const result = await post("extensions", {
-        cwd,
+        cwd: activeCwd,
         id: item.id,
         ...(action === "toggle"
           ? { op: "toggle", enabled: !item.enabled }
@@ -100,6 +102,36 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
   }
   return (
     <section className="defaultsPanel">
+      {cwd && !plan && (
+        <div className="settingIndex">
+          <button
+            aria-pressed={!project}
+            disabled={busy}
+            onClick={() => {
+              if (project) {
+                chooseProject(false);
+                notify("");
+                reload();
+              }
+            }}
+          >
+            {tr("全局")}
+          </button>
+          <button
+            aria-pressed={project}
+            disabled={busy}
+            onClick={() => {
+              if (!project) {
+                chooseProject(true);
+                notify("");
+                reload();
+              }
+            }}
+          >
+            {tr("当前项目")}
+          </button>
+        </div>
+      )}
       {error && <p role="alert">{tr(error)}</p>}
       {message && <p role="status">{tr(message)}</p>}
       {plan ? (
@@ -109,6 +141,9 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
           </strong>
           <code>{plan.sourcePath ?? plan.key}</code>
           {plan.execution && <pre>{plan.execution}</pre>}
+          {plan.action !== "toggle" && plan.item.source === "user" && (
+            <p>{tr("这是用户级 Hook，信任更改适用于使用此配置的所有项目。")}</p>
+          )}
           <p>
             {tr("更新用户配置")} {plan.path}
             {tr(
@@ -181,10 +216,13 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                                 </small>
                               </summary>
                               <div>
-                                {item.detail} · {item.source}
+                                {item.detail} ·{" "}
+                                {item.kind === "hook" && item.source === "user"
+                                  ? tr("用户 Hook")
+                                  : item.source}
                               </div>
                               {kind === "hook" && expanded === item.id && (
-                                <HookExecution id={item.id} cwd={cwd} />
+                                <HookExecution id={item.id} cwd={activeCwd} />
                               )}
                             </details>
                             {item.managed ? (

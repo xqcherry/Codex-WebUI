@@ -7,8 +7,21 @@ export const english: Readonly<Record<string, string>> = {
     "The CLI did not confirm the current user's migration items",
   "从 Claude Code 或 Cursor 导入用户级指令、能力文件和配置":
     "Import user instructions, capabilities, and configuration from Claude Code or Cursor",
-  "从用户目录迁移指令、技能、命令、子代理、设置和 MCP。仅导入选中且未有目标的文件，设置只补缺失项。":
-    "Migrate instructions, skills, commands, subagents, settings, and MCP. Only selected files without an existing destination and missing settings are added.",
+  "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项。":
+    "Migrate instructions, skills, commands, subagents, settings, MCP, and hooks. Only selected files without an existing destination and missing settings are added.",
+  "用户 Hook": "User hook",
+  "用户 Hooks 清单未通过迁移校验": "User hooks failed migration validation",
+  "CLI 未确认可迁移的用户 Hooks":
+    "The CLI did not confirm any importable user hooks",
+  "用户配置仍有历史 Hook 信任记录，请先撤销再导入":
+    "Remove the previous user hook trust record before importing",
+  "Hook 回读失败且目标已变化，请检查用户 Hook 文件":
+    "Hook verification failed and the destination changed. Check the user hook files.",
+  "请等任务和待处理请求结束后再更改用户 Hook 信任":
+    "Wait for tasks and pending requests to finish before changing trust for a user hook",
+  "正在更改用户 Hook 信任": "Changing user hook trust",
+  "这是用户级 Hook，信任更改适用于使用此配置的所有项目。":
+    "This is a user hook. Trust changes apply to every project using this configuration.",
   用户迁移路径或权限异常:
     "The user migration path or permissions are unexpected",
   用户指令或能力文件未通过迁移校验:

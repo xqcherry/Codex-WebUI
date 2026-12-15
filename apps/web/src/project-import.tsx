@@ -58,7 +58,7 @@ export function ProjectImport({
     }
   | {
       cwd?: undefined;
-      openHooks?: never;
+      openHooks: () => void;
       openUserSettings?: never;
       back: () => void;
       openMcp: () => void;
@@ -81,7 +81,8 @@ export function ProjectImport({
     if (row.kind === "AGENTS_MD") return tr(user ? "用户指令" : "项目指令");
     if (row.kind === "SKILLS") return row.key.slice(6);
     if (row.kind === "CONFIG") return tr(user ? "用户设置" : "项目设置");
-    if (row.kind === "HOOKS") return tr("项目 Hook") + " · " + row.title;
+    if (row.kind === "HOOKS")
+      return tr(user ? "用户 Hook" : "项目 Hook") + " · " + row.title;
     if (row.kind === "MCP_SERVER_CONFIG")
       return tr("MCP 服务") + " · " + row.title;
     return (
@@ -141,7 +142,7 @@ export function ProjectImport({
       <p>
         {tr(
           user
-            ? "从用户目录迁移指令、技能、命令、子代理、设置和 MCP。仅导入选中且未有目标的文件，设置只补缺失项。"
+            ? "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项。"
             : "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。",
         )}
       </p>

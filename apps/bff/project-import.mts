@@ -808,10 +808,19 @@ export async function userImport(
         return [];
       },
     );
-    return { rows: [...files.rows, ...settings], notices };
+    const hooks = await scanHooks(undefined, a.source).catch((e) => {
+      notices.push(
+        e instanceof Problem ? e.message : "用户 Hooks 清单未通过迁移校验",
+      );
+      return [];
+    });
+    return { rows: [...files.rows, ...settings, ...hooks], notices };
   }
   if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
-  const fileKeys = a.keys.filter((key) => !isSettingsKey(key));
+  const hookKeys = a.keys.filter((key) => key.startsWith("hook:")).sort();
+  const fileKeys = a.keys.filter(
+    (key) => !isSettingsKey(key) && !key.startsWith("hook:"),
+  );
   const settingsKeys = a.keys.filter(isSettingsKey).sort();
   const generation = native.state().generation;
   const files = fileKeys.length
@@ -820,8 +829,17 @@ export async function userImport(
   const settings = settingsKeys.length
     ? await prepareSettings(native, undefined, a.source, settingsKeys)
     : undefined;
+  const hooks = hookKeys.length
+    ? await prepareHooks(native, undefined, a.source, hookKeys)
+    : undefined;
   const expected = hash(
-    JSON.stringify([home, generation, files?.expected, settings?.expected]),
+    JSON.stringify([
+      home,
+      generation,
+      files?.expected,
+      settings?.expected,
+      hooks?.expected,
+    ]),
   );
   if (a.op === "preview")
     return {
@@ -829,6 +847,7 @@ export async function userImport(
       rows: [
         ...(files?.ready ?? []).map((result) => filePreview(undefined, result)),
         ...(settings?.rows ?? []),
+        ...(hooks?.rows ?? []),
       ],
     };
   if (expected !== a.expected) throw changed();
@@ -844,6 +863,20 @@ export async function userImport(
         done: boolean;
         error?: string;
       }[] = settings ? await settings.apply() : [];
+      if (hooks) {
+        try {
+          rows.push(...(await hooks.apply()));
+        } catch (e) {
+          rows.push(
+            ...hookKeys.map((key) => ({
+              key,
+              target: join(home, "hooks.json"),
+              done: false,
+              error: e instanceof Problem ? e.message : "迁移文件写入失败",
+            })),
+          );
+        }
+      }
       for (const result of files?.ready ?? []) {
         const target = targetLabel(undefined, result.row);
         try {

@@ -12,7 +12,7 @@ export const extensionRequest = z.discriminatedUnion("op", [
   z.strictObject({ cwd, op: z.literal("read") }),
   z.strictObject({ cwd, op: z.literal("detail"), id: token }),
   z.strictObject({
-    cwd: z.string().min(1),
+    cwd,
     op: z.literal("trust"),
     id: token,
     expected: token.optional(),
@@ -102,8 +102,10 @@ async function inventory(native: Native, path: string) {
         sourcePath: item.sourcePath,
         trustMutable:
           !item.isManaged &&
-          item.source === "project" &&
-          item.sourcePath === join(path, ".codex/hooks.json"),
+          ((item.source === "project" &&
+            item.sourcePath === join(path, ".codex/hooks.json")) ||
+            (item.source === "user" &&
+              item.sourcePath === join(home, "hooks.json"))),
       });
     }
   }
@@ -249,7 +251,7 @@ function changeTrust(original: string | null, item: Item, trusted: boolean) {
 export async function extensions(
   native: Native,
   a: z.infer<typeof extensionRequest>,
-  beforeCommit?: () => void,
+  beforeCommit?: (scope: "user" | "project") => (() => void) | void,
 ) {
   const path = a.cwd ? await authorized(a.cwd) : home;
   const { entries, errors } = await inventory(native, path);
@@ -299,20 +301,26 @@ export async function extensions(
         native.state().generation !== generation
       )
         throw new Problem("Hook 已变化，请刷新");
-      beforeCommit?.();
-      await f.commit(next, async () => {
-        const row = (await inventory(native, path)).entries.find(
-          (i) => i.id === a.id,
-        );
-        if (
-          native.state().generation !== generation ||
-          !row?.trustMutable ||
-          row.trust !== (a.trusted ? "trusted" : "untrusted") ||
-          row.enabled !== item.enabled
-        )
-          throw new Error();
-      });
-      return { done: true };
+      const release = beforeCommit?.(
+        item.source === "user" ? "user" : "project",
+      );
+      try {
+        await f.commit(next, async () => {
+          const row = (await inventory(native, path)).entries.find(
+            (i) => i.id === a.id,
+          );
+          if (
+            native.state().generation !== generation ||
+            !row?.trustMutable ||
+            row.trust !== (a.trusted ? "trusted" : "untrusted") ||
+            row.enabled !== item.enabled
+          )
+            throw new Error();
+        });
+        return { done: true };
+      } finally {
+        release?.();
+      }
     });
   }
   if (!item || item.managed || item.enabled === a.enabled)

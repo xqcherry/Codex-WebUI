@@ -3992,6 +3992,7 @@ export default function App({
         {modal === "用户设置迁移" && (
           <ProjectImport
             back={backToSettings}
+            openHooks={() => M("Hooks 与扩展")}
             openPlugins={() => M("用户插件迁移")}
             openMcp={() => M("MCP 服务配置")}
           />

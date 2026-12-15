@@ -349,13 +349,18 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     const a = extensionRequest.parse(r.body);
     if (a.op !== "trust" || !a.expected) return extensions(native, a);
     const owner = session(r);
-    return gitWrite(a, () =>
-      extensions(native, a, () => {
+    const commit = () =>
+      extensions(native, a, (scope) => {
         if (session(r) !== owner) throw new Problem("配对已失效");
-        if (tasks.using(a.cwd))
+        if (scope === "user")
+          return tasks.lockIdleAccount(
+            "请等任务和待处理请求结束后再更改用户 Hook 信任",
+            "正在更改用户 Hook 信任",
+          );
+        if (!a.cwd || tasks.using(a.cwd))
           throw new Problem("请等项目任务结束后再更改 Hook 信任");
-      }),
-    );
+      });
+    return a.cwd ? gitWrite({ cwd: a.cwd }, commit) : commit();
   });
   app.post("/api/v1/mcp", async (r) => {
     const a = mcpRequest.parse(r.body);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+export const hookImportKey = z.string().regex(/^hook:[A-Z][a-zA-Z]{1,32}$/);
 
 export const fileImportKey = z
   .string()

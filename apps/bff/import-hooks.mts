@@ -10,6 +10,7 @@ import {
   rm,
   unlink,
   writeFile,
+  type FileHandle,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -24,13 +25,48 @@ import {
   handlePath,
   withProjectDotCodex,
 } from "./project-dot-codex.mts";
-import { hash } from "./runtime.mts";
+import { hash, home } from "./runtime.mts";
+import {
+  withUserImportSource,
+  withUserImportTarget,
+} from "./import-user-paths.mts";
 
 type Native = Awaited<ReturnType<typeof connectNative>>;
 type Source = "claude-code" | "cursor";
 const target = ".codex/hooks.json";
+type Scope = string | undefined;
+const directory = (cwd: Scope) =>
+  cwd === undefined ? home : join(cwd, ".codex");
+const hookTarget = (cwd: Scope) =>
+  cwd === undefined ? join(home, "hooks.json") : target;
+const inScope = (cwd: Scope, project: string, native?: string | null) =>
+  cwd === undefined ? !native : native === project;
 const changed = () => new Problem("迁移来源或目标已变化，请重新扫描和预览");
-const invalid = () => new Problem("CLI 未确认可迁移的项目 Hooks");
+const invalid = (cwd: Scope) =>
+  new Problem(
+    cwd === undefined
+      ? "CLI 未确认可迁移的用户 Hooks"
+      : "CLI 未确认可迁移的项目 Hooks",
+  );
+function withSource<T>(
+  cwd: Scope,
+  path: string,
+  mode: "preview" | "list",
+  fn: (fd: FileHandle) => Promise<T>,
+) {
+  return cwd === undefined
+    ? withUserImportSource(path, mode, fn)
+    : withHandle(cwd, path, mode, fn);
+}
+function withTarget<T>(
+  cwd: Scope,
+  create: boolean,
+  fn: (fd: FileHandle) => Promise<T>,
+) {
+  return cwd === undefined
+    ? withUserImportTarget("hooks", create, fn)
+    : withProjectDotCodex(cwd, [], create, fn);
+}
 const sourcePaths = {
   "claude-code": {
     json: [".claude/settings.json", ".claude/settings.local.json"],
@@ -93,12 +129,12 @@ type Rule = z.infer<typeof handler>;
 type Group = z.infer<typeof group>;
 type Events = z.infer<typeof convertedHooks>["hooks"];
 
-async function fromProject(
-  cwd: string,
+async function fromSource(
+  cwd: Scope,
   path: string,
   max: number,
 ): Promise<Asset | undefined> {
-  return withHandle(cwd, path, "preview", async (fd) => {
+  return withSource(cwd, path, "preview", async (fd) => {
     const st = await fd.stat({ bigint: true });
     if (st.size > BigInt(max))
       throw new Problem("Hook 来源文件超过迁移大小限制");
@@ -116,13 +152,13 @@ async function fromProject(
     throw e;
   });
 }
-async function fromScripts(cwd: string, root: string) {
+async function fromScripts(cwd: Scope, root: string) {
   const scripts: Asset[] = [];
   let count = 0,
     bytes = 0;
   async function walk(path: string, depth: number) {
     if (depth > 8) throw new Problem("Hook 脚本目录层级过深");
-    const entries = await withHandle(cwd, path, "list", (fd) =>
+    const entries = await withSource(cwd, path, "list", (fd) =>
       readdir(handlePath(fd), { withFileTypes: true }),
     ).catch((e) => {
       if (!depth && e instanceof Problem && e.message === "文件或目录不存在")
@@ -134,7 +170,7 @@ async function fromScripts(cwd: string, root: string) {
       const name = path + "/" + entry.name;
       if (entry.isDirectory()) await walk(name, depth + 1);
       else if (entry.isFile()) {
-        const file = await fromProject(cwd, name, 4 * 1024 * 1024);
+        const file = await fromSource(cwd, name, 4 * 1024 * 1024);
         if (!file) throw changed();
         bytes += file.data.length;
         if (bytes > 8 * 1024 * 1024)
@@ -157,27 +193,35 @@ function shellQuote(path: string) {
   return "'" + path.replaceAll("'", "'\\''") + "'";
 }
 
-async function convert(cwd: string, origin: Source) {
+async function convert(cwd: Scope, origin: Source) {
   const layout = sourcePaths[origin];
   const inputs: Asset[] = [];
   for (const path of layout.json) {
-    const file = await fromProject(cwd, path, 1024 * 1024);
+    const file = await fromSource(cwd, path, 1024 * 1024);
     if (file) inputs.push(file);
   }
   if (!inputs.length) return null;
   return withImportNative(origin, async (project, cli) => {
-    await stageFiles(project, inputs);
-    const list = notice.safeParse(await cli.detect());
-    if (!list.success || list.data.items.some((item) => item.cwd !== project))
-      throw invalid();
+    const root = cwd === undefined ? cli.home : project;
+    const nativeTarget =
+      cwd === undefined ? cli.configHome : join(project, ".codex");
+    await stageFiles(root, inputs);
+    const list = notice.safeParse(
+      await (cwd === undefined ? cli.detectHome() : cli.detect()),
+    );
+    if (
+      !list.success ||
+      list.data.items.some((item) => !inScope(cwd, project, item.cwd))
+    )
+      throw invalid(cwd);
     const selected = list.data.items.filter(
       (item) => item.itemType === "HOOKS",
     );
     if (!selected.length) return null;
     if (selected.length !== 1 || !selected[0].details?.hooks.length)
-      throw invalid();
+      throw invalid(cwd);
     const scripts = await fromScripts(cwd, layout.scripts);
-    await stageFiles(project, scripts);
+    await stageFiles(root, scripts);
     const result = await cli.convert(selected);
     const report = result.itemTypeResults.find(
       (item) => item.itemType === "HOOKS",
@@ -186,23 +230,23 @@ async function convert(cwd: string, origin: Source) {
     if (
       !report ||
       report.failures.length ||
-      report.successes.some((row) => row.cwd !== project)
+      report.successes.some((row) => !inScope(cwd, project, row.cwd))
     )
-      throw invalid();
+      throw invalid(cwd);
     const data = convertedHooks.safeParse(
-      JSON.parse(await readFile(join(project, target), "utf8")),
+      JSON.parse(await readFile(join(nativeTarget, "hooks.json"), "utf8")),
     );
     if (
       !data.success ||
       !isDeepStrictEqual(Object.keys(data.data.hooks).sort(), reported?.sort())
     )
-      throw invalid();
+      throw invalid(cwd);
     const output = await Promise.all(
       scripts.map(async (file) => {
         const path = "hooks/" + file.path.slice(layout.scripts.length + 1);
-        const nativePath = join(project, ".codex", path);
+        const nativePath = join(nativeTarget, path);
         const bytes = await readFile(nativePath);
-        if (!bytes.equals(file.data)) throw invalid();
+        if (!bytes.equals(file.data)) throw invalid(cwd);
         return { ...file, path };
       }),
     );
@@ -211,11 +255,11 @@ async function convert(cwd: string, origin: Source) {
         for (const rule of group.hooks) {
           for (const asset of output) {
             rule.command = rule.command.replaceAll(
-              shellQuote(join(project, ".codex", asset.path)),
-              () => shellQuote(join(cwd, ".codex", asset.path)),
+              shellQuote(join(nativeTarget, asset.path)),
+              () => shellQuote(join(directory(cwd), asset.path)),
             );
           }
-          if (rule.command.includes(project)) throw invalid();
+          if (rule.command.includes(root)) throw invalid(cwd);
         }
     }
     return {
@@ -231,8 +275,8 @@ async function convert(cwd: string, origin: Source) {
   });
 }
 
-async function occupied(cwd: string, scripts: boolean) {
-  return !!(await withProjectDotCodex(cwd, [], false, async (fd) => {
+async function occupied(cwd: Scope, scripts: boolean) {
+  return !!(await withTarget(cwd, false, async (fd) => {
     for (const name of scripts ? ["hooks.json", "hooks"] : ["hooks.json"]) {
       if (
         await lstat(join(handlePath(fd), name)).then(
@@ -248,7 +292,7 @@ async function occupied(cwd: string, scripts: boolean) {
     return false;
   }));
 }
-export async function scanHooks(cwd: string, source: Source) {
+export async function scanHooks(cwd: Scope, source: Source) {
   const found = await convert(cwd, source);
   if (!found) return [];
   const conflict = await occupied(cwd, !!found.scripts.length);
@@ -256,7 +300,7 @@ export async function scanHooks(cwd: string, source: Source) {
     key: "hook:" + name,
     kind: "HOOKS" as const,
     title: name,
-    target,
+    target: hookTarget(cwd),
     sourcePath: found.sourcePath,
     conflict,
   }));
@@ -275,13 +319,16 @@ const nativeRow = z.object({
   source: z.string(),
   isManaged: z.boolean(),
 });
-async function verify(native: Native, cwd: string, events: Events) {
-  const { data } = await native.call("hooks/list", { cwds: [cwd] });
-  const entry = data?.find((row: any) => row.cwd === cwd);
+async function verify(native: Native, cwd: Scope, events: Events) {
+  const context = cwd ?? home;
+  const { data } = await native.call("hooks/list", { cwds: [context] });
+  const entry = data?.find((row: any) => row.cwd === context);
   const parsed = z
     .array(nativeRow)
     .safeParse(
-      entry?.hooks?.filter((row: any) => row.sourcePath === join(cwd, target)),
+      entry?.hooks?.filter(
+        (row: any) => row.sourcePath === join(directory(cwd), "hooks.json"),
+      ),
     );
   if (
     !parsed.success ||
@@ -289,10 +336,10 @@ async function verify(native: Native, cwd: string, events: Events) {
       (row) =>
         row.trustStatus !== "untrusted" ||
         row.isManaged ||
-        row.source !== "project",
+        row.source !== (cwd === undefined ? "user" : "project"),
     )
   )
-    throw invalid();
+    throw invalid(cwd);
   const actual = [...parsed.data];
   for (const [name, groups] of Object.entries(events))
     for (const g of groups) {
@@ -305,28 +352,37 @@ async function verify(native: Native, cwd: string, events: Events) {
             row.command === h.command &&
             (h.timeout === undefined || h.timeout === row.timeoutSec),
         );
-        if (i < 0) throw invalid();
+        if (i < 0) throw invalid(cwd);
         actual.splice(i, 1);
       }
     }
-  if (actual.length) throw invalid();
+  if (actual.length) throw invalid(cwd);
 }
-async function checkRememberedTrust(native: Native, cwd: string) {
-  const { config } = await native.call("config/read", {
+async function checkRememberedTrust(native: Native, cwd: Scope) {
+  const { config, layers } = await native.call("config/read", {
     cwd,
-    includeLayers: false,
+    includeLayers: true,
   });
   const user = documentOf((await configFile()).original);
-  const file = documentOf((await configFile(cwd)).original);
-  for (const scope of [user, file, config]) {
+  const file =
+    cwd === undefined ? null : documentOf((await configFile(cwd)).original);
+  const path = join(directory(cwd), "hooks.json") + ":";
+  const userLayers = (layers ?? [])
+    .filter((layer: any) => layer.name?.type === "user")
+    .map((layer: any) => layer.config);
+  for (const scope of [user, file, config, ...userLayers]) {
     for (const [key, value] of Object.entries(
       (scope?.hooks as any)?.state ?? {},
     )) {
       if (
-        key.startsWith(join(cwd, target) + ":") &&
+        (key.startsWith(path) || key.startsWith("file:" + path)) &&
         ((value as any)?.trusted_hash || (value as any)?.trusted_content_hash)
       )
-        throw new Problem("该项目仍有历史 Hook 信任记录，请先撤销再导入");
+        throw new Problem(
+          cwd === undefined
+            ? "用户配置仍有历史 Hook 信任记录，请先撤销再导入"
+            : "该项目仍有历史 Hook 信任记录，请先撤销再导入",
+        );
     }
   }
 }
@@ -376,7 +432,7 @@ async function pristine(root: string, assets: Asset[]) {
 }
 export async function prepareHooks(
   native: Native,
-  cwd: string,
+  cwd: Scope,
   source: Source,
   keys: string[],
 ) {
@@ -390,6 +446,7 @@ export async function prepareHooks(
   }
   const text = JSON.stringify({ hooks }, null, 2) + "\n";
   const generation = native.state().generation;
+  const directoryForHook = directory(cwd);
   return {
     expected: hash(
       JSON.stringify([
@@ -409,7 +466,7 @@ export async function prepareHooks(
       key: "hook:" + name,
       kind: "HOOKS" as const,
       title: name,
-      target,
+      target: hookTarget(cwd),
       sourcePath: found.sourcePath,
       hook: groups.map((group: Group) => ({
         matcher: group.matcher,
@@ -428,7 +485,7 @@ export async function prepareHooks(
         throw changed();
       await checkRememberedTrust(native, cwd);
       if (native.state().generation !== generation) throw changed();
-      await withProjectDotCodex(cwd, [], true, async (fd) => {
+      await withTarget(cwd, true, async (fd) => {
         const root = handlePath(fd),
           tmp = await mkdtemp(join(root, ".webui-hooks-"));
         const config = join(root, "hooks.json");
@@ -444,9 +501,9 @@ export async function prepareHooks(
           ]);
           staged = await lstat(join(tmp, "hooks.json"));
           if (found.scripts.length) directory = await lstat(join(tmp, "hooks"));
-          await authorized(cwd);
+          if (cwd !== undefined) await authorized(cwd);
           if (
-            (await realpath(root)) !== join(cwd, ".codex") ||
+            (await realpath(root)) !== directoryForHook ||
             native.state().generation !== generation
           )
             throw changed();
@@ -497,7 +554,9 @@ export async function prepareHooks(
             await fd.sync();
           } catch {
             throw new Problem(
-              "Hook 回读失败且目标已变化，请检查项目 Hook 文件",
+              cwd === undefined
+                ? "Hook 回读失败且目标已变化，请检查用户 Hook 文件"
+                : "Hook 回读失败且目标已变化，请检查项目 Hook 文件",
             );
           }
           throw error;
@@ -505,7 +564,7 @@ export async function prepareHooks(
           if (!keep) await rm(tmp, { recursive: true, force: true });
         }
       });
-      return keys.map((key) => ({ key, target, done: true }));
+      return keys.map((key) => ({ key, target: hookTarget(cwd), done: true }));
     },
   };
 }

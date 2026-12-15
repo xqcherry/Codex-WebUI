@@ -13,7 +13,7 @@
 | Review 审查目标 | `/review` 调用独立只读原生 `review/start` | 已验证未提交改动、基准分支、指定提交及自定义要求；基准或 HEAD 移动后需刷新确认，不会改工作树 |
 | 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |
 | Skills、MCP、附件 | 命令、补全及设置共用目录和能力查询 | 已接入 @ 路径、$ 技能及 /skills 参数；本机 CLI 请求已核验路径、技能正文。已接入项目目录安装、原生技能启停、HTTP MCP 配置、显式握手和可展开工具清单 |
-| 提供商、登录、配置、Hooks | 图形设置 → 本机支持的配置及认证通道 | 已显示生效提供商和模型，接通原生浏览器登录与取消；已核验全局/项目默认配置、恢复、AGENTS.md、hooks/list 和 plugin/installed 启停。查看 Hook 详情与启停不改变信任；项目 `.codex/hooks.json` 中的非托管条目可核对命令、单独确认或撤销其信任。安装器负责 CLI 更新，设置检查安装版本、协议并空闲重载 |
+| 提供商、登录、配置、Hooks | 图形设置 → 本机支持的配置及认证通道 | 已显示生效提供商和模型，接通原生浏览器登录与取消；已核验全局/项目默认配置、恢复、AGENTS.md、hooks/list 和 plugin/installed 启停。查看 Hook 详情与启停不改变信任；项目 `.codex/hooks.json` 与用户 `CODEX_HOME/hooks.json` 中的非托管条目可核对命令、单独确认或撤销其信任。安装器负责 CLI 更新，设置检查安装版本、协议并空闲重载 |
 | 退出 Codex 账号 | `/logout`、设置 → 账号与模型 → 确认 → `account/logout` 和 `account/read` | 仅在 WebUI 原生任务空闲时执行。保留项目、历史、当前标签页草稿和 WebUI 配对；与锁定 WebUI 独立 |
 | 终端、文件、Git、Worktree | 本地服务执行，不依赖模型代操作 | 已接入独立 PTY、文件读写和选区发送；Git 已支持同步、提交、分支及冲突处理，Worktree 关联真实目录与独立索引，支持并行任务及转移最新提交 |
 | CLI 实验选项 | `/experimental`、设置 → 技能与扩展；`experimentalFeature/list` | 仅展示原生 beta 项；保存到 CLI 用户配置，需确认并回读，过期或受管理选项不写入，不自动重启 |
@@ -30,6 +30,7 @@
 | 项目迁移 | `/import`、设置 → 项目迁移；`externalAgentConfig/detect`、`externalAgentConfig/import` | 隔离 CLI 转换 Claude Code / Cursor 项目指令、技能、命令、子代理和 Hooks；项目设置及 MCP 仅补缺失值并保留注释。迁移预览隐藏凭据，MCP 默认停用；Hooks 按事件导入，保留现有目标，CLI 回读校验仍未信任 |
 | 用户设置迁移 | `/import` → 用户设置迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`config/read` | 从 Claude Code / Cursor 用户目录隔离转换设置及 MCP。用户 `config.toml` 只补缺失项、保留注释；拒绝把项目 MCP 导成全局，预览隐藏凭据，CLI 回读用户层和实际生效配置，MCP 默认停用 |
 | 用户指令及能力文件迁移 | `/import` → 用户设置迁移；原生发现和转换、`skills/list` | CLI 支持迁移 Claude Code 用户指令及 Claude Code / Cursor 用户技能、命令与子代理。技能和命令写到 `CODEX_HOME` 上级的 `.agents/skills`，子代理写到 `CODEX_HOME/agents`；Claude 同步技能保留目录层级。逐项预览，不替换已有文件或覆盖指令 |
+| 用户 Hooks 迁移 | `/import` → 用户设置迁移；`hooks/list`、`/hooks` → 全局 | Claude Code / Cursor 按事件预览，原生转换用户 `hooks.json` 并复制所需脚本目录；已有目标保留，回读确认未信任。可在 Hooks 页另行确认或撤销用户级信任 |
 | 用户插件迁移 | 设置 → 技能与扩展 → 用户插件迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`plugin/installed` | 从 Claude Code / Cursor 用户目录扫描，逐个预览市场及安装位置，明确确认安装并启用；不接受项目插件来源，原生结果及已安装状态均须核对。未覆盖一般市场搜索、任意插件安装和卸载 |
 | 子代理 | `/subagents`、会话菜单；按父线程查询原生后代和历史 | 已验证层级导航、只读追问、停止自发轮次及重启恢复。子代理不进入普通会话列表，校验父链、项目和本地环境 |
 | 原生后台终端 | 当前会话 `/ps`、`/stop` → `thread/backgroundTerminals/{list,terminate,clean}` | 0.177.4 经过实验协议探测；会话级清单、确认结束及刷新通过。原生清单不提供历史输出，不用独立 PTY 代替 |

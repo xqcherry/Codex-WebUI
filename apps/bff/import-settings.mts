@@ -12,7 +12,7 @@ import { stringify } from "smol-toml";
 import { z } from "zod";
 import { withHandle } from "./files.mts";
 import { configFile, documentOf } from "./config-file.mts";
-import { fileImportKey } from "./import-keys.mts";
+import { fileImportKey, hookImportKey } from "./import-keys.mts";
 import { withImportNative } from "./import-native.mts";
 import { Problem, type connectNative } from "./native.mts";
 import { hash, profile, secret } from "./runtime.mts";
@@ -54,7 +54,7 @@ const mcpKey = z
   .string()
   .refine((s) => s.startsWith("mcp:") && mcpName.safeParse(s.slice(4)).success);
 const keys = z
-  .array(z.union([z.literal("config"), mcpKey, fileImportKey]))
+  .array(z.union([z.literal("config"), mcpKey, fileImportKey, hookImportKey]))
   .min(1)
   .max(8);
 export const userSettingsImportRequest = z.discriminatedUnion("op", [
