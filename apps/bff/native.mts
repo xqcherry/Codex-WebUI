@@ -14,6 +14,7 @@ import {
 import { networkIssue } from "./network-error.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
+import { importedSessionOrigin } from "./session-import-origin.mts";
 export class Problem extends Error {}
 
 export class NativeRejection extends Problem {}
@@ -172,11 +173,17 @@ async function start(proxy: ProxyMode) {
     const planMode =
       Array.isArray(modes) &&
       ["default", "plan"].every((name) => modes.some((m) => m?.mode === name));
+    const attestImport = probeModes
+      ? importedSessionOrigin(() =>
+          call("externalAgentConfig/import/readHistories", {}),
+        )
+      : undefined;
     const threads = () =>
       localThreads(home, info.codexHome, {
         read: async (threadId) =>
           (await call("thread/read", { threadId })).thread,
         list: (params) => call("thread/list", params),
+        attestImport,
       });
     await threads();
     const loaded = await call("thread/loaded/list", { limit: 1 }, 5000);

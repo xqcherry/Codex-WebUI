@@ -70,6 +70,7 @@ import {
 import {
   NATIVE_CREATION,
   classifyOrigin,
+  importedRoot,
 } from "../../packages/protocol/src/origin.mts";
 type Run = {
   threadId: string;
@@ -1313,17 +1314,21 @@ export function chat(
           ...(subagent || initializing ? { approvalPolicy: "never" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
+          ...(t?.imported && !fork ? { runtimeWorkspaceRoots: [cwd] } : {}),
           ...(fork || !t ? NATIVE_CREATION : {}),
           cwd,
         },
       );
       const thread = state.thread;
       threadId = thread.id;
+      const resumedImport =
+        !fork && t?.imported && threadId === t.id && importedRoot(thread);
       if (
         (subagent
           ? spawnedChild(thread, threadId, cwd)?.parentThreadId !==
             subagent.child.parentThreadId
-          : !localRuntime(thread, threadId, cwd) || !classifyOrigin(thread)) ||
+          : !localRuntime(thread, threadId, cwd) ||
+            (!classifyOrigin(thread) && !resumedImport)) ||
         (!fork && t && threadId !== t.id)
       )
         throw new Problem("本地运行环境核验失败");

@@ -20,6 +20,7 @@ import { Instructions, useInstructions } from "./instructions";
 import { Recap } from "./recap";
 import { ProjectImport } from "./project-import";
 import { MemoryImport } from "./memory-import";
+import { SessionImport } from "./session-import";
 import { PluginImport } from "./plugin-import";
 import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
@@ -2632,6 +2633,15 @@ export default function App({
                   action={() => open("项目记忆迁移")}
                 />
               )}
+              {status.projectImport && registered && (
+                <SettingLink
+                  label={tr("历史会话迁移")}
+                  description={tr(
+                    "导入当前项目的 Claude Code 或 Cursor 历史并续聊",
+                  )}
+                  action={() => open("历史会话迁移")}
+                />
+              )}
               {status.projectImport && (
                 <SettingLink
                   label={tr("用户设置迁移")}
@@ -3996,10 +4006,22 @@ export default function App({
             openPlugins={() => M("用户插件迁移")}
             openUserSettings={() => M("用户设置迁移")}
             openMemory={() => M("项目记忆迁移")}
+            openSessions={() => M("历史会话迁移")}
           />
         )}
         {modal === "项目记忆迁移" && registered && (
           <MemoryImport key={cwd} cwd={cwd} back={backToSettings} />
+        )}
+        {modal === "历史会话迁移" && registered && (
+          <SessionImport
+            key={cwd}
+            cwd={cwd}
+            back={backToSettings}
+            open={(threadId) => {
+              reload();
+              select(cwd, threadId);
+            }}
+          />
         )}
         {modal === "用户设置迁移" && (
           <ProjectImport

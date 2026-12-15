@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parts } from "../apps/bff/files.mts";
-import { verifyOrigin } from "../packages/protocol/src/origin.mts";
+import { verifyOrigin, WEB_ORIGIN } from "../packages/protocol/src/origin.mts";
 test("protect credentials and reject escaping paths", () => {
   for (const path of [
     "/root",
@@ -32,6 +32,45 @@ test("hide unknown origins including fork ancestors", async () => {
       id === "1"
         ? { ...row, forkedFromId: "2" }
         : { ...row, id, source: "unknown" },
+    ),
+    null,
+  );
+  const imported = {
+    ...row,
+    source: "vscode",
+    originator: WEB_ORIGIN,
+    threadSource: null,
+  };
+  assert.equal(await verifyOrigin("1", async () => imported), null);
+  assert.equal(
+    await verifyOrigin(
+      "1",
+      async () => imported,
+      async () => false,
+    ),
+    null,
+  );
+  assert.equal(
+    await verifyOrigin(
+      "1",
+      async () => imported,
+      async (id) => id === "1",
+    ),
+    "web",
+  );
+  assert.equal(
+    await verifyOrigin(
+      "1",
+      async () => ({ ...imported, originator: "unrelated" }),
+      async () => true,
+    ),
+    null,
+  );
+  assert.equal(
+    await verifyOrigin(
+      "1",
+      async () => ({ ...imported, forkedFromId: "2" }),
+      async () => true,
     ),
     null,
   );

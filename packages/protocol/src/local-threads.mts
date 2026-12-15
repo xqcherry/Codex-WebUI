@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
-import { verifyOrigin, type Metadata, type Origin } from './origin.mts'
+import { importedRoot, verifyOrigin, type Metadata, type Origin } from './origin.mts'
 
 /** Only the dedicated local, verified stdio connection may implement this port.
  * Missing thread => null; transport failure => throw, never an empty result. */
 export interface NativeReads {
   read(id: string): Promise<unknown>
+  attestImport?(id: string, cwd: string): Promise<boolean>
   list(params: {
     sourceKinds: ['cli', 'vscode']; modelProviders: []; currentAccountOnly: false
     archived: boolean; sortKey: 'updated_at'; sortDirection: 'desc'
@@ -21,6 +22,7 @@ type Detail = Metadata & {
 export type Summary = {
   id: string; origin: Origin; archived: boolean; cwd: string
   updatedAt: string; name: string | null; preview: string
+  imported?: true
 }
 export type TaskStatus = 'ready' | 'working' | 'needsYou' | 'inactive'
 export type TaskSummary = Summary & { taskStatus: TaskStatus }
@@ -111,7 +113,10 @@ export async function localThreads(expectedHome: string, initializedHome: string
       const row = await detail(expectedHome, ancestor, await rpc.read(ancestor))
       if (row) chain.set(ancestor, row)
       return row
-    })
+    }, rpc.attestImport ? async ancestor => {
+      const row = chain.get(ancestor)
+      return !!row && await rpc.attestImport!(ancestor, row.cwd)
+    } : undefined)
     const t = chain.get(id)
     if (!origin || !t) return null
     // The cold index legitimately omits threadSource/forkedFromId. Never copy its preview.
@@ -120,6 +125,7 @@ export async function localThreads(expectedHome: string, initializedHome: string
         (candidate.threadSource != null && candidate.threadSource !== t.threadSource) ||
         (candidate.forkedFromId != null && candidate.forkedFromId !== t.forkedFromId))) return null
     return {id, origin, cwd: t.cwd, archived: t.archived, name: t.name,
+      ...(importedRoot(t) ? { imported: true as const } : {}),
       preview: t.preview, updatedAt: new Date(t.updatedAt * 1000).toISOString(), taskStatus: t.taskStatus}
   }
 

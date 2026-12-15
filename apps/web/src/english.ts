@@ -1,4 +1,41 @@
 export const english: Readonly<Record<string, string>> = {
+  历史会话迁移: "Conversation migration",
+  "导入当前项目的 Claude Code 或 Cursor 历史并续聊":
+    "Import this project's Claude Code or Cursor history and continue the conversation",
+  "迁移属于当前项目的 Claude Code 或 Cursor 历史。预览显示会话标题和文件；完整对话在确认导入后打开。":
+    "Import this project's Claude Code or Cursor history. Preview the title and file; open the full conversation after importing.",
+  无标题会话: "Untitled conversation",
+  扫描历史会话: "Scan conversation history",
+  "扫描范围：最近会话数": "Scan scope: most recent conversations",
+  "最长时间范围（天）": "Maximum age (days)",
+  "部分会话来源未通过校验。":
+    "Some conversation sources could not be verified.",
+  同步到已有会话: "Sync to an existing conversation",
+  导入为新会话: "Import as a new conversation",
+  "当前项目没有待导入的历史会话。":
+    "This project has no conversations waiting to be imported.",
+  最近导入的会话: "Recently imported conversations",
+  历史会话迁移预览: "Conversation migration preview",
+  "原生 CLI 会跳过已导入的相同内容。更新源会话时，只合并原生 CLI 能确认的新记录。":
+    "The CLI skips identical content. When a source changes, only new records verified by the CLI are appended.",
+  确认迁移会话: "Confirm conversation migration",
+  "会话来源或项目配置已变化，请重新扫描和预览":
+    "The conversation source or project settings changed. Scan and preview again.",
+  "原生会话迁移结果待核对，请刷新迁移记录":
+    "Conversation migration is not yet confirmed. Refresh import history.",
+  "CLI 未返回可核对的会话清单":
+    "The CLI did not return a verifiable conversation list",
+  "会话来源文件超过 32 MiB 或为空":
+    "The conversation source is empty or larger than 32 MiB",
+  "当前 CLI 不支持项目会话迁移":
+    "This CLI does not support project conversation migration",
+  "CLI 未确认此会话已迁移":
+    "The CLI did not confirm that this conversation was imported",
+  "CLI 报告部分迁移结果需要核对":
+    "The CLI reported that some import results need verification",
+  请等任务和待处理请求结束后再迁移会话:
+    "Wait for tasks and pending requests to finish before importing conversations",
+  正在迁移历史会话: "Conversation migration is in progress",
   项目记忆迁移: "Project memory migration",
   "从 Claude Code 导入此项目的记忆资源":
     "Import this project's memory resources from Claude Code",

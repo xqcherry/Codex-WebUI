@@ -16,6 +16,7 @@ import {
 } from "./project-import.mts";
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import { memoryImport, memoryImportRequest } from "./import-memory.mts";
+import { importSessions, sessionImportRequest } from "./import-sessions.mts";
 import { userSettingsImportRequest } from "./import-settings.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
@@ -391,6 +392,25 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  let movingSessions = false;
+  app.post("/api/v1/session-import", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const a = sessionImportRequest.parse(r.body);
+    const owner = session(r);
+    if (movingSessions) throw new Problem("已有迁移正在处理，请稍后再试");
+    movingSessions = true;
+    try {
+      return await importSessions(native, a, () => {
+        if (session(r) !== owner) throw new Problem("配对已失效");
+        return tasks.lockIdleAccount(
+          "请等任务和待处理请求结束后再迁移会话",
+          "正在迁移历史会话",
+        );
+      });
+    } finally {
+      movingSessions = false;
+    }
+  });
   let movingMemory = false;
   app.post("/api/v1/memory-import", async (r, res) => {
     res.header("Cache-Control", "no-store");

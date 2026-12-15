@@ -33,9 +33,15 @@ export function classifyOrigin(t: Metadata): Origin | null {
   return null
 }
 
+export function importedRoot(t: Metadata): boolean {
+  return t.ephemeral === false && t.source === 'vscode' && t.originator === WEB_ORIGIN &&
+    t.threadSource === null && t.parentThreadId === null && t.forkedFromId === null
+}
+
 /** Missing ancestors and cyclic or overlong ancestry fail closed. */
 export async function verifyOrigin(
   id: string, readLocal: (id: string) => Promise<Metadata | null>,
+  attestImport?: (id: string) => Promise<boolean>,
 ): Promise<Origin | null> {
   const seen = new Set<string>()
   let origin: Origin | null = null
@@ -43,7 +49,10 @@ export async function verifyOrigin(
     seen.add(id)
     const detail = await readLocal(id)
     if (!detail || detail.id !== id) return null
-    const current = classifyOrigin(detail)
+    let current = classifyOrigin(detail)
+    // The native importer omits the normal WebUI threadSource. Only a
+    // separately attested local import may qualify with this root shape.
+    if (!current && attestImport && importedRoot(detail) && await attestImport(id)) current = 'web'
     if (!current) return null
     origin ??= current
     if (detail.forkedFromId === null) return origin
