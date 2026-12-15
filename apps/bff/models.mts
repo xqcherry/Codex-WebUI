@@ -79,7 +79,7 @@ export async function checkModel(
   name: string | undefined,
   effort: string | undefined,
   image: boolean,
-  cwd: string,
+  cwd?: string,
 ) {
   if (!name && !image && !effort) return;
   const selected = name || (await modelDefaults(native, cwd)).model;

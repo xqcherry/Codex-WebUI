@@ -1,3 +1,4 @@
+import { defaults, defaultsRequest } from "./defaults.mts";
 import { login } from "./login.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
@@ -242,6 +243,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/git/commit", async (r) =>
     gitWrite(commitRequest.parse(r.body), commit),
   );
+  app.post("/api/v1/defaults", async (r) => {
+    const a = defaultsRequest.parse(r.body);
+    return a.cwd && a.op !== "read" && a.expected
+      ? gitWrite({ cwd: a.cwd }, () => defaults(native, a))
+      : defaults(native, a);
+  });
   const tasks = chat(app, native, session, visible);
   const checkTree = (path: string) =>
     tasks.using(path)

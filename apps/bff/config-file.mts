@@ -73,7 +73,10 @@ export function replaceFields(
   const expected = documentOf(body);
   for (const [key, value] of Object.entries(edits)) {
     if (!/^[a-z_]+$/.test(key)) throw new Problem("配置项无效");
-    const literal = JSON.stringify(value);
+    const literal =
+      key === "approval_policy" && value === "deny-requests"
+        ? "{ granular = { sandbox_approval = false, rules = false, skill_approval = false, request_permissions = false, mcp_elicitations = false } }"
+        : JSON.stringify(value);
     if (Object.hasOwn(expected, key)) {
       const line = new RegExp(
         '^([ \\t]*(?:"' +
@@ -89,7 +92,7 @@ export function replaceFields(
     } else
       text =
         key + " = " + literal + (text.includes("\r\n") ? "\r\n" : "\n") + text;
-    expected[key] = value;
+    expected[key] = documentOf(key + " = " + literal)[key];
   }
   if (
     Buffer.byteLength(text) > limit ||
