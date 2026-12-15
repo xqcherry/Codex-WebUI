@@ -615,11 +615,21 @@ function App({
         R((old) => {
           const run = old[p.threadId];
           if (!run || run.turnId !== p.turnId) return old;
-          const items = run.items.map((item: any) =>
-            item.id === p.itemId
-              ? { ...item, [p.k]: (item[p.k] ?? "") + p.delta }
-              : item,
-          );
+          const items = run.items.map((item: any) => {
+            if (item.id !== p.itemId) return item;
+            if (p.k === "summary") {
+              if (
+                item.type !== "reasoning" ||
+                p.summaryIndex > item.summary.length
+              )
+                return item;
+              const summary = [...item.summary];
+              summary[p.summaryIndex] =
+                (summary[p.summaryIndex] ?? "") + p.delta;
+              return { ...item, summary };
+            }
+            return { ...item, [p.k]: (item[p.k] ?? "") + p.delta };
+          });
           return { ...old, [p.threadId]: { ...run, items } };
         });
       if (type === "run") R((old) => ({ ...old, [p.threadId]: p }));
@@ -1691,7 +1701,7 @@ function App({
                 fail={fail}
               />
             ))}
-          <Plan steps={run?.plan} />
+          <Plan steps={run?.plan} explanation={run?.explanation} />
           {current?.archived ? (
             <button disabled={external} onClick={() => action("unarchive")}>
               恢复归档

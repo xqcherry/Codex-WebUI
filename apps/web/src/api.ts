@@ -54,11 +54,19 @@ export function listen(receive: (type: string, data: any) => void) {
       return;
     }
     if (
-      !["text", "aggregatedOutput"].includes(p?.k) ||
+      !["text", "aggregatedOutput", "summary"].includes(p?.k) ||
+      (p.k === "summary" &&
+        (!Number.isSafeInteger(p.summaryIndex) || p.summaryIndex < 0)) ||
       typeof p.delta !== "string"
     )
       return;
-    const key = JSON.stringify([p.threadId, p.turnId, p.itemId, p.k]);
+    const key = JSON.stringify([
+      p.threadId,
+      p.turnId,
+      p.itemId,
+      p.k,
+      p.summaryIndex,
+    ]);
     const existing = deltas.get(key);
     if (existing) existing.delta += p.delta;
     else deltas.set(key, p);

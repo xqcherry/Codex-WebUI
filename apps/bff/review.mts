@@ -131,6 +131,14 @@ export function decision(
 
 export function publicItem(item: any) {
   if (item.type === "reasoning")
-    return { id: item.id, type: item.type, summary: item.summary ?? [] };
+    return {
+      id: item.id,
+      type: item.type,
+      summary: Array.isArray(item.summary)
+        ? item.summary.map((part: unknown) =>
+            typeof part === "string" ? part : "",
+          )
+        : [],
+    };
   return item;
 }

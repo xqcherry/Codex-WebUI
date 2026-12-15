@@ -423,6 +423,52 @@ test("turn lifecycle and approvals", async (t) => {
     return frame.payload.requests;
   }
   await t.test(
+    "summary stream and sync contain public parts only",
+    async () => {
+      const { threadId } = (await post("action", message())).json();
+      const notify = (method, params) =>
+        events.emit("notice", {
+          method,
+          params: { threadId, turnId, itemId: "reason", ...params },
+        });
+      notify("item/started", {
+        item: {
+          id: "reason",
+          type: "reasoning",
+          content: ["PRIVATE"],
+          summary: [],
+        },
+      });
+      const stream = await watch(url);
+      const first = await stream.read();
+      assert(!JSON.stringify(first).includes("PRIVATE"));
+      notify("item/reasoning/textDelta", { delta: "PRIVATE" });
+      notify("item/reasoning/summaryTextDelta", {
+        summaryIndex: 99,
+        delta: "invalid",
+      });
+      for (const [summaryIndex, delta] of [
+        [0, "一"],
+        [0, "二"],
+        [1, "三"],
+      ]) {
+        notify("item/reasoning/summaryTextDelta", { summaryIndex, delta });
+        const frame = await stream.read();
+        assert.equal(frame.payload.summaryIndex, summaryIndex);
+        assert.equal(frame.payload.delta, delta);
+      }
+      await stream.cancel();
+      const reconnected = await watch(url);
+      const sync = await reconnected.read();
+      await reconnected.cancel();
+      const run = sync.payload.runs.find((r) => r.threadId === threadId);
+      assert.deepEqual(run.items, [
+        { id: "reason", type: "reasoning", summary: ["一二", "三"] },
+      ]);
+      finish(threadId);
+    },
+  );
+  await t.test(
     "two tabs can decide once; stale turns and revoked projects cannot approve",
     async () => {
       const { threadId } = (await post("action", message())).json();

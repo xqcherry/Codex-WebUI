@@ -22,7 +22,8 @@ export const Item = memo(function Item({ item: i }: { item: any }) {
     );
   if (i.type === "agentMessage" || i.type === "plan")
     return (
-      <article>
+      <article className={i.type === "plan" ? "proposed-plan" : undefined}>
+        {i.type === "plan" && <b>建议计划</b>}
         <Markdown
           remarkPlugins={[gfm]}
           skipHtml

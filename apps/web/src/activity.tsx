@@ -66,13 +66,15 @@ export function Activity({ item: i }: { item: any }) {
     agent = i.type === "collabAgentToolCall",
     sub = i.type === "subAgentActivity",
     reason = i.type === "reasoning";
-  if (reason && !i.summary?.length) return null;
+  if (reason && !i.summary?.some(Boolean)) return null;
   const states = Object.values(i.agentsStates ?? {}) as {
     status: string;
     message?: string;
   }[];
   const broken =
-    ["failed", "errored", "declined"].includes(i.status) || i.exitCode > 0;
+    ["failed", "errored", "declined"].includes(i.status) ||
+    i.exitCode > 0 ||
+    states.some((s) => s.status === "errored" || s.status === "notFound");
   const title = file
     ? "文件变更 · " + i.changes.length + " 项"
     : agent
@@ -106,6 +108,11 @@ export function Activity({ item: i }: { item: any }) {
         <Icon />
         <span>{title}</span>
         <small>
+          {states.length > 0 &&
+            states.filter((s) => s.status === "completed").length +
+              "/" +
+              states.length +
+              " · "}
           {state(i.status ?? i.kind)}
           {i.durationMs != null &&
             " · " + (i.durationMs / 1000).toFixed(1) + "s"}
@@ -115,7 +122,11 @@ export function Activity({ item: i }: { item: any }) {
       {file ? (
         i.changes.map((c: any, n: number) => <Change key={n} change={c} />)
       ) : reason ? (
-        <p>{i.summary.join("\n")}</p>
+        <div className="public-summary">
+          {i.summary.map(
+            (part: string, index: number) => part && <p key={index}>{part}</p>,
+          )}
+        </div>
       ) : agent || sub ? (
         <div className="agents">
           {i.model && (
@@ -153,7 +164,13 @@ export function Activity({ item: i }: { item: any }) {
     </details>
   );
 }
-export function Plan({ steps }: { steps: { step: string; status: string }[] }) {
+export function Plan({
+  steps,
+  explanation,
+}: {
+  steps: { step: string; status: string }[];
+  explanation?: string;
+}) {
   if (!steps?.length) return null;
   const done = steps.filter((p) => p.status === "completed").length;
   return (
@@ -163,6 +180,7 @@ export function Plan({ steps }: { steps: { step: string; status: string }[] }) {
         执行计划 · {done}/{steps.length}
         <ChevronRight />
       </summary>
+      {explanation && <p>{explanation}</p>}
       {steps.map((p, n) => (
         <div key={n}>
           {p.status === "completed" ? <CircleCheck /> : <span>{n + 1}</span>}

@@ -352,7 +352,26 @@ try {
     threadId: "2",
     cwd,
     turnId: "stream",
-    items: [{ type: "agentMessage", id: "s", text: "逐字" }],
+    plan: [
+      { step: "获取上下文", status: "completed" },
+      { step: "检查", status: "inProgress" },
+    ],
+    explanation: "本轮任务说明",
+    items: [
+      { type: "agentMessage", id: "s", text: "逐字" },
+      { type: "reasoning", id: "r", summary: [] },
+      {
+        type: "collabAgentToolCall",
+        id: "sub",
+        tool: "wait",
+        status: "completed",
+        agentsStates: {
+          one: { status: "completed" },
+          two: { status: "errored", message: "子任务失败" },
+        },
+      },
+      { type: "plan", id: "p", text: "计划内容" },
+    ],
   });
   for (const delta of "输出测试")
     emit("delta", {
@@ -362,7 +381,29 @@ try {
       k: "text",
       delta,
     });
+  for (const [summaryIndex, delta] of [
+    [0, "摘要"],
+    [1, "第二段"],
+    [0, "第一段"],
+  ])
+    emit("delta", {
+      threadId: "2",
+      itemId: "r",
+      turnId: "stream",
+      k: "summary",
+      summaryIndex,
+      delta,
+    });
   await page.getByText("逐字输出测试", { exact: true }).waitFor();
+  await page.getByText("思考摘要", { exact: true }).click();
+  await page.getByText("摘要第一段", { exact: true }).waitFor();
+  await page.getByText("第二段", { exact: true }).waitFor();
+  await page.getByText("本轮任务说明").waitFor();
+  await page.getByText("建议计划", { exact: true }).waitFor();
+  await page
+    .locator(".activity.broken[open]")
+    .filter({ hasText: "子任务失败" })
+    .waitFor();
   emit("done", { threadId: "2", cwd, status: "completed" });
   await page.locator(".execution").waitFor({ state: "hidden" });
   for (const [width, height, colorScheme] of [

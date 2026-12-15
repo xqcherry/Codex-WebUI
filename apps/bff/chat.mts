@@ -36,6 +36,7 @@ type Run = {
   turnId: string;
   items: any[];
   plan?: any;
+  explanation?: string;
   diff?: string;
   usage?: any;
   model?: string;
@@ -212,6 +213,30 @@ export function chat(
       const i = run.items.findIndex((v) => v.id === p.item.id);
       if (i < 0) run.items.push(p.item);
       else run.items[i] = p.item;
+    } else if (method === "item/reasoning/summaryTextDelta") {
+      // Only public summaries. Never forward reasoning/textDelta or raw content.
+      const item = run.items.find(
+        (i) => i.id === p.itemId && i.type === "reasoning",
+      );
+      const index = p.summaryIndex;
+      if (
+        !item ||
+        !Number.isSafeInteger(index) ||
+        index < 0 ||
+        index > item.summary.length ||
+        typeof p.delta !== "string"
+      )
+        return;
+      item.summary[index] = (item.summary[index] ?? "") + p.delta;
+      emit("delta", {
+        threadId: p.threadId,
+        turnId: p.turnId,
+        itemId: p.itemId,
+        k: "summary",
+        summaryIndex: index,
+        delta: p.delta,
+      });
+      return;
     } else if (
       method === "item/agentMessage/delta" ||
       method === "item/commandExecution/outputDelta" ||
@@ -231,8 +256,10 @@ export function chat(
         delta: p.delta,
       });
       return;
-    } else if (method === "turn/plan/updated") run.plan = p.plan;
-    else if (method === "turn/diff/updated") run.diff = p.diff;
+    } else if (method === "turn/plan/updated") {
+      run.plan = p.plan;
+      run.explanation = p.explanation;
+    } else if (method === "turn/diff/updated") run.diff = p.diff;
     else if (method === "thread/tokenUsage/updated") run.usage = p.tokenUsage;
     else if (method !== "turn/started") return;
     emit("run", run);
