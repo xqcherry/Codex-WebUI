@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "./select";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 type Preset = { id: string; name: string; command: string };
@@ -53,23 +54,19 @@ export function Presets({
   if (error) return <small>{error}</small>;
   if (!data?.presets.length) return null;
   return (
-    <label>
+    <div className="choice-field">
       从开发环境填入
-      <select
+      <ChoiceMenu
+        label="从开发环境填入"
         value=""
-        onChange={(e) => {
-          const p = data.presets.find((item) => item.id === e.target.value);
+        placeholder="选择初始化命令"
+        change={(value) => {
+          const p = data.presets.find((item) => item.id === value);
           if (p) choose(p.command);
         }}
-      >
-        <option value="">选择初始化命令</option>
-        {data.presets.map((p) => (
-          <option value={p.id} key={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </label>
+        choices={data.presets.map((p) => [p.id, p.name])}
+      />
+    </div>
   );
 }
 export function Environments({

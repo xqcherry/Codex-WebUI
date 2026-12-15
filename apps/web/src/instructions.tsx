@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
 import { post } from "./api";
 import { Compare } from "./files";
@@ -60,14 +61,15 @@ export function Instructions({
           </button>
         )}
       </div>
-      <select
-        aria-label="指令文件"
+      <ChoiceMenu
+        label="指令文件"
         value={filename}
-        onChange={(e) => select(e.target.value)}
-      >
-        <option>AGENTS.md</option>
-        <option>AGENTS.override.md</option>
-      </select>
+        change={select}
+        choices={["AGENTS.md", "AGENTS.override.md"].map((name) => [
+          name,
+          name,
+        ])}
+      />
       <Editor
         key={id}
         cwd={path}

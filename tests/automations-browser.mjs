@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 import { connect } from "node:net";
 import { once } from "node:events";
 import { localBrowser } from "./local-browser.mjs";
@@ -41,10 +42,23 @@ try {
         panel.getByRole("button", { name, exact: true }).click();
       const create = async (name, repeat) => {
         await button("新建");
+        await pickChoice(
+          page,
+          panel.getByRole("button", { name: "自动化项目", exact: true }),
+          {
+            label: "~/project",
+          },
+        );
         await page.getByLabel("计划名称").fill(name);
         await page.getByLabel("自动化指令").fill("inspect " + name);
         if (repeat) {
-          await page.getByLabel("重复间隔").selectOption("15");
+          await pickChoice(
+            page,
+            page.getByRole("button", { name: "重复间隔", exact: true }),
+            {
+              label: "每 15 分钟",
+            },
+          );
           await page.getByLabel("首次运行").fill("2035-05-01T12:00");
         }
         await button("预览计划");

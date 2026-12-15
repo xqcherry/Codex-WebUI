@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "./select";
 import { Presets, initialize } from "./environments";
 import { useState, useEffect, useRef } from "react";
 import { post } from "./api";
@@ -221,17 +222,21 @@ export function Worktrees({
             (data.refs.length ? (
               <>
                 <b>新建工作树</b>
-                <label>
+                <div className="choice-field">
                   基线分支
-                  <select value={source} onChange={(e) => base(e.target.value)}>
-                    {data.refs.map((r) => (
-                      <option key={r.ref} value={r.ref}>
-                        {r.ref.replace(/^refs\/heads\//, "")} ·{" "}
-                        {r.id.slice(0, 10)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <ChoiceMenu
+                    label="基线分支"
+                    value={source}
+                    change={base}
+                    disabled={busy}
+                    choices={data.refs.map((r) => [
+                      r.ref,
+                      r.ref.replace(/^refs\/heads\//, "") +
+                        " · " +
+                        r.id.slice(0, 10),
+                    ])}
+                  />
+                </div>
                 <label>
                   新分支名
                   <input

@@ -43,7 +43,6 @@ h2 {
 }
 button,
 input,
-select,
 textarea {
   color: inherit;
   background: none;
@@ -52,7 +51,6 @@ textarea {
   min-width: 0;
 }
 button,
-select,
 summary {
   cursor: pointer;
 }
@@ -68,7 +66,6 @@ summary {
   gap: 9px;
 }
 button,
-select,
 summary {
   font-size: var(--nav-size);
   line-height: var(--nav-leading);
@@ -78,7 +75,6 @@ summary {
 }
 button:hover,
 summary:hover,
-select:hover,
 .active {
   background: var(--hover);
 }
@@ -289,10 +285,6 @@ footer {
   justify-content: flex-start;
   color: var(--muted);
   gap: 3px;
-}
-select {
-  max-width: 38%;
-  background-color: var(--bg);
 }
 .compose > footer small {
   margin-left: auto;
@@ -991,7 +983,6 @@ textarea {
 }
 @media (prefers-reduced-motion: no-preference) {
   button,
-  select,
   summary {
     transition:
       background-color 0.12s ease,
@@ -1529,7 +1520,7 @@ textarea {
   max-height: calc(var(--visible-height) * 0.42);
 }
 @media (pointer: coarse), (max-width: 600px) {
-  .layout :is(button, summary, select) {
+  .layout :is(button, summary) {
     min-height: 42px;
   }
   .layout button:has(> svg:only-child) {
@@ -1822,8 +1813,18 @@ textarea {
   width: 14px;
 }
 .choice-popup {
+  inset: auto;
+  margin: 0;
+  color: var(--fg);
   overscroll-behavior: contain;
   width: min(280px, calc(100vw - 16px));
+}
+.choice-popup:not([data-positioned]) {
+  visibility: hidden;
+}
+.choice-trigger > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .choice-popup button {
   justify-content: space-between;
@@ -2106,8 +2107,7 @@ header .treeToggle {
   white-space: pre-wrap;
   font-size: 12px;
 }
-.trees input,
-.trees select {
+.trees input {
   width: 100%;
   min-width: 0;
 }
@@ -2143,10 +2143,21 @@ header .treeToggle {
 .defaultsPanel label small {
   text-align: right;
 }
-.defaultsPanel select {
+.choice-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.choice-field > .choice-trigger {
   grid-column: 1/-1;
   width: 100%;
-  min-width: 0;
+}
+.choice-field > small {
+  text-align: end;
+}
+.shortcuts .choice-trigger {
+  max-width: 55%;
 }
 .defaultsPanel code {
   font-size: 12px;

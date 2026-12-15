@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 // One local browser session: create both worktrees, edit, build, commit and push.
 // git CLI calls below only seed the isolated repository and independently verify results.
 import { localBrowser } from "./local-browser.mjs";
@@ -47,7 +48,13 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
     page.getByRole("button", { name, exact: true }).click();
   const tree = async (name) => {
     await click("工作树与环境");
-    await page.getByLabel("基线分支").selectOption("refs/heads/main");
+    await pickChoice(
+      page,
+      page.getByRole("button", { name: "基线分支", exact: true }),
+      {
+        key: "refs/heads/main",
+      },
+    );
     await page.getByLabel("新分支名").fill(name);
     await button("预览创建");
     await page.getByText("创建独立工作树").waitFor();

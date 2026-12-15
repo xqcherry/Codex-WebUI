@@ -2903,6 +2903,7 @@ export default function App({
           <Automations
             projects={projects}
             cwd={cwd}
+            home={profile.homeDirectory}
             rev={scheduleRev}
             add={add}
             open={select}

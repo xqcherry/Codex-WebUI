@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "./select";
 import {
   useState,
   useEffect,
@@ -265,23 +266,16 @@ export function Shortcuts({
       {(Object.keys(labels) as (keyof Bindings)[]).map((k) => (
         <div key={k}>
           {labels[k]}
-          <select
-            aria-label={labels[k] + "快捷键"}
+          <ChoiceMenu
+            label={labels[k] + "快捷键"}
             value={keys[k]}
-            onChange={(e) => save({ ...keys, [k]: e.target.value })}
-          >
-            {choices.map((key) => (
-              <option
-                key={key}
-                value={key}
-                disabled={
-                  !!key && keys[k] !== key && Object.values(keys).includes(key)
-                }
-              >
-                {shortcutText(key)}
-              </option>
-            ))}
-          </select>
+            change={(value) => save({ ...keys, [k]: value })}
+            choices={choices.map((key) => [
+              key,
+              shortcutText(key),
+              !!key && keys[k] !== key && Object.values(keys).includes(key),
+            ])}
+          />
         </div>
       ))}
       <button onClick={() => save(initialKeys)}>恢复默认快捷键</button>

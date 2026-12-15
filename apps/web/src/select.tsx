@@ -1,140 +1,200 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
+type Choice = readonly [value: string, label: string, disabled?: boolean];
+
 export function ChoiceMenu({
   label,
   value,
   choices,
   change,
+  disabled = false,
+  placeholder = "请选择",
 }: {
   label: string;
   value: string;
-  choices: [string, string][];
+  choices: readonly Choice[];
   change: (value: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [open, show] = useState(false);
-  const index = Math.max(
-    0,
-    choices.findIndex(([key]) => key === value),
-  );
-  const selected = choices[index][1];
+  const preferLast = useRef(false);
+  const typing = useRef({ text: "", time: 0 });
+  const selected = choices.find(([key]) => key === value)?.[1] ?? placeholder;
+  const unavailable = disabled || !choices.some(([, , blocked]) => !blocked);
+  function rows() {
+    return Array.from(
+      popup.current?.querySelectorAll<HTMLButtonElement>(
+        "button:not(:disabled)",
+      ) ?? [],
+    );
+  }
   function close() {
-    show(false);
+    popup.current?.hidePopover();
     trigger.current?.focus({ preventScroll: true });
   }
   useLayoutEffect(() => {
-    const button = trigger.current,
-      menu = popup.current;
+    const button = trigger.current;
+    const menu = popup.current;
     if (!open || !button || !menu) return;
-    const position = () => {
+    const place = () => {
       const rect = button.getBoundingClientRect();
       const viewport = window.visualViewport;
-      const top = (viewport?.offsetTop ?? 0) + 8;
-      const bottom = top + (viewport?.height ?? innerHeight) - 16;
-      const below = bottom - rect.bottom,
-        above = rect.top - top;
-      const flip = below < 180 && above > below;
-      menu.style.maxHeight =
-        Math.min(300, Math.max(48, (flip ? above : below) - 5)) + "px";
-      menu.style.left =
-        Math.max(8, Math.min(rect.left, innerWidth - menu.offsetWidth - 8)) +
+      const x = (viewport?.offsetLeft ?? 0) + 8;
+      const y = (viewport?.offsetTop ?? 0) + 8;
+      const w = (viewport?.width ?? innerWidth) - 16;
+      const bottom = y + (viewport?.height ?? innerHeight) - 16;
+      if (rect.bottom <= y || rect.top >= bottom) {
+        menu.hidePopover();
+        return;
+      }
+      const below = bottom - rect.bottom - 4;
+      const above = rect.top - y - 4;
+      const flip = below < Math.min(220, above);
+      menu.style.width =
+        Math.max(0, Math.min(w, Math.max(220, Math.min(400, rect.width)))) +
         "px";
+      menu.style.maxHeight =
+        Math.max(0, Math.min(320, flip ? above : below)) + "px";
+      menu.style.left =
+        Math.max(x, Math.min(rect.left, x + w - menu.offsetWidth)) + "px";
       menu.style.top =
         (flip ? rect.top - menu.offsetHeight - 4 : rect.bottom + 4) + "px";
+      menu.dataset.positioned = "true";
     };
-    position();
-    menu.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
-    const outside = (e: Event) => {
-      if (
-        !button.contains(e.target as Node) &&
-        !menu.contains(e.target as Node)
-      )
-        show(false);
-    };
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("focusin", outside, true);
-    document.addEventListener("scroll", position, true);
-    window.addEventListener("resize", position);
-    window.visualViewport?.addEventListener("resize", position);
+    place();
+    const options = rows();
+    (
+      options.find((el) => el.getAttribute("aria-selected") === "true") ??
+      options.at(preferLast.current ? -1 : 0)
+    )?.focus();
+    typing.current = { text: "", time: 0 };
+    preferLast.current = false;
+    const resize = new ResizeObserver(place);
+    resize.observe(menu);
+    resize.observe(button);
+    document.addEventListener("scroll", place, true);
+    addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
     return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("focusin", outside, true);
-      document.removeEventListener("scroll", position, true);
-      window.removeEventListener("resize", position);
-      window.visualViewport?.removeEventListener("resize", position);
+      delete menu.dataset.positioned;
+      resize.disconnect();
+      document.removeEventListener("scroll", place, true);
+      removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
     };
   }, [open]);
+  useLayoutEffect(() => {
+    if (unavailable) popup.current?.hidePopover();
+  }, [unavailable]);
   return (
     <>
       <button
         ref={trigger}
+        type="button"
         className="choice-trigger"
         aria-haspopup="listbox"
         aria-label={label}
         aria-description={selected}
         aria-expanded={open}
-        aria-controls={open ? id : undefined}
+        aria-controls={id}
+        disabled={unavailable}
+        popoverTarget={id}
         title={selected}
-        onClick={() => show(!open)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            show(true);
+            preferLast.current = e.key === "ArrowUp";
+            popup.current?.showPopover();
           }
         }}
       >
         <span>{selected}</span>
-        <ChevronDown />
+        <ChevronDown aria-hidden="true" />
       </button>
-      {open && (
-        <div
-          className="choice-popup"
-          ref={popup}
-          role="listbox"
-          aria-label={label}
-          id={id}
-          onKeyDown={(e) => {
-            if (e.key === "Tab" || e.key === "Escape") {
-              if (e.key === "Escape") e.preventDefault();
-              e.stopPropagation();
-              close();
-              return;
-            }
-            const rows = Array.from(e.currentTarget.querySelectorAll("button"));
-            const i = rows.indexOf(e.target as HTMLButtonElement);
-            if (["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
-              e.preventDefault();
-              rows[
-                e.key === "Home"
-                  ? 0
-                  : e.key === "End"
-                    ? rows.length - 1
-                    : (i + (e.key === "ArrowUp" ? -1 : 1) + rows.length) %
-                      rows.length
-              ].focus();
-            }
-          }}
-        >
-          {choices.map(([key, name], i) => (
+      <div
+        className="choice-popup"
+        ref={popup}
+        popover="auto"
+        role="listbox"
+        aria-label={label}
+        id={id}
+        onToggle={(e) => show(e.currentTarget.matches(":popover-open"))}
+        onKeyDown={(e) => {
+          if (e.key === "Tab" || e.key === "Escape") {
+            if (e.key === "Escape") e.preventDefault();
+            e.stopPropagation();
+            close();
+            return;
+          }
+          const options = rows();
+          if (!options.length) return;
+          const i = options.indexOf(e.target as HTMLButtonElement);
+          if (["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+            e.preventDefault();
+            options[
+              e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? options.length - 1
+                  : i < 0
+                    ? 0
+                    : (i + (e.key === "ArrowUp" ? -1 : 1) + options.length) %
+                      options.length
+            ].focus();
+            return;
+          }
+          if (
+            e.key.length !== 1 ||
+            e.key === " " ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.altKey ||
+            e.nativeEvent.isComposing
+          )
+            return;
+          const now = performance.now();
+          const key = e.key.toLocaleLowerCase();
+          const text =
+            now - typing.current.time <= 650 ? typing.current.text + key : key;
+          typing.current = { text, time: now };
+          const prefix = [...text].every((c) => c === key) ? key : text;
+          const order = [...options.slice(i + 1), ...options.slice(0, i + 1)];
+          const match = order.find((option) =>
+            option.textContent?.toLocaleLowerCase().startsWith(prefix),
+          );
+          if (match) {
+            e.preventDefault();
+            match.focus();
+          }
+        }}
+      >
+        {open &&
+          choices.map(([key, name, blocked]) => (
             <button
               key={key}
+              type="button"
               tabIndex={-1}
               role="option"
-              aria-selected={index === i}
+              aria-selected={key === value}
+              data-choice-value={key}
+              disabled={blocked}
               onClick={() => {
-                change(key);
                 close();
+                change(key);
               }}
             >
               {name}
-              {index === i && <Check />}
+              {key === value && <Check aria-hidden="true" />}
             </button>
           ))}
-        </div>
-      )}
+      </div>
     </>
   );
 }

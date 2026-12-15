@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 import { localBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -15,7 +16,8 @@ await localBrowser(async ({ page, cwd, l }) => {
   await writeFile(path, raw, { mode: 0o600 });
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  const field = (name) => page.getByLabel("默认" + name, { exact: true });
+  const field = (name) =>
+    page.getByRole("button", { name: "默认" + name, exact: true });
   const panel = l(".defaultsPanel");
   const open = async () => {
     await page.getByRole("button", { name: /设置/ }).first().click();
@@ -23,12 +25,15 @@ await localBrowser(async ({ page, cwd, l }) => {
     await panel.locator("code").waitFor();
   };
   await open();
-  const model = await field("模型")
-    .locator("option")
-    .nth(1)
-    .getAttribute("value");
-  await field("模型").selectOption(model);
-  await field("推理强度").selectOption("low");
+  await field("模型").click();
+  const firstModel = page
+    .getByRole("listbox", { name: "默认模型", exact: true })
+    .getByRole("option")
+    .nth(1);
+  const model = await firstModel.getAttribute("data-choice-value");
+  assert(model);
+  await firstModel.click();
+  await pickChoice(page, field("推理强度"), { key: "low" });
   await button("预览更改");
   await panel.getByText("确认默认设置").waitFor();
   assert.equal(await readFile(path, "utf8"), raw);
@@ -42,8 +47,8 @@ await localBrowser(async ({ page, cwd, l }) => {
   await panel
     .getByText(join(cwd, ".codex/config.toml"), { exact: true })
     .waitFor();
-  await field("沙箱").selectOption("read-only");
-  await field("审批策略").selectOption("deny-requests");
+  await pickChoice(page, field("沙箱"), { key: "read-only" });
+  await pickChoice(page, field("审批策略"), { key: "deny-requests" });
   await button("预览更改");
   await button("确认保存");
   await panel.getByText("生效：只读").waitFor();
@@ -52,7 +57,7 @@ await localBrowser(async ({ page, cwd, l }) => {
   await button("确认恢复");
   await panel.getByText(/已恢复模型/).waitFor();
   assert.equal(await readFile(path, "utf8"), raw);
-  await field("沙箱").selectOption("read-only");
+  await pickChoice(page, field("沙箱"), { key: "read-only" });
   await button("预览更改");
   await panel.getByText("确认默认设置").waitFor();
   await appendFile(path, "# external edit\n");

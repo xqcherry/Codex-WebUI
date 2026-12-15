@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
 import { post } from "./api";
 import type { Model } from "./models";
@@ -179,16 +180,15 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                 默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先。
               </p>
               {(Object.keys(options) as Key[]).map((key) => (
-                <label key={key}>
-                  {labels[key]}
+                <div className="choice-field" key={key}>
+                  <span>{labels[key]}</span>
                   <small>生效：{display(view.current[key])}</small>
-                  <select
-                    aria-label={"默认" + labels[key]}
+                  <ChoiceMenu
+                    label={"默认" + labels[key]}
                     disabled={view.disabled || busy || !options[key].length}
                     value={patch[key] || ""}
-                    onChange={(e) => {
+                    change={(value) => {
                       const next = { ...patch };
-                      const value = e.target.value;
                       if (value) next[key] = value;
                       else delete next[key];
                       if (key === "model") delete next.model_reasoning_effort;
@@ -196,17 +196,12 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                       notify("");
                       warn("");
                     }}
-                  >
-                    <option value="">
-                      保持原值 · {display(view.layer[key])}
-                    </option>
-                    {options[key].map((v) => (
-                      <option key={v} value={v}>
-                        {display(v)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    choices={[
+                      ["", "保持原值 · " + display(view.layer[key])],
+                      ...options[key].map((v) => [v, display(v)] as const),
+                    ]}
+                  />
+                </div>
               ))}
               <small>
                 只允许收紧权限。拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和

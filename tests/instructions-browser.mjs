@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 import { localBrowser } from "./local-browser.mjs";
 import { readFile, writeFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -47,7 +48,13 @@ await localBrowser(async ({ page, cwd, click, l }) => {
   assert.equal(await readFile(file, "utf8"), "outside change");
   assert.equal(await readFile(global, "utf8"), "global instructions");
   await symlink(global, join(cwd, "AGENTS.override.md"));
-  await page.getByLabel("指令文件").selectOption("AGENTS.override.md");
+  await pickChoice(
+    page,
+    page.getByRole("button", { name: "指令文件", exact: true }),
+    {
+      label: "AGENTS.override.md",
+    },
+  );
   await panel.getByText(/链接/).waitFor();
   console.log(
     "Chromium AGENTS.md scoped drafts, stale conflict review, restore and override link guard OK",

@@ -1,6 +1,7 @@
+import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
 import { post } from "./api";
-import type { Project } from "./dialogs";
+import { displayPath, type Project } from "./dialogs";
 type Job = {
   id: string;
   title: string;
@@ -44,12 +45,14 @@ const interval = (n: number) => (n ? "每隔 " + n + " 分钟" : "仅一次");
 export function Automations({
   projects,
   cwd,
+  home,
   rev,
   open,
   add,
 }: {
   projects: Project[];
   cwd: string;
+  home?: string;
   rev: number;
   open: (path: string, id: string) => void;
   add: () => void;
@@ -196,20 +199,19 @@ export function Automations({
           {panel === "新建" ? (
             available.length ? (
               <>
-                <label>
+                <div className="choice-field">
                   项目
-                  <select
-                    aria-label="自动化项目"
+                  <ChoiceMenu
+                    label="自动化项目"
                     value={path}
-                    onChange={(e) => choose(e.target.value)}
-                  >
-                    {available.map((p) => (
-                      <option key={p.cwd} value={p.cwd}>
-                        {p.cwd}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    change={choose}
+                    disabled={busy}
+                    choices={available.map((p) => [
+                      p.cwd,
+                      displayPath(p.cwd, home),
+                    ])}
+                  />
+                </div>
                 <input
                   aria-label="计划名称"
                   placeholder="计划名称"
@@ -234,31 +236,24 @@ export function Automations({
                     onChange={(e) => schedule(e.target.value)}
                   />
                 </label>
-                <label>
+                <div className="choice-field">
                   重复
-                  <select
-                    aria-label="重复间隔"
-                    value={minutes}
-                    onChange={(e) => repeat(Number(e.target.value))}
-                  >
-                    {[0, 15, 30, 60, 360, 1440, 10080].map((n) => (
-                      <option key={n} value={n}>
-                        {n
-                          ? (
-                              {
-                                15: "每 15 分钟",
-                                30: "每 30 分钟",
-                                60: "每小时",
-                                360: "每 6 小时",
-                                1440: "每天",
-                                10080: "每周",
-                              } as Record<number, string>
-                            )[n]
-                          : "仅一次"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <ChoiceMenu
+                    label="重复间隔"
+                    value={String(minutes)}
+                    change={(value) => repeat(Number(value))}
+                    disabled={busy}
+                    choices={[
+                      ["0", "仅一次"],
+                      ["15", "每 15 分钟"],
+                      ["30", "每 30 分钟"],
+                      ["60", "每小时"],
+                      ["360", "每 6 小时"],
+                      ["1440", "每天"],
+                      ["10080", "每周"],
+                    ]}
+                  />
+                </div>
                 <button
                   className="solid"
                   disabled={

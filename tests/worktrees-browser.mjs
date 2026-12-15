@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 import { localBrowser } from "./local-browser.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,12 +33,20 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   const row = (name) => l(".trees article").filter({ hasText: name });
   async function create(name, command = "") {
     await switcher();
-    await panel.getByLabel("基线分支").selectOption("refs/heads/main");
+    await pickChoice(
+      page,
+      panel.getByRole("button", { name: "基线分支", exact: true }),
+      {
+        key: "refs/heads/main",
+      },
+    );
     await panel.getByLabel("新分支名").fill(name);
     if (command)
-      await panel
-        .getByLabel(/从开发环境填入/)
-        .selectOption({ label: "check-dir" });
+      await pickChoice(
+        page,
+        panel.getByRole("button", { name: "从开发环境填入", exact: true }),
+        { label: "check-dir" },
+      );
     assert.equal(await panel.getByLabel(/^初始化命令/).inputValue(), command);
     await act("预览创建");
     await panel.getByText("创建独立工作树").waitFor();
