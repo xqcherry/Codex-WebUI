@@ -1,5 +1,5 @@
 import { lstat } from "node:fs/promises";
-import { checkModel } from "./models.mts";
+import { checkModel, modelDefaults } from "./models.mts";
 import {
   approvalName,
   kinds,
@@ -48,6 +48,12 @@ export function chat(
 ) {
   const { events, call, send } = native;
   const statuses = new Map<string, Map<string, string>>();
+  app.post("/api/v1/model-defaults", async (r) => {
+    const { cwd } = z
+      .strictObject({ cwd: z.string().min(1).max(4096).optional() })
+      .parse(r.body);
+    return modelDefaults(native, cwd ? await authorized(cwd) : undefined);
+  });
   app.post("/api/v1/integrations", async (r) => {
     const { cwd, threadId } = z
       .strictObject({ cwd: z.string(), threadId: z.string().uuid().optional() })
@@ -274,9 +280,8 @@ export function chat(
     text: z.string().trim().min(1).max(120000).optional(),
     turnId: z.string().optional(),
     model: z.string().max(128).optional(),
-    effort: z
-      .enum(["none", "minimal", "low", "medium", "high", "xhigh"])
-      .optional(),
+    // Validate against the installed CLI catalog before allocating a thread.
+    effort: z.string().min(1).max(64).optional(),
   });
   async function execute(a: z.infer<typeof schema>, owner: object) {
     const generation = native.state().generation;
@@ -311,6 +316,7 @@ export function chat(
         run?.model ?? a.model,
         run ? undefined : a.effort,
         input.some((c) => c.type === "image"),
+        cwd,
       );
       if (a.skill) input.push(await skillInput(native, cwd, a.skill));
     }

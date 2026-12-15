@@ -4,6 +4,8 @@ const model = z.object({
   model: z.string(),
   displayName: z.string(),
   isDefault: z.boolean(),
+  description: z.string().nullish(),
+  defaultReasoningEffort: z.string().nullish(),
   hidden: z.boolean(),
   inputModalities: z.array(z.string()),
   supportedReasoningEfforts: z.array(z.object({ reasoningEffort: z.string() })),
@@ -20,6 +22,8 @@ async function readModels(native: Native) {
         results.push({
           model: m.model,
           label: m.displayName,
+          description: m.description?.slice(0, 500),
+          defaultEffort: m.defaultReasoningEffort,
           default: m.isDefault,
           images: m.inputModalities.includes("image"),
           efforts: m.supportedReasoningEfforts.map((v) => v.reasoningEffort),
@@ -49,17 +53,34 @@ export function catalog(native: Native) {
   }
   return cached.models;
 }
+export async function modelDefaults(native: Native, cwd?: string) {
+  const { config } = await native.call("config/read", {
+    cwd,
+    includeLayers: false,
+  });
+  return {
+    model: typeof config.model === "string" ? config.model : "",
+    effort:
+      typeof config.model_reasoning_effort === "string"
+        ? config.model_reasoning_effort
+        : "",
+  };
+}
 export async function checkModel(
   native: Native,
   name: string | undefined,
   effort: string | undefined,
   image: boolean,
+  cwd: string,
 ) {
-  if (!name && !image) return;
+  if (!name && !image && !effort) return;
+  const selected = name || (await modelDefaults(native, cwd)).model;
   const options = await catalog(native);
-  const match = options.find((m) => (name ? m.model === name : m.default));
+  const match = options.find((m) =>
+    selected ? m.model === selected : m.default,
+  );
   if (name && !match) throw new Problem("当前 CLI 未提供所选模型，请重新选择");
-  if (name && match && effort && !match.efforts.includes(effort))
+  if (effort && !match?.efforts.includes(effort))
     throw new Problem("所选模型不支持该推理强度");
   if (image && match && !match.images)
     throw new Problem("所选模型不支持图片，附件已保留");

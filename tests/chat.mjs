@@ -24,6 +24,7 @@ test("turn lifecycle and approvals", async (t) => {
   const events = new EventEmitter(),
     sent = [],
     calls = [],
+    turnParams = [],
     threads = new Map();
   const app = Fastify();
   const sessions = { a: { close: new Set() }, b: { close: new Set() } };
@@ -47,6 +48,29 @@ test("turn lifecycle and approvals", async (t) => {
     call: async (method, p) => {
       calls.push(method);
       switch (method) {
+        case "config/read":
+          assert.equal(p.cwd, cwd);
+          return {
+            config: {
+              model: "custom",
+              model_reasoning_effort: "medium",
+              mcp_servers: { private: {} },
+            },
+          };
+        case "model/list":
+          return {
+            data: ["standard", "custom"].map((model) => ({
+              model,
+              displayName: model,
+              hidden: false,
+              isDefault: model === "standard",
+              inputModalities: ["text"],
+              supportedReasoningEfforts: (model === "standard"
+                ? ["low"]
+                : ["medium", "ultra"]
+              ).map((reasoningEffort) => ({ reasoningEffort })),
+            })),
+          };
         case "thread/start": {
           const thread = {
             id: randomUUID(),
@@ -87,6 +111,7 @@ test("turn lifecycle and approvals", async (t) => {
           return { thread: threads.get(p.threadId) };
         case "turn/steer":
         case "turn/start":
+          turnParams.push(p);
           if (rejection) throw rejection;
           return { turn: { id: turnId } };
         case "thread/unsubscribe":
@@ -213,6 +238,40 @@ test("turn lifecycle and approvals", async (t) => {
       }
       rejection = undefined;
       assert.equal(count("turn/start"), before + 2);
+    },
+  );
+  await t.test(
+    "project model defaults are scoped and effort is checked against the installed catalog",
+    async () => {
+      assert.equal(
+        (await post("model-defaults", { cwd: root })).statusCode,
+        409,
+      );
+      assert.deepEqual((await post("model-defaults", { cwd })).json(), {
+        model: "custom",
+        effort: "medium",
+      });
+      const before = count("thread/start");
+      for (const invalid of [
+        { effort: "low" },
+        { model: "standard", effort: "ultra" },
+        { model: "custom", effort: "invented" },
+      ]) {
+        assert.equal(
+          (await post("action", { ...message(), ...invalid })).statusCode,
+          409,
+        );
+      }
+      assert.equal(count("thread/start"), before);
+      const r = await post("action", {
+        ...message(),
+        model: "custom",
+        effort: "ultra",
+      });
+      assert.equal(r.statusCode, 200, r.body);
+      assert.equal(turnParams.at(-1).effort, "ultra");
+      assert.equal(turnParams.at(-1).model, "custom");
+      finish(r.json().threadId);
     },
   );
   await t.test(
