@@ -13,6 +13,14 @@ export const Item = memo(function Item({
   item: any;
   pending?: boolean;
 }) {
+  if (i.type === "enteredReviewMode") return <b>开始审查 · {i.review}</b>;
+  if (i.type === "exitedReviewMode")
+    return (
+      <section>
+        <b>审查结果</b>
+        <Item item={{ type: "agentMessage", text: i.review }} />
+      </section>
+    );
   if (i.type === "userMessage")
     return (
       <div className="user">

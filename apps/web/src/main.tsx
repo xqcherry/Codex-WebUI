@@ -979,8 +979,8 @@ function App({
       const out = await writeAction({
         files,
         skill: sending ? extras.skill?.id : undefined,
-        threadId: id || retry?.threadId,
-        retry: retry?.retry,
+        threadId: op === "review" ? undefined : id || retry?.threadId,
+        retry: op === "review" ? undefined : retry?.retry,
         turnId: run?.turnId,
         queuedSubmissionId,
         cwd,
@@ -991,8 +991,14 @@ function App({
             ? { readOnly: options.readOnly }
             : {}),
         text: value,
-        model: op === "continueQueue" ? undefined : model || undefined,
-        effort: op === "continueQueue" ? undefined : effort || undefined,
+        model:
+          op === "continueQueue" || op === "review"
+            ? undefined
+            : model || undefined,
+        effort:
+          op === "continueQueue" || op === "review"
+            ? undefined
+            : effort || undefined,
       });
       if (op === "handoff") {
         reportHandoff(
@@ -1328,6 +1334,18 @@ function App({
       },
     },
     {
+      name: "review",
+      label: "代码审查",
+      argument: "审查要求",
+      available:
+        !!status.review &&
+        registered &&
+        connected &&
+        !busy &&
+        !account.loginRequired,
+      run: openSearch("代码审查"),
+    },
+    {
       name: "compact",
       label: "压缩上下文",
       available: canCompact,
@@ -1456,6 +1474,7 @@ function App({
     (unknown && "请先核对上次发送回执") ||
     (!run && queued.length > 0 && "请先继续或移除排队消息") ||
     (run && !run.turnId && "正在启动下一轮") ||
+    (run?.reviewing && "请等待审查完成") ||
     (run?.compacting && "请等待压缩完成") ||
     (external && "当前只读，请核对线程状态") ||
     (account.loginRequired && "请先登录 Codex 并刷新") ||
@@ -1829,9 +1848,11 @@ function App({
                   <small className="execution" role="status">
                     {requests.some((q) => q.params.threadId === id)
                       ? "等待处理"
-                      : run.compacting
-                        ? "正在压缩上下文…"
-                        : "正在执行…"}{" "}
+                      : run.reviewing
+                        ? "正在审查…"
+                        : run.compacting
+                          ? "正在压缩上下文…"
+                          : "正在执行…"}{" "}
                     {run.mode === "plan" && "· Plan "} ·{" "}
                     {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
                     {run.policy}
@@ -2054,11 +2075,13 @@ function App({
                   rows={2}
                   value={text}
                   placeholder={
-                    run?.compacting
-                      ? "压缩中，可继续编辑草稿"
-                      : run
-                        ? "追加指导…"
-                        : "向 Codex 提问，输入 / 查看命令"
+                    run?.reviewing
+                      ? "审查中，可继续编辑草稿"
+                      : run?.compacting
+                        ? "压缩中，可继续编辑草稿"
+                        : run
+                          ? "追加指导…"
+                          : "向 Codex 提问，输入 / 查看命令"
                   }
                   onChange={(e) => {
                     slash.reset();
@@ -2102,15 +2125,18 @@ function App({
                     {...{ models, model, effort, defaults }}
                     open={() => M("模型与推理强度")}
                   />
-                  {run && !run.compacting && status.nativeQueue && (
-                    <button
-                      disabled={!!sendBlock || !!slash.run}
-                      title="当前轮次完成后按顺序执行，沿用当前轮次设置"
-                      onClick={() => action("enqueue", text)}
-                    >
-                      加入队列
-                    </button>
-                  )}
+                  {run &&
+                    !run.compacting &&
+                    !run.reviewing &&
+                    status.nativeQueue && (
+                      <button
+                        disabled={!!sendBlock || !!slash.run}
+                        title="当前轮次完成后按顺序执行，沿用当前轮次设置"
+                        onClick={() => action("enqueue", text)}
+                      >
+                        加入队列
+                      </button>
+                    )}
                   {run && (
                     <button
                       title="停止"
@@ -2487,6 +2513,38 @@ function App({
               添加项目
             </button>
           </>
+        )}
+        {modal === "代码审查" && (
+          <form
+            className="defaultsPanel"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const input = String(
+                new FormData(e.currentTarget).get("instructions") ?? "",
+              ).trim();
+              void action("review", input || undefined);
+            }}
+          >
+            <code>{cwd}</code>
+            <p>
+              将在独立只读会话中启动 CLI
+              审查。默认检查未提交改动，填写要求后改为自定义审查。
+            </p>
+            <textarea
+              name="instructions"
+              aria-label="审查要求"
+              placeholder="留空检查未提交改动"
+              defaultValue={commandQuery}
+              rows={4}
+              maxLength={8000}
+            />
+            <button
+              className="solid"
+              disabled={!registered || busy || !connected || !status.review}
+            >
+              开始审查
+            </button>
+          </form>
         )}
         {modal === "压缩上下文" && (
           <section className="turn-settings">

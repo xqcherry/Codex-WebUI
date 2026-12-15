@@ -9,6 +9,7 @@ export type Turn = {
     id: string;
     type: string;
     summary?: string[];
+    review?: string;
     text?: string;
     content?: Array<{ type?: string; text?: string }>;
   }>;
@@ -147,6 +148,14 @@ export const Timeline = memo(function Timeline({
       if (t.id === active) continue;
       for (const item of t.items) {
         if (item.type === "reasoning" && !item.summary?.length) continue;
+        if (
+          item.type === "exitedReviewMode" &&
+          t.items.some(
+            (other) =>
+              other.type === "agentMessage" && other.text === item.review,
+          )
+        )
+          continue;
         result.push({ key: t.id + ":" + item.id, item });
       }
       const notice =
