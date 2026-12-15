@@ -16,18 +16,32 @@ export interface NativeReads {
 
 type Detail = Metadata & {
   path: string; cwd: string; updatedAt: number; name: string | null
-  preview: string; archived: boolean
+  preview: string; archived: boolean; taskStatus: TaskStatus
 }
 export type Summary = {
   id: string; origin: Origin; archived: boolean; cwd: string
   updatedAt: string; name: string | null; preview: string
 }
+export type TaskStatus = 'ready' | 'working' | 'needsYou' | 'inactive'
+export type TaskSummary = Summary & { taskStatus: TaskStatus }
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 function validId(id: unknown): id is string {
   return typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+}
+
+function taskStatus(status: unknown): TaskStatus {
+  if (object(status)) {
+    if (status.type === 'idle') return 'ready'
+    if (status.type === 'active') {
+      return Array.isArray(status.activeFlags) &&
+        status.activeFlags.some(flag => flag === 'waitingOnApproval' || flag === 'waitingOnUserInput')
+        ? 'needsYou' : 'working'
+    }
+  }
+  return 'inactive'
 }
 
 /** For post-start/resume checks. An unhydrated history row is never execution evidence.
@@ -71,7 +85,8 @@ async function detail(home: string, id: string, t: unknown): Promise<Detail | nu
   }
   return {id, archived, path: t.path, cwd: t.cwd, name: t.name, preview: t.preview,
     updatedAt: t.updatedAt, ephemeral: false, parentThreadId: null, forkedFromId: t.forkedFromId,
-    source: t.source, originator: t.originator, threadSource: t.threadSource}
+    source: t.source, originator: t.originator, threadSource: t.threadSource,
+    taskStatus: taskStatus(t.status)}
 }
 
 type Filter = { archived?: boolean; query?: string; cwd?: string; limit?: number; cursor?: string }
@@ -88,7 +103,7 @@ export async function localThreads(expectedHome: string, initializedHome: string
   if (!stat.isDirectory() || stat.uid !== process.getuid?.()) throw new Error('Invalid home owner')
   const positions = new Map<string, Position>()
 
-  async function find(id: string, candidate?: Record<string, unknown>): Promise<Summary | null> {
+  async function find(id: string, candidate?: Record<string, unknown>): Promise<TaskSummary | null> {
     if (!validId(id)) return null
     const chain = new Map<string, Detail>()
     const origin = await verifyOrigin(id, async ancestor => {
@@ -105,18 +120,21 @@ export async function localThreads(expectedHome: string, initializedHome: string
         (candidate.threadSource != null && candidate.threadSource !== t.threadSource) ||
         (candidate.forkedFromId != null && candidate.forkedFromId !== t.forkedFromId))) return null
     return {id, origin, cwd: t.cwd, archived: t.archived, name: t.name,
-      preview: t.preview, updatedAt: new Date(t.updatedAt * 1000).toISOString()}
+      preview: t.preview, updatedAt: new Date(t.updatedAt * 1000).toISOString(), taskStatus: t.taskStatus}
   }
 
-  async function page({archived = false, query = '', cwd, limit = 25, cursor}: Filter = {}) {
+  const summary = ({taskStatus: _, ...row}: TaskSummary): Summary => row
+  async function page({archived = false, query = '', cwd, limit = 25, cursor}: Filter = {},
+    scope?: ReadonlySet<string>) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('limit')
     const needle = query.trim().normalize().toLowerCase()
-    const key = JSON.stringify([archived, needle, cwd, limit, 'updated_at', 'desc'])
+    const key = JSON.stringify([archived, needle, cwd, limit, 'updated_at', 'desc',
+      scope && [...scope].sort()])
     const position = cursor === undefined ? undefined : positions.get(cursor)
     if (cursor !== undefined && (!position || position.key !== key || position.expires <= Date.now()))
       throw new InvalidCursor()
     let after = position?.next ?? null
-    const items: Summary[] = []
+    const items: TaskSummary[] = []
     const seen = new Set<string>()
     for (let batch = 0; batch < 8 && items.length < limit; batch++) {
       const n = limit - items.length
@@ -127,12 +145,14 @@ export async function localThreads(expectedHome: string, initializedHome: string
            !result.nextCursor || after === result.nextCursor))) throw new Error('Invalid native page')
       for (let i = 0; i < result.data.length; i += 4) {
         const rows = await Promise.all(result.data.slice(i, i + 4).map(async row => {
-          if (!object(row) || !validId(row.id) || seen.has(row.id)) return null
+          if (!object(row) || !validId(row.id) || seen.has(row.id) ||
+            (scope && (typeof row.cwd !== 'string' || !scope.has(row.cwd)))) return null
           seen.add(row.id)
           return find(row.id, row)
         }))
         for (const t of rows) {
-          if (!t || t.archived !== archived || (cwd !== undefined && cwd !== t.cwd)) continue
+          if (!t || t.archived !== archived || (cwd !== undefined && cwd !== t.cwd) ||
+            (scope && !scope.has(t.cwd))) continue
           if (!needle || [t.name ?? '', t.preview, t.cwd].some(x =>
             x.normalize().toLowerCase().includes(needle))) items.push(t)
         }
@@ -146,5 +166,16 @@ export async function localThreads(expectedHome: string, initializedHome: string
     return {items, nextCursor}
   }
 
-  return {find: (id: string) => find(id), page}
+  return {
+    async find(id: string) {
+      const row = await find(id)
+      return row && summary(row)
+    },
+    async page(filter?: Filter) {
+      const {items, nextCursor} = await page(filter)
+      return {items: items.map(summary), nextCursor}
+    },
+    taskPage: (scope: ReadonlySet<string>, filter: Pick<Filter, 'cursor' | 'query' | 'limit'> = {}) =>
+      page(filter, scope),
+  }
 }

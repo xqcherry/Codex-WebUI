@@ -1620,6 +1620,13 @@ export function chat(
       const record = usage.get(threadId);
       return record?.turnId === turnId ? record?.usage : undefined;
     },
+    taskObservation(threadId: string) {
+      const run = runs.get(threadId);
+      const seen = run
+        ? observedTurn(run, "inProgress")
+        : observed.get(threadId);
+      return { model: seen?.model, effort: seen?.effort };
+    },
     projectsChanged() {
       emit("projects", null);
     },

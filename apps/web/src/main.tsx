@@ -1,3 +1,4 @@
+import { AgentTasks } from "./agent-tasks";
 import { PlanApproval } from "./plan-approval";
 import { SessionStatusPanel } from "./session-status";
 import { SubagentPanel } from "./subagents";
@@ -1755,6 +1756,7 @@ export default function App({
       run: () => openSpeed(true),
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
+    { name: "agents", label: tr("任务中心"), run: () => M("任务中心") },
     {
       name: "diff",
       label: tr("本轮变更"),
@@ -2385,6 +2387,10 @@ export default function App({
             <Search />
             {tr("搜索对话")}
             {searchKey && <small>{shortcutText(searchKey)}</small>}
+          </button>
+          <button onClick={() => M("任务中心")}>
+            <TaskIcon />
+            {tr("任务中心")}
           </button>
           <button
             title={tr("自动化与收件箱")}
@@ -3323,7 +3329,13 @@ export default function App({
       )}
       <dialog
         aria-label={tr(modal)}
-        className={modal === "设置" ? "settings-dialog" : undefined}
+        className={
+          modal === "设置"
+            ? "settings-dialog"
+            : modal === "任务中心"
+              ? "agent-tasks-dialog"
+              : undefined
+        }
         ref={dialog}
         onCancel={(event) => {
           event.preventDefault();
@@ -3552,6 +3564,28 @@ export default function App({
             rev={scheduleRev}
             add={add}
             open={select}
+          />
+        )}
+        {modal === "任务中心" && (
+          <AgentTasks
+            cwd={cwd}
+            projects={projects}
+            home={profile.homeDirectory}
+            connected={connected}
+            revision={refresh + projectRevision}
+            waiting={waiting}
+            running={runs}
+            open={(path, threadId, needsAction) => {
+              select(path, threadId);
+              if (needsAction)
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector(".approval")
+                    ?.scrollIntoView({ block: "nearest" }),
+                );
+            }}
+            create={(path) => (path ? select(path) : M("选择项目"))}
+            history={() => M("搜索")}
           />
         )}
         {modal === "任务动态" && (

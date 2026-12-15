@@ -10,7 +10,7 @@
 
 | CLI 命令 | 状态 | WebUI 入口或证据 | 原生接口 / 剩余差距 |
 | --- | --- | --- | --- |
-| `/agents` | 部分实现 | 侧栏、任务动态、独立工作树 | 隔离 TUI 确认原生命令中心按项目分组，提供 All / Needs you / Working / Ready / Inactive 筛选、任务详情、打开和新建；WebUI 尚无这个跨会话视图，多服务器行为未验证 |
+| `/agents` | 部分实现 | /agents、侧栏任务中心；tests/agent-tasks-browser.mjs 与 tests/m0/storage.py | 本机跨项目搜索、四类分组、筛选、详情、打开、恢复历史入口、新建、停止 WebUI 发起的轮次、归档已接入。隔离 TUI 还显示新建工作树、分支、重命名、隐藏、删除和固定；多服务器及这些面板直达动作仍待验收 |
 | `/approve` | 未实现 | 现有按钮只处理正在等待的审批 | thread/approveGuardianDeniedAction 是另一个操作，不能用一次批准冒充 |
 | `/archive` | 已验证 | /archive、会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive |
 | `/cd` | 部分实现 | 授权项目切换及新会话 | 不会迁移当前线程；原生支持后续轮次更新目录，需保持目录授权与线程归属 |

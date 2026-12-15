@@ -25,6 +25,7 @@ import { access } from "./access.mts";
 import { networkSettings } from "./network.mts";
 import { publicTurnError } from "./network-error.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
+import { InvalidCursor } from "../../packages/protocol/src/local-threads.mts";
 const port = z.coerce
   .number()
   .int()
@@ -104,7 +105,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     editFile,
     editRequest,
   } = await import("./files.mts");
-  const { projects, resolveProject, change, projectDirectories } =
+  const { projects, resolveProject, change, projectDirectories, authorized } =
     await import("./projects.mts");
   const { chat } = await import("./chat.mts");
   const { terminals } = await import("./terminal.mts");
@@ -114,11 +115,13 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   let indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
   const id = z.string().uuid(),
     cwd = z.string().max(4096);
+  const browserIndex = (s: object) => {
+    if (!indexes.has(s)) indexes.set(s, native.threads());
+    return indexes.get(s)!;
+  };
   app.post("/api/v1/list", async (r) => {
     if (!native.state().online) throw new Problem("本机服务正在恢复");
-    const s = session(r);
-    if (!indexes.has(s)) indexes.set(s, native.threads());
-    return (await indexes.get(s)!).page(
+    return (await browserIndex(session(r))).page(
       z
         .strictObject({
           cwd: cwd.optional(),
@@ -128,6 +131,40 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         })
         .parse(r.body),
     );
+  });
+  app.post("/api/v1/agent-tasks", async (r) => {
+    const params = z
+      .strictObject({
+        cursor: z.string().max(64).optional(),
+        query: z.string().max(512).optional(),
+      })
+      .parse(r.body);
+    const state = native.state();
+    if (!state.online) throw new Problem("本机服务正在恢复");
+    const scope = new Set(
+      (await projects()).filter((p) => p.available).map((p) => p.cwd),
+    );
+    if (!scope.size) return { items: [], nextCursor: null };
+    try {
+      const result = await (
+        await browserIndex(session(r))
+      ).taskPage(scope, params);
+      for (const path of new Set(result.items.map((row) => row.cwd)))
+        await authorized(path);
+      if (state.generation !== native.state().generation)
+        throw new Problem("本机服务正在恢复");
+      return {
+        nextCursor: result.nextCursor,
+        items: result.items.map((row) => ({
+          ...row,
+          ...tasks.taskObservation(row.id),
+        })),
+      };
+    } catch (e) {
+      if (e instanceof InvalidCursor)
+        throw new Problem("任务清单已变化，请刷新");
+      throw e;
+    }
   });
   let index = native.threads();
   native.events.on("ready", () => {
