@@ -100,7 +100,8 @@ class Local:
     def ticket(self):
         # The existing helper verifies socket peer UID. Capture only in memory.
         result = sp.run(
-            [self.node, "apps/bff/open.mts"],
+            check=False,
+            args=[self.node, "apps/bff/open.mts"],
             cwd=ROOT,
             env=self.env,
             timeout=6,
@@ -148,7 +149,8 @@ class Local:
 
     def command(self, *args):
         return sp.run(
-            args,
+            check=False,
+            args=args,
             cwd=ROOT,
             env=self.env,
             stdin=sp.DEVNULL,
@@ -214,3 +216,234 @@ Categories=Development;'''
         ) as tmp:
             tmp.write(text)
         os.replace(tmp.name, path)
+
+
+def window(local, open_browser, auto=False):
+    import threading
+
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+
+    win = Gtk.Window(title="Codex Web UI")
+    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_default_size(500, -1)
+    win.set_border_width(22)
+    if ICON.exists():
+        win.set_icon_from_file(str(ICON))
+    body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    win.add(body)
+    title = Gtk.Label(xalign=0)
+    title.set_markup('<span size="x-large" weight="bold">连接本机 Codex</span>')
+    body.add(title)
+
+    def label(text):
+        view = Gtk.Label(label=text, xalign=0)
+        view.set_line_wrap(True)
+        view.set_max_width_chars(58)
+        body.add(view)
+        return view
+
+    label("打开工作区后，复制下方一次性配对码，在浏览器中粘贴并连接。请勿分享配对码。")
+    actions = Gtk.Box(spacing=8)
+    body.add(actions)
+    notice = label("首次使用可先安装应用菜单入口。请保留当前程序目录。")
+    ticket = Gtk.Entry(editable=False)
+    ticket.set_placeholder_text("等待本机服务就绪")
+    ticket.get_accessible().set_name("一次性配对码")
+    ticket.set_width_chars(46)
+    body.add(ticket)
+    tools = Gtk.Expander(label="安装与服务管理")
+    body.add(tools)
+    grid = Gtk.Grid(column_spacing=8, row_spacing=8, margin_top=12)
+    tools.add(grid)
+    details = label("")
+
+    def clear():
+        ticket.set_text("")
+        ticket.set_sensitive(False)
+
+    clear()
+    busy = False
+
+    def done(result):
+        nonlocal busy
+        busy = False
+        actions.set_sensitive(True)
+        tools.set_sensitive(True)
+        if isinstance(result, tuple):
+            url, code = result
+            ticket.set_sensitive(True)
+            ticket.set_text(code)
+            ticket.grab_focus()
+            ticket.select_region(0, -1)
+
+            def expire():
+                if ticket.get_text() == code:
+                    clear()
+                    notice.set_text("配对码已过期，请重新获取。")
+                return False
+
+            GLib.timeout_add_seconds(60, expire)
+            notice.set_text(url + "  ·  配对码 60 秒有效，按 Ctrl+C 复制。")
+            if result_open:
+                try:
+                    open_browser(url)
+                except (OSError, GLib.Error):
+                    notice.set_text("请在浏览器中打开 " + url + "，配对码 60 秒有效。")
+        else:
+            notice.set_text(result)
+        return False
+
+    result_open = False
+
+    def execute(work, launch=False, destructive=False):
+        nonlocal busy, result_open
+        if busy:
+            return
+        if destructive:
+            dialog = Gtk.MessageDialog(
+                transient_for=win,
+                modal=True,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK_CANCEL,
+                text="确认已保存工作并结束所有任务？",
+            )
+            dialog.format_secondary_text(
+                "操作可能断开本机所有窗口，停止终端及未完成的任务。用户数据将保留。"
+            )
+            response = dialog.run()
+            dialog.destroy()
+            if response != Gtk.ResponseType.OK:
+                return
+        busy = True
+        result_open = launch
+        clear()
+        tools.set_sensitive(False)
+        actions.set_sensitive(False)
+        notice.set_text("正在处理，请稍候…")
+
+        def worker():
+            try:
+                result = work()
+            except RuntimeError as error:
+                result = str(error)
+            except sp.TimeoutExpired:
+                result = "等待本机服务超时，请检查服务状态。"
+            except (OSError, ValueError, sp.SubprocessError):
+                result = "操作失败，请检查安装目录、文件权限及本机服务。"
+            GLib.idle_add(done, result)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def button(text, work, launch=False, destructive=False):
+        btn = Gtk.Button(label=text)
+        btn.connect("clicked", lambda _: execute(work, launch, destructive))
+        return btn
+
+    start = button("打开工作区", local.pair, True)
+    start.get_style_context().add_class("suggested-action")
+    actions.add(start)
+    actions.add(button("重新获取配对码", local.pair))
+
+    def shortcut(remove):
+        local.shortcut(remove)
+        return (
+            "已移除应用菜单入口，保留程序和数据。"
+            if remove
+            else "已安装。下次在应用菜单打开 Codex Web UI。"
+        )
+
+    def manage(action):
+        if action in ("stop", "restart") and local.child and local.child.poll() is None:
+            local.child.terminate()
+            local.child.wait(timeout=40)
+            local.child = None
+            if action == "restart":
+                return local.pair()
+        else:
+            local.manage(action)
+        return {
+            "enable": "下次登录后自动启动。",
+            "disable": "已关闭登录自启。",
+            "uninstall": "用户服务已卸载，配对和项目数据目录已保留。",
+            "stop": "服务已停止。",
+            "restart": "已重启，请重新配对。",
+        }[action]
+
+    def diagnose():
+        local.prepare()
+        check = local.command(local.cli, "--version")
+        match = re.fullmatch(rb"codex-cli ([0-9a-zA-Z.+-]+)\s*", check.stdout)
+        require(check.returncode == 0 and match, "Codex CLI 版本检查失败。")
+        state = (
+            "本窗口已启动"
+            if local.child and local.child.poll() is None
+            else "未安装用户服务"
+        )
+        if local.unit.exists():
+            active = local.command("/usr/bin/systemctl", "--user", "is-active", UNIT)
+            state = (
+                "用户服务运行中" if not active.returncode else "用户服务未运行或不可用"
+            )
+        return f"Node {local.version} · Codex CLI {match[1].decode()} · {state}"
+
+    controls = [
+        button("安装菜单入口", lambda: shortcut(False)),
+        button("移除菜单入口", lambda: shortcut(True)),
+        button("本机诊断", diagnose),
+        button("登录时启动", lambda: manage("enable")),
+        button("关闭自启", lambda: manage("disable")),
+        button("重启服务", lambda: manage("restart"), destructive=True),
+        button("停止服务", lambda: manage("stop"), destructive=True),
+        button("卸载用户服务", lambda: manage("uninstall"), destructive=True),
+    ]
+    for i, btn in enumerate(controls):
+        grid.attach(btn, i % 3, i // 3, 1, 1)
+    details.set_text("关闭此窗口不停止后台服务。")
+    win.connect("delete-event", lambda *_: busy)
+    win.show_all()
+    if auto:
+        start.clicked()
+    return win
+
+
+def main():
+    import sys
+
+    try:
+        import gi
+
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gio, Gtk
+    except (ImportError, ValueError):
+        if shutil.which("zenity"):
+            sp.run(
+                check=False,
+                args=["zenity", "--error", "--text=需要安装 python3-gi 和 GTK 3。"],
+            )
+        return 1
+    try:
+        local = Local()
+        win = window(
+            local,
+            lambda url: Gio.AppInfo.launch_default_for_uri(url, None),
+            "--open" in sys.argv,
+        )
+    except (OSError, RuntimeError) as e:
+        dialog = Gtk.MessageDialog(
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=str(e),
+        )
+        dialog.run()
+        dialog.destroy()
+        return 1
+    win.connect("destroy", Gtk.main_quit)
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
