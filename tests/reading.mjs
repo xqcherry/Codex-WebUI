@@ -180,7 +180,14 @@ try {
           threadId: "1",
           turnId: "live",
           cwd,
-          items: [{ id: "a", type: "agentMessage", text: "开始" }],
+          items: [
+            {
+              id: "prompt",
+              type: "userMessage",
+              content: [{ text: "正在生成的提问" }],
+            },
+            { id: "a", type: "agentMessage", text: "开始" },
+          ],
         },
       }) +
       "\n\n",
@@ -247,12 +254,16 @@ try {
         .querySelector('.turn-rail [aria-current="true"]')
         ?.getAttribute("title") === "早期提问",
   );
-  await page.locator(".latest").click();
+  await rail.getByRole("button", { name: "第 3 轮：正在生成的提问" }).click();
+  await page
+    .locator(".live-row.located")
+    .getByText("正在生成的提问", { exact: true })
+    .waitFor();
   await page.waitForFunction(
     () =>
       document
         .querySelector('.turn-rail [aria-current="true"]')
-        ?.getAttribute("title") === "历史消息 1",
+        ?.getAttribute("title") === "正在生成的提问",
   );
   assert.ok((await page.locator("[role=listitem]").count()) < 100);
   console.log(

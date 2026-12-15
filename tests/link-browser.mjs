@@ -25,6 +25,21 @@ await localBrowser(async ({ page, link, restart }) => {
     .newPage({ storageState: { cookies: storageState.cookies, origins: [] } });
   await isolated.goto(origin);
   await isolated.getByLabel("访问密钥").waitFor({ timeout: 5000 });
+  assert(
+    await isolated
+      .getByRole("heading", { name: "连接 Codex" })
+      .evaluate((el) => {
+        const icon = el.querySelector("svg").getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNode(el.lastChild);
+        const label = text.getBoundingClientRect();
+        return (
+          icon.right <= label.left &&
+          Math.abs(icon.y + icon.height / 2 - label.y - label.height / 2) <= 2
+        );
+      }),
+  );
+
   await isolated.close();
   await restart();
   await ready(page);

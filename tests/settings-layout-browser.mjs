@@ -33,6 +33,10 @@ await localBrowser(
     const action = (name) => body.getByRole("button", { name, exact: true });
 
     await heading("账号与模型").waitFor();
+    await body.getByRole("heading", { name: "账号", exact: true }).waitFor();
+    await body.getByRole("heading", { name: "模型", exact: true }).waitFor();
+    await action("模型与推理强度").waitFor();
+
     assert.equal(await body.getByText("当前项目 · CLI 配置").count(), 0);
     const rail = await navigation.boundingBox();
     assert(rail.x + rail.width < (await body.boundingBox()).x);
@@ -53,6 +57,21 @@ await localBrowser(
 
     await category("本机诊断").click();
     await heading("本机诊断").waitFor();
+    assert(
+      await body.locator(".cli-version-label").evaluate((el) => {
+        const version = el.querySelector("small").getBoundingClientRect();
+        const label = document.createRange();
+        label.selectNode(el.firstChild);
+        const title = label.getBoundingClientRect();
+        return (
+          title.right <= version.left &&
+          Math.abs(
+            version.y + version.height / 2 - title.y - title.height / 2,
+          ) <= 2
+        );
+      }),
+    );
+
     await body.getByText("已连接", { exact: true }).waitFor();
     assert.equal(await body.getByText("在途请求").isVisible(), false);
     await body.getByText("高级诊断", { exact: true }).click();
@@ -61,6 +80,23 @@ await localBrowser(
 
     await category("项目与权限").click();
     await heading("项目与权限").waitFor();
+    assert(
+      await body
+        .locator(".settings-projects li")
+        .first()
+        .evaluate((el) => {
+          const icon = el.querySelector("svg").getBoundingClientRect();
+          const name = el
+            .querySelector(".project-name")
+            .getBoundingClientRect();
+          return (
+            !el.textContent.includes("/project") &&
+            icon.right < name.left &&
+            Math.abs(icon.y + icon.height / 2 - name.y - name.height / 2) <= 2
+          );
+        }),
+    );
+
     assert(
       await body
         .locator(".settings-section-heading h3")

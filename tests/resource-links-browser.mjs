@@ -47,7 +47,10 @@ try {
         .getByRole("button", { name: "确认并添加", exact: true })
         .click();
       await page.locator(".project-context button").first().click();
-      await page.getByRole("button", { name: /project ~\/project/ }).click();
+      await page
+        .locator(".project-picker")
+        .getByRole("button", { name: "project", exact: true })
+        .click();
       const original = page.url();
       await page
         .getByLabel("消息", { exact: true })

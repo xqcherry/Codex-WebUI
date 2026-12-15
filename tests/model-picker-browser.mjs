@@ -42,7 +42,10 @@ try {
       await page.reload();
       const models = await (await data).json();
       await page.locator(".project-context button").first().click();
-      await page.getByRole("button", { name: /project ~\/project/ }).click();
+      await page
+        .locator(".project-picker")
+        .getByRole("button", { name: "project", exact: true })
+        .click();
       const candidate = models.find((m) => m.efforts.length > 1 && !m.default);
       assert(
         candidate,

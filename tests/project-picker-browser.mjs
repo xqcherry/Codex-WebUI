@@ -6,16 +6,20 @@ import { localBrowser } from "./local-browser.mjs";
 await localBrowser(
   async ({ page, cwd, click }) => {
     await page.locator(".project-context button").first().click();
-    await page.getByRole("button", { name: /project ~\/project/ }).waitFor();
+    await page
+      .locator(".project-picker")
+      .getByRole("button", { name: "project", exact: true })
+      .waitFor();
     const centers = await page
       .locator(".project-picker section button")
       .first()
       .evaluate((el) =>
-        [...el.querySelectorAll("svg,strong,small")].map((n) => {
+        [...el.querySelectorAll("svg,.project-name")].map((n) => {
           const r = n.getBoundingClientRect();
           return r.y + r.height / 2;
         }),
       );
+    assert.equal(centers.length, 2);
     assert(Math.max(...centers) - Math.min(...centers) < 2);
     await page.getByRole("button", { name: "浏览文件夹" }).click();
     const picker = page.getByRole("region", { name: "浏览文件夹" });
