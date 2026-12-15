@@ -22,6 +22,8 @@ cp -r apps/web/dist "$dest/apps/web/"
 cp packages/protocol/src/*.mts "$dest/packages/protocol/src/"
 cp -r packages/protocol/generated "$dest/packages/protocol/"
 cp deploy/{service.mjs,codex-webui.service.in,desktop.py} "$dest/deploy/"
+ln -s deploy/desktop.py "$dest/Codex Web UI"
+cp deploy/START.md "$dest/START.md"
 # Publish only reviewed docs, not internal handoff paths or temporary unit names.
 cp docs/{01-product,02-architecture,03-security,04-delivery,05-operations,06-progress,08-candidate}.md "$dest/docs/"
 pnpm licenses list --json > "$stage/licenses.json"
