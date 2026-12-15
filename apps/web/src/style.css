@@ -1458,6 +1458,7 @@ textarea {
   }
   header .attention,
   header .task-count {
+    flex: none;
     white-space: nowrap;
   }
   .layout .thread-menu {
@@ -1470,8 +1471,14 @@ textarea {
     margin-bottom: max(4px, env(safe-area-inset-bottom));
   }
 }
+/* Keep the stop and steer controls in view beneath a pending decision. */
+@media (max-width: 600px) {
+  .compose:has(> .approval) {
+    max-height: calc(var(--visible-height) - 64px);
+  }
+}
 [data-short] .approval {
-  max-height: min(230px, calc(var(--visible-height) * 0.56));
+  max-height: min(230px, calc(var(--visible-height) * 0.48));
   padding: 8px 10px;
 }
 [data-short] .approval footer {
