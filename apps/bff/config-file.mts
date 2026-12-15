@@ -113,9 +113,14 @@ export async function exclusiveConfig<T>(run: () => Promise<T>) {
   }
 }
 
-export async function configFile(cwd?: string) {
-  const folder = cwd ? join(await authorized(cwd), ".codex") : home;
-  const path = join(folder, "config.toml");
+export async function configFile(
+  cwd?: string,
+  filename: "config.toml" | "AGENTS.md" | "AGENTS.override.md" = "config.toml",
+) {
+  const folder = cwd
+    ? join(await authorized(cwd), filename === "config.toml" ? ".codex" : "")
+    : home;
+  const path = join(folder, filename);
   const backup = join(home, ".config-backup-" + hash(path) + ".bak");
   async function directory() {
     if (cwd) await authorized(cwd);
@@ -141,7 +146,7 @@ export async function configFile(cwd?: string) {
       throw e;
     }
   }
-  const file = (fd: number) => "/proc/self/fd/" + fd + "/config.toml";
+  const file = (fd: number) => "/proc/self/fd/" + fd + "/" + filename;
   const dir = await directory();
   const original = dir
     ? await read(file(dir.fd)).finally(() => dir.close())
@@ -161,9 +166,10 @@ export async function configFile(cwd?: string) {
     if (original === next) throw new Problem("配置没有变化");
     if (cwd) {
       await authorized(cwd);
-      await mkdir(folder, { mode: 0o700 }).catch((e) => {
-        if (e.code !== "EEXIST") throw e;
-      });
+      if (filename === "config.toml")
+        await mkdir(folder, { mode: 0o700 }).catch((e) => {
+          if (e.code !== "EEXIST") throw e;
+        });
     }
     const handle = await directory();
     if (!handle) throw changed();
