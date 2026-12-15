@@ -789,6 +789,16 @@ export function chat(
   });
 
   return {
+    canReload() {
+      return (
+        !draining &&
+        !busy.size &&
+        !runs.size &&
+        !requests.size &&
+        !unsent.size &&
+        !releasing.size
+      );
+    },
     using(path: string) {
       return (
         !!busy.size ||

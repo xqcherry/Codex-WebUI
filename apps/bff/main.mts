@@ -1,3 +1,4 @@
+import { cliVersion } from "./cli-version.mts";
 import { extensions, extensionRequest } from "./extensions.mts";
 import { instructions, instructionRequest } from "./instructions.mts";
 import { mcp, mcpRequest } from "./mcp.mts";
@@ -89,7 +90,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { terminals } = await import("./terminal.mts");
   const shells = terminals(app, session);
   const { call } = native;
-  login(app, native, session);
+  const loggingIn = login(app, native, session);
   let indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
   const id = z.string().uuid(),
     cwd = z.string().max(4096);
@@ -276,6 +277,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  app.post("/api/v1/cli-version", async (r) =>
+    cliVersion(native, r.body, () => tasks.canReload() && !loggingIn()),
+  );
   const checkTree = (path: string) =>
     tasks.using(path)
       ? "仍有任务或待确认的请求"

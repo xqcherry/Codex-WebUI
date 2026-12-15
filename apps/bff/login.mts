@@ -90,4 +90,5 @@ export function login(
       busy = false;
     }
   });
+  return () => busy || !!pending;
 }
