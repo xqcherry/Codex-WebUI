@@ -2954,3 +2954,40 @@ article.service-row {
 .project-picker button svg {
   flex-shrink: 0;
 }
+
+.chat-viewport {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.chat-viewport > .scroll {
+  min-width: 0;
+}
+.turn-rail {
+  position: relative;
+  flex: 0 0 34px;
+  align-self: center;
+  max-height: 100%;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.turn-rail button {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 17px;
+  padding: 3px 4px;
+}
+.turn-rail button span {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fg);
+  opacity: 0.22;
+}
+.turn-rail button:is(:hover, :focus-visible, [aria-current="true"]) span {
+  width: 24px;
+  opacity: 1;
+}

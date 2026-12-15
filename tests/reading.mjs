@@ -231,6 +231,34 @@ try {
   await page.locator(".library .entry").first().click();
   await page.locator(".located").filter({ hasText: "早期提问" }).waitFor();
   console.log("virtual search jump and older page lookup OK");
+  const rail = page.getByRole("navigation", { name: "对话快速跳转" });
+  const olderMark = rail.getByRole("button", { name: "第 1 轮：早期提问" });
+  const recentMark = rail.getByRole("button", { name: "第 2 轮：历史消息 1" });
+  await recentMark.click();
+  await page
+    .locator(".located")
+    .getByText("历史消息 1", { exact: true })
+    .waitFor();
+  await olderMark.click();
+  await page.locator(".located").filter({ hasText: "早期提问" }).waitFor();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('.turn-rail [aria-current="true"]')
+        ?.getAttribute("title") === "早期提问",
+  );
+  await page.locator(".latest").click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('.turn-rail [aria-current="true"]')
+        ?.getAttribute("title") === "历史消息 1",
+  );
+  assert.ok((await page.locator("[role=listitem]").count()) < 100);
+  console.log(
+    "Turn rail jumps across loaded pages and follows scroll position",
+  );
+
   await rows.last().click();
   await page.getByText("收起", { exact: true }).click();
   assert.equal(await page.locator(".source pre").isVisible(), false);

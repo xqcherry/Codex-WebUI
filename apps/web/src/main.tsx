@@ -36,7 +36,14 @@ import {
   type Command,
 } from "./workspace";
 import { RecentHistory, validate, prepend, refreshHistory } from "./history";
-import { Timeline, captureAnchor, type Anchor, type Reading } from "./timeline";
+import { TurnRail } from "./turn-rail";
+import {
+  Timeline,
+  captureAnchor,
+  type Anchor,
+  type Reading,
+  type Turn,
+} from "./timeline";
 import { AddProject, displayPath, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
@@ -336,6 +343,23 @@ export default function App({
   const [paging, setPaging] = useState(false);
   const [recentHistory] = useState(() => new RecentHistory());
   const [previewPage, preview] = useState<ReturnType<RecentHistory["read"]>>();
+  const visibleTurns =
+    history.turns ??
+    (connected && !run && !historyFailed ? previewPage?.turns : undefined);
+  function goToRow(key: string) {
+    follow.current = false;
+    reading.current = undefined;
+    anchor.current = undefined;
+    setSeek({ key });
+    showJump(true);
+  }
+  useLayoutEffect(() => {
+    if (seek)
+      scroll.current
+        ?.querySelector(".live-row.located")
+        ?.scrollIntoView({ block: "center" });
+  }, [seek]);
+
   const latest = useRef(history);
   useLayoutEffect(() => {
     latest.current = history;
@@ -2172,113 +2196,130 @@ export default function App({
             </button>
           </div>
         )}
-        <div
-          className="scroll"
-          ref={scroll}
-          onScroll={(e) => {
-            if (reading.current) return;
-            const v = e.currentTarget;
-            follow.current = v.scrollTop + v.clientHeight > v.scrollHeight - 80;
-            showJump(!follow.current);
-            if (follow.current) count(0);
-          }}
-        >
-          <div className="column">
-            {!id ? (
-              <div className="empty">
-                <h1>
-                  {registered ? (
-                    <>
-                      在{" "}
-                      <span title={cwd}>
-                        {projectNames.get(cwd) || base(cwd)}
-                      </span>{" "}
-                      中开始新任务
-                    </>
-                  ) : (
-                    "今天想做什么？"
-                  )}
-                </h1>
-              </div>
-            ) : (
-              <>
-                {!history.turns && !run && connected && !historyFailed && (
-                  <small
-                    role="status"
-                    className={previewPage ? "preview-status" : undefined}
-                  >
-                    {previewPage ? "正在核对最近的对话…" : "正在读取对话…"}
-                  </small>
-                )}
-                {!history.turns && !run && connected && historyFailed && (
-                  <button
-                    onClick={() => {
-                      E("");
-                      markFailed(false);
-                      reload();
-                    }}
-                  >
-                    重新读取对话
-                  </button>
-                )}
-                {(history.nextCursor || previewPage?.earlier) && (
-                  <button
-                    disabled={paging || !connected || !history.nextCursor}
-                    aria-busy={paging}
-                    onClick={earlier}
-                  >
-                    {paging ? "正在加载历史…" : "查看更早的消息"}
-                  </button>
-                )}
-                <OpenResource.Provider value={openResource}>
-                  <Timeline
-                    openProxy={openProxy}
-                    key={id}
-                    turns={
-                      history.turns ??
-                      (connected && !run && !historyFailed
-                        ? previewPage?.turns
-                        : undefined)
-                    }
-                    active={run?.turnId}
-                    scroll={scroll}
-                    follow={follow}
-                    reading={reading}
-                    anchor={anchor}
-                    snapshot={snapshot}
-                    seek={seek}
-                  />
-                  {run &&
-                    grouped(run.items, (i) => pendingItems.has(i.id)).map(
-                      (i) => (
-                        <Item
-                          item={i}
-                          key={i.id}
-                          pending={pendingItems.has(i.id)}
-                        />
-                      ),
+        <div className="chat-viewport">
+          <div
+            className="scroll"
+            ref={scroll}
+            onScroll={(e) => {
+              if (reading.current) return;
+              const v = e.currentTarget;
+              follow.current =
+                v.scrollTop + v.clientHeight > v.scrollHeight - 80;
+              showJump(!follow.current);
+              if (follow.current) count(0);
+            }}
+          >
+            <div className="column">
+              {!id ? (
+                <div className="empty">
+                  <h1>
+                    {registered ? (
+                      <>
+                        在{" "}
+                        <span title={cwd}>
+                          {projectNames.get(cwd) || base(cwd)}
+                        </span>{" "}
+                        中开始新任务
+                      </>
+                    ) : (
+                      "今天想做什么？"
                     )}
-                </OpenResource.Provider>
-                {run?.issue && (
-                  <ConnectionNotice issue={run.issue} open={openProxy} />
-                )}
-                {run && !run.issue && (
-                  <small className="execution" role="status">
-                    {requests.some((q) => q.params.threadId === id)
-                      ? "等待处理"
-                      : run.reviewing
-                        ? "正在审查…"
-                        : run.compacting
-                          ? "正在压缩上下文…"
-                          : "正在执行…"}{" "}
-                    {run.mode === "plan" && "· Plan "} ·{" "}
-                    {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
-                    {run.policy}
-                  </small>
-                )}
-              </>
-            )}
+                  </h1>
+                </div>
+              ) : (
+                <>
+                  {!history.turns && !run && connected && !historyFailed && (
+                    <small
+                      role="status"
+                      className={previewPage ? "preview-status" : undefined}
+                    >
+                      {previewPage ? "正在核对最近的对话…" : "正在读取对话…"}
+                    </small>
+                  )}
+                  {!history.turns && !run && connected && historyFailed && (
+                    <button
+                      onClick={() => {
+                        E("");
+                        markFailed(false);
+                        reload();
+                      }}
+                    >
+                      重新读取对话
+                    </button>
+                  )}
+                  {(history.nextCursor || previewPage?.earlier) && (
+                    <button
+                      disabled={paging || !connected || !history.nextCursor}
+                      aria-busy={paging}
+                      onClick={earlier}
+                    >
+                      {paging ? "正在加载历史…" : "查看更早的消息"}
+                    </button>
+                  )}
+                  <OpenResource.Provider value={openResource}>
+                    <Timeline
+                      openProxy={openProxy}
+                      key={id}
+                      turns={visibleTurns}
+                      active={run?.turnId}
+                      scroll={scroll}
+                      follow={follow}
+                      reading={reading}
+                      anchor={anchor}
+                      snapshot={snapshot}
+                      seek={seek}
+                    />
+                    {run &&
+                      grouped(run.items, (i) => pendingItems.has(i.id)).map(
+                        (i) => (
+                          <div
+                            key={i.id}
+                            data-row={run.turnId + ":" + i.id}
+                            className={
+                              seek?.key === run.turnId + ":" + i.id
+                                ? "live-row located"
+                                : "live-row"
+                            }
+                          >
+                            <Item item={i} pending={pendingItems.has(i.id)} />
+                          </div>
+                        ),
+                      )}
+                  </OpenResource.Provider>
+                  {run?.issue && (
+                    <ConnectionNotice issue={run.issue} open={openProxy} />
+                  )}
+                  {run && !run.issue && (
+                    <small className="execution" role="status">
+                      {requests.some((q) => q.params.threadId === id)
+                        ? "等待处理"
+                        : run.reviewing
+                          ? "正在审查…"
+                          : run.compacting
+                            ? "正在压缩上下文…"
+                            : "正在执行…"}{" "}
+                      {run.mode === "plan" && "· Plan "} ·{" "}
+                      {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
+                      {run.policy}
+                    </small>
+                  )}
+                </>
+              )}
+            </div>
           </div>
+          {id && (
+            <TurnRail
+              key={id}
+              turns={visibleTurns}
+              activeId={run?.turnId}
+              activePrompt={run?.items.find(
+                (i: Turn["items"][number]) => i.type === "userMessage",
+              )}
+              scroll={scroll}
+              seek={seek}
+              go={goToRow}
+            />
+          )}
         </div>
         <div className="column compose">
           {jump && id && (
@@ -2907,11 +2948,7 @@ export default function App({
                   nextCursor: null,
                 });
               }
-              follow.current = false;
-              reading.current = undefined;
-              anchor.current = undefined;
-              setSeek({ key });
-              showJump(true);
+              goToRow(key);
               M("");
               if (narrow) S(false);
             }}
