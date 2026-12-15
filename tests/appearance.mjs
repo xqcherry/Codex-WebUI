@@ -1,8 +1,11 @@
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 import assert from "node:assert/strict";
 import { app, appUrl } from "./workspace-fixture.mjs";
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+const browser =
+  process.env.TEST_BROWSER === "firefox"
+    ? await firefox.launch({ executablePath: process.env.FIREFOX })
+    : await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage({
     viewport: { width: 1200, height: 780 },
@@ -23,6 +26,41 @@ try {
     assert(Math.abs(box.y + box.height / 2 - main.height / 2) < 60);
   };
   await center();
+  const box = el("textarea");
+  const initial = (await box.boundingBox()).height;
+  await box.fill("测试多行文本\n".repeat(30));
+  const expanded = (await box.boundingBox()).height;
+  assert(expanded > initial && expanded <= 195);
+  await box.fill("保留草稿");
+  assert.equal((await box.boundingBox()).height, initial);
+  for (const action of ["paste", "drop"]) {
+    await box.evaluate(async (node, event) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const data = new DataTransfer();
+      const image = await new Promise((resolve) => canvas.toBlob(resolve));
+      data.items.add(new File([image], "sample.png", { type: "image/png" }));
+      const init = { bubbles: true, cancelable: true };
+      if (event === "paste") {
+        const paste = new ClipboardEvent(event, {
+          ...init,
+          clipboardData: data,
+        });
+        // Firefox allocates its own DataTransfer for synthetic paste events.
+        if (!paste.clipboardData.files.length)
+          paste.clipboardData.items.add(data.files[0]);
+        node.dispatchEvent(paste);
+      } else
+        node.dispatchEvent(
+          new DragEvent(event, { ...init, dataTransfer: data }),
+        );
+    }, action);
+    await el(".chips img").evaluate((image) => image.decode());
+    await page.getByTitle("移除附件").click();
+    assert.equal(await box.inputValue(), "保留草稿");
+  }
+  await box.fill("");
+  console.log("composer growth, paste, drop and draft retention OK");
   await el(".folder button").click();
   await el("nav .thread").click();
   await el("article").waitFor();

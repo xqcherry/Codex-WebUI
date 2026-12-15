@@ -10,6 +10,11 @@ import {
   initialOptions,
   type TurnOptions,
 } from "./modes";
+import {
+  useInputHistory,
+  InputHistory,
+  useComposerHeight,
+} from "./input-history";
 import { Library, Templates } from "./library";
 import {
   Appearance,
@@ -456,13 +461,19 @@ function App({
     follow.current = !reading.current;
     if (narrow) S(false);
   }
-  const inlineCaret = useRef<number | null>(null);
+  const inlineCaret = useRef<[number, number] | null>(null);
+  useComposerHeight(editor, text, !!current?.archived);
+  const inputs = useInputHistory(key, text, (value, start, end) => {
+    inlineCaret.current = [start, end];
+    carets.current.set(key, [start, end]);
+    B((old) => ({ ...old, [key]: value }));
+  });
   useLayoutEffect(() => {
     const pos = inlineCaret.current;
     if (pos === null) return;
     inlineCaret.current = null;
     editor.current?.focus({ preventScroll: true });
-    editor.current?.setSelectionRange(pos, pos);
+    editor.current?.setSelectionRange(...pos);
   });
   function insertText(value: string, inline = false) {
     const [start, end] = carets.current.get(key) ?? [text.length, text.length];
@@ -470,7 +481,7 @@ function App({
     edit(text.slice(0, start) + value + text.slice(end));
     carets.current.set(key, [pos, pos]);
     if (inline) {
-      inlineCaret.current = pos;
+      inlineCaret.current = [pos, pos];
       return;
     }
     M("");
@@ -489,6 +500,7 @@ function App({
     insertText(gap + pathReference(path));
   }
   function edit(v: string) {
+    inputs.reset();
     B((old) => ({ ...old, [key]: v }));
   }
   async function more(after?: string) {
@@ -824,6 +836,7 @@ function App({
     } else {
       remember();
       const target = out.threadId;
+      inputs.record(target || key, sent.value);
       if (!id && target)
         setModes((old) => {
           if (!old[key]) return old;
@@ -1180,6 +1193,12 @@ function App({
       argument: "技能或服务",
       available: registered && !current?.archived,
       run: openSearch("Skills 与 MCP"),
+    },
+    {
+      name: "history",
+      label: "输入历史",
+      available: !!inputs.rows.length && !current?.archived,
+      run: () => M("输入历史"),
     },
     {
       name: "templates",
@@ -1769,7 +1788,8 @@ function App({
                       e.nativeEvent.isComposing ||
                       e.nativeEvent.keyCode === 229 ||
                       slash.keydown(e) ||
-                      refs.keyDown(e)
+                      refs.keyDown(e) ||
+                      inputs.keyDown(e)
                     )
                       return;
                     if (e.key === "Enter" && !e.shiftKey) {
@@ -2009,6 +2029,9 @@ function App({
             commands={actions.filter((c) => c.name !== "resume")}
             archived={archive}
           />
+        )}
+        {modal === "输入历史" && (
+          <InputHistory rows={inputs.rows} insert={insertText} />
         )}
         {modal === "提示词模板" && <Templates insert={insertText} />}
         {(modal === "对话内查找" || modal === "导出 Markdown") && id && (

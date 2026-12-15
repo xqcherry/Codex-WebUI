@@ -140,6 +140,33 @@ stream_max_retries = 0
       .nth(1)
       .waitFor();
     await l(".execution").waitFor({ state: "hidden" });
+    await box.fill("保留草稿");
+    await box.evaluate((el) => el.setSelectionRange(1, 3));
+    await box.press("Control+ArrowUp");
+    assert.equal(await box.inputValue(), "普通追问");
+    await box.press("Control+ArrowUp");
+    assert.match(await box.inputValue(), /@说明.txt/);
+    assert.equal(await l(".chips button").count(), 0);
+    await box.press("Control+ArrowDown");
+    await box.press("Control+ArrowDown");
+    assert.equal(await box.inputValue(), "保留草稿");
+    assert.deepEqual(
+      await box.evaluate((el) => [el.selectionStart, el.selectionEnd]),
+      [1, 3],
+    );
+    await box.fill("/history");
+    await box.press("Enter");
+    await l(".input-history button").filter({ hasText: "普通追问" }).click();
+    assert.equal(await box.inputValue(), "普通追问");
+    await page.keyboard.press("Control+Shift+o");
+    await box.press("Control+ArrowUp");
+    assert.equal(await box.inputValue(), "");
+    assert(
+      !JSON.stringify(
+        await page.evaluate(() => [localStorage, sessionStorage]),
+      ).includes("普通追问"),
+    );
+    console.log("history isolation, draft and selection restore OK");
     const contexts = [];
     for await (const file of glob("sessions/**/*.jsonl", { cwd: home })) {
       const entries = (await readFile(join(home, file), "utf8"))
