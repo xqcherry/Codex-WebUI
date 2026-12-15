@@ -144,6 +144,11 @@ try {
     box = page.locator("textarea");
   await rows.first().click();
   await page.getByText("历史消息 10000", { exact: true }).waitFor();
+  if (process.env.BASELINE_DIR) {
+    await page.setViewportSize({ width: 1382, height: 1042 });
+    await capture("long-history");
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
   assert.ok((await page.locator("[role=listitem]").count()) < 100);
   await box.fill("第一条草稿");
   await box.press("Home");

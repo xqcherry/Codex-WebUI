@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { codexLauncher } from "../apps/bff/compat.mts";
-export async function localBrowser(run, prepare) {
+export async function localBrowser(run, prepare, pageOptions) {
   const root = await mkdtemp(join(tmpdir(), "webui-browser-"));
   const cwd = join(root, "project"),
     home = join(root, ".codex");
@@ -31,7 +31,7 @@ export async function localBrowser(run, prepare) {
     reserved.close();
     await once(reserved, "close");
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-    const page = await browser.newPage();
+    const page = await browser.newPage(pageOptions);
     page.setDefaultTimeout(9000);
     const l = (s) => page.locator(s);
 
