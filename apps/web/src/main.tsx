@@ -1,3 +1,4 @@
+import { ConnectionNotice, NetworkSettings } from "./network";
 import { Environments } from "./environments";
 import { Automations } from "./automations";
 import { CliVersion } from "./cli-version";
@@ -196,6 +197,7 @@ export default function App({
     [refresh, Z] = useState(0),
     [expandedPaths, setExpandedPaths] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
+  const openProxy = useCallback(() => M("网络与代理"), []);
   const left = leftOpen && !focus;
   function toggleDensity() {
     localStorage.density = compact ? "normal" : "compact";
@@ -1754,6 +1756,8 @@ export default function App({
             />
           </SettingsSection>
         );
+      case "network":
+        return <NetworkSettings heading={false} />;
       case "diagnostics":
         return (
           <>
@@ -2228,6 +2232,7 @@ export default function App({
                 )}
                 <OpenResource.Provider value={openResource}>
                   <Timeline
+                    openProxy={openProxy}
                     key={id}
                     turns={
                       history.turns ??
@@ -2257,7 +2262,10 @@ export default function App({
                     />
                   ))}
                 </OpenResource.Provider>
-                {run && (
+                {run?.issue && (
+                  <ConnectionNotice issue={run.issue} open={openProxy} />
+                )}
+                {run && !run.issue && (
                   <small className="execution" role="status">
                     {requests.some((q) => q.params.threadId === id)
                       ? "等待处理"
@@ -2826,6 +2834,7 @@ export default function App({
             </button>
           </form>
         )}
+        {modal === "网络与代理" && <NetworkSettings back={() => M("设置")} />}
         {modal === "CLI 版本与更新" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
@@ -3037,6 +3046,7 @@ export default function App({
             overview={renderSettingsOverview}
             render={renderSettingPage}
             lock={() => post("logout").finally(lock)}
+            network
           />
         )}
       </dialog>

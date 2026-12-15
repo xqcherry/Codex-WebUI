@@ -20,6 +20,8 @@ import {
   profile,
 } from "./runtime.mts";
 import { access } from "./access.mts";
+import { networkSettings } from "./network.mts";
+import { publicTurnError } from "./network-error.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
 const port = z.coerce
   .number()
@@ -40,7 +42,8 @@ app.setErrorHandler((e, resReq, res) => {
   return res.code(500).send({ error: "操作失败" });
 });
 let startupFault = "";
-const active = await connectNative().catch((error) => {
+const network = await networkSettings();
+const active = await connectNative(network.initial).catch((error) => {
   startupFault =
     error instanceof SetupProblem
       ? error.message
@@ -59,6 +62,9 @@ const tasks = active
       throw error;
     })
   : null;
+app.post("/api/v1/network", async (r) =>
+  network.handle(r.body, active, () => !!tasks?.canReload()),
+);
 async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const {
     branches,
@@ -147,9 +153,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     return {
       thread,
       usage: tasks.usage(threadId, data[0]?.id),
-      turns: data
-        .reverse()
-        .map((turn: any) => ({ ...turn, items: turn.items.map(publicItem) })),
+      turns: data.reverse().map((turn: any) => ({
+        ...turn,
+        error:
+          tasks.turnError(threadId, turn.id) ?? publicTurnError(turn.error),
+        items: turn.items.map(publicItem),
+      })),
       nextCursor,
     };
   });
@@ -328,7 +337,11 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     }
     return result;
   });
-  return { ...tasks, stopSchedule: scheduler.stop };
+  return {
+    ...tasks,
+    canReload: () => tasks.canReload() && !loggingIn(),
+    stopSchedule: scheduler.stop,
+  };
 }
 try {
   await app.listen({ host: "127.0.0.1", port });

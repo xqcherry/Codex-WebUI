@@ -6,14 +6,19 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { EventEmitter, once } from "node:events";
 import { home } from "./runtime.mts";
-import { nativeEnvironment } from "./desktop-proxy.mts";
+import {
+  automaticProxy,
+  proxyEnvironment,
+  type ProxyMode,
+} from "./desktop-proxy.mts";
+import { networkIssue } from "./network-error.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 export class Problem extends Error {}
 
 export class NativeRejection extends Problem {}
 export class NativeTimeout extends Problem {}
-async function start() {
+async function start(proxy: ProxyMode) {
   const exe = await realpath(await codexLauncher());
   const env = { ...process.env, CODEX_HOME: home };
   for (const k of [
@@ -29,9 +34,10 @@ async function start() {
   // Only this protocol revision has been verified for collaborationMode and thread/queue.
   // Stable request, event and approval allowlists remain unchanged.
   const probeModes = version === "0.177.4";
+  const route = await proxyEnvironment(env, proxy);
   const child = spawn(exe, ["app-server", "--stdio"], {
     cwd: home,
-    env: await nativeEnvironment(env),
+    env: route.env,
     stdio: ["pipe", "pipe", "ignore"],
     detached: true,
   });
@@ -89,7 +95,8 @@ async function start() {
             new NativeRejection(
               /active writer/.test(m)
                 ? "线程由其他客户端占用"
-                : method + " 失败 (" + msg.error.code + ")",
+                : (networkIssue(msg.error.data ?? msg.error)?.message ??
+                    method + " 失败 (" + msg.error.code + ")"),
             ),
           );
         }
@@ -155,6 +162,7 @@ async function start() {
       throw new SetupProblem("thread/loaded/list 响应不兼容");
     return {
       version,
+      proxySource: route.source,
       planMode,
       compact,
       review,
@@ -166,6 +174,7 @@ async function start() {
       events,
       alive: () => !closed && !retiring,
       retiring: () => retiring,
+      canRetire: () => !closed && !retiring && !pending.size,
       // A successful unsubscribe does not imply that Codex released its writer.
       // Close only our idle stdio session, then use the normal reconnect path.
       async retire() {
@@ -195,7 +204,7 @@ async function start() {
 
 // The HTTP process and authenticated pages survive a native generation change.
 // Never queue calls while unavailable or retry a possibly committed operation.
-export async function connectNative() {
+export async function connectNative(proxy = automaticProxy) {
   let fault: string | null = null;
   const events = new EventEmitter();
   type Child = Awaited<ReturnType<typeof start>>;
@@ -217,6 +226,7 @@ export async function connectNative() {
       online: !!child?.alive(),
       attempt,
       version: child?.version,
+      proxySource: child?.alive() ? child.proxySource : undefined,
       planMode: !!child?.planMode,
       nativeQueue: !!child?.nativeQueue,
       compact: !!child?.compact,
@@ -260,7 +270,7 @@ export async function connectNative() {
       await delay(backoff);
       if (stopped) return;
       try {
-        attach(await start());
+        attach(await start(proxy));
         return;
       } catch (e) {
         fault = e instanceof SetupProblem ? e.message : "本机握手失败";
@@ -269,7 +279,7 @@ export async function connectNative() {
     attempt = -1;
     events.emit("state", state());
   }
-  attach(await start());
+  attach(await start(proxy));
   return {
     events,
     state,
@@ -277,6 +287,27 @@ export async function connectNative() {
       live().call(method, params, timeoutMs),
     send: (message: unknown) => live().send(message),
     threads: async () => live().threads(),
+    proxyMode: () => proxy,
+    async applyProxy(next: ProxyMode) {
+      if (stopped || (child ? !child.canRetire() : attempt !== -1))
+        throw new Problem("当前正在处理本机请求");
+      if (!child) {
+        proxy = next;
+        attempt = 0;
+        void recover();
+        return;
+      }
+      const previous = proxy;
+      proxy = next;
+      const closing = child.retire();
+      events.emit("state", state());
+      try {
+        await closing;
+      } catch (error) {
+        proxy = previous;
+        throw error;
+      }
+    },
     retire: () => {
       const closing = live().retire();
       events.emit("state", state());

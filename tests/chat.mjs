@@ -135,7 +135,7 @@ test("turn lifecycle and approvals", async (t) => {
   app.setErrorHandler((e, req, res) =>
     res.code(e instanceof Problem ? 409 : 500).send({ error: e.message }),
   );
-  chat(
+  const tasks = chat(
     app,
     native,
     (r) => sessions[r.headers["x-test-session"]],
@@ -554,6 +554,44 @@ test("turn lifecycle and approvals", async (t) => {
       assert.deepEqual(await pending(), []);
       assert.equal((await answer(expired.key)).statusCode, 409);
       assert.equal(sent.at(-1).id, 8);
+    },
+  );
+  await t.test(
+    "network error notices are scoped, scrubbed, and do not retry a turn",
+    async () => {
+      const { threadId } = (await post("action", message())).json();
+      const stream = await watch(url);
+      await stream.read();
+      const timeout = { message: "request timed out PRIVATE_ERROR" };
+      const error = { message: "Proxy connection refused PRIVATE_ERROR" };
+      events.emit("notice", {
+        method: "error",
+        params: { threadId, turnId: randomUUID(), willRetry: true, error },
+      });
+      const before = count("turn/start");
+      events.emit("notice", {
+        method: "error",
+        params: { threadId, turnId, willRetry: true, error: timeout },
+      });
+      const retry = await stream.read();
+      assert.equal(retry.type, "run");
+      assert.equal(retry.payload.issue.code, "timeout");
+      assert.equal(retry.payload.issue.retry, true);
+      events.emit("notice", {
+        method: "error",
+        params: { threadId, turnId, willRetry: false, error },
+      });
+      const fatal = await stream.read();
+      assert.equal(fatal.payload.issue.code, "proxyRefused");
+      assert(!JSON.stringify(fatal).includes("PRIVATE_ERROR"));
+      events.emit("notice", {
+        method: "turn/completed",
+        params: { threadId, turn: { id: turnId, status: "failed" } },
+      });
+      assert.equal((await stream.read()).type, "done");
+      assert.equal(tasks.turnError(threadId, turnId).code, "proxyRefused");
+      assert.equal(count("turn/start"), before);
+      await stream.cancel();
     },
   );
   await t.test("unattended approval expires with a decline", async (t) => {

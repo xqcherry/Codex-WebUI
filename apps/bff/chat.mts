@@ -10,6 +10,11 @@ import {
 import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
 import type { UserInput } from "../../packages/protocol/generated/v2/UserInput";
 import type { FastifyInstance } from "fastify";
+import {
+  networkIssue,
+  publicTurnError,
+  type NetworkIssue,
+} from "./network-error.mts";
 import { channel } from "./events.mts";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -43,6 +48,7 @@ type Run = {
   compacting?: boolean;
   reviewing?: boolean;
   queued?: number;
+  issue?: NetworkIssue & { retry: boolean };
 };
 export function chat(
   app: FastifyInstance,
@@ -84,6 +90,7 @@ export function chat(
       servers: Array.from(mcp, ([name, status]) => ({ name, status })),
     };
   });
+  const turnErrors = new Map<string, NetworkIssue>();
   const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
@@ -221,7 +228,10 @@ export function chat(
     if (!run) return;
     // A native inline review can announce a nested turn under the same thread.
     // Its receipt, items and completion all use the outer review ID.
-    if (method === "turn/started" && !run.reviewing) run.turnId = p.turn.id;
+    if (method === "turn/started" && !run.reviewing) {
+      if (run.turnId !== p.turn.id) delete run.issue;
+      run.turnId = p.turn.id;
+    }
     if (
       run.reviewing &&
       !run.turnId &&
@@ -230,7 +240,30 @@ export function chat(
     )
       run.turnId = p.turnId;
     if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
+    if (method === "error") {
+      const sanitized = publicTurnError(p.error);
+      if (!sanitized || typeof p.willRetry !== "boolean") return;
+      run.issue = { ...sanitized, retry: p.willRetry };
+      emit("run", run);
+      return;
+    }
     if (method === "turn/completed") {
+      if (p.turn.status === "failed") {
+        const outcome =
+          networkIssue(p.turn.error) ??
+          run.issue ??
+          publicTurnError(p.turn.error);
+        if (outcome) {
+          if (turnErrors.size >= 256)
+            turnErrors.delete(turnErrors.keys().next().value!);
+          const { code, message, proxy } = outcome;
+          turnErrors.set(run.threadId + ":" + run.turnId, {
+            code,
+            message,
+            proxy,
+          });
+        }
+      }
       if (run.usage) {
         if (usage.size >= 256) usage.delete(usage.keys().next().value!);
         usage.set(run.threadId, { turnId: run.turnId, usage: run.usage });
@@ -247,6 +280,7 @@ export function chat(
           explanation: undefined,
           diff: undefined,
           usage: undefined,
+          issue: undefined,
         };
         runs.set(run.threadId, next);
         emit("run", next);
@@ -277,6 +311,8 @@ export function chat(
     }
     if (method === "item/started" || method === "item/completed") {
       p.item = publicItem(p.item);
+      if (p.item?.type === "agentMessage" && p.item.text && run.issue?.retry)
+        delete run.issue;
       const i = run.items.findIndex((v) => v.id === p.item.id);
       if (i < 0) run.items.push(p.item);
       else run.items[i] = p.item;
@@ -311,6 +347,10 @@ export function chat(
     ) {
       const item = run.items.find((v) => v.id === p.itemId);
       if (!item) return;
+      if (method === "item/agentMessage/delta" && run.issue) {
+        delete run.issue;
+        emit("run", run);
+      }
       const k = method.includes("commandExecution")
         ? "aggregatedOutput"
         : "text";
@@ -930,6 +970,9 @@ export function chat(
     scheduleChanged(unread: number) {
       automationUnread = unread;
       emit("automations", { unread });
+    },
+    turnError(threadId: string, turnId: string) {
+      return turnErrors.get(threadId + ":" + turnId);
     },
     canReload() {
       return (

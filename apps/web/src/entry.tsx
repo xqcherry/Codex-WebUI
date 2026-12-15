@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Monitor, CodeXml } from "lucide-react";
 import { useViewport } from "./desktop";
 import { post, lock } from "./api";
+import { NetworkSettings } from "./network";
 
 import "./style.css";
 function Gate() {
@@ -110,6 +111,10 @@ function Gate() {
           <h2>本机诊断</h2>
           <p>{ready.startupFault}</p>
           <p>请修复后重新启动服务。未开放历史、文件或执行接口。</p>
+          <details>
+            <summary>网络与代理</summary>
+            <NetworkSettings />
+          </details>
           <button onClick={() => post("logout").finally(lock)}>断开连接</button>
         </div>
       </div>

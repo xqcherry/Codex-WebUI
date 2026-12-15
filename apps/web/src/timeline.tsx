@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { Item } from "./messages";
+import { ConnectionNotice, type ConnectionIssue } from "./network";
 
 export type Turn = {
   id: string;
@@ -13,9 +14,13 @@ export type Turn = {
     text?: string;
     content?: Array<{ type?: string; text?: string }>;
   }>;
-  error?: { message: string };
+  error?: ConnectionIssue;
 };
-type Row = { key: string; item?: Turn["items"][number]; notice?: string };
+type Row = {
+  key: string;
+  item?: Turn["items"][number];
+  notice?: ConnectionIssue;
+};
 export type Reading = { top: number; first?: string; sizes?: VirtualItem[] };
 export type Anchor = { key: string; offset: number };
 export function captureAnchor(el: HTMLDivElement | null) {
@@ -35,9 +40,15 @@ type View = {
   scroll: RefObject<HTMLDivElement | null>;
   follow: RefObject<boolean>;
 };
-const RowContent = memo(function RowContent({ row }: { row: Row }) {
+const RowContent = memo(function RowContent({
+  row,
+  openProxy,
+}: {
+  row: Row;
+  openProxy?: () => void;
+}) {
   return row.notice ? (
-    <small role="status">{row.notice}</small>
+    <ConnectionNotice issue={row.notice} open={openProxy} />
   ) : (
     <Item item={row.item} />
   );
@@ -50,7 +61,8 @@ function LongHistory({
   snapshot,
   anchor,
   seek,
-}: { rows: Row[] } & View) {
+  openProxy,
+}: { rows: Row[]; openProxy?: () => void } & View) {
   const list = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
     initialMeasurementsCache: reading.current?.sizes,
@@ -126,7 +138,7 @@ function LongHistory({
             transform: "translateY(" + row.start + "px)",
           }}
         >
-          <RowContent row={rows[row.index]} />
+          <RowContent row={rows[row.index]} openProxy={openProxy} />
         </div>
       ))}
     </div>
@@ -141,7 +153,8 @@ export const Timeline = memo(function Timeline({
   snapshot,
   anchor,
   seek,
-}: { turns?: Turn[]; active?: string } & View) {
+  openProxy,
+}: { turns?: Turn[]; active?: string; openProxy?: () => void } & View) {
   const rows = useMemo(() => {
     const result: Row[] = [];
     for (const t of turns ?? []) {
@@ -159,12 +172,12 @@ export const Timeline = memo(function Timeline({
         result.push({ key: t.id + ":" + item.id, item });
       }
       const notice =
-        t.error?.message ||
+        t.error ??
         (t.status === "interrupted"
-          ? "已中断"
+          ? { message: "已中断" }
           : t.status === "failed"
-            ? "执行失败"
-            : "");
+            ? { message: "执行失败" }
+            : undefined);
       if (notice) result.push({ key: t.id + ":notice", notice });
     }
     return result;
@@ -226,7 +239,16 @@ export const Timeline = memo(function Timeline({
   if (rows.length >= 80)
     return (
       <LongHistory
-        {...{ rows, scroll, follow, reading, snapshot, anchor, seek }}
+        {...{
+          rows,
+          scroll,
+          follow,
+          reading,
+          snapshot,
+          anchor,
+          seek,
+          openProxy,
+        }}
       />
     );
   return (
@@ -239,7 +261,7 @@ export const Timeline = memo(function Timeline({
             row.key === seek?.key ? "short-history located" : "short-history"
           }
         >
-          <RowContent row={row} />
+          <RowContent row={row} openProxy={openProxy} />
         </div>
       ))}
     </>

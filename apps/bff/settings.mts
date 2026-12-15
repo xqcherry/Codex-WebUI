@@ -9,7 +9,8 @@ await mkdir(dir, { recursive: true, mode: 0o700 });
 const st = await lstat(dir);
 if (!st.isDirectory() || st.uid !== process.getuid!() || st.mode & 0o077)
   throw Error("项目配置目录权限异常");
-type Name = "projects" | "preferences" | "automations" | "environments";
+type Name =
+  "projects" | "preferences" | "automations" | "environments" | "network";
 async function read(name: Name) {
   const handle = await open(
     join(dir, name + ".json"),

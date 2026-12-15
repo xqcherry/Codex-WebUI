@@ -1,0 +1,183 @@
+import { useEffect, useState } from "react";
+import { post } from "./api";
+
+const sources: Record<string, string> = {
+  manual: "网页手动配置",
+  environment: "服务环境变量",
+  desktop: "系统代理",
+  none: "未配置代理",
+};
+type Config = { mode: "auto" } | { mode: "manual"; address: string };
+type State = {
+  config: Config;
+  source: string | null;
+  online: boolean;
+  pending: boolean;
+  locked: boolean;
+  notice?: string;
+};
+export type ConnectionIssue = {
+  message: string;
+  proxy?: boolean;
+  retry?: boolean;
+};
+export function ConnectionNotice({
+  issue,
+  open,
+}: {
+  issue: ConnectionIssue;
+  open?: () => void;
+}) {
+  return (
+    <div className="connection-notice">
+      <small role={issue.retry ? "status" : "alert"}>
+        {issue.message}
+        {issue.retry ? " · 正在重试…" : ""}
+      </small>{" "}
+      {issue.proxy && open && (
+        <button type="button" onClick={open}>
+          打开代理设置
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function NetworkSettings({ back, heading = true }: { back?: () => void; heading?: boolean }) {
+  const [state, set] = useState<State>();
+  const [mode, setMode] = useState<Config["mode"]>("auto");
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const stop = new AbortController();
+    post("network", { op: "read" }, stop.signal).then(
+      (view: State) => {
+        set(view);
+        setMode(view.config.mode);
+        setAddress(view.config.mode === "manual" ? view.config.address : "");
+      },
+      () => {
+        if (!stop.signal.aborted)
+          setError("读取代理设置失败，请重新打开设置。");
+      },
+    );
+    return () => stop.abort();
+  }, []);
+  useEffect(() => {
+    if (!state || state.online || busy) return;
+    const stop = new AbortController();
+    const poll = setInterval(() => {
+      post("network", { op: "read" }, stop.signal)
+        .then((view: State) => {
+          set((old) => ({
+            ...view,
+            notice: view.online ? undefined : old?.notice,
+          }));
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => {
+      stop.abort();
+      clearInterval(poll);
+    };
+  }, [state?.online, !!state, busy]);
+  const config: Config = mode === "manual" ? { mode, address } : { mode };
+  const dirty =
+    !!state &&
+    (state.config.mode !== mode ||
+      (mode === "manual" &&
+        state.config.mode === "manual" &&
+        address !== state.config.address));
+  async function update(op: "save" | "apply") {
+    setBusy(true);
+    setError("");
+    try {
+      const view = (await post(
+        "network",
+        op === "save" ? { op, config } : { op },
+      )) as State;
+      set(view);
+      setMode(view.config.mode);
+      setAddress(view.config.mode === "manual" ? view.config.address : "");
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "更新失败，请重新读取代理设置。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="network-settings" aria-label="网络与代理">
+      {back && (
+        <button type="button" onClick={back}>
+          返回设置
+        </button>
+      )}
+      {heading && <h3>网络与代理</h3>}
+      <p role="status">
+        {state?.online
+          ? "当前生效来源：" + (sources[state.source ?? ""] ?? "未知")
+          : "Codex 后台未就绪"}
+        {state?.pending ? " · 已保存，待应用" : ""}
+      </p>
+      {state?.notice && <p role="status">{state.notice}</p>}
+      {error && <p role="alert">{error}</p>}
+      {state?.locked && (
+        <p role="alert">代理配置格式或权限异常，原文件已保留。</p>
+      )}
+      <fieldset disabled={!state || busy || state.locked}>
+        <legend>代理模式</legend>
+        <label>
+          <input
+            type="radio"
+            checked={mode === "auto"}
+            onChange={() => setMode("auto")}
+          />{" "}
+          自动（服务环境变量优先，其次系统代理）
+        </label>
+        <label>
+          <input
+            type="radio"
+            checked={mode === "manual"}
+            onChange={() => setMode("manual")}
+          />{" "}
+          手动代理
+        </label>
+        {mode === "manual" && (
+          <label>
+            代理地址
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="http://127.0.0.1:7892"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+        )}
+        <button
+          type="button"
+          className="solid"
+          disabled={!dirty || (mode === "manual" && !address.trim())}
+          onClick={() => void update("save")}
+        >
+          保存代理
+        </button>{" "}
+        <button
+          type="button"
+          disabled={dirty || (state?.online && !state.pending)}
+          onClick={() => void update("apply")}
+        >
+          应用代理
+        </button>
+      </fieldset>
+      <p>
+        设置在运行 Codex
+        的本机生效。后台已连接不代表模型可用，保存后可发送消息验证。
+      </p>
+    </section>
+  );
+}

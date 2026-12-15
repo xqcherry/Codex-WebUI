@@ -84,3 +84,56 @@ export async function nativeEnvironment(
     return env; // Headless Linux and other desktop environments.
   }
 }
+
+export type ProxyMode = { mode: "auto" } | { mode: "manual"; address: string };
+export const automaticProxy: ProxyMode = { mode: "auto" };
+
+export async function proxyEnvironment(
+  env: NodeJS.ProcessEnv,
+  config: ProxyMode,
+) {
+  const bypass = [
+    ...new Set([
+      "localhost",
+      "127.0.0.1",
+      "::1",
+      ...(env.no_proxy ?? env.NO_PROXY ?? "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ]),
+  ].join(",");
+  if (config.mode === "manual") {
+    const clean = Object.fromEntries(
+      Object.entries(env).filter(
+        ([key]) => !/^(https?|all|no)_proxy$/i.test(key),
+      ),
+    );
+    return {
+      env: {
+        ...clean,
+        HTTP_PROXY: config.address,
+        HTTPS_PROXY: config.address,
+        NO_PROXY: bypass,
+        no_proxy: bypass,
+      },
+      source: "manual" as const,
+    };
+  }
+  const inferred = await nativeEnvironment(env);
+  const source =
+    inferred !== env
+      ? "desktop"
+      : Object.entries(env).some(
+            ([key, value]) => /^(https?|all)_proxy$/i.test(key) && !!value,
+          )
+        ? "environment"
+        : "none";
+  return {
+    env:
+      source === "environment"
+        ? { ...env, NO_PROXY: bypass, no_proxy: bypass }
+        : inferred,
+    source,
+  };
+}

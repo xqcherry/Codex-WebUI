@@ -2584,3 +2584,21 @@ form details { margin-bottom: 14px; font-size: var(--nav-size); }
     display: none;
   }
 }
+
+.network-settings fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.network-settings label {
+  display: block;
+  margin-block: 8px;
+}
+.network-settings input[type="text"] {
+  display: block;
+  width: 100%;
+  margin-block: 6px 12px;
+}
+.connection-notice {
+  margin-block: 8px;
+}
