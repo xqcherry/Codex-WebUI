@@ -1,3 +1,4 @@
+import { Worktrees } from "./worktrees";
 import {
   ModelPicker,
   ModelControl,
@@ -1551,17 +1552,29 @@ function App({
               <MoreHorizontal />
             </button>
           )}
-          <small
-            title={profile.username + " · 会话和执行在本机，推理需要联网"}
-            role="status"
-          >
-            <Monitor />
-            {connected
-              ? "Local"
-              : status.attempt === -1
-                ? "连接失败，请重启服务"
-                : "正在重连 · 暂停发送"}
-          </small>
+          {registered && connected ? (
+            <button
+              className="treeToggle"
+              title="工作树与环境"
+              aria-haspopup="dialog"
+              onClick={() => M("工作树与环境")}
+            >
+              <Monitor />
+              {registration.worktreeOf ? "Worktree" : "Local"}
+            </button>
+          ) : (
+            <small
+              title={profile.username + " · 会话和执行在本机，推理需要联网"}
+              role="status"
+            >
+              <Monitor />
+              {connected
+                ? "Local"
+                : status.attempt === -1
+                  ? "连接失败，请重启服务"
+                  : "正在重连 · 暂停发送"}
+            </small>
+          )}
           {(running.length > 0 ||
             finished.length > 0 ||
             requests.length > 0) && (
@@ -2113,6 +2126,25 @@ function App({
               <X />
             </button>
           </div>
+        )}
+        {modal === "工作树与环境" && (
+          <Worktrees
+            key={cwd}
+            cwd={cwd}
+            threads={list.map((t) => ({ ...t, title: label(t) }))}
+            register={project}
+            unsaved={(path) =>
+              workspace.dirtyAt(path) ||
+              hasDraft("draft:" + path) ||
+              list.some((t) => t.cwd === path && hasDraft(t.id))
+            }
+            finish={(path, thread, rows, terminal, message) => {
+              if (rows) P(rows);
+              select(path, thread);
+              if (terminal) showShell(true);
+              if (message) E(message);
+            }}
+          />
         )}
         {modal === "添加项目" && (
           <AddProject

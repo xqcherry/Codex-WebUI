@@ -435,7 +435,18 @@ export function useFileTabs(cwd: string) {
   const dirty = Object.values(projects).some((w) =>
     w.tabs.some((t) => t.draft && t.draft.text !== t.draft.base),
   );
-  return { ...workspace, select, close, edit, saved, dirty };
+  return {
+    ...workspace,
+    select,
+    close,
+    edit,
+    saved,
+    dirty,
+    dirtyAt: (path: string) =>
+      projects[path]?.tabs.some(
+        (t) => t.draft && t.draft.text !== t.draft.base,
+      ) ?? false,
+  };
 }
 function SearchFiles({
   cwd,

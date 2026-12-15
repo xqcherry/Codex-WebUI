@@ -2010,3 +2010,35 @@ textarea.file-editor {
   max-height: 20vh;
   overflow: auto;
 }
+header .treeToggle {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.trees,
+.trees article,
+.trees label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.trees article {
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 10px;
+}
+.trees article > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.trees code,
+.trees pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+.trees input,
+.trees select {
+  width: 100%;
+  min-width: 0;
+}

@@ -1,0 +1,291 @@
+import { useState, useEffect, useRef } from "react";
+import { post } from "./api";
+import type { Project } from "./dialogs";
+
+type Tree = {
+  path: string;
+  branch?: string;
+  head?: string;
+  dirty?: boolean;
+  locked: boolean;
+  registered: boolean;
+  managed: boolean;
+  reason?: string;
+};
+type Inventory = {
+  main: string;
+  trees: Tree[];
+  refs: { name: string; ref: string; id: string }[];
+};
+type Plan = { path: string; head: string; expected: string; remove: boolean };
+export function Worktrees({
+  cwd,
+  threads,
+  finish,
+  register,
+  unsaved,
+}: {
+  cwd: string;
+  threads: { cwd: string; id: string; title: string }[];
+  finish: (
+    path: string,
+    id?: string,
+    rows?: Project[],
+    terminal?: boolean,
+    error?: string,
+  ) => void;
+  register: (path: string) => void;
+  unsaved: (path: string) => boolean;
+}) {
+  const [data, set] = useState<Inventory>(),
+    [error, warn] = useState(""),
+    [source, base] = useState(""),
+    [branch, name] = useState(""),
+    [command, init] = useState(""),
+    [busy, wait] = useState(false),
+    [plan, preview] = useState<Plan>(),
+    [revision, refresh] = useState(0);
+  const alive = useRef(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    alive.current = true;
+    post("worktrees", { cwd }, ctrl.signal)
+      .then((result: Inventory) => {
+        if (ctrl.signal.aborted) return;
+        set(result);
+        const current = result.trees.find((t) => t.path === cwd)?.branch;
+        base(
+          result.refs.find((r) => r.ref === "refs/heads/" + current)?.ref ??
+            result.refs[0]?.ref ??
+            "",
+        );
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) warn(e.message);
+      });
+    return () => {
+      alive.current = false;
+      ctrl.abort();
+    };
+  }, [cwd, revision]);
+  function reason(t: Tree) {
+    return (
+      t.reason ||
+      (t.locked
+        ? "已锁定"
+        : unsaved(t.path)
+          ? "有未保存的编辑或草稿"
+          : t.dirty === undefined
+            ? "状态未知"
+            : t.dirty
+              ? "含改动或忽略文件"
+              : "")
+    );
+  }
+  async function submit(path?: string) {
+    if (busy) return;
+    wait(true);
+    warn("");
+    try {
+      const request = path
+        ? { op: "remove", path }
+        : { op: "create", branch, source };
+      const result = await post("worktree", {
+        cwd,
+        ...request,
+        expected: plan?.expected,
+      });
+      if (!alive.current) return;
+      if (!plan) {
+        preview({ ...result, remove: !!path });
+        return;
+      }
+      let message = "";
+      if (!path && command.trim()) {
+        try {
+          const { id } = await post("terminal", {
+            cwd: result.path,
+            op: "open",
+            cols: 90,
+            rows: 24,
+          });
+          await post("terminal", {
+            cwd: result.path,
+            op: "write",
+            id,
+            data: command + "\r",
+          });
+        } catch (e) {
+          message =
+            "工作树已创建，请核对终端初始化状态：" + (e as Error).message;
+        }
+      }
+      if (alive.current)
+        finish(
+          result.path,
+          "",
+          result.rows,
+          !!message || (!path && !!command.trim()),
+          message,
+        );
+    } catch (e) {
+      warn((e as Error).message);
+      preview(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  const target = plan?.remove
+    ? data?.trees.find((t) => t.path === plan.path)
+    : undefined;
+  return (
+    <section className="trees" aria-busy={busy}>
+      {error && <p role="alert">{error}</p>}
+      {plan ? (
+        <>
+          <b>
+            {plan.remove ? "移除目录，保留分支和会话记录" : "创建独立工作树"}
+          </b>
+          <code>{plan.path}</code>
+          <span>
+            {target?.branch ?? source + " → " + branch} · {plan.head}
+          </span>
+          {!plan.remove && command.trim() && (
+            <>
+              <strong>创建后在新终端执行</strong>
+              <pre>{command}</pre>
+            </>
+          )}
+          {target && reason(target) && <p>{reason(target)}</p>}
+          <button
+            className="solid"
+            disabled={busy || !!(target && reason(target))}
+            onClick={() => submit(target?.path)}
+          >
+            {plan.remove
+              ? "确认移除"
+              : command.trim()
+                ? "确认创建并执行"
+                : "确认创建"}
+          </button>
+          <button disabled={busy} onClick={() => preview(undefined)}>
+            返回
+          </button>
+        </>
+      ) : (
+        <>
+          {!data && !error && <span>正在读取工作树…</span>}
+          {data?.trees.map((t) => (
+            <article key={t.path}>
+              <strong>
+                {t.path === data.main ? "Local" : "Worktree"} ·{" "}
+                {t.branch || t.head?.slice(0, 10)}
+                {t.path === cwd ? " · 当前" : ""}
+              </strong>
+              <code>{t.path}</code>
+              <small>
+                {!t.registered
+                  ? "尚未添加项目"
+                  : t.dirty === undefined
+                    ? "状态未知"
+                    : t.dirty
+                      ? "含改动或忽略文件"
+                      : "干净"}{" "}
+                {t.locked && " · 已锁定"} {t.reason}{" "}
+                {unsaved(t.path) && " · 有未保存的编辑或草稿"}
+              </small>
+              <div>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    t.registered ? finish(t.path) : register(t.path)
+                  }
+                >
+                  {t.registered ? "新对话" : "添加项目"}
+                </button>
+                {t.managed && (
+                  <button
+                    disabled={busy || !!reason(t)}
+                    title={reason(t) || "移除工作树"}
+                    onClick={() => submit(t.path)}
+                  >
+                    移除工作树
+                  </button>
+                )}
+              </div>
+              {t.registered &&
+                threads
+                  .filter((i) => i.cwd === t.path)
+                  .map((i) => (
+                    <button
+                      key={i.id}
+                      disabled={busy}
+                      onClick={() => finish(t.path, i.id)}
+                    >
+                      {i.title}
+                    </button>
+                  ))}
+            </article>
+          ))}
+          {data &&
+            (data.refs.length ? (
+              <>
+                <b>新建工作树</b>
+                <label>
+                  基线分支
+                  <select value={source} onChange={(e) => base(e.target.value)}>
+                    {data.refs.map((r) => (
+                      <option key={r.ref} value={r.ref}>
+                        {r.ref.replace(/^refs\/heads\//, "")} ·{" "}
+                        {r.id.slice(0, 10)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  新分支名
+                  <input
+                    value={branch}
+                    maxLength={180}
+                    onChange={(e) => name(e.target.value)}
+                  />
+                </label>
+                <label>
+                  初始化命令（可选，仅本次）
+                  <input
+                    value={command}
+                    maxLength={4000}
+                    onChange={(e) => init(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="solid"
+                  disabled={
+                    busy ||
+                    !branch ||
+                    !source ||
+                    /[\x00-\x1f\x7f]/.test(command)
+                  }
+                  onClick={() => submit()}
+                >
+                  预览创建
+                </button>
+              </>
+            ) : (
+              <p>首次提交后可创建工作树。</p>
+            ))}
+          <button
+            disabled={busy}
+            onClick={() => {
+              set(undefined);
+              warn("");
+              refresh((n) => n + 1);
+            }}
+          >
+            刷新工作树
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

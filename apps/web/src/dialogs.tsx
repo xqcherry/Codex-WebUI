@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { FolderCheck, RefreshCw } from "lucide-react";
 import { post } from "./api";
-export type Project = { cwd: string; pinned: boolean; available: boolean };
+export type Project = {
+  worktreeOf?: string;
+  cwd: string;
+  pinned: boolean;
+  available: boolean;
+};
 export function AddProject({
   initial,
   finish,
