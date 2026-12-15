@@ -5,6 +5,7 @@ export type AppCommand = {
   name: string;
   label: string;
   argument?: string;
+  inlineSubmission?: boolean;
   shortcut?: string;
   available?: boolean;
   run: (argument?: string) => void;
@@ -38,9 +39,18 @@ export function useSlash(
 ) {
   const { t: tr } = useLocale();
   const [cursor, setCursor] = useState({ draft, index: 0 });
-  // Only a single line with a command-shaped first token participates.
-  // Paths such as /src/app.ts and multiline prompts remain ordinary text.
-  const parsed = /^\/([\p{L}\d_-]*)(?:[ \t]+([^\r\n]*))?$/u.exec(text);
+  // Most commands remain single-line. Only a command that explicitly submits
+  // its argument as a prompt may preserve line breaks from pasted text.
+  const inline = /^\/([\p{L}\d_-]+)[ \t]+([\s\S]*)$/u.exec(text);
+  const acceptsInline =
+    inline &&
+    commands.some(
+      (command) =>
+        command.inlineSubmission && command.name === inline[1].toLowerCase(),
+    );
+  const parsed = acceptsInline
+    ? inline
+    : /^\/([\p{L}\d_-]*)(?:[ \t]+([^\r\n]*))?$/u.exec(text);
   const query = parsed?.[1].toLowerCase() ?? "";
   const argument = parsed?.[2]?.trim() || "";
   const matches = parsed
@@ -59,7 +69,7 @@ export function useSlash(
   }, [active?.name, draft]);
   function choose(command: AppCommand) {
     reset();
-    clear();
+    if (!command.inlineSubmission || !argument) clear();
     command.run(argument);
   }
   function keydown(e: KeyboardEvent<HTMLTextAreaElement>) {

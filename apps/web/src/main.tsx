@@ -337,7 +337,7 @@ export default function App({
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
   const options = modes[key] ?? initialOptions;
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
-  type SentDraft = { value: string; extras: Extras };
+  type SentDraft = { value: string; source?: string; extras: Extras };
   type Submission =
     | { kind: "retry"; threadId: string; retry: string }
     | {
@@ -1011,7 +1011,9 @@ export default function App({
           delete next[key];
           return next;
         });
-      B((old) => (old[key] === sent.value ? { ...old, [key]: "" } : old));
+      B((old) =>
+        old[key] === (sent.source ?? sent.value) ? { ...old, [key]: "" } : old,
+      );
       // An explicit receipt check may come after more files were added.
       setMap((old) => {
         const current = old[key];
@@ -1057,9 +1059,15 @@ export default function App({
     value?: string,
     queuedSubmissionId?: string,
     reviewTarget?: ReviewSelection,
+    inline?: { source: string; options: TurnOptions },
   ) {
     const sending = op === "send" || op === "steer" || op === "enqueue";
     if (busy || writing.current || (sending && unknown)) return;
+    const sent: SentDraft = {
+      value: value ?? "",
+      extras,
+      source: inline?.source,
+    };
     writing.current = true;
     const at = view.current;
     U(true);
@@ -1078,7 +1086,7 @@ export default function App({
         op,
         reviewTarget,
         ...(op === "send"
-          ? options
+          ? (inline?.options ?? options)
           : op === "continueQueue"
             ? {
                 readOnly: options.readOnly,
@@ -1109,7 +1117,7 @@ export default function App({
         );
         return;
       }
-      if (sending && !settle(out, { value: value!, extras }, at)) return;
+      if (sending && !settle(out, sent, at)) return;
       if (out.failure) throw Error(out.failure);
       if (at === view.current && out.threadId && out.threadId !== id)
         select(cwd, out.threadId);
@@ -1121,7 +1129,7 @@ export default function App({
         remember({
           kind: "unknown",
           threadId: id || retry?.threadId,
-          receipt: { key: e.key, sent: { value: value!, extras } },
+          receipt: { key: e.key, sent },
         });
       if (id && e instanceof Error && e.message === "线程由其他客户端占用") {
         setOccupied((old) => [...new Set([...old, id])]);
@@ -1614,6 +1622,17 @@ export default function App({
     );
     M("服务档位");
   }
+  const roundBlocked =
+    (unknown && tr("请先核对上次发送回执")) ||
+    (!run && queued.length > 0 && tr("请先继续或移除排队消息")) ||
+    (run && !run.turnId && tr("正在启动下一轮")) ||
+    (run?.reviewing && tr("请等待审查完成")) ||
+    (run?.compacting && tr("请等待压缩完成")) ||
+    (external && tr("当前只读，请核对线程状态")) ||
+    (account.loginRequired && tr("请先登录 Codex 并刷新")) ||
+    (!connected && tr("等待本机连接，请检查连接状态")) ||
+    (!registered && (cwd ? tr("请先确认项目目录") : tr("请先选择项目"))) ||
+    (busy && tr("正在提交，请稍候"));
   const actions: AppCommand[] = [
     {
       name: "model",
@@ -1665,18 +1684,28 @@ export default function App({
     },
     {
       name: "plan",
+      argument: tr("计划提示语"),
+      inlineSubmission: true,
       label:
         options.mode === "plan" ? tr("退出 Plan 模式") : tr("进入 Plan 模式"),
       available: !!status.planMode && !run && !busy && !current?.archived,
-      run: () => {
-        setModes((old) => ({
-          ...old,
-          [key]: {
-            ...options,
-            mode: options.mode === "plan" ? "default" : "plan",
-          },
-        }));
+      run: (argument = "") => {
+        if (argument && (roundBlocked || writing.current)) {
+          E(roundBlocked || "正在提交，请稍候");
+          return;
+        }
+        const next: TurnOptions = {
+          ...options,
+          mode: argument || options.mode !== "plan" ? "plan" : "default",
+        };
+        setModes((old) => ({ ...old, [key]: next }));
         M("");
+        if (argument) {
+          void action("send", argument, undefined, undefined, {
+            options: next,
+            source: text,
+          });
+        }
       },
     },
     {
@@ -1896,16 +1925,7 @@ export default function App({
       options.mode === "plan" &&
       !status.planMode &&
       tr("本机 Plan 不可用，请切换默认模式")) ||
-    (unknown && tr("请先核对上次发送回执")) ||
-    (!run && queued.length > 0 && tr("请先继续或移除排队消息")) ||
-    (run && !run.turnId && tr("正在启动下一轮")) ||
-    (run?.reviewing && tr("请等待审查完成")) ||
-    (run?.compacting && tr("请等待压缩完成")) ||
-    (external && tr("当前只读，请核对线程状态")) ||
-    (account.loginRequired && tr("请先登录 Codex 并刷新")) ||
-    (!connected && tr("等待本机连接，请检查连接状态")) ||
-    (!registered && (cwd ? tr("请先确认项目目录") : tr("请先选择项目"))) ||
-    (busy && tr("正在提交，请稍候")) ||
+    roundBlocked ||
     (!text.trim() && tr("请输入消息"));
   const send = () => {
     if (slash.run) return slash.run();

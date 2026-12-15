@@ -769,6 +769,7 @@ export const english: Readonly<Record<string, string>> = {
   会话: "Session",
   空闲: "Idle",
   打开设置: "Open settings",
+  计划提示语: "Planning prompt",
   请求审批: "Ask for approval",
   自动判断审批: "Approve for me",
   完全访问: "Full Access",

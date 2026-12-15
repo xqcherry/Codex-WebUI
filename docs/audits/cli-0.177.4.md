@@ -41,7 +41,7 @@
 | `/new` | 已验证 | /new、快捷键、项目新对话；tests/modes.mjs | 新对话保持项目授权 |
 | `/permissions` | 已验证 | /permissions、输入区、默认权限设置；tests/modes.mjs、tests/defaults-browser.mjs | 原生 profile/审批者回读；WebUI 完全访问逐对话确认 |
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
-| `/plan` | 部分实现 | /plan、模式面板；tests/modes.mjs | 原生计划/切回已验证；暂不支持 /plan <提示语> 一次提交 |
+| `/plan` | 部分实现 | /plan、模式面板；tests/modes.mjs | 原生计划/切回和 /plan <提示语> 一次提交已验证；确认计划后新会话实施仍待接入 |
 | `/plugins` | 部分实现 | /plugins、Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
 | `/presets` | 部分实现 | 提示词模板和输入历史 | 尚未核对原生命令预设的创建、参数与互通 |
 | `/ps` | 部分实现 | /ps、会话菜单；tests/background-terminals-browser.mjs | 原生清单已接；只显示当前回合已收到的输出，清单协议本身不返回历史输出 |
@@ -82,7 +82,7 @@
 | 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。面向用户的 beta 选项已按原生目录接入与验证保存；其余旗标不出现在实验面板。 |
 | 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；/status 已聚合本次服务观测的配置与用量；供应商向导、跨客户端命令中心仍待独立验证。 |
 
-会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，会话状态已聚合，下一批推进 Plan 内联提交；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
+会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，会话状态与 Plan 内联提交已接入，下一批推进确认计划后新会话实施；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
 
 
 后台终端输出验证（0.177.4）：隔离的实际 `exec_command` 后台进程仍在运行时，`thread/backgroundTerminals/list` 仅返回命令和进程元数据；`thread/turns/list` 与按它的 itemId 调用 `thread/items/read` 均未返回该进程的输出。后台输出仍缺少可复用的原生读取接口，不把新建独立 PTY 或让模型再调用命令当作读取现有输出。
