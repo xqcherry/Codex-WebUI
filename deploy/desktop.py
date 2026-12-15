@@ -214,6 +214,17 @@ class Local:
                 if fd is not None:
                     os.close(fd)
 
+    def autostart(self):
+        if not self.unit.exists():
+            return "absent"
+        result = self.command("/usr/bin/systemctl", "--user", "is-enabled", UNIT)
+        value = result.stdout.strip()
+        if value == b"enabled" and result.returncode == 0:
+            return "enabled"
+        if value == b"disabled":
+            return "disabled"
+        return "unknown"
+
     def manage(self, action):
         require(
             action in ("start", "restart", "stop", "enable", "disable", "uninstall"),
@@ -241,6 +252,13 @@ class Local:
         else:
             result = self.command("/usr/bin/systemctl", "--user", action, UNIT)
         require(result.returncode == 0, "服务操作失败，请检查用户 systemd 会话。")
+
+        if action in ("enable", "disable"):
+            expected_state = "enabled" if action == "enable" else "disabled"
+            require(
+                self.autostart() == expected_state,
+                "未能确认登录自启状态，请查看本机诊断。",
+            )
 
     def shortcut(self, remove=False):
         path = self.desktop
@@ -438,13 +456,26 @@ def window(local, open_browser, auto=False):
         check = local.command(local.cli, "--version")
         match = re.fullmatch(rb"codex-cli ([0-9a-zA-Z.+-]+)\s*", check.stdout)
         require(check.returncode == 0 and match, "Codex CLI 版本检查失败。")
-        state = "桌面后台服务运行中" if local.standalone() else "未安装用户服务"
-        if local.unit.exists():
+        standalone = local.standalone()
+        mode = local.autostart()
+        if standalone:
+            state = "桌面后台服务运行中"
+        elif mode == "absent":
+            state = "未安装用户服务"
+        else:
             active = local.command("/usr/bin/systemctl", "--user", "is-active", UNIT)
             state = (
                 "用户服务运行中" if not active.returncode else "用户服务未运行或不可用"
             )
-        return f"Node {local.version} · Codex CLI {match[1].decode()} · {state}"
+        start = {
+            "enabled": "登录自启已开启",
+            "disabled": "登录自启已关闭",
+            "unknown": "自启状态未知",
+            "absent": "未配置登录自启",
+        }[mode]
+        return (
+            f"Node {local.version} · Codex CLI {match[1].decode()}\n{state} · {start}"
+        )
 
     controls = [
         button("安装菜单入口", lambda: shortcut(False)),

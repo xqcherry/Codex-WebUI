@@ -217,7 +217,9 @@ class Desktop(unittest.TestCase):
         )
         self.assertTrue(local.config.is_relative_to(self.root))
         link = local.unit.parent / "default.target.wants" / local.unit.name
+        self.assertEqual(local.autostart(), "absent")
         local.manage("enable")
+        self.assertEqual(local.autostart(), "enabled")
         self.assertEqual(link.resolve(strict=True), local.unit)
         self.assertEqual(
             local.command(
@@ -226,6 +228,7 @@ class Desktop(unittest.TestCase):
             b"enabled\n",
         )
         local.manage("disable")
+        self.assertEqual(local.autostart(), "disabled")
         self.assertFalse(link.is_symlink())
         self.assertTrue(local.unit.exists())
         local.manage("enable")
