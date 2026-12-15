@@ -185,7 +185,7 @@ export default function App({
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [compact, setCompact] = useState(localStorage.density === "compact");
   const [focus, setFocus] = useState(false);
-  const [seek, setSeek] = useState<{ key: string }>();
+  const [seek, setSeek] = useState<{ key: string; highlight: boolean }>();
   const [recent, setRecent] = useState<string[]>([]);
   const [stars, setStars] = useState<string[]>([]);
   const [leftOpen, S] = useState(innerWidth >= 760),
@@ -346,11 +346,11 @@ export default function App({
   const visibleTurns =
     history.turns ??
     (connected && !run && !historyFailed ? previewPage?.turns : undefined);
-  function goToRow(key: string) {
+  function goToRow(key: string, highlight = false) {
     follow.current = false;
     reading.current = undefined;
     anchor.current = undefined;
-    setSeek({ key });
+    setSeek({ key, highlight });
     showJump(true);
   }
   useLayoutEffect(() => {
@@ -2196,7 +2196,23 @@ export default function App({
             </button>
           </div>
         )}
-        <div className="chat-viewport">
+        <div
+          className="chat-viewport"
+          data-search-hit={seek?.highlight || undefined}
+        >
+          {id && (
+            <TurnRail
+              key={id}
+              turns={visibleTurns}
+              activeId={run?.turnId}
+              activePrompt={run?.items.find(
+                (i: Turn["items"][number]) => i.type === "userMessage",
+              )}
+              scroll={scroll}
+              seek={seek}
+              go={goToRow}
+            />
+          )}
           <div
             className="scroll"
             ref={scroll}
@@ -2307,19 +2323,6 @@ export default function App({
               )}
             </div>
           </div>
-          {id && (
-            <TurnRail
-              key={id}
-              turns={visibleTurns}
-              activeId={run?.turnId}
-              activePrompt={run?.items.find(
-                (i: Turn["items"][number]) => i.type === "userMessage",
-              )}
-              scroll={scroll}
-              seek={seek}
-              go={goToRow}
-            />
-          )}
         </div>
         <div className="column compose">
           {jump && id && (
@@ -2948,7 +2951,7 @@ export default function App({
                   nextCursor: null,
                 });
               }
-              goToRow(key);
+              goToRow(key, true);
               M("");
               if (narrow) S(false);
             }}

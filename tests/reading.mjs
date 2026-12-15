@@ -241,13 +241,25 @@ try {
   const rail = page.getByRole("navigation", { name: "对话快速跳转" });
   const olderMark = rail.getByRole("button", { name: "第 1 轮：早期提问" });
   const recentMark = rail.getByRole("button", { name: "第 2 轮：历史消息 1" });
+  const bounds = await rail.boundingBox();
+  assert(
+    bounds.x + bounds.width <=
+      (await page.locator(".scroll").boundingBox()).x + 1,
+  );
+  const outline = () =>
+    page
+      .locator(".located")
+      .evaluate((el) => getComputedStyle(el).outlineStyle);
+  assert.equal(await outline(), "solid");
   await recentMark.click();
   await page
     .locator(".located")
     .getByText("历史消息 1", { exact: true })
     .waitFor();
+  assert.equal(await outline(), "none");
   await olderMark.click();
   await page.locator(".located").filter({ hasText: "早期提问" }).waitFor();
+  assert.equal(await outline(), "none");
   await page.waitForFunction(
     () =>
       document
@@ -259,6 +271,7 @@ try {
     .locator(".live-row.located")
     .getByText("正在生成的提问", { exact: true })
     .waitFor();
+  assert.equal(await outline(), "none");
   await page.waitForFunction(
     () =>
       document
