@@ -1,16 +1,10 @@
 // Usage: node tests/upgrade.mjs OLD_DIST NEW_DIST (verified extracts).
 // All services are transient and use a private profile; never manage the installed unit.
+import { offlineProbe } from "./offline.mjs";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
@@ -29,8 +23,25 @@ const [old, next] = await Promise.all(
 assert.notEqual(old, next);
 const root = await mkdtemp(join(homedir(), "webui-upgrade-"));
 try {
-  const home = join(root, ".codex");
-  await mkdir(home, { mode: 0o700 });
+  const offline = offlineProbe(root, cli);
+  offline(`
+import sys,time
+from native import Path,setup,terminal,wait_tui,server,history,check
+root=Path(sys.argv[1])
+setup(root)
+with terminal(root,'upgrade-retention-marker') as tui:
+    wait_tui(tui,'upgrade-retention-marker')
+    time.sleep(1)
+with server(root) as s:
+    thread, = s.listing()
+    tid=thread['id']
+    check(history(s,tid)==['upgrade-retention-marker'],'pre-upgrade native history')
+    (root/'thread-id').write_text(tid)
+`);
+  const threadId = await readFile(join(root, "thread-id"), "utf8");
+  const project = join(root, "project");
+  const home = join(root, "A", ".codex");
+  let registered = false;
   const prefs = join(home, "webui/preferences.json");
   const socket = createServer().listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -38,7 +49,7 @@ try {
   socket.close();
   await once(socket, "close");
   const env = {
-    HOME: root,
+    HOME: join(root, "A"),
     CODEX_HOME: home,
     CODEX_BIN: cli,
     PATH: process.env.PATH,
@@ -106,10 +117,40 @@ try {
       headers.cookie = session.headers.get("set-cookie").split(";")[0];
       headers["x-page"] = (await session.json()).page;
       assert.equal((await (await post("status")).json()).online, true);
+      const history = await post("history", { threadId });
+      assert.equal(history.status, 200);
+      const page = await history.json();
+      assert.equal(page.thread.id, threadId);
+      assert.deepEqual(
+        page.turns
+          .flatMap((t) => t.items)
+          .filter((x) => x.type === "userMessage")
+          .flatMap((x) => x.content.map((c) => c.text)),
+        ["upgrade-retention-marker"],
+      );
+      if (!registered) {
+        const { key } = await (await post("resolve", { cwd: project })).json();
+        assert.equal(
+          (await post("project", { op: "add", cwd: project, key })).status,
+          200,
+        );
+        assert.equal(
+          (await post("project", { op: "pin", cwd: project })).status,
+          200,
+        );
+        registered = true;
+      }
+      const [entry] = await (await post("projects")).json();
+      assert.equal(entry.cwd, project);
+      assert(entry.pinned && entry.available);
       await verify(post);
       await post("logout");
       assert.equal((await post("status")).status, 401);
-      console.log(version, "start, preferences, logout OK");
+      console.log(
+        cwd === old ? "original" : "candidate",
+        version,
+        "native thread, pinned project, preferences, logout OK",
+      );
     } finally {
       execFileSync("systemctl", ["--user", "stop", unit]);
     }
