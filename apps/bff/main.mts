@@ -1,3 +1,4 @@
+import { extensions, extensionRequest } from "./extensions.mts";
 import { instructions, instructionRequest } from "./instructions.mts";
 import { mcp, mcpRequest } from "./mcp.mts";
 import { manageSkills, skillRequest } from "./skill-manager.mts";
@@ -255,6 +256,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         ? gitWrite({ cwd: a.cwd }, () => instructions(a))
         : instructions(a);
     },
+  );
+  app.post("/api/v1/extensions", async (r) =>
+    extensions(native, extensionRequest.parse(r.body)),
   );
   app.post("/api/v1/mcp", async (r) => {
     const a = mcpRequest.parse(r.body);
