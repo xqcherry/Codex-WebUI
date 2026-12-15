@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Monitor, CodeXml } from "lucide-react";
 import { useViewport } from "./desktop";
@@ -11,19 +11,58 @@ function Gate() {
   const App = workspace?.default;
   const [ready, set] = useState<any>(null),
     [error, fail] = useState("");
-  function login(data: object) {
-    post("session", data)
-      .then(() => post("status"))
-      .then(set)
-      .catch((e) => {
-        set(false);
-        fail(e.message);
-      });
+  const request = useRef<AbortController | null>(null);
+  const [connecting, pending] = useState(false);
+  const [retryStatus, retry] = useState(false);
+  async function login(data?: object) {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(15000),
+    ]);
+    pending(true);
+    fail("");
+    let paired = !data;
+    try {
+      if (data) {
+        await post("session", data, signal);
+        paired = true;
+      }
+      const status = await post("status", {}, signal);
+      if (!controller.signal.aborted) {
+        retry(false);
+        set(status);
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      set(false);
+      retry(paired);
+      fail(
+        paired
+          ? "配对已完成，但暂时无法读取工作区状态。请检查本机服务后重试。"
+          : signal.aborted || error instanceof TypeError
+            ? "连接本机服务失败，请检查启动器并重新获取配对码。"
+            : error instanceof Error
+              ? error.message
+              : "连接失败，请重新配对。",
+      );
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        pending(false);
+      }
+    }
   }
   useEffect(() => {
     // Pairing and module loading are independent; never mount before authentication.
     import("./main").then(loaded, () => loaded(null));
     function reset() {
+      request.current?.abort();
+      request.current = null;
+      pending(false);
+      retry(false);
       set(false);
       fail("已锁定，请重新配对");
     }
@@ -35,7 +74,34 @@ function Gate() {
       removeEventListener("webui-lock", reset);
     };
   }, []);
-  if (ready === null) return <div role="status">正在恢复连接…</div>;
+  if (retryStatus)
+    return (
+      <div className="gate">
+        <div className="diagnosis">
+          <Monitor />
+          <h2>连接工作区</h2>
+          {connecting ? (
+            <p role="status">正在重新连接…</p>
+          ) : (
+            <p role="alert">{error}</p>
+          )}
+          <button
+            className="solid"
+            disabled={connecting}
+            onClick={() => login()}
+          >
+            重新连接
+          </button>
+          <button onClick={lock}>重新配对</button>
+        </div>
+      </div>
+    );
+  if (ready === null)
+    return (
+      <div className="gate" role="status">
+        正在恢复连接…
+      </div>
+    );
   if (ready?.startupFault)
     return (
       <div className="gate">
@@ -57,19 +123,25 @@ function Gate() {
         </div>
       </div>
     );
-  if (ready && !App) return <div role="status">正在打开工作区…</div>;
+  if (ready && !App)
+    return (
+      <div className="gate" role="status">
+        正在打开工作区…
+      </div>
+    );
   return ready && App ? (
     <App profile={ready.profile} />
   ) : (
     <div className="gate">
       <form
+        aria-busy={connecting}
         autoComplete="off"
         data-bwignore="true"
         onSubmit={(e) => {
           e.preventDefault();
-          login({
-            code: String(new FormData(e.currentTarget).get("code")).trim(),
-          });
+          const code = String(new FormData(e.currentTarget).get("code")).trim();
+          if (!code) return fail("请输入配对码。");
+          void login({ code });
         }}
       >
         <CodeXml size={34} />
@@ -88,6 +160,7 @@ function Gate() {
           </p>
         </details>
         <input
+          readOnly={connecting}
           autoFocus
           type="text"
           autoCapitalize="none"
@@ -102,7 +175,9 @@ function Gate() {
           data-lpignore="true"
         />
         <small role="alert">{error}</small>
-        <button className="solid">连接</button>
+        <button className="solid" disabled={connecting}>
+          {connecting ? "正在连接…" : "连接"}
+        </button>
       </form>
     </div>
   );
