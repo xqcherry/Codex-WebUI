@@ -1,3 +1,4 @@
+import { repository } from "./repository.mts";
 import { spawn } from "node:child_process";
 import { constants as f } from "node:fs";
 import { createHash } from "node:crypto";
@@ -37,6 +38,7 @@ export type Transport = {
   push?: boolean;
 };
 type Options = {
+  worktreeParent?: string;
   configOnly?: boolean;
   stashPush?: boolean;
   stage?: string;
@@ -46,19 +48,36 @@ type Options = {
 export async function readGit(
   cwd: string,
   args: string[],
-  { configOnly, stage, write, transport, stashPush }: Options = {},
+  {
+    configOnly,
+    stage,
+    write,
+    transport,
+    stashPush,
+    worktreeParent,
+  }: Options = {},
 ) {
-  await authorized(cwd);
+  const layout = await repository(cwd);
+  const project = worktreeParent ? cwd : "/project";
+  const meta = layout.id ? "/common" : project + "/.git";
   const root = await open(cwd, f.O_DIRECTORY | f.O_NOFOLLOW);
+  let common;
+
   try {
     const st = await root.stat();
     await authorized(cwd);
     const current = await lstat(cwd);
     if (st.dev !== current.dev || st.ino !== current.ino)
       throw new Problem("项目目录已更换");
-    const gitdir = "/proc/self/fd/" + root.fd + "/.git";
+    common = await open(
+      layout.id ? layout.common : "/proc/self/fd/" + root.fd + "/.git",
+      f.O_DIRECTORY | f.O_NOFOLLOW,
+    );
+    const gitdir = "/proc/self/fd/" + common.fd;
+    const source = "/proc/self/fd/6";
+    const commonFd = common.fd;
     if (
-      !(await lstat(gitdir).then(
+      !(await common.stat().then(
         (s) => s.isDirectory(),
         () => false,
       )) ||
@@ -73,6 +92,7 @@ export async function readGit(
     const network = transport && transport.protocol !== "file";
     const ssh = transport?.protocol === "ssh";
     const mounts: string[] = [];
+    if (worktreeParent) mounts.push("--bind", worktreeParent, worktreeParent);
     if (transport) mounts.push("--ro-bind", "/bin/sh", "/bin/sh");
     if (network) {
       mounts.push("--share-net");
@@ -136,9 +156,13 @@ export async function readGit(
             "/dev",
             write === "tree" ? "--bind" : "--ro-bind",
             "/proc/self/fd/3",
-            "/project",
-            ...(write === "refs" || args[0] === "update-ref"
-              ? ["--bind", "/proc/self/fd/3/.git", "/project/.git"]
+            project,
+            ...(layout.id || write === "refs" || args[0] === "update-ref"
+              ? [
+                  write || args[0] === "update-ref" ? "--bind" : "--ro-bind",
+                  source,
+                  meta,
+                ]
               : []),
             ...(stage
               ? [
@@ -146,18 +170,18 @@ export async function readGit(
                   stage,
                   "/stage",
                   "--bind",
-                  "/proc/self/fd/3/.git/objects",
-                  "/project/.git/objects",
+                  source + "/objects",
+                  meta + "/objects",
                 ]
               : []),
             ...(configOnly
-              ? ["--ro-bind", "/proc/self/fd/3/.git/config", "/settings"]
+              ? ["--ro-bind", source + "/config", "/settings"]
               : []),
             "--ro-bind-data",
             "0",
-            "/project/.git/config",
+            meta + "/config",
             "--chdir",
-            "/project",
+            project,
             "/usr/bin/git",
             "--no-pager",
             "--no-optional-locks",
@@ -196,6 +220,12 @@ export async function readGit(
                       "/usr/bin/ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/known_hosts",
                   }
                 : {}),
+              ...(layout.id
+                ? {
+                    GIT_DIR: meta + "/worktrees/" + layout.id,
+                    GIT_WORK_TREE: project,
+                  }
+                : {}),
               ...(stage ? { GIT_INDEX_FILE: "/stage/index" } : {}),
             },
             stdio: [
@@ -205,6 +235,7 @@ export async function readGit(
               root.fd,
               transport?.remoteFd ?? "ignore",
               transport?.remoteFd !== undefined ? "pipe" : "ignore",
+              commonFd,
             ],
             timeout: transport ? 120000 : 12000,
           },
@@ -261,6 +292,7 @@ export async function readGit(
       },
     );
   } finally {
+    await common?.close();
     await root.close();
   }
 }
@@ -437,7 +469,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
     if (st.dev !== current.dev || st.ino !== current.ino)
       throw new Problem("项目目录已更换");
     const repo = await open(
-      "/proc/self/fd/" + root.fd + "/.git",
+      (await repository(cwd)).admin,
       f.O_DIRECTORY | f.O_NOFOLLOW,
     );
     try {
@@ -571,7 +603,10 @@ export async function commit(a: z.infer<typeof commitRequest>) {
     return preview;
   };
   const { branch, head } = await check();
-  const repo = await open(join(cwd, ".git"), f.O_DIRECTORY | f.O_NOFOLLOW);
+  const repo = await open(
+    (await repository(cwd)).admin,
+    f.O_DIRECTORY | f.O_NOFOLLOW,
+  );
   const dir = "/proc/self/fd/" + repo.fd;
   try {
     await authorized(cwd);

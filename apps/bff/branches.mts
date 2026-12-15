@@ -1,3 +1,4 @@
+import { repository } from "./repository.mts";
 import { z } from "zod";
 import { readGit, git, configPairs } from "./git.mts";
 import { hash } from "./runtime.mts";
@@ -172,7 +173,10 @@ export async function compare(a: z.infer<typeof compareRequest>) {
 }
 
 async function metadata(cwd: string, source: string, destination?: string) {
-  const repo = await open(join(cwd, ".git"), f.O_DIRECTORY | f.O_NOFOLLOW);
+  const repo = await open(
+    (await repository(cwd)).common,
+    f.O_DIRECTORY | f.O_NOFOLLOW,
+  );
   let temp = "";
   const dir = "/proc/self/fd/" + repo.fd,
     config = dir + "/config",

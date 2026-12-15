@@ -1,3 +1,4 @@
+import { repository } from "./repository.mts";
 import { z } from "zod";
 import { readFile, lstat } from "node:fs/promises";
 import { join } from "node:path";
@@ -56,7 +57,7 @@ async function output(cwd: string, args: string[]) {
 }
 async function stateFiles(cwd: string) {
   await authorized(cwd);
-  const base = join(cwd, ".git");
+  const base = (await repository(cwd)).admin;
   if (!(await lstat(base)).isDirectory()) throw new Problem("请选择仓库根目录");
   const exists = async (file: string) =>
     lstat(join(base, file)).then(
@@ -258,7 +259,10 @@ async function snapshot(a: Action) {
       if (op === "continue" && conflicts.length)
         throw new Problem("仍有未解决的冲突");
       if (op === "continue" && current === "rebase") {
-        const todo = join(cwd, ".git/rebase-merge/git-rebase-todo");
+        const todo = join(
+          (await repository(cwd)).admin,
+          "rebase-merge/git-rebase-todo",
+        );
         const st = await lstat(todo);
         if (
           !st.isFile() ||
