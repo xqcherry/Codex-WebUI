@@ -79,6 +79,7 @@ import {
 } from "./api";
 import { Item, Request, Diff } from "./messages";
 import { CopyButton } from "./code";
+import { useSlash } from "./slash";
 import "./style.css";
 function Gate() {
   useViewport();
@@ -1031,7 +1032,19 @@ function App({
     </button>
   );
   const add = () => project("");
+  const slash = useSlash(text, key, (command) => {
+    edit("");
+    if (command === "model") M("模型与推理强度");
+    if (command === "status") M("设置");
+    if (command === "diff") {
+      if (narrow) S(false);
+      setFocus(false);
+      setTab("本轮变更");
+      T(true);
+    }
+  });
   const sendBlock =
+    (slash.reserved && "请选择命令或修改草稿") ||
     (unknown && "请先核对上次发送回执") ||
     (external && "当前只读，请核对线程状态") ||
     (account.loginRequired && "请先登录 Codex 并刷新") ||
@@ -1040,6 +1053,7 @@ function App({
     (busy && "正在提交，请稍候") ||
     (!text.trim() && "请输入消息");
   const send = () => {
+    if (slash.run) return slash.run();
     if (sendBlock || current?.archived) return;
     action(run ? "steer" : "send", text);
   };
@@ -1485,9 +1499,13 @@ function App({
                   }
                 }}
               >
+                {slash.menu}
                 <Chips {...{ extras, update, busy }} />
                 <textarea
                   ref={editor}
+                  aria-controls={slash.selected ? "slash-list" : undefined}
+                  aria-autocomplete="list"
+                  aria-activedescendant={slash.selected}
                   onSelect={(e) => {
                     const input = e.currentTarget;
                     carets.current.set(key, [
@@ -1517,14 +1535,18 @@ function App({
                   placeholder={
                     run ? "追加指导…" : "向 Codex 提问，或描述一项任务"
                   }
-                  onChange={(e) => edit(e.target.value)}
+                  onChange={(e) => {
+                    slash.reset();
+                    edit(e.target.value);
+                  }}
                   onKeyDown={(e) => {
                     if (
-                      e.key === "Enter" &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing &&
-                      e.nativeEvent.keyCode !== 229
-                    ) {
+                      e.nativeEvent.isComposing ||
+                      e.nativeEvent.keyCode === 229 ||
+                      slash.keydown(e)
+                    )
+                      return;
+                    if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       send();
                     }
@@ -1578,11 +1600,19 @@ function App({
                   )}
                   <button
                     className="solid round"
-                    aria-label={retry ? "重试" : run ? "追加指导" : "发送"}
                     title={
-                      sendBlock || (retry ? "重试" : run ? "追加指导" : "发送")
+                      slash.run
+                        ? "执行命令"
+                        : retry
+                          ? "重试"
+                          : run
+                            ? "追加指导"
+                            : "发送"
                     }
-                    disabled={!!sendBlock}
+                    aria-description={
+                      slash.run ? undefined : sendBlock || undefined
+                    }
+                    disabled={!slash.run && !!sendBlock}
                     onClick={send}
                   >
                     <ArrowUp />

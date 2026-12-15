@@ -1620,3 +1620,17 @@ textarea {
 .receipt small {
   flex: 1 1 10rem;
 }
+
+.slash {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+}
+.editor .slash button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 16px;
+}
+.slash [aria-selected="true"] {
+  background: var(--hover);
+}
