@@ -7,7 +7,8 @@
 | 创建、恢复、追问 | 新会话 → thread/start 或 thread/resume → turn/start | 0.177.4 实测首轮、追问和刷新重开后续聊通过 |
 | 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享浮层；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
 | 状态、变更 | /status 与 /diff 打开真实状态或工作区视图 | 已接通设置与本轮变更面板 |
-| 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/permissions、/compact、/review（原生 review/start） |
+| 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions **部分实现**，尚未对齐原生选项 |
+| Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | **未实现**；隔离 CLI 已验证 RPC 和通知，不代表 WebUI 已接入或目标已执行 |
 | 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |
 | Skills、MCP、附件 | 命令、补全及设置共用目录和能力查询 | 已接入 @ 路径、$ 技能及 /skills 参数；本机 CLI 请求已核验路径、技能正文。已接入项目目录安装、原生技能启停、HTTP MCP 配置、显式握手和可展开工具清单 |
 | 提供商、登录、配置、Hooks | 图形设置 → 本机支持的配置及认证通道 | 已显示生效提供商和模型，接通原生浏览器登录与取消；已核验全局/项目默认配置、恢复、AGENTS.md、hooks/list 和 plugin/installed 启停；Hooks 按事件分组，展开时按 ID 读取执行详情，不改变信任。安装器负责 CLI 更新，设置检查安装版本、协议并空闲重载 |
@@ -25,3 +26,11 @@
 ### 轮次队列与压缩（2026-12-15）
 
 仅 CLI 0.177.4 使用上述实验握手开放 thread/queue/{add,list,delete,start}。追加指导仍走 turn/steer；队列由 CLI 在本轮成功后自动消费，中断后须手动继续，Web 不重发消息。浏览器只读取当前项目已授权线程的队列预览。稳定协议另行探测 thread/compact/start，压缩须确认，轮次 ID 取自原生开始事件。
+
+
+## 0.177.4 补批核对
+
+- 在独立终端和临时配置实测 `/permissions`：Ask for approval、Approve for me、Full Access、Read Only，另显示已配置的自定义 profile。Full Access 二次确认包含「Apply full access for this session」和取消；原配置未修改。
+- `permissionProfile/list` 返回 profile ID、描述和 `allowed`。默认可发现 `:read-only`、`:workspace`、`:danger-full-access`；同一 workspace profile 的人工审批与原生自动审批是不同菜单选项，不能只按 profile ID 生成全套选择器。显式传 `thread/start.permissions` 需协商 `experimentalApi`；成功后回读 `activePermissionProfile.id`，不能只判断旧 `sandbox.type`。隔离 RPC 已核对工作区 `on-request` 分别搭配 `user` 与 `auto_review`、完全访问搭配 `never`，返回值保持所选策略和审批者。
+- `/goal` 空状态显示命令用法。普通原生协议可读、设、清目标；显式用户变更带 `origin: "user"`。隔离回归已覆盖编辑、暂停、恢复状态、预算和通知；未启动模型回合，原生持续执行与 WebUI 刷新恢复留待 Goal 阶段验证。
+- 复验：`node tests/native-parity.mjs`。这是第一批协议基线，尚未完成其他命令或功能开关的全量盘点。
