@@ -2190,3 +2190,4 @@ dialog [id^="settings-"] {
   padding: 3px 7px;
   font-size: 18px;
 }
+form details { margin-bottom: 14px; font-size: var(--nav-size); }

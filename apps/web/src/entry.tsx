@@ -75,10 +75,18 @@ function Gate() {
         <CodeXml size={34} />
         <h2>连接本机 Codex</h2>
         <p>
-          在项目终端运行 <code>pnpm open</code>
-          ，输入一次性配对码。发行包可直接运行{" "}
-          <code>node apps/bff/open.mts</code>。
+          在本机打开「Codex Web UI」启动器，复制配对码并粘贴到下方。配对码 60
+          秒内有效，只能使用一次。
         </p>
+        <details>
+          <summary>没有配对码？</summary>
+          <p>
+            首次使用请打开程序目录中的启动器，在「安装与服务管理」中安装菜单入口。配对码过期时点击「重新获取配对码」。
+          </p>
+          <p>
+            从源码启动时，可在项目目录运行 <code>pnpm open</code>。
+          </p>
+        </details>
         <input
           autoFocus
           type="text"
