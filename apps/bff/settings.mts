@@ -9,7 +9,7 @@ await mkdir(dir, { recursive: true, mode: 0o700 });
 const st = await lstat(dir);
 if (!st.isDirectory() || st.uid !== process.getuid!() || st.mode & 0o077)
   throw Error("项目配置目录权限异常");
-type Name = "projects" | "preferences";
+type Name = "projects" | "preferences" | "automations";
 async function read(name: Name) {
   const handle = await open(
     join(dir, name + ".json"),
@@ -78,6 +78,8 @@ export async function store<T>(name: Name, schema: z.ZodType<T>, defaults: T) {
       const next = schema.parse(fn(value));
       const body = JSON.stringify({ version: 1, value: next });
       if (body === previous) return;
+      if (Buffer.byteLength(body) > 4 * 1024 * 1024)
+        throw new Problem("设置文件容量不足，已保留原件");
       if (previous !== undefined) await atomic(file + ".bak", previous);
       await atomic(file, body);
       const d = await open(dir, "r");

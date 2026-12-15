@@ -121,8 +121,10 @@ export function chat(
     { id: any; kind: string; params: any; key: string }
   >();
   const expires = new Map<string, NodeJS.Timeout>();
-  let draining = false;
+  let draining = false,
+    automationUnread = 0;
   const { emit, reset } = channel(app, session, () => ({
+    automationUnread,
     runs: [...runs.values()],
     requests: [...requests.values()].map(({ id, ...view }) => view),
     state: native.state(),
@@ -379,7 +381,11 @@ export function chat(
     // Validate against the installed CLI catalog before allocating a thread.
     effort: z.string().min(1).max(64).optional(),
   });
-  async function execute(a: z.infer<typeof schema>, owner: object) {
+  async function execute(
+    a: z.infer<typeof schema>,
+    owner: object,
+    bind?: (threadId: string) => Promise<void>,
+  ) {
     const { generation, planMode } = native.state();
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
@@ -682,6 +688,21 @@ export function chat(
       sandbox,
       policy,
     };
+    if (bind) {
+      try {
+        await bind(threadId);
+        await authorized(cwd);
+        if (
+          draining ||
+          generation !== native.state().generation ||
+          runs.size >= 3
+        )
+          throw new Problem("执行环境已变化");
+      } catch (e) {
+        void release(threadId);
+        throw e;
+      }
+    }
     runs.set(threadId, next);
     try {
       if (compacting) {
@@ -722,7 +743,7 @@ export function chat(
         e instanceof NativeRejection &&
         generation === native.state().generation
       ) {
-        if (t) {
+        if (t || bind) {
           void release(threadId);
           return { threadId, rejected: true, failure: e.message };
         } else {
@@ -789,6 +810,27 @@ export function chat(
   });
 
   return {
+    async scheduled(
+      key: string,
+      cwd: string,
+      text: string,
+      bind: (threadId: string) => Promise<void>,
+    ) {
+      if (draining || !native.state().online || busy.has(key))
+        throw new Problem("暂不可用");
+      const a = schema.parse({ op: "send", key, cwd, text, readOnly: true });
+      busy.add(key);
+      try {
+        const result = await execute(a, {}, bind);
+        if ("failure" in result) throw new Problem("自动任务未确认提交");
+      } finally {
+        busy.delete(key);
+      }
+    },
+    scheduleChanged(unread: number) {
+      automationUnread = unread;
+      emit("automations", { unread });
+    },
     canReload() {
       return (
         !draining &&

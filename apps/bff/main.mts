@@ -1,3 +1,4 @@
+import { automations } from "./automations.mts";
 import { cliVersion } from "./cli-version.mts";
 import { extensions, extensionRequest } from "./extensions.mts";
 import { instructions, instructionRequest } from "./instructions.mts";
@@ -277,17 +278,20 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  const scheduler = await automations(app, native, tasks);
   app.post("/api/v1/cli-version", async (r) =>
     cliVersion(native, r.body, () => tasks.canReload() && !loggingIn()),
   );
   const checkTree = (path: string) =>
-    tasks.using(path)
-      ? "仍有任务或待确认的请求"
-      : shells.using(path)
-        ? "请先结束该工作树的终端"
-        : writes.has(path)
-          ? "正在写入工作区"
-          : undefined;
+    scheduler.using(path)
+      ? "仍有关联自动化，请先取消计划或等待任务结束"
+      : tasks.using(path)
+        ? "仍有任务或待确认的请求"
+        : shells.using(path)
+          ? "请先结束该工作树的终端"
+          : writes.has(path)
+            ? "正在写入工作区"
+            : undefined;
   app.post("/api/v1/worktrees", async (r) =>
     worktrees(z.strictObject({ cwd }).parse(r.body).cwd, checkTree),
   );
@@ -303,7 +307,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     }
     return result;
   });
-  return tasks;
+  return { ...tasks, stopSchedule: scheduler.stop };
 }
 try {
   await app.listen({ host: "127.0.0.1", port });
@@ -317,6 +321,7 @@ let stopping = false;
 async function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
+  tasks?.stopSchedule();
   launcher.close();
   await tasks?.drain(signal === "SIGINT");
   active?.stop();
