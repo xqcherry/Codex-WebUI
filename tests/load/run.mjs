@@ -31,10 +31,20 @@ port.close();
 await once(port, "close");
 for (const path of [cwd, home, join(home, "sessions"), join(home, "webui")])
   await mkdir(path, { mode: 0o700 });
-const { dev, ino } = await stat(cwd);
+const projectCount = Number(process.env.LOAD_PROJECTS ?? 1);
+assert(
+  Number.isInteger(projectCount) && projectCount >= 1 && projectCount <= 5000,
+);
+const projects = [];
+for (let i = 0; i < projectCount; i++) {
+  const path = i ? join(root, "workspace-" + i) : cwd;
+  if (i) await mkdir(path);
+  const { dev, ino } = await stat(path);
+  projects.push({ cwd: path, pinned: false, dev, ino });
+}
 await writeFile(
   join(home, "webui/projects.json"),
-  JSON.stringify({ version: 1, value: [{ cwd, pinned: false, dev, ino }] }),
+  JSON.stringify({ version: 1, value: projects }),
   { mode: 0o600 },
 );
 for (let i = 0; i < 1000; i++)
@@ -91,6 +101,22 @@ try {
   }
   const page = await open();
   pages.push(page);
+  if (projectCount > 50) {
+    const folders = page.locator("nav .folder");
+    const filter = page.getByLabel("筛选项目路径");
+    await filter.waitFor();
+    assert.equal(await folders.count(), 50);
+    await page.getByTitle("下一页项目").click();
+    await folders.first().filter({ hasText: "workspace-50" }).waitFor();
+    const last = "workspace-" + (projectCount - 1);
+    await filter.fill(last);
+    await folders.filter({ hasText: last }).waitFor();
+    assert.equal(await folders.count(), 1);
+    await filter.fill("no-matching-project");
+    await page.getByText("没有匹配的项目").waitFor();
+    await filter.clear();
+    await page.locator("nav .thread").first().waitFor();
+  }
   const paint = () =>
     page.evaluate(
       () =>
