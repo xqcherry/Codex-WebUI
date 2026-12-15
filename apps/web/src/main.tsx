@@ -44,6 +44,8 @@ import { Git } from "./git";
 import { Files } from "./files";
 import { useDrawer, usePanels } from "./panels";
 import {
+  lazy,
+  Suspense,
   useMemo,
   useCallback,
   useLayoutEffect,
@@ -189,12 +191,14 @@ type Thread = {
 };
 const label = (t?: Thread) => t?.name || t?.preview?.split("\n")[0] || "新对话";
 const base = (p: string) => p.split("/").pop();
+const ShellPanel = lazy(() => import("./terminal"));
 function App({
   profile,
 }: {
   profile: { username: string; uid: number; widePermissions: boolean };
 }) {
   const [handoff, reportHandoff] = useState("");
+  const [shell, showShell] = useState(false);
   const [status, connection] = useState<any>({});
   const [tab, setTab] = useState("本轮变更");
   const [projects, P] = useState<Project[]>([]),
@@ -771,9 +775,17 @@ function App({
     system.addEventListener("change", syncChrome);
     return () => system.removeEventListener("change", syncChrome);
   }, [theme]);
+  const registration = projects.find((p) => p.cwd === cwd);
+  const registered = !!registration?.available;
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (menu || e.isComposing) return;
+      if (!modal && e.ctrlKey && e.code === "Backquote" && registered) {
+        e.preventDefault();
+        showShell((v) => !v);
+        return;
+      }
+      if ((e.target as Element)?.closest?.(".shell-panel")) return;
       if (!modal && (e.ctrlKey || e.metaKey)) {
         if (!e.altKey) invokeShortcut(e);
       }
@@ -801,6 +813,7 @@ function App({
     };
   }, [
     modal,
+    registered,
     right,
     cwd,
     drafts,
@@ -999,8 +1012,7 @@ function App({
       ] as string[],
     [projects, list],
   );
-  const registration = projects.find((p) => p.cwd === cwd);
-  const registered = !!registration?.available;
+
   const [pendingQueue, setQueue] = useState<{
     threadId: string;
     entries: { id: string; preview: string }[];
@@ -1551,6 +1563,16 @@ function App({
                   : running.length + " 执行中"}
             </button>
           )}
+          {registered && (
+            <button
+              title="项目终端"
+              aria-expanded={shell}
+              aria-keyshortcuts="Control+Backquote"
+              onClick={() => showShell(!shell)}
+            >
+              <Terminal />
+            </button>
+          )}
           <button onClick={reload} title="刷新">
             <RefreshCw />
           </button>
@@ -1989,6 +2011,11 @@ function App({
             </>
           )}
         </div>
+        {shell && registered && (
+          <Suspense fallback={<small>正在打开终端…</small>}>
+            <ShellPanel key={cwd} cwd={cwd} hide={() => showShell(false)} />
+          </Suspense>
+        )}
       </main>
       {right && (
         <aside

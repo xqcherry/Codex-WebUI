@@ -1,0 +1,406 @@
+import { useEffect, useRef, useState } from "react";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
+import "@xterm/xterm/css/xterm.css";
+import {
+  ChevronDown,
+  Maximize2,
+  Minimize2,
+  Columns2,
+  Plus,
+  Trash2,
+  Pencil,
+  Search,
+  Copy,
+  Clipboard,
+  Brush,
+  X,
+} from "lucide-react";
+import { post } from "./api";
+import "./terminal.css";
+
+type Tab = { id: string; name: string; exit?: number };
+type Frame = Tab & { offset: number; data: string; reset: boolean };
+type View = {
+  term: Terminal;
+  fit: FitAddon;
+  search: SearchAddon;
+  exit?: number;
+  pending: Promise<void>;
+};
+
+function Pane({
+  view,
+  active,
+  focus,
+}: {
+  view: View;
+  active: boolean;
+  focus: () => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = host.current!;
+    if (!view.term.element) view.term.open(el);
+    else el.append(view.term.element);
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth && el.clientHeight) view.fit.fit();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [view]);
+  useEffect(() => {
+    if (active) view.term.focus();
+  }, [view, active]);
+  return (
+    <div
+      ref={host}
+      className="pty-pane"
+      data-active={active}
+      onFocus={focus}
+      onPointerDown={focus}
+    />
+  );
+}
+
+export default function ShellPanel({
+  cwd,
+  hide,
+}: {
+  cwd: string;
+  hide: () => void;
+}) {
+  const [tabs, setTabs] = useState<Tab[]>([]),
+    [selected, select] = useState(""),
+    [pair, split] = useState(false);
+  const [height, resize] = useState(280),
+    [max, maximize] = useState(false),
+    [busy, setBusy] = useState(false);
+  const [tool, edit] = useState<"rename" | "search" | "close">(),
+    [error, warn] = useState("");
+  const views = useRef(new Map<string, View>());
+  const active = tabs.find((t) => t.id === selected) ?? tabs[0];
+  useEffect(() => edit(undefined), [active?.id]);
+  const action = (op: string, args: object) =>
+    post("terminal", { cwd, op, ...args });
+  const report = (e: Error) => warn(e.message);
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal,
+      pool = views.current;
+    function create(id: string) {
+      const term = new Terminal({
+        cursorBlink: true,
+        fontSize: 13,
+        scrollback: 5000,
+        fontFamily: '"SFMono-Regular",Consolas,monospace',
+        theme: { background: "#17191e", foreground: "#e2e5eb" },
+      });
+      const fit = new FitAddon(),
+        search = new SearchAddon();
+      term.loadAddon(fit);
+      term.loadAddon(search);
+      const view: View = {
+        term,
+        fit,
+        search,
+        pending: Promise.resolve(),
+      };
+      function enqueue(op: string, params: object) {
+        view.pending = view.pending
+          .then(async () => {
+            if (!signal.aborted && pool.has(id) && view.exit === undefined)
+              await action(op, { id, ...params });
+          })
+          .catch(report);
+      }
+      term.onResize(({ cols, rows }) =>
+        enqueue("resize", {
+          cols: Math.min(500, cols),
+          rows: Math.min(250, rows),
+        }),
+      );
+      term.onData((data) => {
+        for (let i = 0; i < data.length; i += 32000)
+          enqueue("write", { data: data.slice(i, i + 32000) });
+      });
+      term.attachCustomKeyEventHandler((e) => {
+        if (e.ctrlKey && e.code === "Backquote") return false;
+        if (!e.ctrlKey || !e.shiftKey || e.type !== "keydown") return true;
+        if (e.code === "KeyF") {
+          e.preventDefault();
+          edit("search");
+          return false;
+        }
+        if (e.code === "KeyC" && term.hasSelection()) {
+          e.preventDefault();
+          navigator.clipboard.writeText(term.getSelection()).catch(report);
+          return false;
+        }
+        if (e.code === "KeyV") {
+          e.preventDefault();
+          navigator.clipboard
+            .readText()
+            .then((s) => term.paste(s))
+            .catch(report);
+          return false;
+        }
+        return true;
+      });
+      pool.set(id, view);
+      return view;
+    }
+    async function read() {
+      let cursors: Record<string, number> | undefined;
+      while (!signal.aborted) {
+        try {
+          const frames: Frame[] = await post(
+            "terminal/read",
+            { cwd, cursors },
+            signal,
+          );
+          if (signal.aborted) return;
+          for (const [id, v] of pool)
+            if (!frames.some((f) => f.id === id)) {
+              v.term.dispose();
+              pool.delete(id);
+            }
+          cursors = {};
+          for (const f of frames) {
+            const v = pool.get(f.id) ?? create(f.id);
+            if (f.reset) {
+              v.term.reset();
+              v.term.writeln("… 较早输出已截断 …");
+            }
+            if (f.data) v.term.write(f.data);
+            cursors[f.id] = f.offset;
+            v.exit = f.exit;
+          }
+          const meta = frames.map(({ id, name, exit }) => ({ id, name, exit }));
+          setTabs((old) =>
+            JSON.stringify(old) === JSON.stringify(meta) ? old : meta,
+          );
+        } catch (e) {
+          if (signal.aborted) return;
+          report(e as Error);
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+      }
+    }
+    void read();
+    return () => {
+      controller.abort();
+      pool.forEach((v) => v.term.dispose());
+      pool.clear();
+    };
+  }, [cwd]);
+  const view = active && views.current.get(active.id);
+  async function open() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { id } = await action("open", { cols: 80, rows: 24 });
+      select(id);
+      edit(undefined);
+      warn("");
+    } catch (e) {
+      report(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const visible = active
+    ? pair
+      ? [active, ...tabs.filter((t) => t !== active)]
+          .slice(0, 2)
+          .sort((a, b) => tabs.indexOf(a) - tabs.indexOf(b))
+      : [active]
+    : [];
+  return (
+    <section
+      className={"shell-panel" + (max ? " full" : "")}
+      aria-label="项目终端"
+      style={{ height }}
+    >
+      {!max && (
+        <div
+          className="shell-divider"
+          role="separator"
+          aria-label="终端高度"
+          aria-orientation="horizontal"
+          tabIndex={0}
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              resize(Math.max(140, innerHeight - e.clientY));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp" || e.key === "ArrowDown")
+              resize((h) =>
+                Math.max(140, h + (e.key === "ArrowUp" ? 20 : -20)),
+              );
+          }}
+        />
+      )}
+      <div className="shell-tools">
+        <strong>终端</strong>
+        <div className="shell-tabs">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              aria-pressed={t === active}
+              onClick={() => {
+                select(t.id);
+                edit(undefined);
+                views.current.get(t.id)?.term.focus();
+              }}
+            >
+              {t.name}
+              {t.exit !== undefined ? " · 退出 " + t.exit : ""}
+            </button>
+          ))}
+        </div>
+        <button title="新建终端" disabled={busy} onClick={open}>
+          <Plus />
+        </button>
+        <button
+          title="终端分屏"
+          aria-pressed={pair}
+          disabled={tabs.length < 2}
+          onClick={() => split(!pair)}
+        >
+          <Columns2 />
+        </button>
+        <button
+          title="搜索终端"
+          disabled={!view}
+          onClick={() => edit("search")}
+        >
+          <Search />
+        </button>
+        <button
+          title="重命名终端"
+          disabled={!view}
+          onClick={() => edit("rename")}
+        >
+          <Pencil />
+        </button>
+        <button
+          title="复制终端选区"
+          disabled={!view}
+          onClick={() => {
+            if (view?.term.hasSelection())
+              navigator.clipboard
+                .writeText(view.term.getSelection())
+                .catch(report);
+            else warn("请先选择终端文字");
+          }}
+        >
+          <Copy />
+        </button>
+        <button
+          title="粘贴到终端"
+          disabled={!view || view.exit !== undefined}
+          onClick={() =>
+            navigator.clipboard
+              .readText()
+              .then((s) => view?.term.paste(s))
+              .catch(report)
+          }
+        >
+          <Clipboard />
+        </button>
+        <button
+          title="清空终端显示"
+          disabled={!view}
+          onClick={() => view?.term.clear()}
+        >
+          <Brush />
+        </button>
+        <button title="结束终端" disabled={!view} onClick={() => edit("close")}>
+          <Trash2 />
+        </button>
+        <button
+          title={max ? "还原终端" : "最大化终端"}
+          onClick={() => maximize(!max)}
+        >
+          {max ? <Minimize2 /> : <Maximize2 />}
+        </button>
+        <button title="隐藏终端" onClick={hide}>
+          <ChevronDown />
+        </button>
+      </div>
+      {error && (
+        <div role="alert">
+          {error}
+          <button title="关闭终端提示" onClick={() => warn("")}>
+            <X />
+          </button>
+        </div>
+      )}
+      {tool && active && (
+        <form
+          key={tool + active.id}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = String(
+              new FormData(e.currentTarget).get("value") ?? "",
+            ).trim();
+            if (tool === "search") {
+              if (name) view?.search.findNext(name);
+              return;
+            }
+            action(tool, {
+              id: active.id,
+              ...(tool === "rename" ? { name } : {}),
+            })
+              .then(() => edit(undefined))
+              .catch(report);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") edit(undefined);
+          }}
+        >
+          {tool === "close" ? (
+            <span>结束 {active.name} 及其运行中的进程？</span>
+          ) : (
+            <input
+              autoFocus
+              name="value"
+              required
+              maxLength={tool === "rename" ? 60 : 256}
+              aria-label={tool === "rename" ? "终端名称" : "搜索终端输出"}
+              defaultValue={tool === "rename" ? active.name : ""}
+            />
+          )}
+          <button>
+            {tool === "search"
+              ? "下一个"
+              : tool === "rename"
+                ? "保存"
+                : "确认结束"}
+          </button>
+          <button type="button" onClick={() => edit(undefined)}>
+            取消
+          </button>
+        </form>
+      )}
+      <div className="shell-panes">
+        {visible.map((t) => (
+          <Pane
+            key={t.id}
+            view={views.current.get(t.id)!}
+            active={active === t}
+            focus={() => select(t.id)}
+          />
+        ))}
+        {!active && (
+          <button disabled={busy} onClick={open}>
+            在当前项目新建终端
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

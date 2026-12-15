@@ -1,0 +1,95 @@
+.shell-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 55dvh;
+  min-height: 130px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  background: var(--side);
+}
+main:has(.shell-panel) {
+  position: relative;
+}
+.shell-panel.full {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  max-height: none;
+  height: 100% !important;
+}
+.shell-divider {
+  position: absolute;
+  top: -4px;
+  width: 100%;
+  height: 8px;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.shell-divider:hover,
+.shell-divider:focus-visible {
+  background: var(--accent);
+}
+.shell-tools,
+.shell-tabs,
+.shell-panel form {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow: auto;
+  flex: none;
+  white-space: nowrap;
+}
+.shell-tools,
+.shell-panel form {
+  padding: 5px 8px;
+}
+.shell-tabs {
+  margin-right: auto;
+  flex: 1;
+  min-width: 90px;
+}
+.shell-tools button {
+  padding: 5px;
+  flex: none;
+}
+.shell-tools [aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--accent);
+}
+.shell-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.shell-panes > button {
+  margin: auto;
+}
+.pty-pane {
+  min-width: 0;
+  flex: 1;
+  background: #17191e;
+  padding: 6px 8px;
+  border-top: 2px solid transparent;
+}
+.pty-pane[data-active="true"] {
+  border-color: var(--accent);
+}
+.pty-pane .xterm {
+  height: 100%;
+}
+.pty-pane .xterm-helper-textarea {
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+}
+@media (max-height: 480px) {
+  .shell-panel {
+    position: absolute;
+    inset: 0;
+    max-height: none;
+    height: 100% !important;
+    z-index: 5;
+  }
+}

@@ -169,6 +169,8 @@ export function Shortcuts() {
         ["新对话", "Ctrl Shift O"],
         ["切换专注模式", "Ctrl Shift F"],
         ["模型与推理强度", "Ctrl Shift M"],
+        ["显示或隐藏项目终端", "Ctrl 反引号"],
+        ["终端搜索 / 复制 / 粘贴", "Ctrl Shift F / C / V"],
         ["快捷键帮助", "Ctrl /"],
         ["发送或追加指导", "Enter"],
         ["消息换行", "Shift Enter"],
