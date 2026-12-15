@@ -61,7 +61,7 @@
 | `/theme` | 已验证 | /theme、设置 → 外观与交互 → 语法主题；tests/syntax-theme-browser.mjs、tests/syntax-palettes.mjs | CLI 0.177.4 的 38 个内置配色，以及本机合规的 XML TextMate 主题。影响浏览器代码块和源文件预览、保留应用深浅色；实时预览可取消，原生 `tui.theme` 写回和回读。浏览器用 Shiki，ANSI 索引用浏览器色表，不假定终端像素一致 |
 | `/title` | 已验证 | /title、设置 → 通知与桌面 → 窗口标题；tests/window-title-browser.mjs | 字段顺序共享用户 `tui.terminal_title`，带参和 `--clear` 只影响当前浏览器标签，不改会话名；未观测字段保留但不显示（含 Daybreak 和企业计费） |
 | `/tui` | 不适用 | Web 页面布局由产品设置管理 | 仅切换终端滚屏/全屏渲染模式 |
-| `/vim` | 未实现 | 标准文本输入 | Vim Normal/Insert 尚未接入 |
+| `/vim` | 主要交互已验证 | /vim、设置 → 外观与交互 → Vim 输入模式；tests/vim-browser.mjs、tests/vim-tui.mjs | 当前标签开关、Normal/Insert/Replace、计数、移动、删除/更改/复制/粘贴、撤销/重做、部分文本对象及草稿搜索。与 CLI 共用 `tui.vim_mode_default`，新标签初始 Insert、显式启用进入 Normal。未复用终端全量键表、富内容寄存器及 Vim 扩展 |
 | `/warnings` | 已验证 | /warnings、本机诊断；tests/warnings-browser.mjs、tests/warnings.mjs | 保留本服务收到的原生 `configWarning`、`warning`、`deprecationNotice`、`guardianWarning` 及 MCP 启动失败。按当前授权项目／主会话读取，脱敏后可复制、隐藏和恢复。跨原生重连保留，不读取其他客户端历史或导出原始日志 |
 | `/worktree` | 已验证 | /worktree、工作树面板；tests/worktrees-browser.mjs、tests/modes.mjs | 复用真实 Git 工作树和独立对话 |
 

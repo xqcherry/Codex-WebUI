@@ -42,6 +42,7 @@ import { networkSettings } from "./network.mts";
 import { publicTurnError } from "./network-error.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
 import { createWarningJournal, warningRequest } from "./warnings.mts";
+import { vimRequest, vimSettings } from "./vim-settings.mts";
 import { InvalidCursor } from "../../packages/protocol/src/local-threads.mts";
 const port = z.coerce
   .number()
@@ -408,6 +409,13 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/experimental-features", async (r) =>
     experimentalFeatures(native, featureRequest.parse(r.body)),
   );
+  app.post("/api/v1/vim-settings", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const owner = session(r);
+    return vimSettings(native, vimRequest.parse(r.body), () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+    });
+  });
   app.post("/api/v1/presets", async (r) =>
     presets(native, presetRequest.parse(r.body)),
   );

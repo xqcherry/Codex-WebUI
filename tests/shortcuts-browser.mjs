@@ -7,11 +7,11 @@ await localBrowser(async ({ page, l }) => {
   await page.getByLabel("消息", { exact: true }).focus();
   await key("Control+Slash");
   const search = page.getByRole("button", {
-    name: "搜索与命令快捷键",
+    name: "搜索与命令 快捷键",
     exact: true,
   });
   const menu = page.getByRole("listbox", {
-    name: "搜索与命令快捷键",
+    name: "搜索与命令 快捷键",
     exact: true,
   });
   const option = (name) => menu.getByRole("option", { name, exact: true });
@@ -46,7 +46,7 @@ await localBrowser(async ({ page, l }) => {
   await menu.waitFor({ state: "hidden" });
   assert.equal(
     await page
-      .getByRole("button", { name: "对话内查找快捷键", exact: true })
+      .getByRole("button", { name: "对话内查找 快捷键", exact: true })
       .evaluate((el) => el === document.activeElement),
     true,
   );
@@ -55,7 +55,11 @@ await localBrowser(async ({ page, l }) => {
   await key("Escape");
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.reload();
-  await page.getByText("Ctrl Shift Y", { exact: true }).waitFor();
+  await page.getByLabel("消息", { exact: true }).focus();
+  await key("Control+Slash");
+  await search.waitFor();
+  assert.equal(await search.getAttribute("title"), "Ctrl Shift Y");
+  await key("Escape");
   await key("Control+Shift+y");
   await page.getByRole("dialog", { name: "搜索" }).waitFor();
   await key("Escape");

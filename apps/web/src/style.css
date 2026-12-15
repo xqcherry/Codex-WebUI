@@ -3279,3 +3279,28 @@ article.service-row {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.composer-vim {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: var(--caption);
+}
+.composer-vim button {
+  white-space: nowrap;
+  font: 500 11px/1.5 ui-monospace, monospace;
+}
+.composer-vim code {
+  margin-inline-start: 6px;
+}
+.composer-vim input {
+  min-width: 0;
+  width: min(100%, 18rem);
+}
+textarea[data-vim-mode="normal"],
+textarea[data-vim-mode="replace"] {
+  caret-color: var(--accent);
+  caret-shape: block;
+}

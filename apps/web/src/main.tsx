@@ -79,6 +79,12 @@ import { DesktopSettings, notify, useDesktop } from "./desktop";
 import { SyntaxTheme } from "./syntax-theme-context";
 import { SyntaxThemePicker, useSyntaxTheme } from "./syntax-theme";
 import { WarningsPanel } from "./warnings";
+import {
+  useComposerVim,
+  useVimPreference,
+  VimControls,
+  VimSettingsPanel,
+} from "./composer-vim";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
 import { statusArguments } from "../../../packages/protocol/src/status-line-items.mts";
@@ -571,6 +577,18 @@ export default function App({
     inlineCaret.current = [start, end];
     carets.current.set(key, [start, end]);
     B((old) => ({ ...old, [key]: value }));
+  });
+  const vimSupported = connected && status.version === "0.177.4";
+  const vimPreference = useVimPreference(vimSupported, status.generation);
+  const vim = useComposerVim(vimPreference.effective, key, editor, (next) => {
+    carets.current.set(key, [next.at, next.at]);
+    if (text !== next.text) {
+      inlineCaret.current = [next.at, next.at];
+      edit(next.text);
+    } else {
+      editor.current?.focus({ preventScroll: true });
+      editor.current?.setSelectionRange(next.at, next.at);
+    }
   });
   useLayoutEffect(() => {
     const pos = inlineCaret.current;
@@ -1116,6 +1134,11 @@ export default function App({
         });
       }
       if (!sent.preserveDraft) {
+        if (
+          at === view.current &&
+          editor.current?.value === (sent.source ?? sent.value)
+        )
+          vim.resetDraft(true);
         B((old) =>
           old[key] === (sent.source ?? sent.value)
             ? { ...old, [key]: "" }
@@ -2187,6 +2210,18 @@ export default function App({
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
     { name: "warnings", label: tr("CLI 警告"), run: () => M("CLI 警告") },
     {
+      name: "vim",
+      label: tr("切换 Vim 模式"),
+      available: !current?.archived,
+      run: () => {
+        if (!vimPreference.effective) vim.startNormal();
+        vimPreference.toggle();
+        M("");
+        E("");
+        editor.current?.focus({ preventScroll: true });
+      },
+    },
+    {
       name: "theme",
       label: tr("语法主题"),
       available: titleAvailable,
@@ -2671,6 +2706,8 @@ export default function App({
         return <SyntaxThemePicker control={syntaxTheme} back={back} />;
       case "CLI 警告":
         return <WarningsPanel startupFault={status.startupFault} back={back} />;
+      case "Vim 输入模式":
+        return <VimSettingsPanel preference={vimPreference} back={back} />;
       case "管理本地技能":
         return <SkillManager key={cwd} cwd={cwd} back={back} />;
       case "MCP 服务配置":
@@ -2781,6 +2818,15 @@ export default function App({
                   label={tr("语法主题")}
                   description={tr("预览并保存 CLI 代码配色")}
                   action={() => open("语法主题")}
+                />
+              </SettingsSection>
+            )}
+            {vimSupported && (
+              <SettingsSection title={tr("Vim 输入模式")}>
+                <SettingLink
+                  label={tr("Vim 输入模式")}
+                  description={tr("设置新会话的 Vim 编辑默认值")}
+                  action={() => open("Vim 输入模式")}
                 />
               </SettingsSection>
             )}
@@ -3741,8 +3787,10 @@ export default function App({
                 {slash.menu}
                 {refs.menu}
                 <Chips {...{ extras, update, busy }} />
+                <VimControls vim={vim} />
                 <textarea
                   ref={editor}
+                  data-vim-mode={vim.enabled ? vim.mode : undefined}
                   aria-controls={
                     slash.selected
                       ? "slash-list"
@@ -3789,17 +3837,24 @@ export default function App({
                           : tr("向 Codex 提问，输入 / 查看命令")
                   }
                   onChange={(e) => {
+                    vim.externalInput(text);
                     slash.reset();
                     refs.track(e.currentTarget);
                     edit(e.target.value);
                   }}
+                  onBlur={vim.blur}
                   onKeyDown={(e) => {
                     if (
                       e.nativeEvent.isComposing ||
-                      e.nativeEvent.keyCode === 229 ||
+                      e.nativeEvent.keyCode === 229
+                    ) return;
+                    if (e.key === "Escape" && vim.keyDown(e)) return;
+                    if (vim.pending && e.key === "Enter" && vim.keyDown(e)) return;
+                    if (
                       slash.keydown(e) ||
                       refs.keyDown(e) ||
-                      inputs.keyDown(e)
+                      inputs.keyDown(e) ||
+                      vim.keyDown(e)
                     )
                       return;
                     if (e.key === "Enter" && !e.shiftKey) {
