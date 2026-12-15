@@ -1,0 +1,337 @@
+// Real project authorization, receipts, approvals and event transport. Synthetic
+// native replies allow exercising interruption paths without running commands.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import Fastify from "fastify";
+import { watch } from "./stream.mjs";
+
+test("turn lifecycle and approvals", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "webui-chat-"));
+  const cwd = join(root, "project");
+  process.env.CODEX_HOME = join(root, "home");
+  await mkdir(cwd);
+  await mkdir(process.env.CODEX_HOME, { mode: 0o700 });
+  const { chat } = await import("../apps/bff/chat.mts");
+  const { NativeRejection, Problem } = await import("../apps/bff/native.mts");
+  const { resolveProject, change } = await import("../apps/bff/projects.mts");
+  const { WEB_ORIGIN } = await import("../packages/protocol/src/origin.mts");
+  const events = new EventEmitter(),
+    sent = [],
+    calls = [],
+    threads = new Map();
+  const app = Fastify();
+  const sessions = { a: { close: new Set() }, b: { close: new Set() } };
+  t.after(async () => {
+    events.emit("closed");
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const grant = async () => change(cwd, "add", await resolveProject(cwd));
+  await grant();
+  const turnId = randomUUID();
+  let rejection,
+    policy = "on-request",
+    sandbox = "readOnly";
+  let nextCursor = null;
+  const native = {
+    retire: async () => calls.push("retire"),
+    events,
+    state: () => ({ online: true, generation: 1 }),
+    send: (m) => sent.push(m),
+    call: async (method, p) => {
+      calls.push(method);
+      switch (method) {
+        case "thread/start": {
+          const thread = {
+            id: randomUUID(),
+            cwd,
+            source: "vscode",
+            originator: WEB_ORIGIN,
+            threadSource: p.threadSource,
+            ephemeral: p.ephemeral,
+            attachedToThreadId: null,
+            forkedFromId: null,
+            parentThreadId: null,
+            preview: "",
+            status: { type: "idle" },
+            environments: [
+              { environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] },
+            ],
+          };
+          threads.set(thread.id, thread);
+          return {
+            thread,
+            approvalPolicy: policy,
+            approvalsReviewer: p.approvalsReviewer,
+            sandbox: { type: sandbox },
+          };
+        }
+        case "thread/turns/list":
+          return { data: [{ status: "completed" }] };
+        case "thread/loaded/list":
+          return { data: [...threads.keys()], nextCursor };
+        case "thread/read":
+          return { thread: threads.get(p.threadId) };
+        case "turn/start":
+          if (rejection) throw rejection;
+          return { turn: { id: turnId } };
+        case "thread/unsubscribe":
+          return {};
+        default:
+          throw Error(method);
+      }
+    },
+  };
+  app.setErrorHandler((e, req, res) =>
+    res.code(e instanceof Problem ? 409 : 500).send({ error: e.message }),
+  );
+  chat(
+    app,
+    native,
+    (r) => sessions[r.headers["x-test-session"]],
+    async (id) => {
+      assert(threads.has(id));
+      return { id, cwd, archived: false };
+    },
+  );
+  const url = await app.listen({ host: "127.0.0.1", port: 0 });
+  const post = (path, payload, session = "a") =>
+    app.inject({
+      method: "POST",
+      url: "/api/v1/" + path,
+      headers: { "x-test-session": session },
+      payload,
+    });
+  const message = () => ({
+    op: "send",
+    text: "fixture",
+    key: randomUUID(),
+    cwd,
+  });
+  const count = (method) => calls.filter((m) => m === method).length;
+  const finish = (threadId) =>
+    events.emit("notice", {
+      method: "turn/completed",
+      params: { threadId, turn: { id: turnId, status: "completed" } },
+    });
+  await t.test(
+    "duplicate keys and lost responses never start a second turn",
+    async () => {
+      const m = message();
+      const [r, copy] = await Promise.all([
+        post("action", m),
+        post("action", m),
+      ]);
+      assert.equal(r.statusCode, 200, r.body);
+      assert.deepEqual(copy.json(), r.json());
+      assert.deepEqual(
+        (await post("receipt", { key: m.key })).json(),
+        r.json(),
+      );
+      assert.equal(
+        (await post("receipt", { key: m.key }, "b")).statusCode,
+        409,
+      );
+      assert.equal(
+        (await post("action", { ...m, text: "different" })).statusCode,
+        409,
+      );
+      assert.equal((await post("action", m, "b")).statusCode, 409);
+      assert.equal(count("turn/start"), 1);
+      assert.equal(count("thread/start"), 1);
+      finish(r.json().threadId);
+      rejection = new Problem("unknown result");
+      const unknown = message();
+      const failed = await post("action", unknown);
+      assert.match(failed.json().failure, /unknown/);
+      assert.equal(failed.json().retry, undefined);
+      assert.deepEqual((await post("action", unknown)).json(), failed.json());
+      assert.equal(count("turn/start"), 2);
+      rejection = undefined;
+    },
+  );
+  await t.test(
+    "only a definite initial rejection can retry in the same thread and session",
+    async () => {
+      const before = count("thread/start");
+      rejection = new NativeRejection("fixture rejection");
+      const { threadId, retry } = (await post("action", message())).json();
+      assert.ok(retry);
+      rejection = undefined;
+      const resume = { ...message(), threadId, retry };
+      assert.equal(
+        (await post("action", { ...resume, key: randomUUID() }, "b"))
+          .statusCode,
+        409,
+      );
+      const result = await post("action", resume);
+      assert.deepEqual(result.json(), { threadId });
+      assert.equal(
+        (await post("action", { ...resume, key: randomUUID() })).statusCode,
+        409,
+      );
+      assert.equal(count("thread/start"), before + 1);
+      finish(threadId);
+    },
+  );
+  await t.test(
+    "unknown native policy or sandbox stops before turn/start",
+    async () => {
+      const before = count("turn/start");
+      policy = "future";
+      assert.equal((await post("action", message())).statusCode, 409);
+      policy = "on-request";
+      sandbox = "unknown";
+      assert.equal((await post("action", message())).statusCode, 409);
+      sandbox = "readOnly";
+      assert.equal(count("turn/start"), before);
+    },
+  );
+  await t.test(
+    "terminal handoff requires every loaded thread to be idle",
+    async () => {
+      const tid = [...threads.keys()][0];
+      const another = [...threads.values()][1];
+      const handoff = () =>
+        post("action", {
+          key: randomUUID(),
+          op: "handoff",
+          cwd,
+          threadId: tid,
+        });
+      const { threadId } = (await post("action", message())).json();
+      assert.equal((await handoff()).statusCode, 409);
+      finish(threadId);
+      for (const type of ["active", "future", undefined]) {
+        another.status = { type };
+        assert.equal((await handoff()).statusCode, 409);
+      }
+      another.status = { type: "idle" };
+      nextCursor = "more";
+      assert.equal((await handoff()).statusCode, 409);
+      nextCursor = null;
+      rejection = new NativeRejection("fixture rejection");
+      const failed = (await post("action", message())).json();
+      assert(failed.retry);
+      assert.equal((await handoff()).statusCode, 409);
+      rejection = undefined;
+      events.emit("lost");
+      events.emit("ready");
+      assert.equal(count("retire"), 0);
+      assert.deepEqual((await handoff()).json(), { released: true });
+      assert.equal(count("retire"), 1);
+    },
+  );
+  const request = (
+    id,
+    params,
+    method = "item/commandExecution/requestApproval",
+  ) => events.emit("request", { id, method, params });
+  const answer = (key, approve = true, extra = {}) =>
+    post("answer", { key, approve, ...extra });
+  async function pending() {
+    const stream = await watch(url);
+    const frame = await stream.read();
+    await stream.cancel();
+    assert.equal(frame.type, "sync");
+    return frame.payload.requests;
+  }
+  await t.test(
+    "two tabs can decide once; stale turns and revoked projects cannot approve",
+    async () => {
+      const { threadId } = (await post("action", message())).json();
+      const params = { threadId, turnId, itemId: "i", command: "fixture" };
+      request(1, { ...params, threadId: randomUUID() });
+      request(2, { ...params, turnId: randomUUID() });
+      request(3, params, "future");
+      assert(sent.every((m) => m.error.code === -32601));
+      assert.equal(sent.length, 3);
+      request(4, params);
+      const [{ key }] = await pending();
+      await change(cwd, "remove");
+      assert.equal((await answer(key)).statusCode, 409);
+      assert.equal(sent.length, 3);
+      await grant();
+      const pair = await Promise.all([answer(key), answer(key)]);
+      assert.deepEqual(pair.map((r) => r.statusCode).sort(), [200, 409]);
+      assert.deepEqual(sent.at(-1), { id: 4, result: { decision: "accept" } });
+      assert.equal(sent.length, 4);
+      request(5, params);
+      const [stale] = await pending();
+      finish(threadId);
+      assert.equal((await answer(stale.key)).statusCode, 409);
+      assert.deepEqual(await pending(), []);
+    },
+  );
+  await t.test(
+    "file changes use native items; questions are not permissions; reset invalidates decisions",
+    async () => {
+      const { threadId } = (await post("action", message())).json();
+      const p = { threadId, turnId, itemId: "f" };
+      const method = "item/fileChange/requestApproval";
+      request(6, p, method);
+      assert.deepEqual(sent.at(-1), { id: 6, result: { decision: "decline" } });
+      const changes = [{ path: "test.txt", kind: { type: "add" } }];
+      events.emit("notice", {
+        method: "item/started",
+        params: {
+          threadId,
+          turnId,
+          item: { id: "f", type: "fileChange", changes },
+        },
+      });
+      request(7, p, method);
+      const [file] = await pending();
+      assert.deepEqual(file.params.changes, changes);
+      assert.equal((await answer(file.key, false)).statusCode, 200);
+      assert.deepEqual(sent.at(-1), { id: 7, result: { decision: "decline" } });
+      request(
+        8,
+        {
+          ...p,
+          itemId: "q",
+          questions: [
+            { id: "q1", question: "Pick", options: [{ label: "one" }] },
+          ],
+        },
+        "item/tool/requestUserInput",
+      );
+      const [input] = await pending();
+      assert.equal(
+        (await answer(input.key, true, { answers: { q1: "other" } }))
+          .statusCode,
+        409,
+      );
+      assert.equal(
+        (await answer(input.key, true, { answers: { q1: "one" } })).statusCode,
+        200,
+      );
+      assert.deepEqual(sent.at(-1), {
+        id: 8,
+        result: { answers: { q1: { answers: ["one"] } } },
+      });
+      request(9, p, method);
+      const [expired] = await pending();
+      events.emit("lost");
+      events.emit("ready");
+      assert.deepEqual(await pending(), []);
+      assert.equal((await answer(expired.key)).statusCode, 409);
+      assert.equal(sent.at(-1).id, 8);
+    },
+  );
+  await t.test("unattended approval expires with a decline", async (t) => {
+    const { threadId } = (await post("action", message())).json();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    request(10, { threadId, turnId, itemId: "j", command: "test" });
+    t.mock.timers.tick(599999);
+    assert.equal(sent.at(-1).id, 8);
+    t.mock.timers.tick(1);
+    assert.deepEqual(sent.at(-1), { id: 10, result: { decision: "decline" } });
+    finish(threadId);
+  });
+});

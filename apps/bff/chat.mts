@@ -1,6 +1,12 @@
 import { lstat } from "node:fs/promises";
 import { checkModel } from "./models.mts";
-import { kinds, decision, reviewable, publicItem } from "./review.mts";
+import {
+  approvalName,
+  kinds,
+  decision,
+  reviewable,
+  publicItem,
+} from "./review.mts";
 import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
 import type { UserInput } from "../../packages/protocol/generated/v2/UserInput";
 import type { FastifyInstance } from "fastify";
@@ -66,7 +72,7 @@ export function chat(
   const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
-  // Leave the native writer free for a terminal after the active turn.
+  // Unsubscribe promptly. The CLI may keep the writer until stdio closes.
   const releasing = new Map<string, Promise<void>>();
   function release(threadId: string) {
     const task = call("thread/unsubscribe", { threadId })
@@ -253,6 +259,7 @@ export function chat(
     op: z.enum([
       "send",
       "interrupt",
+      "handoff",
       "steer",
       "rename",
       "archive",
@@ -330,6 +337,42 @@ export function chat(
       });
       if (data[0]?.status === "inProgress")
         throw new Problem("原生轮次尚未结束，当前只读");
+    }
+    if (a.op === "handoff") {
+      if (!t || t.archived || a.cwd !== t.cwd)
+        throw new Problem("请选择当前项目的对话");
+      const idle = () => {
+        if (
+          generation !== native.state().generation ||
+          draining ||
+          busy.size !== 1 ||
+          runs.size ||
+          requests.size ||
+          unsent.size ||
+          releasing.size
+        )
+          throw new Problem("有任务、审批或待重试消息，请处理完再交还终端");
+      };
+      idle();
+      await authorized(t.cwd);
+      const loaded = await call("thread/loaded/list", { limit: 100 }, 5000);
+      if (
+        !Array.isArray(loaded?.data) ||
+        loaded.nextCursor !== null ||
+        loaded.data.length > 100 ||
+        !loaded.data.every((v: unknown) => id.safeParse(v).success)
+      )
+        throw new Problem("无法确认所有原生线程的状态");
+      if (!loaded.data.includes(t.id)) return { released: false };
+      for (const threadId of loaded.data) {
+        const { thread } = await call("thread/read", { threadId }, 5000);
+        if (thread?.id !== threadId || thread.status?.type !== "idle")
+          throw new Problem("原生线程尚未空闲，请稍后重试");
+      }
+      await authorized(t.cwd);
+      idle();
+      await native.retire();
+      return { released: true };
     }
     if (a.op !== "send" && a.op !== "fork") {
       if (!t) throw new Problem("缺少线程");
@@ -412,10 +455,12 @@ export function chat(
 
       model ??= state.model;
       sandbox = state.sandbox.type;
-      policy =
-        typeof state.approvalPolicy === "string"
-          ? state.approvalPolicy
-          : "granular";
+      const name = approvalName(state.approvalPolicy);
+      if (!name) {
+        void release(threadId);
+        throw new Problem("未知原生审批策略，已停止发送");
+      }
+      policy = name;
     }
     if (
       generation !== native.state().generation ||
