@@ -23,7 +23,7 @@
 | `/diff` | 已验证 | /diff、变更面板；tests/git-browser.mjs | 追加显示 Git 及轮次变更入口，具体展示不同 |
 | `/exit` | 不适用 | 浏览器/窗口关闭与服务退出分离 | 不能把关闭标签页等同于终止本机服务 |
 | `/experimental` | 已验证 | /experimental、设置 → 技能与扩展；tests/experimental-browser.mjs | 原生 beta 目录、全局配置预览保存与回读；不热重载或启用内部旗标 |
-| `/export` | 部分实现 | /export、会话菜单导出 Markdown；tests/reading.mjs（导出）、tests/modes.mjs（命令入口） | 已接原生历史分页；完整 CLI 导出选项仍待对照 |
+| `/export` | 已验证 | /export、会话菜单；tests/export-browser.mjs、tests/reading.mjs | 原生 TUI 验证复制完整 Markdown、默认会话文件名和另存为；WebUI 通过浏览器下载自定义文件名，两个出口共用原生分页正文并继续排除工具、审批与草稿 |
 | `/fast` | 已验证 | /fast、输入区档位、默认设置；tests/fast-browser.mjs | 原生目录按模型开放；会话选择和 CLI 默认分开确认，快速请求为 priority |
 | `/feedback` | 未实现 | 本机诊断 | 本地诊断不是原生反馈上传，需单独核对确认与数据范围 |
 | `/fork` | 已验证 | /fork、从末尾创建分支；tests/modes.mjs | thread/fork |

@@ -4,6 +4,15 @@ export const english: Readonly<Record<string, string>> = {
   完整回复: "Whole response",
   引文: "Blockquote",
   代码块: "Code block",
+  "Markdown 文件名": "Markdown filename",
+  "请输入 Markdown 文件名，不含路径":
+    "Enter a Markdown filename without a path.",
+  "已准备的 Markdown": "Prepared Markdown",
+  "已复制 Markdown": "Markdown copied",
+  "复制 Markdown": "Copy Markdown",
+  "复制失败，可重试或手动选择已准备的 Markdown":
+    "Copy failed. Retry or select the prepared Markdown manually.",
+  重新复制: "Retry copy",
   任务中心: "Agent command center",
   任务详情: "Task details",
   按任务状态筛选: "Filter tasks by status",
@@ -531,7 +540,7 @@ export const english: Readonly<Record<string, string>> = {
   没有可导出的正文: "No text to export",
   "当前轮次尚未结束，请稍后导出":
     "Wait for this turn to finish before exporting.",
-  "下载全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。":
+  "导出全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。":
     "Download saved prompts, replies and plans. Images and recognized attachments use placeholders. Tool logs, approvals and drafts are excluded. Inline attachments and sensitive information may remain. Store securely.",
   查找对话正文: "Find in conversation",
   "搜索提问、回复和计划": "Search prompts, replies and plans",

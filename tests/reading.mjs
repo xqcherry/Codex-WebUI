@@ -322,6 +322,25 @@ try {
     md,
     /private-command|private-image|private-attachment|第一条草稿/,
   );
+  await page.getByTitle("对话操作").click();
+  await page.getByRole("menuitem", { name: "导出 Markdown" }).click();
+  await page
+    .getByRole("button", { name: "复制 Markdown", exact: true })
+    .click();
+  await page.getByRole("alert").filter({ hasText: "复制失败" }).waitFor();
+  assert.equal(
+    await page.getByLabel("已准备的 Markdown", { exact: true }).inputValue(),
+    md,
+  );
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (value) => {
+      window.exportedMarkdown = value;
+    };
+  });
+  await page.getByRole("button", { name: "重新复制", exact: true }).click();
+  await page.getByText("已复制 Markdown", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.exportedMarkdown), md);
+  await page.keyboard.press("Escape");
   await rows.last().focus();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "收藏对话" }).click();
@@ -515,9 +534,11 @@ try {
   await failedCommand.locator("summary").click();
   await failedCommand.getByText("退出错误详情", { exact: true }).waitFor();
   assert.deepEqual(
-    await failedCommand.locator(":scope > summary, :scope > pre").evaluateAll(
-      (rows) => rows.map((row) => getComputedStyle(row).fontWeight),
-    ),
+    await failedCommand
+      .locator(":scope > summary, :scope > pre")
+      .evaluateAll((rows) =>
+        rows.map((row) => getComputedStyle(row).fontWeight),
+      ),
     ["400", "400", "400"],
   );
   const group = page.locator(".activity.grouped");

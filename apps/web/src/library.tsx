@@ -2,6 +2,7 @@ import { useLocale } from "./i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
+  Copy,
   ArrowUpRight,
   Search,
   FileText,
@@ -18,7 +19,7 @@ type Page = {
   turns: Turn[];
   nextCursor?: string | null;
 };
-type Entry = { key: string; author: string; text: string };
+type Entry = { key: string; author: "我" | "计划" | "Codex"; text: string };
 function messages(turns: Turn[]) {
   const entries: Entry[] = [];
   for (const turn of turns) {
@@ -80,16 +81,40 @@ async function collect(
   return pages.reverse().flat();
 }
 
-function save(entries: Entry[]) {
+function transcript(entries: Entry[]) {
   if (!entries.length) throw Error("没有可导出的正文");
-  const md = entries
-    .map((x) => "## " + x.author + "\n\n" + x.text + "\n")
-    .join("\n");
+  const roles: Record<Entry["author"], string> = {
+    我: "User",
+    计划: "Plan",
+    Codex: "Assistant",
+  };
+  return (
+    "# Codex conversation\n\n" +
+    entries
+      .map((x) => "## " + roles[x.author] + "\n\n" + x.text + "\n")
+      .join("\n")
+  );
+}
+
+function markdownName(source: string) {
+  const trimmed = source.trim();
+  if (
+    !trimmed ||
+    trimmed === "." ||
+    trimmed === ".." ||
+    /[/\\<>:"|?*\u0000-\u001f\u007f]/.test(trimmed) ||
+    new TextEncoder().encode(trimmed).length > 200
+  )
+    throw Error("请输入 Markdown 文件名，不含路径");
+  return /\.md$/i.test(trimmed) ? trimmed : trimmed + ".md";
+}
+
+function save(md: string, filename: string) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
     new Blob([md], { type: "text/markdown;charset=utf-8" }),
   );
-  link.download = "codex-" + new Date().toISOString().slice(0, 10) + ".md";
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -115,6 +140,9 @@ export function Library({
   const [all, setAll] = useState<Turn[]>();
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState("");
+  const [filename, setFilename] = useState("codex-session-" + threadId + ".md");
+  const [prepared, setPrepared] = useState<string>();
+  const [notice, setNotice] = useState("");
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
   const entries = useMemo(
@@ -132,25 +160,40 @@ export function Library({
         : entries,
     [entries, needle],
   );
-  async function load() {
+  async function copyMarkdown(md: string, signal?: AbortSignal) {
+    try {
+      await navigator.clipboard.writeText(md);
+      if (!signal?.aborted) {
+        setPrepared(undefined);
+        setNotice("已复制 Markdown");
+      }
+    } catch {
+      if (!signal?.aborted) {
+        setPrepared(md);
+        setError("复制失败，可重试或手动选择已准备的 Markdown");
+      }
+    }
+  }
+  async function load(target: "download" | "clipboard" | "search") {
     if (abort.current) return;
     const ctrl = new AbortController();
     abort.current = ctrl;
     setError("");
+    setNotice("");
+    setPrepared(undefined);
     setProgress(0);
     try {
+      const name = target === "download" ? markdownName(filename) : undefined;
       const rows = await collect(threadId, ctrl.signal, setProgress);
       ctrl.signal.throwIfAborted();
       if (exporting) {
         if (rows.some((t) => t.status === "inProgress"))
           throw Error("当前轮次尚未结束，请稍后导出");
-        save(
-          messages(rows).map((entry) => ({
-            ...entry,
-            author: tr(entry.author),
-          })),
-        );
-        close();
+        const md = transcript(messages(rows));
+        if (name) {
+          save(md, name);
+          close();
+        } else await copyMarkdown(md, ctrl.signal);
       } else setAll(rows);
     } catch (e) {
       if (!ctrl.signal.aborted) setError((e as Error).message);
@@ -163,11 +206,22 @@ export function Library({
   return (
     <div className="library">
       {exporting ? (
-        <p>
-          {tr(
-            "下载全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。",
-          )}
-        </p>
+        <>
+          <p>
+            {tr(
+              "导出全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。",
+            )}
+          </p>
+          <label>
+            {tr("Markdown 文件名")}
+            <input
+              aria-label={tr("Markdown 文件名")}
+              value={filename}
+              disabled={progress !== undefined}
+              onChange={(event) => setFilename(event.currentTarget.value)}
+            />
+          </label>
+        </>
       ) : (
         <>
           <label>
@@ -199,6 +253,7 @@ export function Library({
         </>
       )}
       {error && <p role="alert">{tr(error)}</p>}
+      {notice && <p role="status">{tr(notice)}</p>}
       {progress !== undefined ? (
         <footer>
           <small role="status">
@@ -206,20 +261,44 @@ export function Library({
           </small>
           <button onClick={close}>{tr("取消")}</button>
         </footer>
-      ) : (
-        (exporting || more) && (
-          <button className={exporting ? "solid" : "scan"} onClick={load}>
-            {exporting ? (
-              <>
-                <Download />
-                {tr("下载 Markdown")}
-              </>
-            ) : (
-              tr("读取全部历史并搜索")
-            )}
-          </button>
-        )
-      )}
+      ) : exporting ? (
+        <>
+          <div className="session-status-actions">
+            <button className="solid" onClick={() => void load("download")}>
+              <Download />
+              {tr("下载 Markdown")}
+            </button>
+            <button onClick={() => void load("clipboard")}>
+              <Copy />
+              {tr("复制 Markdown")}
+            </button>
+          </div>
+          {prepared && (
+            <>
+              <label>
+                {tr("已准备的 Markdown")}
+                <textarea
+                  aria-label={tr("已准备的 Markdown")}
+                  readOnly
+                  value={prepared}
+                />
+              </label>
+              <button
+                onClick={() => {
+                  setError("");
+                  void copyMarkdown(prepared);
+                }}
+              >
+                {tr("重新复制")}
+              </button>
+            </>
+          )}
+        </>
+      ) : more ? (
+        <button className="scan" onClick={() => void load("search")}>
+          {tr("读取全部历史并搜索")}
+        </button>
+      ) : null}
       {!exporting &&
         matches.slice(0, limit).map((e) => {
           const i = needle ? e.text.toLowerCase().indexOf(needle) : 0;
