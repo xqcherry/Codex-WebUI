@@ -4,20 +4,24 @@
 
 ### 当前运行入口
 
-Linux x86_64，普通用户，Node 24.12+，codex-cli 0.177.4，util-linux 的 flock、系统 Python 3（/usr/bin/python3，仅标准库，用于 Linux 对端 UID 校验）。Git 工作区需要 /usr/bin/git 和 /usr/bin/bwrap 可用，且允许非特权用户命名空间；不满足时只关闭 Git 视图。项目预览依赖 Linux /proc/self/fd。请先在同一系统用户下完成正常的 CLI 登录。
+Linux x86_64，普通用户，Node 24.12+，Codex CLI，util-linux 的 flock、系统 Python 3（/usr/bin/python3，仅标准库，用于 Linux 对端 UID 校验）。Git 工作区需要 /usr/bin/git 和 /usr/bin/bwrap 可用，且允许非特权用户命名空间；不满足时只关闭 Git 视图。项目预览依赖 Linux /proc/self/fd。请先在同一系统用户下完成正常的 CLI 登录。
 
 源码构建使用 pnpm 12.9.1，执行 `pnpm install --frozen-lockfile`、`pnpm verify`、`pnpm release`。release 仅从包存储离线提取运行依赖。以下从 release 目录安装，先比对可信发布方提供的摘要，解包到私有且全新的版本目录，不覆盖旧版。
 
 ```sh
-sha256sum -c codex-webui-1.0.0-linux-x64.tar.gz.sha256
+sha256sum -c codex-webui-1.5.4-linux-x64.tar.gz.sha256
 dir=$(mktemp -d "$HOME/codex-webui.XXXXXXXX")
-tar -xzf codex-webui-1.0.0-linux-x64.tar.gz -C "$dir"
-cd "$dir/codex-webui-1.0.0-linux-x64"
+tar -xzf codex-webui-1.5.4-linux-x64.tar.gz -C "$dir"
+cd "$dir/codex-webui-1.5.4-linux-x64"
 sha256sum -c --quiet SHA256SUMS
 node apps/bff/main.mts
 # 另一终端，在同一发行目录：
 node apps/bff/open.mts
 ```
+
+服务与终端共用一个 Codex。按 `CODEX_BIN`（绝对路径）或 PATH 查找，systemd 生成器记录入口而不展开版本链接，推荐 `CODEX_BIN="$HOME/.local/bin/codex" node deploy/service.mjs print`。原服务若指向 nvm，按相同方式重新 install 并重启。Web UI 不复制或更新 CLI。官方独立安装使用 `codex update` 更新，重启服务后核对实际版本。
+
+每次启动或重连均执行 --version、app-server generate-json-schema（临时目录用后删除）、stdio 初始化、版本与 CODEX_HOME 核对、thread/loaded/list 只读探测。初始失败仅提供配对和诊断；重连失败暂停原生请求。未知来源线程继续隐藏。
 
 发行包无需安装 pnpm 或 npm 依赖。默认端口 43101；同机第二个系统用户必须选另一端口，示例见下。每人独立安装并执行自己的启动器。不要将票据复制到 URL、脚本或日志。
 
@@ -38,7 +42,7 @@ node apps/bff/open.mts
 
 - 支持 Linux 普通用户、Node.js 24、固定 pnpm 版本、已通过能力矩阵的本机 Codex CLI。Git 只作为仓库视图依赖。生产包携带前端静态资产和运行依赖，不要求运行时联网安装或下载字体。
 - 规划命令：pnpm dev（同源开发）、pnpm verify（类型、检查、单测及契约）、pnpm test:e2e（隔离浏览器测试）、pnpm build（生产构建）、pnpm start（前台生产服务）、pnpm open（配对已有实例）。
-- 发行包包括锁文件、构建摘要、支持版本表、许可证清单、用户级 systemd 模板、安装与卸载步骤、故障排查和变更记录。不包含用户配置、历史、认证、真实截图或原始协议抓包。
+- 发行包包括锁文件、构建摘要、启动能力说明、许可证清单、用户级 systemd 模板、安装与卸载步骤、故障排查和变更记录。不包含用户配置、历史、认证、真实截图或原始协议抓包。
 - 默认使用当前用户 CODEX_HOME，未设置时取 HOME/.codex。应用启动时固定 CLI 绝对路径、根目录真实路径与端口，显式配置优先于启动环境，最后取默认值。相对路径、所有权冲突或多重实例直接报错；浏览器不能覆盖。
 
 ## 2. 数据生命周期
@@ -65,13 +69,12 @@ node apps/bff/open.mts
 
 ## 4. 版本兼容与回滚
 
-应用升级与 Codex CLI 升级分开进行。保留当前和上一份已验证应用发行包，记录各自支持的 CLI 版本及偏好格式。
+应用升级与 Codex CLI 升级分开进行。保留当前和上一份已验证应用发行包，记录各自实测的 CLI 版本及偏好格式。
 
 | 条件 | 行为 |
 | --- | --- |
-| 支持版本且握手匹配 | 开放已验证功能 |
-| 已知差异且只读契约通过 | 仅显示已证实可读的本地信息，提示缺失能力 |
-| 未知版本、来源或存储不可确认 | 仅显示本机诊断，不请求历史，不写入 |
+| 版本可识别、稳定协议和实时握手均通过 | 开放已验证功能 |
+| 版本不可识别、必要能力缺失或存储不可确认 | 仅显示本机诊断，不请求历史，不写入 |
 | 更新后发生历史、权限或执行异常 | 立即停止新写入，保留脱敏证据，回滚应用并复核 CLI |
 
 升级步骤：冻结写入并排空运行任务 → 备份 Web UI 自有偏好 → 在隔离空间验证新版本与真实 CLI → 切换发行目录 → 验证身份、历史、配对、审批和事件流 → 恢复写入。CLI 更新另跑 M0、兼容测试与端到端测试；如涉及原生格式迁移，先按 Codex 支持方式安排独立备份和恢复演练。

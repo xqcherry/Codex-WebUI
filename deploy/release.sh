@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=codex-webui-1.0.0-linux-x64
+ui_version=$(node -p 'require("./package.json").version')
+[[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+version=codex-webui-$ui_version-linux-x64
+for file in "release/$version.tar.gz"{,.sha256}; do
+  if [[ -e "$file" || -L "$file" ]]; then
+    echo "已有同版本产物，请选择新版本：$file" >&2
+    exit 1
+  fi
+done
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 dest="$stage/$version"
@@ -12,7 +20,8 @@ cp -r apps/web/dist "$dest/apps/web/"
 cp packages/protocol/src/*.mts "$dest/packages/protocol/src/"
 cp -r packages/protocol/generated "$dest/packages/protocol/"
 cp deploy/{service.mjs,codex-webui.service.in} "$dest/deploy/"
-cp docs/*.md "$dest/docs/"
+# Publish only reviewed docs, not internal handoff paths or temporary unit names.
+cp docs/{01-product,02-architecture,03-security,04-delivery,05-operations,06-progress,08-candidate}.md "$dest/docs/"
 pnpm licenses list --json > "$stage/licenses.json"
 node --input-type=module - "$stage/licenses.json" "$dest" <<'JS'
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
@@ -26,12 +35,16 @@ const notices=rows.map(r=>{
 })
 writeFileSync(join(dest,'THIRD_PARTY_NOTICES.txt'),notices.join('\n\n'))
 JS
-printf 'Version: 1.0.0\nCommit: %s\nNode: %s\npnpm: %s\nCodex CLI: 0.177.4\n' "$(git rev-parse HEAD)" "$(node -v)" "$(pnpm -v)" > "$dest/BUILD.txt"
+printf 'Version: %s\nCommit: %s\nNode: %s\npnpm: %s\nCodex CLI: local (CODEX_BIN or PATH); capabilities checked at startup\n' "$ui_version" "$(git describe --always --abbrev=40 --dirty)" "$(node -v)" "$(pnpm -v)" > "$dest/BUILD.txt"
 (
  cd "$dest"
  pnpm install --prod --offline --ignore-scripts --frozen-lockfile
  rm -f node_modules/.modules.yaml node_modules/.pnpm-workspace-state*.json
  find . -type f ! -path ./SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
-tar -C "$stage" --owner=0 --group=0 -czf "release/$version.tar.gz" "$version"
-(cd release; sha256sum "$version.tar.gz" > "$version.tar.gz.sha256")
+tar -C "$stage" --owner=0 --group=0 -czf "$stage/$version.tar.gz" "$version"
+(cd "$stage"; sha256sum "$version.tar.gz" > "$version.tar.gz.sha256")
+python3 -B tests/release.py "$stage/$version.tar.gz" "$dest"
+cp --no-clobber "$stage/$version.tar.gz"{,.sha256} release/
+cmp "$stage/$version.tar.gz" "release/$version.tar.gz"
+cmp "$stage/$version.tar.gz.sha256" "release/$version.tar.gz.sha256"
