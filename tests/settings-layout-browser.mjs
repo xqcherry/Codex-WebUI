@@ -35,7 +35,12 @@ await localBrowser(
     await heading("账号与模型").waitFor();
     await body.getByRole("heading", { name: "账号", exact: true }).waitFor();
     await body.getByRole("heading", { name: "模型", exact: true }).waitFor();
-    await action("模型与推理强度").waitFor();
+    const weight = (locator) =>
+      locator.evaluate((el) => getComputedStyle(el).fontWeight);
+    assert.equal(
+      await weight(action("模型与推理强度").locator("span")),
+      await weight(body.getByText("提供商", { exact: true })),
+    );
 
     assert.equal(await body.getByText("当前项目 · CLI 配置").count(), 0);
     const rail = await navigation.boundingBox();

@@ -157,7 +157,9 @@ export function ModelControl({
           if (!open) setQuery("");
         }}
       >
-        <span>{settings ? "模型与推理强度" : name}</span>
+        <span className={settings ? "setting-label" : undefined}>
+          {settings ? "模型与推理强度" : name}
+        </span>
         <small>
           {settings ? name + " · " + labelEffort(level) : labelEffort(level)}
         </small>
