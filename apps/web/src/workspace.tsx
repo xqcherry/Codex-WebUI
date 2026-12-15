@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import {
   Monitor,
   Sun,
@@ -107,6 +113,7 @@ export function ThreadMenu({
 }
 
 export function Appearance({
+  bindings,
   theme,
   setTheme,
   compact,
@@ -115,6 +122,7 @@ export function Appearance({
   help,
 }: {
   theme: string;
+  bindings: Bindings;
   setTheme: (v: string) => void;
   compact: boolean;
   toggle: () => void;
@@ -150,28 +158,125 @@ export function Appearance({
       </button>
       <button onClick={focus}>
         <Maximize2 />
-        专注模式<kbd>Ctrl ⇧ F</kbd>
+        专注模式{bindings.focus && <kbd>{shortcutText(bindings.focus)}</kbd>}
       </button>
       <button onClick={help}>
         <Keyboard />
-        快捷键<kbd>Ctrl /</kbd>
+        快捷键{bindings.help && <kbd>{shortcutText(bindings.help)}</kbd>}
       </button>
     </section>
   );
 }
 
-export function Shortcuts() {
+const initialKeys = {
+  resume: "k",
+  find: "f",
+  new: "shift+o",
+  focus: "shift+f",
+  model: "shift+m",
+  help: "/",
+};
+type Bindings = typeof initialKeys;
+const choices = [
+  "",
+  ...Object.values(initialKeys),
+  "shift+k",
+  "shift+y",
+  "shift+u",
+  "shift+e",
+  "shift+l",
+  "shift+g",
+];
+const storageKey = "webui.shortcuts.v1";
+function bindings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+    const keys = Object.keys(initialKeys);
+    if (
+      !raw ||
+      Object.keys(raw).length !== keys.length ||
+      !keys.every((k) => choices.includes(raw[k]))
+    )
+      return initialKeys;
+    const used = Object.values(raw).filter(Boolean);
+    if (new Set(used).size !== used.length) return initialKeys;
+    return raw as Bindings;
+  } catch {
+    return initialKeys;
+  }
+}
+export function shortcutText(key: string) {
+  return key
+    ? "Ctrl " + key.toUpperCase().replace("SHIFT+", "Shift ")
+    : "未绑定";
+}
+export function useBindings() {
+  const [keys, set] = useState(bindings);
+  const [error, warn] = useState("");
+  useEffect(() => {
+    const update = (e: StorageEvent) => {
+      if (e.key === storageKey || !e.key) set(bindings());
+    };
+    window.addEventListener("storage", update);
+    return () => window.removeEventListener("storage", update);
+  }, []);
+  function save(next: Bindings) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      set(next);
+      warn("");
+    } catch {
+      warn("浏览器拒绝保存快捷键，设置未更改。");
+    }
+  }
+  return { keys, save, error };
+}
+export function Shortcuts({
+  keys,
+  save,
+  error,
+}: ReturnType<typeof useBindings>) {
+  const labels = {
+    resume: "搜索与命令",
+    find: "对话内查找",
+    new: "新对话",
+    focus: "切换专注模式",
+    model: "模型与推理强度",
+    help: "快捷键帮助",
+  };
   return (
     <section className="shortcuts">
+      <small>
+        此浏览器 ·
+        已分配的组合需先解除绑定。系统或浏览器可能会优先处理部分按键。
+      </small>
+      {error && <p role="alert">{error}</p>}
+      {(Object.keys(labels) as (keyof Bindings)[]).map((k) => (
+        <div key={k}>
+          {labels[k]}
+          <select
+            aria-label={labels[k] + "快捷键"}
+            value={keys[k]}
+            onChange={(e) => save({ ...keys, [k]: e.target.value })}
+          >
+            {choices.map((key) => (
+              <option
+                key={key}
+                value={key}
+                disabled={
+                  !!key && keys[k] !== key && Object.values(keys).includes(key)
+                }
+              >
+                {shortcutText(key)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      <button onClick={() => save(initialKeys)}>恢复默认快捷键</button>
       {[
-        ["搜索与命令", "Ctrl K"],
-        ["对话内查找", "Ctrl F"],
-        ["新对话", "Ctrl Shift O"],
-        ["切换专注模式", "Ctrl Shift F"],
-        ["模型与推理强度", "Ctrl Shift M"],
         ["显示或隐藏项目终端", "Ctrl 反引号"],
         ["终端搜索 / 复制 / 粘贴", "Ctrl Shift F / C / V"],
-        ["快捷键帮助", "Ctrl /"],
         ["发送或追加指导", "Enter"],
         ["消息换行", "Shift Enter"],
         ["较早的输入", "Ctrl ↑"],

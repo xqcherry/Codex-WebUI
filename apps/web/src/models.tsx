@@ -40,12 +40,13 @@ type Selection = {
   defaults?: Defaults;
 };
 export function ModelControl({
+  shortcut,
   models,
   model,
   effort,
   defaults,
   open,
-}: Selection & { open: () => void }) {
+}: Selection & { open: () => void; shortcut: string }) {
   const selected = model || defaults?.model;
   const match = models.find((m) =>
     selected ? m.model === selected : m.default,
@@ -59,7 +60,7 @@ export function ModelControl({
     <button
       className="model-control"
       aria-label="模型与推理强度"
-      title={name + " · " + level + " · Ctrl Shift M"}
+      title={name + " · " + level + (shortcut ? " · " + shortcut : "")}
       aria-haspopup="dialog"
       onClick={open}
     >

@@ -31,6 +31,8 @@ import {
   type Task,
   ThreadMenu,
   Shortcuts,
+  shortcutText,
+  useBindings,
   type MenuTarget,
   type Command,
 } from "./workspace";
@@ -1235,12 +1237,14 @@ function App({
   useEffect(() => {
     if (!modal) setCommandQuery("");
   }, [modal]);
+  const bindings = useBindings();
+  const searchKey = bindings.keys.resume;
   const actions: AppCommand[] = [
     {
       name: "model",
       label: "模型与推理强度",
       argument: "名称或 ID",
-      shortcut: "shift+m",
+      shortcut: bindings.keys.model,
       run: openSearch("模型与推理强度"),
     },
     { name: "status", label: "设置与连接状态", run: () => M("设置") },
@@ -1280,14 +1284,14 @@ function App({
     {
       name: "new",
       label: "新对话",
-      shortcut: "shift+o",
+      shortcut: bindings.keys.new,
       run: () => select(cwd),
     },
     {
       name: "resume",
       label: "搜索对话",
       argument: "关键词",
-      shortcut: "k",
+      shortcut: bindings.keys.resume,
       run: openSearch("搜索"),
     },
     {
@@ -1313,15 +1317,20 @@ function App({
       name: "find",
       label: "对话内查找",
       available: !!(history.turns && id),
-      shortcut: "f",
+      shortcut: bindings.keys.find,
       run: () => M("对话内查找"),
     },
     { name: "tasks", label: "任务动态", run: () => M("任务动态") },
-    { name: "help", label: "快捷键", shortcut: "/", run: () => M("快捷键") },
+    {
+      name: "help",
+      label: "快捷键",
+      shortcut: bindings.keys.help,
+      run: () => M("快捷键"),
+    },
     {
       name: "focus",
       label: focus ? "退出专注模式" : "专注模式",
-      shortcut: "shift+f",
+      shortcut: bindings.keys.focus,
       run: toggleFocus,
     },
     {
@@ -1438,10 +1447,14 @@ function App({
           </div>
           <button
             onClick={() => M("搜索")}
-            aria-keyshortcuts="Control+k Meta+k"
+            aria-keyshortcuts={
+              searchKey
+                ? "Control+" + searchKey + " Meta+" + searchKey
+                : undefined
+            }
           >
             <Search />
-            搜索对话<small>Ctrl K</small>
+            搜索对话{searchKey && <small>{shortcutText(searchKey)}</small>}
           </button>
           <div className="bar project-heading">
             <small>{archive ? "已归档" : "项目"}</small>
@@ -1988,6 +2001,11 @@ function App({
                     open={() => M("模式与权限")}
                   />
                   <ModelControl
+                    shortcut={
+                      bindings.keys.model
+                        ? shortcutText(bindings.keys.model)
+                        : ""
+                    }
                     {...{ models, model, effort, defaults }}
                     open={() => M("模型与推理强度")}
                   />
@@ -2120,7 +2138,8 @@ function App({
       <dialog
         aria-label={modal}
         ref={dialog}
-        onClose={() => {
+        onCancel={(event) => {
+          event.preventDefault();
           M("");
         }}
       >
@@ -2335,7 +2354,7 @@ function App({
             clear={() => setFinished([])}
           />
         )}
-        {modal === "快捷键" && <Shortcuts />}
+        {modal === "快捷键" && <Shortcuts {...bindings} />}
         {modal === "选择项目" && (
           <>
             {paths.map((path) => (
@@ -2479,6 +2498,7 @@ function App({
               外观与通知
             </strong>
             <Appearance
+              bindings={bindings.keys}
               theme={theme}
               setTheme={setTheme}
               compact={compact}
