@@ -66,4 +66,22 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await index.waitFor({ state: "hidden" });
   assert.equal(git("show", ":" + file), original);
   console.log("stage and unstage individual hunks and full files OK");
+  await click(file);
+  await click("下一个差异块");
+  await action("暂存第 1 块");
+  await action("准备提交");
+  await page.getByLabel("作者姓名").fill("Web Test");
+  await page.getByLabel("作者邮箱").fill("web@example.invalid");
+  await page.getByLabel("提交信息").fill("只提交第一块");
+  await action("核对提交");
+  assert.equal(git("log", "-1", "--format=%s").trim(), "local");
+  await action("确认本地提交");
+  await page.getByText(/^已提交 [0-9a-f]+$/).waitFor();
+  assert.equal(git("log", "-1", "--format=%s").trim(), "只提交第一块");
+  assert.equal(
+    git("show", "HEAD:" + file),
+    original.replace("line-0", "first"),
+  );
+  assert.match(git("diff"), /second/);
+  console.log("confirmed commit preserves unselected changes OK");
 });

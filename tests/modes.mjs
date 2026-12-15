@@ -370,6 +370,29 @@ stream_max_retries = 0
     );
     assert(!JSON.stringify(requests.at(-1).input).includes("const first = 0;"));
     console.log("native turn received selected source line only OK");
+    const git = (...args) => execFileSync("/usr/bin/git", args, { cwd, env });
+    git("init", "-qb", "main");
+    await writeFile(join(cwd, "note.md"), "isolated-staged-note");
+    git("add", "note.md");
+    await writeFile(join(cwd, "note.md"), "unselected-local-note");
+    await page.getByRole("button", { name: "Git", exact: true }).click();
+    await page.getByText("准备提交", { exact: true }).click();
+    await page.getByText("生成提交信息", { exact: true }).click();
+    await page.getByText("使用建议", { exact: true }).click();
+    assert.equal(
+      await page.getByLabel("提交信息", { exact: true }).inputValue(),
+      "mode-reply-" + requests.length,
+    );
+    assert(
+      JSON.stringify(requests.at(-1).input).includes("isolated-staged-note"),
+    );
+    assert(
+      !JSON.stringify(requests.at(-1).input).includes("unselected-local-note"),
+    );
+    assert.equal(git("show", ":note.md").toString(), "isolated-staged-note");
+    console.log(
+      "native read-only commit suggestion used only staged changes OK",
+    );
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);
     throw e;

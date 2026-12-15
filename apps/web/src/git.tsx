@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight, ChevronDown, RefreshCw } from "lucide-react";
 import { post } from "./api";
 import { PathActions, type Reference } from "./files";
+import { Commit } from "./commit";
 import { Diff } from "./messages";
 type Change = { path: string; status: string; group: string };
 function Patch({
@@ -106,6 +107,7 @@ function Patch({
   );
 }
 export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
+  const [last, record] = useState("");
   const [query, search] = useState("");
   const [rev, reload] = useState(0),
     [state, set] = useState<{
@@ -157,6 +159,16 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
                 : ""}
           </div>
         </div>
+      )}
+      {last && <p role="status">已提交 {last.slice(0, 10)}</p>}
+      {state.changes?.some((c) => c.group === "index") && (
+        <Commit
+          cwd={cwd}
+          refresh={(oid) => {
+            record(oid);
+            reload((n) => n + 1);
+          }}
+        />
       )}
       {!!state.changes?.length && (
         <input

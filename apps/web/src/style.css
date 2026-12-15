@@ -1893,3 +1893,24 @@ textarea.file-editor {
   color: var(--muted);
   margin-top: 4px;
 }
+.commit-panel {
+  padding: 8px;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.commit-panel input,
+.commit-panel textarea {
+  width: 100%;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 8px;
+}
+.commit-panel pre {
+  white-space: pre-wrap;
+  max-height: 25dvh;
+  overflow: auto;
+}
+.commit-panel small {
+  display: block;
+}
