@@ -3246,3 +3246,11 @@ article.service-row {
 .native-statusline[data-colors] li:is([data-field="project-name"], [data-field="git-branch"], [data-field="context-remaining"]) {
   color: var(--fg);
 }
+
+.syntaxThemePicker select {
+  width: 100%;
+  max-height: 11em;
+}
+.syntaxThemePicker .source {
+  margin: 0;
+}

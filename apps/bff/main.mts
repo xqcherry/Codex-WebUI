@@ -18,6 +18,7 @@ import {
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import { memoryImport, memoryImportRequest } from "./import-memory.mts";
 import { memories, memoriesRequest } from "./memories.mts";
+import { syntaxThemes, syntaxThemeRequest } from "./syntax-theme.mts";
 import { importSessions, sessionImportRequest } from "./import-sessions.mts";
 import { deleteThread, threadDeleteRequest } from "./delete-thread.mts";
 import { userSettingsImportRequest } from "./import-settings.mts";
@@ -382,6 +383,13 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/presets", async (r) =>
     presets(native, presetRequest.parse(r.body)),
   );
+  app.post("/api/v1/syntax-theme", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const owner = session(r);
+    return syntaxThemes(native, syntaxThemeRequest.parse(r.body), () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+    });
+  });
   app.post("/api/v1/window-title", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const owner = session(r);

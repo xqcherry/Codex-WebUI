@@ -49,6 +49,12 @@ def audit(archive, root):
     desktop = int(version.split('.')[0]) >= 2
     if desktop:
         check_desktop(root)
+    if (root / 'apps/bff/syntax-theme.mts').is_file():
+        palettes = root / 'packages/protocol/generated/codex-syntax-themes.json'
+        require(palettes.is_file() and len(json.loads(palettes.read_text())) == 38,
+                'missing native syntax palettes')
+        require((root / 'docs/third-party/syntax-themes.md').is_file(),
+                'missing syntax theme notices')
     files = {}
     for line in (root / 'SHA256SUMS').read_text().splitlines():
         match = re.fullmatch(r'([0-9a-f]{64})  \./(.+)', line)

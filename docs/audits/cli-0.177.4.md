@@ -58,7 +58,7 @@
 | `/statusline` | 已验证 | /statusline、设置 → 通知与桌面 → CLI 状态栏；tests/status-line-browser.mjs | 与 CLI 共用 `tui.status_line` 和 `tui.status_line_use_colors`；从真实 Git、会话和 CLI 用量显示已知值。支持字段参数、`--clear`、`--colors`、`--no-colors` 的标签内覆盖。保留未获原生数据的字段但不显示，例如 PR、企业计费和 Daybreak |
 | `/stop` | 已验证 | /stop、/ps 面板；tests/background-terminals-browser.mjs | 原生单项或批量终止，限制在当前线程；不关闭独立 PTY |
 | `/subagents` | 部分实现 | /subagents、会话菜单、任务动态；tests/subagents-browser.mjs | 可在父会话内查看层级和历史并只读追问；不把子代理提升为普通会话，不接管其他客户端原生轮次 |
-| `/theme` | 部分实现 | 应用外观；tests/appearance.mjs | 主题设置已接；不等同于 CLI 语法高亮主题选择 |
+| `/theme` | 已验证 | /theme、设置 → 外观与交互 → 语法主题；tests/syntax-theme-browser.mjs、tests/syntax-palettes.mjs | CLI 0.177.4 的 38 个内置配色，以及本机合规的 XML TextMate 主题。影响浏览器代码块和源文件预览、保留应用深浅色；实时预览可取消，原生 `tui.theme` 写回和回读。浏览器用 Shiki，ANSI 索引用浏览器色表，不假定终端像素一致 |
 | `/title` | 已验证 | /title、设置 → 通知与桌面 → 窗口标题；tests/window-title-browser.mjs | 字段顺序共享用户 `tui.terminal_title`，带参和 `--clear` 只影响当前浏览器标签，不改会话名；未观测字段保留但不显示（含 Daybreak 和企业计费） |
 | `/tui` | 不适用 | Web 页面布局由产品设置管理 | 仅切换终端滚屏/全屏渲染模式 |
 | `/vim` | 未实现 | 标准文本输入 | Vim Normal/Insert 尚未接入 |

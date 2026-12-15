@@ -1,3 +1,7 @@
+import type {
+  SyntaxPalette,
+  SyntaxSelection,
+} from "../../../packages/protocol/src/syntax-theme.mts";
 import { createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import light from "@shikijs/themes/github-light";
@@ -37,14 +41,63 @@ const aliases = new Map(
     yml: "yaml",
   }),
 );
-export async function highlight(text: string, language: string) {
+function register(
+  palette: SyntaxPalette,
+  name: string,
+  type: "light" | "dark",
+) {
+  return {
+    name,
+    type,
+    colors: {
+      "editor.foreground":
+        palette.fg ?? (type === "light" ? "#1e2634" : "#edf1f8"),
+      ...(palette.bg ? { "editor.background": palette.bg } : {}),
+    },
+    settings: palette.settings,
+  };
+}
+
+export async function highlight(
+  text: string,
+  language: string,
+  selection?: SyntaxSelection,
+) {
   const lang = aliases.get(language) ?? language;
   if (!Object.hasOwn(languages, lang)) return;
   const engine = await highlighter;
   if (!engine.getLoadedLanguages().includes(lang))
     await engine.loadLanguage(languages[lang as keyof typeof languages]());
-  return engine.codeToTokens(text, {
-    lang,
-    themes: { light: light.name!, dark: dark.name! },
-  }).tokens;
+  if (selection && selection.name !== null && selection.palette.bg) {
+    const name = "codex-" + selection.fingerprint;
+    const rgb = selection.palette.bg
+      .slice(1)
+      .match(/.{2}/g)
+      ?.map((value) => parseInt(value, 16));
+    const type =
+      rgb && rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 145
+        ? "light"
+        : "dark";
+    if (!engine.getLoadedThemes().includes(name))
+      await engine.loadTheme(register(selection.palette, name, type));
+    return engine.codeToTokens(text, { lang, theme: name }).tokens;
+  }
+  const names = selection
+    ? {
+        light: "codex-light-" + selection.fingerprint,
+        dark: "codex-dark-" + selection.fingerprint,
+      }
+    : { light: light.name!, dark: dark.name! };
+  if (selection) {
+    for (const kind of ["light", "dark"] as const)
+      if (!engine.getLoadedThemes().includes(names[kind]))
+        await engine.loadTheme(
+          register(
+            selection.name === null ? selection[kind] : selection.palette,
+            names[kind],
+            kind,
+          ),
+        );
+  }
+  return engine.codeToTokens(text, { lang, themes: names }).tokens;
 }

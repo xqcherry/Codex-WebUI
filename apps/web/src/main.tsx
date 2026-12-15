@@ -76,6 +76,8 @@ import { AddProject, displayPath, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
+import { SyntaxTheme } from "./syntax-theme-context";
+import { SyntaxThemePicker, useSyntaxTheme } from "./syntax-theme";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
 import { statusArguments } from "../../../packages/protocol/src/status-line-items.mts";
@@ -1916,6 +1918,7 @@ export default function App({
     defaults?.serviceTier ??
     (speedModel?.defaultServiceTier === "priority" ? "priority" : "default");
   const titleAvailable = connected && status.version === "0.177.4";
+  const syntaxTheme = useSyntaxTheme(titleAvailable, status.generation);
   const titleUsage = run?.usage ?? history.usage;
   const titleContextUsed =
     Number.isFinite(titleUsage?.last?.totalTokens) &&
@@ -2181,6 +2184,12 @@ export default function App({
       run: () => openSpeed(true),
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
+    {
+      name: "theme",
+      label: tr("语法主题"),
+      available: titleAvailable,
+      run: () => M("语法主题"),
+    },
     {
       name: "title",
       label: tr("窗口标题"),
@@ -2656,6 +2665,8 @@ export default function App({
         return <WindowTitleEditor key={cwd} control={windowTitle} back={back} />;
       case "CLI 状态栏":
         return <WindowTitleEditor key={cwd} control={statusLine} back={back} />;
+      case "语法主题":
+        return <SyntaxThemePicker control={syntaxTheme} back={back} />;
       case "管理本地技能":
         return <SkillManager key={cwd} cwd={cwd} back={back} />;
       case "MCP 服务配置":
@@ -2745,20 +2756,31 @@ export default function App({
         );
       case "appearance":
         return (
-          <Appearance
-            bindings={bindings.keys}
-            theme={theme}
-            setTheme={setTheme}
-            compact={compact}
-            toggle={toggleDensity}
-            focused={focus}
-            focus={() => {
-              if (narrow) S(false);
-              if (overlay) T(false);
-              setFocus((v) => !v);
-            }}
-            help={() => open("快捷键")}
-          />
+          <>
+            <Appearance
+              bindings={bindings.keys}
+              theme={theme}
+              setTheme={setTheme}
+              compact={compact}
+              toggle={toggleDensity}
+              focused={focus}
+              focus={() => {
+                if (narrow) S(false);
+                if (overlay) T(false);
+                setFocus((v) => !v);
+              }}
+              help={() => open("快捷键")}
+            />
+            {titleAvailable && (
+              <SettingsSection title={tr("语法主题")}>
+                <SettingLink
+                  label={tr("语法主题")}
+                  description={tr("预览并保存 CLI 代码配色")}
+                  action={() => open("语法主题")}
+                />
+              </SettingsSection>
+            )}
+          </>
         );
       case "desktop":
         return (
@@ -2967,7 +2989,7 @@ export default function App({
         );
     }
   }
-  return (
+  const content = (
     <div
       className={
         "layout" + (compact ? " compact" : "") + (focus ? " focused" : "")
@@ -4235,6 +4257,9 @@ export default function App({
         {modal === "CLI 状态栏" && (
           <WindowTitleEditor key={cwd} control={statusLine} />
         )}
+        {modal === "语法主题" && (
+          <SyntaxThemePicker control={syntaxTheme} />
+        )}
         {modal === "项目记忆迁移" && registered && (
           <MemoryImport key={cwd} cwd={cwd} back={backToSettings} />
         )}
@@ -4601,4 +4626,5 @@ export default function App({
       </dialog>
     </div>
   );
+  return <SyntaxTheme.Provider value={syntaxTheme.effective}>{content}</SyntaxTheme.Provider>;
 }

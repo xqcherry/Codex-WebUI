@@ -1,5 +1,6 @@
 import { useLocale } from "./i18n";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useContext, useState, useEffect, useMemo, useRef } from "react";
+import { SyntaxTheme } from "./syntax-theme-context";
 import {
   Check,
   Copy,
@@ -58,6 +59,8 @@ export function Code({
   firstLine?: number;
 }) {
   const { t: tr } = useLocale();
+  const syntax = useContext(SyntaxTheme);
+  const paletteId = syntax?.fingerprint;
   const [wrapped, wrap] = useState(false);
   const pre = useRef<HTMLPreElement>(null);
   const [numbered, number] = useState(true);
@@ -71,10 +74,11 @@ export function Code({
       text: string;
       language: string;
       rows: Awaited<ReturnType<typeof highlight>>;
+      paletteId?: string;
     }>();
   // Effects run after paint. Never render the previous chunk's tokens for new code.
   const tokens =
-    highlighted?.text === text && highlighted.language === language
+    highlighted?.text === text && highlighted.language === language && highlighted.paletteId === paletteId
       ? highlighted.rows
       : undefined;
   useEffect(() => {
@@ -98,9 +102,9 @@ export function Code({
     const timer = setTimeout(
       () =>
         import("./highlight")
-          .then((m) => m.highlight(text, language.toLowerCase()))
+          .then((m) => m.highlight(text, language.toLowerCase(), syntax))
           .then((rows) => {
-            if (active && rows) update({ text, language, rows });
+            if (active && rows) update({ text, language, rows, paletteId });
           })
           .catch(() => {}),
       120,
@@ -109,9 +113,15 @@ export function Code({
       active = false;
       clearTimeout(timer);
     };
-  }, [text, language, collapsed, canNumber]);
+  }, [text, language, collapsed, canNumber, paletteId, syntax]);
+  const background = syntax?.name === null
+    ? "light-dark(" + syntax.light.bg + "," + syntax.dark.bg + ")"
+    : syntax?.palette.bg ?? undefined;
+  const foreground = syntax?.name === null
+    ? "light-dark(" + syntax.light.fg + "," + syntax.dark.fg + ")"
+    : syntax?.palette.fg ?? undefined;
   return (
-    <div className="source">
+    <div className="source" data-syntax-theme={syntax?.name ?? (syntax ? "adaptive" : undefined)}>
       <div>
         <small>{language || tr("文本")}</small>
         {!collapsed && (
@@ -141,7 +151,7 @@ export function Code({
       </div>
       <pre
         ref={pre}
-        style={{ counterReset: "line " + (firstLine - 1) }}
+        style={{ counterReset: "line " + (firstLine - 1), backgroundColor: background, color: foreground, ...(syntax ? { filter: "none" } : {}) }}
         hidden={collapsed}
         className={
           (wrapped ? "wrapped " : "") +
@@ -164,6 +174,13 @@ export function Code({
                                 t.htmlStyle["--shiki-dark"] +
                                 ")"
                               : t.color,
+                            ...(syntax && t.fontStyle !== undefined && t.fontStyle >= 0
+                              ? {
+                                  fontStyle: t.fontStyle & 1 ? "italic" : undefined,
+                                  fontWeight: t.fontStyle & 2 ? "bold" : undefined,
+                                  textDecoration: t.fontStyle & 4 ? "underline" : undefined,
+                                }
+                              : {}),
                           }}
                         >
                           {t.content}
