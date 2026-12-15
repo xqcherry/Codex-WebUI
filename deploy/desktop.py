@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -I
 """Linux user launcher. No HTTP management endpoint or browser-held service credentials."""
 
+import fcntl
 import hashlib
+import json
 import os
 import re
 import select
@@ -170,9 +172,12 @@ class Local:
             timeout=50,
         )
 
-    def standalone(self, stop=False):
+    def runtime(self):
         key = hashlib.sha256(str(self.home.resolve()).encode()).hexdigest()[:20]
-        folder = Path(f"/tmp/codex-webui-{os.getuid()}-{key}")
+        return Path(f"/tmp/codex-webui-{os.getuid()}-{key}")
+
+    def standalone(self, stop=False):
+        folder = self.runtime()
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
             peer.settimeout(42 if stop else 3)
             try:
@@ -259,6 +264,153 @@ class Local:
                 self.autostart() == expected_state,
                 "未能确认登录自启状态，请查看本机诊断。",
             )
+
+    def switch(self, target):
+        self.prepare()
+        target = target.resolve(strict=True)
+        manifest = json.loads((target / "package.json").read_text())
+        require(
+            isinstance(manifest, dict)
+            and manifest.get("name") == "codex-webui"
+            and (target / "apps/bff/main.mts").is_file()
+            and (target / "apps/web/dist/index.html").is_file()
+            and (target / "node_modules/fastify").is_dir(),
+            "请选取已完整解压的 Codex Web UI 程序目录。",
+        )
+        folder = self.runtime()
+        folder.mkdir(mode=0o700, exist_ok=True)
+        lock = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            st = os.fstat(lock)
+            require(
+                st.st_uid == os.getuid() and not st.st_mode & 0o077,
+                "本机运行目录权限异常。",
+            )
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RuntimeError("请先从原版本停止服务，再切换程序目录。") from None
+            return self.migrate(target)
+        finally:
+            os.close(lock)
+
+    def migrate(self, target):
+        changes = {}
+        origins = set()
+
+        def content(path):
+            require(not path.is_symlink(), f"{path.name} 是链接，已保留。")
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                st = os.fstat(fd)
+                require(
+                    stat.S_ISREG(st.st_mode)
+                    and st.st_uid == os.getuid()
+                    and st.st_nlink == 1
+                    and st.st_size <= 4194304
+                    and not st.st_mode & 0o077,
+                    f"{path.name} 的类型、权限或大小异常。",
+                )
+                return stream.read()
+
+        for path in (self.desktop, self.unit):
+            if not os.path.lexists(path):
+                continue
+            old = content(path)
+            if path == self.desktop:
+                require(
+                    (target / "deploy/desktop.py").is_file(),
+                    "目标版本没有图形启动器。回退旧版服务前，请先移除菜单入口。",
+                )
+                match = re.search(
+                    rb"^Icon=(/.*)/apps/web/dist/local\.svg$", old, re.MULTILINE
+                )
+                render = self.desktop_entry
+            else:
+                require(
+                    (target / "deploy/codex-webui.service.in").read_bytes()
+                    == (ROOT / "deploy/codex-webui.service.in").read_bytes(),
+                    "目标服务模板不兼容。",
+                )
+                match = re.search(rb"^WorkingDirectory=(/.*)$", old, re.MULTILINE)
+                result = self.command(self.node, "deploy/service.mjs", "print")
+                require(result.returncode == 0, "服务配置检查失败。")
+
+                def render(root, template=result.stdout):
+                    require(
+                        not re.search(r'[\x00-\x1f"\\%$]', str(root))
+                        and str(root) == str(root).rstrip(),
+                        "服务目录含不支持的字符。",
+                    )
+                    return template.replace(
+                        f"\nWorkingDirectory={ROOT}\n".encode(),
+                        f"\nWorkingDirectory={root}\n".encode(),
+                        1,
+                    )
+
+            require(
+                match and old == render(Path(match[1].decode())),
+                "已有自定义入口或服务配置不同，已保留。",
+            )
+            origins.add(Path(match[1].decode()))
+            changes[path] = (old, render(target))
+        require(changes, "尚未注册菜单或服务，请先安装菜单入口。")
+        require(len(origins) == 1, "菜单和服务来自不同目录，请先核对。")
+        require(target not in origins, "已在使用所选目录。")
+        prefs = self.home / "webui"
+        require(not prefs.is_symlink(), "偏好目录是链接，请先核对。")
+        if prefs.exists():
+            st = prefs.lstat()
+            require(
+                stat.S_ISDIR(st.st_mode)
+                and st.st_uid == os.getuid()
+                and not st.st_mode & 0o077,
+                "偏好目录权限异常。",
+            )
+        backup = Path(tempfile.mkdtemp(prefix="webui-backup-", dir=self.home))
+        for name in (
+            "preferences.json",
+            "projects.json",
+            "environments.json",
+            "automations.json",
+        ):
+            if os.path.lexists(prefs / name):
+                self.replace_entry(backup / name, content(prefs / name))
+        applied = []
+
+        def reload():
+            return (
+                self.command("/usr/bin/systemctl", "--user", "daemon-reload").returncode
+                == 0
+            )
+
+        try:
+            for path, (before, after) in changes.items():
+                require(content(path) == before, "入口已变化，请重试。")
+                self.replace_entry(path, after)
+                applied.append(path)
+            if self.unit in changes:
+                require(reload(), "服务重载失败。")
+        except Exception as error:
+            failed = False
+            for path in reversed(applied):
+                try:
+                    before, after = changes[path]
+                    require(content(path) == after, "入口已变化。")
+                    self.replace_entry(path, before)
+                except (RuntimeError, OSError):
+                    failed = True
+            require(not failed, "入口回退未完成，请核对菜单和用户服务文件。")
+            if self.unit in applied:
+                try:
+                    if not reload():
+                        raise RuntimeError()
+                except (RuntimeError, OSError, sp.SubprocessError):
+                    raise RuntimeError(
+                        "原入口文件已恢复，但重载失败，请检查用户会话。"
+                    ) from error
+            raise
+        return f"已切换，请关闭本窗口并从目标版本启动。偏好备份：{backup}"
 
     def shortcut(self, remove=False):
         path = self.desktop
@@ -399,7 +551,9 @@ def window(local, open_browser, auto=False):
                 text="确认已保存工作并结束所有任务？",
             )
             dialog.format_secondary_text(
-                "操作可能断开本机所有窗口，停止终端及未完成的任务。用户数据将保留。"
+                destructive
+                if isinstance(destructive, str)
+                else "操作可能断开本机所有窗口，停止终端及未完成的任务。用户数据将保留。"
             )
             response = dialog.run()
             dialog.destroy()
@@ -479,10 +633,34 @@ def window(local, open_browser, auto=False):
             "unknown": "自启状态未知",
             "absent": "未配置登录自启",
         }[mode]
-        return (
-            f"Node {local.version} · Codex CLI {match[1].decode()}\n{state} · {start}"
+        version = json.loads((ROOT / "package.json").read_text()).get("version")
+        return f"Codex Web UI {version} · Node {local.version} · Codex CLI {match[1].decode()}\n{state} · {start}"
+
+    def choose_directory(_):
+        chooser = Gtk.FileChooserDialog(
+            title="选择已核验的发行目录",
+            transient_for=win,
+            action=Gtk.FileChooserAction.SELECT_FOLDER,
+        )
+        chooser.add_buttons(
+            "取消", Gtk.ResponseType.CANCEL, "选择", Gtk.ResponseType.OK
+        )
+        try:
+            if chooser.run() != Gtk.ResponseType.OK:
+                return
+            selected = chooser.get_filename()
+            if not selected:
+                return
+            target = Path(selected)
+        finally:
+            chooser.destroy()
+        execute(
+            lambda: local.switch(target),
+            destructive=f"确认已停止服务，并已核验目标版本来源。将备份偏好并切换已注册的菜单或服务至：\n{target}",
         )
 
+    switch = Gtk.Button(label="切换程序目录")
+    switch.connect("clicked", choose_directory)
     controls = [
         button("安装菜单入口", lambda: shortcut(False)),
         button("移除菜单入口", lambda: shortcut(True)),
@@ -492,6 +670,7 @@ def window(local, open_browser, auto=False):
         button("重启服务", lambda: manage("restart"), destructive=True),
         button("停止服务", lambda: manage("stop"), destructive=True),
         button("卸载用户服务", lambda: manage("uninstall"), destructive=True),
+        switch,
     ]
     for i, btn in enumerate(controls):
         grid.attach(btn, i % 3, i // 3, 1, 1)

@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(os.environ.get("TEST_APP_ROOT", Path(__file__).resolve().parents[1]))
+LEGACY = os.environ.get("OLD_DIST")
 CHROMIUM = os.environ.get("CHROMIUM")
 Local = runpy.run_path(str(ROOT / "deploy/desktop.py"))["Local"]
 
@@ -51,7 +52,10 @@ class Desktop(unittest.TestCase):
         display = self.root / "runtime"
         display.mkdir(mode=0o700)
         os.environ.update(
-            XDG_RUNTIME_DIR=str(display), GDK_BACKEND="broadway", BROADWAY_DISPLAY=":77"
+            XDG_RUNTIME_DIR=str(display),
+            GSETTINGS_BACKEND="memory",
+            GDK_BACKEND="broadway",
+            BROADWAY_DISPLAY=":77",
         )
         server = subprocess.Popen(
             ["broadwayd", "-u", str(display / "gui"), ":77"], stdout=subprocess.DEVNULL
@@ -97,6 +101,40 @@ class Desktop(unittest.TestCase):
 
         click("安装菜单入口")
         self.assertTrue(self.local.desktop.exists())
+        other = self.other_release()
+
+        def confirm_change(response):
+            deadline = time.monotonic() + 8
+
+            def select():
+                for dialog in Gtk.Window.list_toplevels():
+                    if not dialog.get_visible():
+                        continue
+                    if isinstance(dialog, Gtk.FileChooserDialog):
+                        if time.monotonic() > deadline:
+                            dialog.response(Gtk.ResponseType.CANCEL)
+                            return False
+                        if dialog.get_filename() != str(other):
+                            dialog.set_filename(str(other))
+                        else:
+                            dialog.response(Gtk.ResponseType.OK)
+                    elif isinstance(dialog, Gtk.MessageDialog):
+                        dialog.response(response)
+                        return False
+                return time.monotonic() < deadline
+
+            GLib.timeout_add(100, select)
+            click("切换程序目录")
+
+        confirm_change(Gtk.ResponseType.CANCEL)
+        self.assertEqual(
+            self.local.desktop.read_bytes(), self.local.desktop_entry(ROOT)
+        )
+        confirm_change(Gtk.ResponseType.OK)
+        self.assertEqual(
+            self.local.desktop.read_bytes(), self.local.desktop_entry(other)
+        )
+        self.local.switch(ROOT)
         click("本机诊断")
         self.assertTrue(
             any(
@@ -207,17 +245,95 @@ class Desktop(unittest.TestCase):
                 local.manage(action)
         self.assertEqual(local.unit.read_text(), "user")
 
+    def other_release(self):
+        other = self.root / "other version"
+        other.mkdir()
+        for name in ("package.json", "deploy", "apps", "node_modules"):
+            (other / name).symlink_to(ROOT / name)
+        return other
+
+    def offline(self):
+        runtime = self.root / "runtime"
+        runtime.mkdir(mode=0o700)
+        self.local.env.update(
+            SYSTEMD_OFFLINE="1",
+            XDG_RUNTIME_DIR=str(runtime),
+            XDG_CONFIG_HOME=str(self.local.config),
+        )
+
+    def test_switch(self):
+        self.offline()
+        local = self.local
+        local.shortcut()
+        local.manage("enable")
+        old = local.desktop.read_bytes(), local.unit.read_bytes()
+        prefs = local.home / "webui"
+        prefs.mkdir(mode=0o700)
+        local.replace_entry(prefs / "preferences.json", b'{"theme":"dark"}')
+        local.replace_entry(prefs / "unknown.json", b"private")
+        other = self.other_release()
+        local.switch(other)
+        self.assertEqual(local.autostart(), "enabled")
+        self.assertEqual(local.desktop.read_bytes(), local.desktop_entry(other))
+        self.assertIn(f"WorkingDirectory={other}\n", local.unit.read_text())
+        (backup,) = local.home.glob("webui-backup-*")
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
+        (item,) = backup.iterdir()
+        self.assertEqual(item.name, "preferences.json")
+        self.assertEqual(item.read_bytes(), b'{"theme":"dark"}')
+        self.assertEqual(item.stat().st_mode & 0o777, 0o600)
+        local.switch(ROOT)
+        self.assertEqual(old, (local.desktop.read_bytes(), local.unit.read_bytes()))
+        self.assertEqual(local.autostart(), "enabled")
+        self.assertEqual((prefs / item.name).read_bytes(), item.read_bytes())
+
+    def test_switch_failure(self):
+        self.offline()
+        local = self.local
+        local.shortcut()
+        local.manage("enable")
+        old = local.desktop.read_bytes(), local.unit.read_bytes()
+        del local.env["SYSTEMD_OFFLINE"]
+        other = self.other_release()
+        with self.assertRaisesRegex(RuntimeError, "原入口文件已恢复"):
+            local.switch(other)
+        self.assertEqual(old, (local.desktop.read_bytes(), local.unit.read_bytes()))
+        local.unit.write_bytes(old[1] + b"# custom")
+        with self.assertRaisesRegex(RuntimeError, "配置不同"):
+            local.switch(other)
+        self.assertEqual(local.unit.read_bytes(), old[1] + b"# custom")
+        self.assertEqual(local.desktop.read_bytes(), old[0])
+
+    def test_switch_busy(self):
+        local = self.local
+        local.shortcut()
+        old = local.desktop.read_bytes()
+        local.pair()
+        with self.assertRaisesRegex(RuntimeError, "停止服务"):
+            local.switch(self.other_release())
+        self.assertEqual(local.desktop.read_bytes(), old)
+        self.assertTrue(local.standalone())
+
+    @unittest.skipUnless(LEGACY, "set OLD_DIST to test service-only rollback")
+    def test_switch_legacy(self):
+        self.offline()
+        local = self.local
+        local.manage("enable")
+        old = Path(LEGACY).resolve()
+        baseline = local.unit.read_bytes()
+        local.switch(old)
+        result = local.command(local.node, old / "deploy/service.mjs", "print")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, local.unit.read_bytes())
+        local.switch(ROOT)
+        self.assertEqual(baseline, local.unit.read_bytes())
+        self.assertEqual(local.autostart(), "enabled")
+
     def test_autostart_files(self):
         # Use the real systemctl offline unit-file implementation. No connection
         # to the host's user bus and no real login or session change.
-        runtime = self.root / "runtime"
-        runtime.mkdir(mode=0o700)
+        self.offline()
         local = self.local
-        local.env.update(
-            SYSTEMD_OFFLINE="1",
-            XDG_RUNTIME_DIR=str(runtime),
-            XDG_CONFIG_HOME=str(local.config),
-        )
         self.assertTrue(local.config.is_relative_to(self.root))
         link = local.unit.parent / "default.target.wants" / local.unit.name
         self.assertEqual(local.autostart(), "absent")
