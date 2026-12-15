@@ -16,6 +16,7 @@ import {
   TurnControl,
   TurnSettings,
   initialOptions,
+  sandboxLabel,
   type TurnOptions,
 } from "./modes";
 import {
@@ -1061,9 +1062,14 @@ export default function App({
         op,
         ...(op === "send"
           ? options
-          : op === "compact" || op === "continueQueue"
-            ? { readOnly: options.readOnly }
-            : {}),
+          : op === "continueQueue"
+            ? { readOnly: options.readOnly, permission: options.permission }
+            : op === "compact"
+              ? {
+                  readOnly:
+                    options.readOnly || options.permission?.kind === "readOnly",
+                }
+              : {}),
         text: value,
         model:
           op === "continueQueue" || op === "review"
@@ -2358,9 +2364,10 @@ export default function App({
                             ? tr("正在压缩上下文…")
                             : tr("正在执行…")}{" "}
                       {run.mode === "plan" && "· Plan "} ·{" "}
-                      {run.sandbox === "readOnly"
-                        ? tr("只读沙箱")
-                        : tr("工作区沙箱")}{" "}
+                      {tr(sandboxLabel(run.sandbox))}
+                      {run.profile && " · " + run.profile}
+                      {run.reviewer === "auto_review" &&
+                        " · " + tr("自动判断审批")}{" "}
                       · {run.policy}
                     </small>
                   )}
@@ -3133,6 +3140,8 @@ export default function App({
           <TurnSettings
             key={key}
             options={options}
+            cwd={cwd}
+            nativeProfiles={!!status.permissionProfiles}
             planMode={!!status.planMode}
             run={run}
             busy={busy}

@@ -167,6 +167,7 @@ async function start(proxy: ProxyMode) {
       compact,
       review,
       nativeQueue: probeModes,
+      permissionProfiles: probeModes,
       threads,
       call,
       stop,
@@ -229,6 +230,7 @@ export async function connectNative(proxy = automaticProxy) {
       proxySource: child?.alive() ? child.proxySource : undefined,
       planMode: !!child?.planMode,
       nativeQueue: !!child?.nativeQueue,
+      permissionProfiles: !!child?.permissionProfiles,
       compact: !!child?.compact,
       review: !!child?.review,
       compatibility: child?.alive()

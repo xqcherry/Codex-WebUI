@@ -571,6 +571,45 @@ export const english: Readonly<Record<string, string>> = {
   审查要求: "Review instructions",
   "退出 Plan 模式": "Exit Plan mode",
   "进入 Plan 模式": "Enter Plan mode",
+  生效权限配置: "Effective permission profile",
+  生效审批者: "Effective approval reviewer",
+  "CLI 默认配置为完全访问，请显式确认完全访问":
+    "The CLI defaults to Full Access. Explicitly confirm Full Access to use it here.",
+  "CLI 未确认默认权限配置":
+    "The CLI did not confirm the default permission settings.",
+  "允许编辑工作区；访问网络或工作区外需要审批。":
+    "Edit workspace files; ask before using the network or accessing files outside the workspace.",
+  "使用 CLI 的原生自动审批者判断额外权限请求。":
+    "Let the CLI's automatic reviewer evaluate requests for additional permissions.",
+  "允许读取；编辑文件或访问网络需要审批。":
+    "Read files; ask before editing files or using the network.",
+  请求审批: "Ask for approval",
+  自动判断审批: "Approve for me",
+  完全访问: "Full Access",
+  "正在读取 CLI 权限配置…": "Loading CLI permission profiles…",
+  "选择项目后查看 CLI 权限配置。":
+    "Select a project to see CLI permission profiles.",
+  "权限仅应用到当前对话，不更改 CLI 默认配置。":
+    "Permissions apply to this conversation only and do not change CLI defaults.",
+  确认权限更改: "Confirm permission change",
+  "自定义配置可能允许访问项目外文件或网络。":
+    "The selected profile may allow access outside the workspace or to the network.",
+  "完全访问允许 Codex 无需审批即可访问项目外文件及网络。":
+    "Full Access lets Codex access files outside this workspace and the network without approval.",
+  "CLI 返回的权限配置列表不受支持":
+    "The CLI returned an unsupported permission profile list.",
+  "当前 CLI 未协商权限配置协议":
+    "This CLI has not negotiated permission profiles.",
+  当前项目不允许选择此权限配置:
+    "This permission profile is not allowed for the current project.",
+  此操作不支持选择权限配置:
+    "This operation does not accept a permission profile.",
+  "权限选择已变化，请恢复原选择或新建对话":
+    "Permissions changed. Restore the original selection or start a new conversation.",
+  "CLI 未确认所选审批者，已停止发送":
+    "The CLI did not confirm the selected reviewer. The message was not sent.",
+  "CLI 未确认所选权限或审批策略，已停止发送":
+    "The CLI did not confirm the selected permissions or approval policy. The message was not sent.",
   模式与权限: "Mode & permissions",
   搜索对话: "Search chats",
   关键词: "Keyword",

@@ -100,8 +100,11 @@ try {
     join(home, "config.toml"),
     `model_provider = "offline"
 model = "m0-offline"
-sandbox_mode = "workspace-write"
+default_permissions = ":workspace"
 approval_policy = "on-request"
+[permissions.fixture]
+extends = ":read-only"
+description = "Fixture profile"
 [model_providers.offline]
 name = "Loopback"
 base_url = "http://127.0.0.1:${model.address().port}/v1"
@@ -172,7 +175,9 @@ stream_max_retries = 0
     await box.press("Enter");
     await l(".turn-control").filter({ hasText: "Plan" }).click();
     await page.getByText("仅限只读", { exact: true }).click();
-    await page.getByText("应用到当前对话").click();
+    await page
+      .getByRole("button", { name: "应用到当前对话", exact: true })
+      .click();
     await box.fill("请规划 @说明");
     await l("#references").getByText("说明.txt").click();
     await box.pressSequentially("$inspect");
@@ -470,6 +475,113 @@ stream_max_retries = 0
     assert.equal(await reply(2).count(), 0);
     console.log(
       "concurrent CLI turns in two checkouts, busy guard and isolated histories OK",
+    );
+    const unchangedConfig = await readFile(join(home, "config.toml"), "utf8");
+    await page.keyboard.press("Control+Shift+o");
+    async function permissions() {
+      await box.fill("/permissions");
+      await box.press("Enter");
+      await page
+        .getByRole("button", { name: "完全访问", exact: true })
+        .waitFor();
+    }
+    const applyPermissions = () =>
+      page.getByRole("button", { name: "应用到当前对话", exact: true }).click();
+    async function permissionTurn(text, profile, policy, reviewer) {
+      hold = Promise.withResolvers();
+      await box.fill(text);
+      await box.press("Enter");
+      const status = l(".execution");
+      await status.filter({ hasText: profile }).waitFor();
+      assert.match(await status.innerText(), new RegExp(policy));
+      if (reviewer)
+        assert.match(await status.innerText(), new RegExp(reviewer));
+      resume();
+      await status.waitFor({ state: "hidden" });
+    }
+    await permissions();
+    const options = page.getByRole("group", { name: "沙箱权限" });
+    await options
+      .getByRole("button", { name: "完全访问", exact: true })
+      .click();
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal(
+      await options
+        .getByRole("button", { name: "沿用 CLI" })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await options.getByRole("button", { name: /fixture/ }).click();
+    await page.getByRole("button", { name: "确认权限更改" }).click();
+    await applyPermissions();
+    await permissionTurn("custom permission profile", "fixture", "on-request");
+    await permissions();
+    await options
+      .getByRole("button", { name: "完全访问", exact: true })
+      .click();
+    await page.getByRole("button", { name: "确认权限更改" }).click();
+    await applyPermissions();
+    await permissionTurn("full access profile", ":danger-full-access", "never");
+    await permissions();
+    await options
+      .getByRole("button", { name: "沿用 CLI", exact: true })
+      .click();
+    await applyPermissions();
+    await permissionTurn(
+      "restore native project default",
+      ":workspace",
+      "on-request",
+    );
+    await permissions();
+    await options
+      .getByRole("button", { name: "请求审批", exact: true })
+      .click();
+    await applyPermissions();
+    await permissionTurn("manual approval profile", ":workspace", "on-request");
+    await permissions();
+    await options
+      .getByRole("button", { name: "自动判断审批", exact: true })
+      .click();
+    await applyPermissions();
+    await permissionTurn(
+      "native automatic approval profile",
+      ":workspace",
+      "on-request",
+      "自动判断审批",
+    );
+    assert.equal(
+      await readFile(join(home, "config.toml"), "utf8"),
+      unchangedConfig,
+    );
+    const permissionContexts = [];
+    for await (const file of glob("sessions/**/*.jsonl", { cwd: home })) {
+      const log = await readFile(join(home, file), "utf8");
+      if (
+        !log.includes("native automatic approval profile") ||
+        !log.includes("custom permission profile")
+      )
+        continue;
+      permissionContexts.push(
+        ...log
+          .trim()
+          .split("\n")
+          .map(JSON.parse)
+          .filter((e) => e.type === "turn_context")
+          .map(({ payload }) => [
+            payload.sandbox_policy.type,
+            payload.approval_policy,
+          ]),
+      );
+    }
+    assert.deepEqual(permissionContexts, [
+      ["read-only", "on-request"],
+      ["danger-full-access", "never"],
+      ["workspace-write", "on-request"],
+      ["workspace-write", "on-request"],
+      ["workspace-write", "on-request"],
+    ]);
+    console.log(
+      "native custom, full, manual and auto permissions on same thread; cancellation and unchanged config OK",
     );
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);

@@ -1857,7 +1857,16 @@ textarea {
 }
 .turn-settings [role="group"] {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--gap);
+}
+.turn-settings [role="group"] > button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.turn-settings [role="group"] > p {
+  flex-basis: 100%;
 }
 .turn-settings [aria-pressed="true"] {
   color: var(--accent);

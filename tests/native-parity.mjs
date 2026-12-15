@@ -6,6 +6,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import {
+  nativePermission,
+  permissionChoice,
+} from "../apps/bff/permissions.mts";
 import { codexLauncher } from "../apps/bff/compat.mts";
 
 const launcher = await codexLauncher();
@@ -130,6 +134,27 @@ description = "Verification profile"
     );
   });
   await run(true, async (rpc) => {
+    assert.equal(permissionChoice.safeParse({ kind: "full" }).success, false);
+    assert.equal(
+      permissionChoice.safeParse({ kind: "profile", id: "fixture" }).success,
+      false,
+    );
+    await assert.rejects(
+      nativePermission(rpc, cwd, {
+        kind: "profile",
+        id: ":danger-full-access",
+        confirmed: true,
+      }),
+      /不允许选择/,
+    );
+    await assert.rejects(
+      nativePermission(rpc, cwd, {
+        kind: "profile",
+        id: "unknown",
+        confirmed: true,
+      }),
+      /不允许选择/,
+    );
     for (const [permissions, sandbox, approvalPolicy, approvalsReviewer] of [
       [":read-only", "readOnly", "on-request", "user"],
       [":workspace", "workspaceWrite", "on-request", "user"],

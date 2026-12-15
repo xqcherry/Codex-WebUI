@@ -119,6 +119,14 @@ export async function defaults(native: Native, a: Request) {
     );
     return {
       effective: summary(config),
+      profileId:
+        typeof config.default_permissions === "string"
+          ? config.default_permissions
+          : "",
+      reviewer:
+        typeof config.approvals_reviewer === "string"
+          ? config.approvals_reviewer
+          : "",
       enabled: !!layer && !layer.disabledReason,
       disabled: !!layer?.disabledReason,
       profile: !!config.default_permissions,
@@ -151,6 +159,8 @@ export async function defaults(native: Native, a: Request) {
     path: file.path,
     version,
     current,
+    profileId: state.profileId,
+    reviewer: state.reviewer,
     can,
     disabled: state.disabled,
     layer: summary(documentOf(file.original)),

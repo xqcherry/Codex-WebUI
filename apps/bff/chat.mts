@@ -1,3 +1,10 @@
+import {
+  nativePermission,
+  permissionChoice,
+  permissionProfiles,
+  type PermissionChoice,
+} from "./permissions.mts";
+import { isDeepStrictEqual } from "node:util";
 import { lstat } from "node:fs/promises";
 import { checkModel, modelDefaults, invalidateCatalog } from "./models.mts";
 import {
@@ -57,6 +64,14 @@ export function chat(
   visible: (id: string) => Promise<Summary>,
 ) {
   const { events, call, send } = native;
+  app.post("/api/v1/permission-profiles", async (r) => {
+    const { cwd } = z
+      .strictObject({ cwd: z.string().min(1).max(4096) })
+      .parse(r.body);
+    if (!native.state().permissionProfiles)
+      throw new Problem("当前 CLI 未协商权限配置协议");
+    return { profiles: await permissionProfiles(call, await authorized(cwd)) };
+  });
   const statuses = new Map<string, Map<string, string>>();
   app.post("/api/v1/model-defaults", async (r) => {
     const { cwd } = z
@@ -111,6 +126,9 @@ export function chat(
     cwd: string;
     threadId: string;
     policy: string;
+    selection?: PermissionChoice;
+    profile?: string;
+    reviewer?: string;
     sandbox: string;
     defaultModel: string;
     defaultEffort?: string;
@@ -476,6 +494,7 @@ export function chat(
     model: z.string().min(1).max(128).optional(),
     mode: z.enum(["default", "plan"]).optional(),
     readOnly: z.boolean().optional(),
+    permission: permissionChoice.optional(),
     // Validate against the installed CLI catalog before allocating a thread.
     effort: z.string().min(1).max(64).optional(),
   });
@@ -488,6 +507,14 @@ export function chat(
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
     const reviewing = a.op === "review";
+    if (
+      a.permission &&
+      ((a.op !== "send" && !continuing) ||
+        a.readOnly ||
+        bind ||
+        !native.state().permissionProfiles)
+    )
+      throw new Problem("此操作不支持选择权限配置");
     if (
       reviewing &&
       (!native.state().review ||
@@ -694,12 +721,18 @@ export function chat(
     let threadId: string,
       sandbox: string,
       policy: string,
+      profile: string | undefined,
+      reviewer: string | undefined,
       defaultModel: string,
       defaultEffort: string | undefined;
     if (pending) {
       threadId = pending.threadId;
       sandbox = pending.sandbox;
       policy = pending.policy;
+      profile = pending.profile;
+      reviewer = pending.reviewer;
+      if (JSON.stringify(a.permission) !== JSON.stringify(pending.selection))
+        throw new Problem("权限选择已变化，请恢复原选择或新建对话");
       defaultModel = pending.defaultModel;
       defaultEffort = pending.defaultEffort;
       if (a.readOnly && sandbox !== "readOnly")
@@ -727,10 +760,15 @@ export function chat(
           throw new Problem("原生线程已不可用");
       }
     } else {
+      const selected = a.permission
+        ? await nativePermission(call, cwd, a.permission)
+        : undefined;
+      if (generation !== native.state().generation || draining)
+        throw new Problem("服务正在切换，请检查线程状态");
       const state = await call(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
-          approvalsReviewer: "user",
+          ...(selected ?? { approvalsReviewer: "user" }),
           ...(a.readOnly || reviewing ? { sandbox: "read-only" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
@@ -752,11 +790,37 @@ export function chat(
         emit("refresh", threadId);
         return { threadId };
       }
-      if (state.approvalsReviewer !== "user") {
+      if (state.approvalsReviewer !== (selected?.approvalsReviewer ?? "user")) {
         void release(threadId);
-        throw new Problem("当前原生审批未交由用户处理");
+        throw new Problem("CLI 未确认所选审批者，已停止发送");
       }
-      if (!["readOnly", "workspaceWrite"].includes(state.sandbox?.type)) {
+      profile =
+        typeof state.activePermissionProfile?.id === "string"
+          ? state.activePermissionProfile.id
+          : undefined;
+      reviewer = state.approvalsReviewer;
+      if (
+        selected &&
+        ((selected.permissions && profile !== selected.permissions) ||
+          (selected.sandbox &&
+            state.sandbox?.type !==
+              (selected.sandbox === "read-only"
+                ? "readOnly"
+                : "workspaceWrite")) ||
+          (selected.approvalPolicy &&
+            !isDeepStrictEqual(state.approvalPolicy, selected.approvalPolicy)))
+      ) {
+        void release(threadId);
+        throw new Problem("CLI 未确认所选权限或审批策略，已停止发送");
+      }
+      if (
+        !["readOnly", "workspaceWrite"].includes(state.sandbox?.type) &&
+        !(
+          selected &&
+          a.permission?.kind !== "inherit" &&
+          state.sandbox?.type === "dangerFullAccess"
+        )
+      ) {
         void release(threadId);
         throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
       }
@@ -813,6 +877,8 @@ export function chat(
         : t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox,
       policy,
+      profile,
+      reviewer,
     };
     if (bind) {
       try {
@@ -894,6 +960,9 @@ export function chat(
             threadId,
             sandbox,
             policy,
+            profile,
+            reviewer,
+            selection: a.permission,
             defaultModel,
             defaultEffort,
             expires: Date.now() + 600000,

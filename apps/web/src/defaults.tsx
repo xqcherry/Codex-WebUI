@@ -14,6 +14,8 @@ type Key = keyof typeof labels;
 type Values = Record<Key, string>;
 type View = {
   current: Values;
+  profileId?: string;
+  reviewer?: string;
   layer: Values;
   path: string;
   version: string;
@@ -186,6 +188,16 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                   "默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先。",
                 )}
               </p>
+              {view.profileId && (
+                <p>
+                  {tr("生效权限配置")}：<code>{view.profileId}</code>
+                </p>
+              )}
+              {view.reviewer && (
+                <p>
+                  {tr("生效审批者")}：<code>{view.reviewer}</code>
+                </p>
+              )}
               {(Object.keys(options) as Key[]).map((key) => (
                 <div className="choice-field" key={key}>
                   <span>{tr(labels[key])}</span>
