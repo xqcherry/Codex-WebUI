@@ -5,6 +5,25 @@ import { localBrowser } from "./local-browser.mjs";
 
 await localBrowser(
   async ({ page, cwd, click }) => {
+    async function checkWelcome() {
+      const title = await page.locator(".welcome h1").boundingBox();
+      const editor = await page.locator(".welcome .editor").boundingBox();
+      const center = (box) => box.x + box.width / 2;
+      assert(Math.abs(center(title) - center(editor)) < 2);
+      assert(title.y < page.viewportSize().height / 2);
+      assert(title.y + title.height <= editor.y);
+    }
+    await page.locator(".welcome h1 span").waitFor();
+    await checkWelcome();
+    await page.reload();
+    await page.getByText("今天想做什么？", { exact: true }).waitFor();
+    await checkWelcome();
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.getByTitle("展开侧栏", { exact: true }).waitFor();
+    await checkWelcome();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByTitle("展开侧栏", { exact: true }).click();
+    await page.getByTitle("添加项目", { exact: true }).waitFor();
     await page.locator(".project-context button").first().click();
     await page
       .locator(".project-picker")

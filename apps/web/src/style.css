@@ -429,6 +429,10 @@ aside {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.welcome .chat-viewport {
+  /* 首页没有轮次导航，标题和输入区共用 main 的纵向居中布局。 */
+  display: contents;
+}
 .welcome .scroll {
   flex: 0 1 auto;
   margin-top: auto;
