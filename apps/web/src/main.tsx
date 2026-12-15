@@ -1646,7 +1646,17 @@ function App({
                   seek={seek}
                 />
                 {run?.items.map((i: any) => (
-                  <Item item={i} key={i.id} />
+                  <Item
+                    item={i}
+                    key={i.id}
+                    pending={requests.some(
+                      ({ params: p, kind }) =>
+                        kind !== "input" &&
+                        p.threadId === id &&
+                        p.turnId === run.turnId &&
+                        p.itemId === i.id,
+                    )}
+                  />
                 ))}
                 {run && (
                   <small className="execution" role="status">

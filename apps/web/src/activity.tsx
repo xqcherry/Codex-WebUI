@@ -61,7 +61,13 @@ export function Change({ change: c }: { change: any }) {
     </section>
   );
 }
-export function Activity({ item: i }: { item: any }) {
+export function Activity({
+  item: i,
+  pending = false,
+}: {
+  item: any;
+  pending?: boolean;
+}) {
   const file = i.type === "fileChange",
     agent = i.type === "collabAgentToolCall",
     sub = i.type === "subAgentActivity",
@@ -103,7 +109,10 @@ export function Activity({ item: i }: { item: any }) {
             : Wrench;
   const output = i.aggregatedOutput ?? JSON.stringify(i, null, 2);
   return (
-    <details className={"activity" + (broken ? " broken" : "")} open={broken}>
+    <details
+      className={"activity" + (broken ? " broken" : "")}
+      open={broken || pending}
+    >
       <summary>
         <Icon />
         <span>{title}</span>
@@ -113,7 +122,7 @@ export function Activity({ item: i }: { item: any }) {
               "/" +
               states.length +
               " · "}
-          {state(i.status ?? i.kind)}
+          {pending ? "待审批" : state(i.status ?? i.kind)}
           {i.durationMs != null &&
             " · " + (i.durationMs / 1000).toFixed(1) + "s"}
         </small>

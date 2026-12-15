@@ -381,6 +381,13 @@ try {
           two: { status: "errored", message: "子任务失败" },
         },
       },
+      {
+        type: "commandExecution",
+        id: "check",
+        command: "check-project",
+        status: "inProgress",
+      },
+      { type: "fileChange", id: "edit", changes: [], status: "failed" },
       { type: "plan", id: "p", text: "计划内容" },
     ],
   });
@@ -415,6 +422,31 @@ try {
     .locator(".activity.broken[open]")
     .filter({ hasText: "子任务失败" })
     .waitFor();
+  await page
+    .locator(".activity.broken[open]")
+    .filter({ hasText: "文件变更" })
+    .waitFor();
+  const tool = page.locator(".activity").filter({ hasText: "check-project" });
+  assert.equal(await tool.getAttribute("open"), null);
+  emit("request", {
+    key: "review",
+    kind: "command",
+    params: {
+      threadId: "2",
+      turnId: "stream",
+      itemId: "check",
+      cwd,
+      command: "check-project",
+    },
+  });
+  await tool.getByText("待审批", { exact: true }).waitFor();
+  assert.notEqual(await tool.getAttribute("open"), null);
+  emit("resolved", "review");
+  await tool.getByText("待审批", { exact: true }).waitFor({ state: "hidden" });
+  assert.equal(await tool.getAttribute("open"), null);
+  console.log(
+    "failed file change and pending command expanded; resolved command collapsed",
+  );
   emit("done", { threadId: "2", cwd, status: "completed" });
   await page.locator(".execution").waitFor({ state: "hidden" });
   for (const [width, height, colorScheme] of [

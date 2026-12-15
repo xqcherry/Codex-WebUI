@@ -6,7 +6,13 @@ import gfm from "remark-gfm";
 import { memo, useId, useState } from "react";
 
 import { post } from "./api";
-export const Item = memo(function Item({ item: i }: { item: any }) {
+export const Item = memo(function Item({
+  item: i,
+  pending,
+}: {
+  item: any;
+  pending?: boolean;
+}) {
   if (i.type === "userMessage")
     return (
       <div className="user">
@@ -53,7 +59,7 @@ export const Item = memo(function Item({ item: i }: { item: any }) {
         <CopyButton text={i.text} />
       </article>
     );
-  return <Activity item={i} />;
+  return <Activity item={i} pending={pending} />;
 });
 export function Request({ req, cwd, title, fail }: any) {
   const heading = useId();
