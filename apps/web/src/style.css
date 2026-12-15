@@ -475,9 +475,25 @@ h1 {
   display: block;
   color: var(--fg);
 }
-.editor select {
+.editor .model-control {
   min-width: 0;
   flex-shrink: 1;
+  gap: 6px;
+  color: var(--fg);
+}
+.model-control svg {
+  width: 14px;
+  color: var(--muted);
+}
+.models button > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.models button small {
+  display: block;
+}
+.model-picker input {
+  margin: 0 0 8px;
 }
 .editor button {
   flex-shrink: 0;
@@ -486,12 +502,8 @@ h1 {
   flex-shrink: 1;
 }
 @media (max-width: 540px) {
-  .editor footer button,
-  .editor select {
+  .editor footer button {
     padding-inline: 5px;
-  }
-  .editor select {
-    max-width: 29%;
   }
 }
 .source,
@@ -1426,7 +1438,7 @@ textarea {
   .layout .editor footer {
     flex-wrap: wrap;
   }
-  .layout .editor footer select {
+  .layout .editor footer .model-control {
     font-size: 14px;
   }
   .layout :is(.scroll, nav, .compose, pre, table, dialog) {

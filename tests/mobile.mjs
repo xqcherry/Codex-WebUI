@@ -269,11 +269,15 @@ try {
   await page.locator(".models").getByText("多模态模型", { exact: true }).tap();
   await page.locator(".levels").getByText("high", { exact: true }).tap();
   await text("应用到输入框").tap();
-  assert.equal(
-    await page.getByLabel("模型", { exact: true }).inputValue(),
-    "multi",
-  );
-  assert.equal(await page.getByLabel("推理强度").inputValue(), "high");
+  const model = page.locator(".model-control");
+  assert.equal(await model.locator("span").innerText(), "多模态模型");
+  assert.equal(await model.locator("small").innerText(), "high");
+  await model.tap();
+  await page.locator(".models").getByText("文本模型", { exact: true }).tap();
+  assert.equal(await page.locator(".levels").getByText("high").count(), 0);
+  await page.locator(".levels").getByText("low", { exact: true }).tap();
+  await text("应用到输入框").tap();
+  assert.equal(await model.locator("small").innerText(), "low");
   await title("Skills 与 MCP").tap();
   await text("已就绪").waitFor();
   await page.getByLabel("搜索技能与服务").fill("说明");

@@ -1,4 +1,9 @@
-import { ModelPicker, type Model } from "./models";
+import {
+  ModelPicker,
+  ModelControl,
+  useModelDefaults,
+  type Model,
+} from "./models";
 import { Library, Templates } from "./library";
 import {
   Appearance,
@@ -924,6 +929,11 @@ function App({
   ] as string[];
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
+  const defaults = useModelDefaults(
+    registered ? cwd : "",
+    status.generation,
+    modal === "模型与推理强度",
+  );
   function showMenu(
     trigger: HTMLElement,
     threadId: string,
@@ -1587,39 +1597,10 @@ function App({
                       registered ? M("Skills 与 MCP") : E("请先确认项目目录")
                     }
                   />
-                  <select
-                    title="模型 · Ctrl Shift M"
-                    aria-label="模型"
-                    disabled={!!run || busy}
-                    value={model}
-                    onChange={(e) => {
-                      G(e.target.value);
-                      J("");
-                    }}
-                  >
-                    <option value="">
-                      {models.length ? "默认模型" : "CLI 默认"}
-                    </option>
-                    {models.map((m) => (
-                      <option key={m.model} value={m.model}>
-                        {m.label}
-                        {!m.images ? " · 仅文本" : ""}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="推理强度"
-                    disabled={!!run || busy}
-                    value={effort}
-                    onChange={(e) => J(e.target.value)}
-                  >
-                    <option value="">推理强度</option>
-                    {models
-                      .find((m) => (model ? m.model === model : m.default))
-                      ?.efforts.map((s: string) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                  </select>
+                  <ModelControl
+                    {...{ models, model, effort, defaults }}
+                    open={() => M("模型与推理强度")}
+                  />
                   {run && (
                     <button title="停止" onClick={() => action("interrupt")}>
                       <Square />
@@ -1926,7 +1907,7 @@ function App({
         )}
         {modal === "模型与推理强度" && (
           <ModelPicker
-            {...{ models, model, effort }}
+            {...{ models, model, effort, defaults }}
             disabled={!!run || busy}
             apply={(name, level) => {
               G(name);
