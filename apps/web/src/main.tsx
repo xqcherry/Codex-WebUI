@@ -2619,9 +2619,7 @@ export default function App({
               {status.projectImport && registered && (
                 <SettingLink
                   label={tr("项目迁移")}
-                  description={tr(
-                    "从 Claude Code 或 Cursor 导入项目指令和技能",
-                  )}
+                  description={tr("从 Claude Code 或 Cursor 导入项目内容")}
                   action={() => open("项目迁移")}
                 />
               )}

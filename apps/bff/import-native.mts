@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import { codexLauncher } from "./compat.mts";
@@ -13,7 +13,7 @@ const completed = z.object({
   itemTypeResults: z
     .array(
       z.object({
-        itemType: z.enum(["AGENTS_MD", "SKILLS"]),
+        itemType: z.enum(["AGENTS_MD", "SKILLS", "COMMANDS", "SUBAGENTS"]),
         failures: z.array(z.unknown()).max(16),
         successes: z
           .array(
@@ -26,7 +26,7 @@ const completed = z.object({
           .max(16),
       }),
     )
-    .max(2),
+    .max(4),
 });
 type Source = "claude-code" | "cursor";
 const nativeFault = () => new Problem("隔离 CLI 未确认迁移结果，未写入项目");
@@ -36,7 +36,7 @@ export async function withImportNative<T>(
   run: (
     project: string,
     rpc: {
-      detect(): Promise<unknown>;
+      detect(cwd?: string): Promise<unknown>;
       convert(items: unknown[]): Promise<z.infer<typeof completed>>;
     },
   ) => Promise<T>,
@@ -135,13 +135,19 @@ export async function withImportNative<T>(
         throw nativeFault();
       child.stdin.write('{"method":"initialized","params":{}}\n');
       return await run(project, {
-        detect: () =>
-          call("externalAgentConfig/detect", {
-            cwds: [project],
+        detect: (cwd = project) => {
+          if (
+            resolve(cwd) !== cwd ||
+            (cwd !== project && !cwd.startsWith(project + sep))
+          )
+            throw nativeFault();
+          return call("externalAgentConfig/detect", {
+            cwds: [cwd],
             includeHome: false,
             maxSessions: 0,
             migrationSource: source,
-          }),
+          });
+        },
         async convert(items) {
           const r = response.safeParse(
             await call("externalAgentConfig/import", {

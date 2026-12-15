@@ -5,15 +5,19 @@ import { useLocale } from "./i18n";
 type Source = "claude-code" | "cursor";
 type Row = {
   key: string;
+  kind: "AGENTS_MD" | "SKILLS" | "COMMANDS" | "SUBAGENTS";
   sourcePath: string;
   target: string;
   conflict: boolean;
+  title?: string;
+  unavailable?: boolean;
 };
 type Preview = {
   expected: string;
   rows: Array<
     Omit<Row, "conflict"> & {
       markdown: string;
+      sandbox?: string;
       files: { path: string; executable: boolean }[];
     }
   >;
@@ -29,8 +33,15 @@ export function ProjectImport({ cwd }: { cwd: string }) {
   const [outcome, finish] = useState<Outcome[]>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
-  const label = (row: { key: string }) =>
-    row.key === "instructions" ? tr("项目指令") : row.key.slice(6);
+  const label = (row: Pick<Row, "key" | "kind" | "title" | "sourcePath">) => {
+    if (row.kind === "AGENTS_MD") return tr("项目指令");
+    if (row.kind === "SKILLS") return row.key.slice(6);
+    return (
+      (row.kind === "COMMANDS" ? tr("项目命令") : tr("子代理配置")) +
+      " · " +
+      (row.title ?? row.sourcePath.split("/").at(-1))
+    );
+  };
 
   function clear() {
     stage(undefined);
@@ -76,7 +87,7 @@ export function ProjectImport({ cwd }: { cwd: string }) {
     <section className="defaultsPanel project-import">
       <p>
         {tr(
-          "从当前项目迁移项目指令和技能。先预览 CLI 转换结果，再选择是否写入；不会覆盖已有目标。",
+          "从当前项目迁移指令、技能、命令和子代理配置。先预览 CLI 转换结果，再确认写入；已有目标保持不变。",
         )}
       </p>
       <p>
@@ -117,6 +128,7 @@ export function ProjectImport({ cwd }: { cwd: string }) {
                   type="checkbox"
                   disabled={
                     row.conflict ||
+                    row.unavailable ||
                     (!chosen.includes(row.key) && chosen.length >= 8)
                   }
                   checked={chosen.includes(row.key)}
@@ -133,9 +145,18 @@ export function ProjectImport({ cwd }: { cwd: string }) {
                 <span>
                   <strong>{label(row)}</strong>
                   <small>
-                    <code>{row.sourcePath}</code> → <code>{row.target}</code>
+                    <code>{row.sourcePath}</code>
+                    {row.target && (
+                      <>
+                        {" "}
+                        → <code>{row.target}</code>
+                      </>
+                    )}
                   </small>
                   {row.conflict && <small>{tr("已有目标，保留原件")}</small>}
+                  {row.unavailable && (
+                    <small>{tr("当前原生 CLI 不支持转换此项")}</small>
+                  )}
                 </span>
               </label>
             ))}
@@ -158,6 +179,12 @@ export function ProjectImport({ cwd }: { cwd: string }) {
               <summary>
                 {label(row)} · <code>{row.target}</code>
               </summary>
+              {row.kind === "SUBAGENTS" && (
+                <p>
+                  {tr("生成配置的沙箱")} ·{" "}
+                  {row.sandbox ? <code>{row.sandbox}</code> : tr("未显式设置")}
+                </p>
+              )}
               <pre>{row.markdown}</pre>
               {row.files.length > 1 && (
                 <ul>

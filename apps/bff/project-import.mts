@@ -1,17 +1,21 @@
 import { spawn } from "node:child_process";
 import {
+  link,
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readFile,
   readdir,
   realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
+import { constants as fs } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
+import { parse as parseToml } from "smol-toml";
 import { authorized } from "./projects.mts";
 import { Problem } from "./native.mts";
 import { withHandle } from "./files.mts";
@@ -24,7 +28,9 @@ const source = z.enum(["claude-code", "cursor"]);
 type Source = z.infer<typeof source>;
 const key = z
   .string()
-  .regex(/^(?:instructions|skill:[a-z0-9][a-z0-9-]{0,63})$/);
+  .regex(
+    /^(?:instructions|skill:[a-z0-9][a-z0-9-]{0,63}|(?:command|agent):[a-f0-9]{64})$/,
+  );
 const scope = { cwd: z.string().min(1).max(4096), source };
 const selection = { ...scope, keys: z.array(key).min(1).max(8) };
 export const projectImportRequest = z.discriminatedUnion("op", [
@@ -44,6 +50,7 @@ const settings = {
   cursor: { dir: ".cursor", instructions: [".cursorrules"] },
 } as const;
 const destination = ".agents/skills";
+const agentDestination = ".codex/agents";
 const name = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const maxFile = 1024 * 1024;
 const fdPath = (fd: FileHandle) => "/proc/self/fd/" + fd.fd;
@@ -96,12 +103,158 @@ async function readInstruction(cwd: string, rel: string) {
 
 type Candidate = {
   key: string;
+  kind: "AGENTS_MD" | "SKILLS" | "COMMANDS" | "SUBAGENTS";
   sourcePath: string;
   target: string;
   conflict: boolean;
+  unavailable?: boolean;
+  title?: string;
 };
 type Assets = { path: string; mode: number; data: Buffer }[];
 type Selected = Candidate & { input: Assets; digest: string };
+type Extra = Pick<Candidate, "key" | "sourcePath"> & {
+  kind: "COMMANDS" | "SUBAGENTS";
+};
+type Worker = Parameters<Parameters<typeof withImportNative>[1]>[1];
+
+// Restrict .codex access to this fixed subtree. The generic project file
+// browser must continue to reject .codex, including its config and credentials.
+async function withAgentDirectory<T>(
+  cwd: string,
+  create: boolean,
+  fn: (fd: FileHandle) => Promise<T>,
+) {
+  return withHandle(cwd, "", "list", async (root) => {
+    const handles: FileHandle[] = [];
+    let fd = root;
+    let resolved = cwd;
+    const device = (await root.stat()).dev;
+    try {
+      for (const component of [".codex", "agents"]) {
+        const path = join(fdPath(fd), component);
+        resolved = join(resolved, component);
+        if (create)
+          await mkdir(path, { mode: 0o700 }).catch((e) => {
+            if (e.code !== "EEXIST") throw e;
+          });
+        const next = await open(
+          path,
+          fs.O_RDONLY | fs.O_DIRECTORY | fs.O_NOFOLLOW,
+        ).catch((e) => {
+          if (absent(e) && !create) return undefined;
+          throw new Problem("子代理目标目录路径或权限异常");
+        });
+        if (!next) return undefined;
+        handles.push(next);
+        const st = await next.stat();
+        if (
+          st.dev !== device ||
+          st.uid !== process.getuid?.() ||
+          st.mode & 0o002 ||
+          (await realpath(fdPath(next))) !== resolved
+        )
+          throw new Problem("子代理目标目录路径或权限异常");
+        fd = next;
+      }
+      return await fn(fd);
+    } finally {
+      await Promise.all(handles.map((handle) => handle.close()));
+    }
+  });
+}
+
+async function destinationExists(cwd: string, row: Candidate) {
+  if (row.kind !== "SUBAGENTS") return exists(cwd, row.target);
+  return !!(await withAgentDirectory(cwd, false, (fd) =>
+    lstat(join(fdPath(fd), basename(row.target))).then(
+      () => true,
+      (e) => {
+        if (absent(e)) return false;
+        throw e;
+      },
+    ),
+  ));
+}
+
+async function extraSources(cwd: string, origin: Source) {
+  const results: Extra[] = [];
+  let count = 0;
+  async function scanFolder(path: string, kind: Extra["kind"], depth: number) {
+    if (depth > 8) throw new Problem("项目命令或子代理来源目录层级过深");
+    const items = await optional(cwd, path, "list", (fd) =>
+      readdir(fdPath(fd), { withFileTypes: true }),
+    );
+    for (const item of items?.sort((a, b) => a.name.localeCompare(b.name)) ??
+      []) {
+      if (++count > 128) throw new Problem("项目命令和子代理来源超过 128 项");
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$/.test(item.name)) continue;
+      const sourcePath = path + "/" + item.name;
+      if (item.isDirectory() && kind === "COMMANDS") {
+        await scanFolder(sourcePath, kind, depth + 1);
+      } else if (
+        item.isFile() &&
+        item.name.endsWith(".md") &&
+        item.name !== "README.md"
+      ) {
+        results.push({
+          key: (kind === "COMMANDS" ? "command:" : "agent:") + hash(sourcePath),
+          kind,
+          sourcePath,
+        });
+      }
+    }
+  }
+  await scanFolder(settings[origin].dir + "/commands", "COMMANDS", 0);
+  await scanFolder(settings[origin].dir + "/agents", "SUBAGENTS", 0);
+  return results;
+}
+
+async function describeExtra(
+  cwd: string,
+  project: string,
+  cli: Worker,
+  row: Extra,
+  text: string,
+): Promise<Candidate> {
+  // Detect each source separately to bind the exact native slug/name to its
+  // source file. Reproduce the relative path so nested command names agree.
+  const stage = await mkdtemp(join(project, "describe-"));
+  try {
+    await saveFiles(stage, [
+      { path: row.sourcePath, mode: 0o600, data: Buffer.from(text) },
+    ]);
+    const out = detected.safeParse(await cli.detect(stage));
+    if (
+      !out.success ||
+      out.data.items.some((i) => i.cwd !== stage || i.itemType !== row.kind)
+    )
+      throw new Problem("CLI 未确认当前项目的迁移清单");
+    const names = out.data.items.flatMap((item) =>
+      row.kind === "COMMANDS"
+        ? (item.details?.commands ?? [])
+        : (item.details?.subagents ?? []),
+    );
+    if (!names.length)
+      return { ...row, target: "", conflict: false, unavailable: true };
+    if (
+      names.length !== 1 ||
+      (row.kind === "COMMANDS" && !name.test(names[0].name)) ||
+      !names[0].name ||
+      names[0].name.length > 256
+    )
+      throw new Problem("CLI 未确认当前项目的迁移清单");
+    const title = names[0].name;
+    const target =
+      row.kind === "COMMANDS"
+        ? destination + "/" + title
+        : agentDestination + "/" + basename(row.sourcePath, ".md") + ".toml";
+    const candidate = { ...row, title, target, conflict: false };
+    candidate.conflict = await destinationExists(cwd, candidate);
+    return candidate;
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
 
 async function candidates(cwd: string, origin: Source): Promise<Candidate[]> {
   const cfg = settings[origin];
@@ -110,6 +263,7 @@ async function candidates(cwd: string, origin: Source): Promise<Candidate[]> {
     if (!(await readInstruction(cwd, path))?.trim()) continue;
     rows.push({
       key: "instructions",
+      kind: "AGENTS_MD",
       sourcePath: path,
       target: "AGENTS.md",
       conflict:
@@ -134,6 +288,7 @@ async function candidates(cwd: string, origin: Source): Promise<Candidate[]> {
     const target = destination + "/" + row.name;
     rows.push({
       key: "skill:" + row.name,
+      kind: "SKILLS",
       sourcePath: path,
       target,
       conflict: await exists(cwd, target),
@@ -152,6 +307,8 @@ const detected = z.object({
         details: z
           .object({
             skills: z.array(z.object({ name: z.string() })).default([]),
+            commands: z.array(z.object({ name: z.string() })).default([]),
+            subagents: z.array(z.object({ name: z.string() })).default([]),
           })
           .nullable()
           .optional(),
@@ -161,7 +318,8 @@ const detected = z.object({
 });
 async function scan(cwd: string, origin: Source) {
   const list = await candidates(cwd, origin);
-  if (!list.length) return { rows: [] };
+  const extras = await extraSources(cwd, origin);
+  if (!list.length && !extras.length) return { rows: [] };
   return withImportNative(origin, async (project, cli) => {
     // Detection counts folders and instruction presence. Full source bytes are
     // sent only for the selected conversion in prepare().
@@ -193,6 +351,11 @@ async function scan(cwd: string, origin: Source) {
       )
     )
       throw new Problem("CLI 未确认当前项目的迁移清单");
+    for (const row of extras) {
+      const text = await readInstruction(cwd, row.sourcePath);
+      if (text === undefined) throw changed();
+      list.push(await describeExtra(cwd, project, cli, row, text));
+    }
     return { rows: list };
   });
 }
@@ -204,7 +367,12 @@ async function saveFiles(root: string, assets: Assets) {
     await writeFile(target, asset.data, { mode: asset.mode, flag: "wx" });
   }
 }
-type Prepared = { row: Selected; output: Assets; markdown: string };
+type Prepared = {
+  row: Selected;
+  output: Assets;
+  markdown: string;
+  sandbox?: string;
+};
 function decode(data: Buffer) {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(data);
@@ -215,37 +383,51 @@ function decode(data: Buffer) {
 async function prepare(cwd: string, origin: Source, keys: string[]) {
   if (new Set(keys).size !== keys.length) throw new Problem("迁移项重复");
   const available = await candidates(cwd, origin);
-  const selected: Selected[] = [];
-  let total = 0;
-  for (const key of keys.sort()) {
-    const row = available.find((r) => r.key === key);
-    if (!row || row.conflict) throw changed();
-    if (key === "instructions") {
-      const text = await readInstruction(cwd, row.sourcePath);
-      if (!text?.trim()) throw changed();
-      const data = Buffer.from(text);
-      selected.push({
-        ...row,
-        input: [{ path: row.sourcePath, data, mode: 0o600 }],
-        digest: hash(text),
-      });
-    } else {
-      const bundle = await skillBundle(cwd, row.sourcePath);
-      total += bundle.files.reduce((n, f) => n + f.data.length, 0);
-      if (total > 32 * 1024 * 1024)
-        throw new Problem("单次迁移技能合计上限为 32 MiB");
-      selected.push({
-        ...row,
-        input: bundle.files.map((f) => ({
-          ...f,
-          path: row.sourcePath + "/" + f.path,
-        })),
-        digest: bundle.digest,
-      });
-    }
-  }
-
+  const extras = keys.some(
+    (k) => k.startsWith("command:") || k.startsWith("agent:"),
+  )
+    ? await extraSources(cwd, origin)
+    : [];
   const ready = await withImportNative(origin, async (project, cli) => {
+    const selected: Selected[] = [];
+    let total = 0;
+    for (const key of keys.sort()) {
+      const extra = extras.find((row) => row.key === key);
+      let row = available.find((r) => r.key === key);
+      let text: string | undefined;
+      if (extra) {
+        text = await readInstruction(cwd, extra.sourcePath);
+        if (text === undefined) throw changed();
+        row = await describeExtra(cwd, project, cli, extra, text);
+      }
+      if (!row || row.conflict || row.unavailable) throw changed();
+      if (row.kind === "SKILLS") {
+        const bundle = await skillBundle(cwd, row.sourcePath);
+        total += bundle.files.reduce((n, f) => n + f.data.length, 0);
+        if (total > 32 * 1024 * 1024)
+          throw new Problem("单次迁移技能合计上限为 32 MiB");
+        selected.push({
+          ...row,
+          input: bundle.files.map((f) => ({
+            ...f,
+            path: row.sourcePath + "/" + f.path,
+          })),
+          digest: bundle.digest,
+        });
+      } else {
+        text ??= await readInstruction(cwd, row.sourcePath);
+        if (!text?.trim()) throw changed();
+        selected.push({
+          ...row,
+          input: [
+            { path: row.sourcePath, data: Buffer.from(text), mode: 0o600 },
+          ],
+          digest: hash(text),
+        });
+      }
+    }
+    if (new Set(selected.map((row) => row.target)).size !== selected.length)
+      throw new Problem("所选迁移项包含同一目标，请只保留其中一项");
     await saveFiles(
       project,
       selected.flatMap((r) => r.input),
@@ -255,13 +437,14 @@ async function prepare(cwd: string, origin: Source, keys: string[]) {
       !found.success ||
       found.data.items.some((i) => i.cwd !== project) ||
       found.data.items.some(
-        (i) => !["AGENTS_MD", "SKILLS"].includes(i.itemType),
+        (i) =>
+          !["AGENTS_MD", "SKILLS", "COMMANDS", "SUBAGENTS"].includes(
+            i.itemType,
+          ),
       )
     )
       throw new Problem("CLI 未确认当前项目的迁移清单");
-    const kinds = new Set<string>(
-      selected.map((r) => (r.key === "instructions" ? "AGENTS_MD" : "SKILLS")),
-    );
+    const kinds = new Set<string>(selected.map((r) => r.kind));
     if (
       found.data.items.length !== kinds.size ||
       found.data.items.some((i) => !kinds.has(i.itemType))
@@ -276,9 +459,10 @@ async function prepare(cwd: string, origin: Source, keys: string[]) {
       throw new Problem("CLI 未生成有效的迁移文件");
     const results: Prepared[] = [];
     for (const row of selected) {
-      const kind = row.key === "instructions" ? "AGENTS_MD" : "SKILLS";
+      const kind = row.kind;
       const target = join(project, row.target);
-      const reported = kind === "AGENTS_MD" ? target : row.key.slice(6);
+      const reported =
+        kind === "AGENTS_MD" ? target : (row.title ?? row.key.slice(6));
       if (
         !report.itemTypeResults.some(
           (r) =>
@@ -295,6 +479,47 @@ async function prepare(cwd: string, origin: Source, keys: string[]) {
           row,
           output: [{ path: "AGENTS.md", mode: 0o600, data }],
           markdown: decode(data),
+        });
+      } else if (kind === "COMMANDS" || kind === "SUBAGENTS") {
+        const file = kind === "COMMANDS" ? join(target, "SKILL.md") : target;
+        const st = await lstat(file);
+        if (
+          !st.isFile() ||
+          st.nlink !== 1 ||
+          st.size > maxFile ||
+          (await realpath(file)) !== file
+        )
+          throw new Problem("CLI 未生成有效的迁移文件");
+        const data = await readFile(file);
+        const markdown = decode(data);
+        let sandbox: string | undefined;
+        if (kind === "SUBAGENTS") {
+          try {
+            const config = z
+              .object({
+                name: z.string(),
+                description: z.string(),
+                developer_instructions: z.string(),
+                sandbox_mode: z
+                  .enum(["read-only", "workspace-write"])
+                  .optional(),
+                model_reasoning_effort: z
+                  .enum(["none", "minimal", "low", "medium", "high", "xhigh"])
+                  .optional(),
+              })
+              .strict()
+              .parse(parseToml(markdown));
+            if (config.name !== reported) throw new Error();
+            sandbox = config.sandbox_mode;
+          } catch {
+            throw new Problem("CLI 未生成有效的迁移文件");
+          }
+        }
+        results.push({
+          row,
+          output: [{ path: basename(file), mode: 0o600, data }],
+          markdown,
+          sandbox,
         });
       } else {
         const output: Assets = [];
@@ -385,6 +610,28 @@ async function publishSkill(cwd: string, result: Prepared) {
   });
 }
 
+async function publishAgent(cwd: string, result: Prepared) {
+  await withAgentDirectory(cwd, true, async (fd) => {
+    const base = fdPath(fd);
+    const asset = result.output[0];
+    const tmp = await mkdtemp(join(base, ".webui-import-"));
+    const source = join(tmp, asset.path);
+    const target = join(base, basename(result.row.target));
+    try {
+      await writeFile(source, asset.data, { mode: asset.mode, flag: "wx" });
+      await authorized(cwd);
+      if ((await realpath(base)) !== join(cwd, agentDestination))
+        throw changed();
+      await link(source, target).catch((e) => {
+        if (e.code === "EEXIST") throw changed();
+        throw e;
+      });
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+}
+
 export async function projectImport(
   a: z.infer<typeof projectImportRequest>,
   beforePublish?: () => void,
@@ -395,8 +642,11 @@ export async function projectImport(
   if (a.op === "preview")
     return {
       expected: plan.expected,
-      rows: plan.ready.map(({ row, markdown, output }) => ({
+      rows: plan.ready.map(({ row, markdown, output, sandbox }) => ({
         key: row.key,
+        kind: row.kind,
+        title: row.title,
+        sandbox,
         sourcePath: row.sourcePath,
         target: row.target,
         markdown,
@@ -409,7 +659,7 @@ export async function projectImport(
   if (a.expected !== plan.expected) throw changed();
   return exclusiveConfig(async () => {
     for (const { row } of plan.ready)
-      if (await exists(cwd, row.target)) throw changed();
+      if (await destinationExists(cwd, row)) throw changed();
     beforePublish?.();
     const rows = [];
     for (const result of plan.ready) {
@@ -419,7 +669,9 @@ export async function projectImport(
           await (
             await configFile(cwd, "AGENTS.md")
           ).createGuide(result.markdown);
-        } else await publishSkill(cwd, result);
+        } else if (result.row.kind === "SUBAGENTS")
+          await publishAgent(cwd, result);
+        else await publishSkill(cwd, result);
         rows.push({
           key: result.row.key,
           target: result.row.target,

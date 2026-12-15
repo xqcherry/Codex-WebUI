@@ -1,10 +1,24 @@
 export const english: Readonly<Record<string, string>> = {
+  项目命令: "Project command",
+  子代理配置: "Subagent configuration",
+  "当前原生 CLI 不支持转换此项":
+    "The installed CLI does not support converting this item.",
+  生成配置的沙箱: "Sandbox in the generated configuration",
+  未显式设置: "Not set explicitly",
+  项目命令或子代理来源目录层级过深:
+    "A command or agent source directory is nested too deeply.",
+  "项目命令和子代理来源超过 128 项":
+    "There are more than 128 command and agent source entries.",
+  子代理目标目录路径或权限异常:
+    "The destination agent directory has an unsupported path or permissions.",
+  "所选迁移项包含同一目标，请只保留其中一项":
+    "Select only one migration item per destination.",
   项目迁移: "Project migration",
   项目指令: "Project instructions",
-  "从 Claude Code 或 Cursor 导入项目指令和技能":
-    "Import project instructions and skills from Claude Code or Cursor.",
-  "从当前项目迁移项目指令和技能。先预览 CLI 转换结果，再选择是否写入；不会覆盖已有目标。":
-    "Import instructions and skills into the current project. Review the CLI conversion before writing. Existing targets are preserved.",
+  "从 Claude Code 或 Cursor 导入项目内容":
+    "Import project assets from Claude Code or Cursor.",
+  "从当前项目迁移指令、技能、命令和子代理配置。先预览 CLI 转换结果，再确认写入；已有目标保持不变。":
+    "Import project instructions, skills, commands, or agent definitions. Review the CLI conversion before writing. Existing targets are preserved.",
   迁移来源: "Migration source",
   扫描迁移项: "Scan for items",
   "当前项目没有可识别的迁移来源。":
