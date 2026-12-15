@@ -84,4 +84,45 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   );
   assert.match(git("diff"), /second/);
   console.log("confirmed commit preserves unselected changes OK");
+  const bare = join(cwd, "..", "remote.git");
+  git("init", "--bare", "-q", "-b", "main", bare);
+  await action("推送");
+  await l(".git-actions code").getByText(bare, { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("远端分支").inputValue(), "main");
+  await action("远端");
+  await page.getByRole("option", { name: "origin" }).click();
+  assert.equal(git("--git-dir=" + bare, "for-each-ref").trim(), "");
+  await action("确认推送");
+  await page.getByText(/推送完成 · origin\/main/).waitFor();
+  assert.equal(
+    git("--git-dir=" + bare, "rev-parse", "main"),
+    git("rev-parse", "HEAD"),
+  );
+  const peer = join(cwd, "..", "peer");
+  git("clone", "-q", bare, peer);
+  await writeFile(join(peer, "peer.txt"), "incoming");
+  git("-C", peer, "add", "peer.txt");
+  git("-C", peer, "commit", "-qm", "peer");
+  git("-C", peer, "push", "-q");
+  const before = git("rev-parse", "HEAD"),
+    after = git("-C", peer, "rev-parse", "HEAD");
+  await action("推送");
+  await action("确认推送");
+  await l(".git-actions [role=alert]")
+    .filter({ hasText: "远端更新" })
+    .waitFor();
+  assert.equal(git("--git-dir=" + bare, "rev-parse", "main"), after);
+  await action("获取");
+  await action("确认获取");
+  await page.getByText(/获取完成 · origin\/main/).waitFor();
+  assert.equal(git("rev-parse", "origin/main"), after);
+  assert.equal(git("rev-parse", "HEAD"), before);
+  await action("拉取");
+  await action("确认拉取");
+  await page.getByText(/拉取完成 · origin\/main/).waitFor();
+  assert.equal(git("rev-parse", "HEAD"), after);
+  assert.match(git("diff"), /second/);
+  console.log(
+    "push, non-fast-forward refusal, fetch and pull with unrelated edits OK",
+  );
 });
