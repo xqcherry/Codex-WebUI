@@ -41,7 +41,7 @@ import {
   type Extras,
 } from "./attachments";
 import { Git } from "./git";
-import { Files } from "./files";
+import { Files, useFileTabs } from "./files";
 import { useDrawer, usePanels } from "./panels";
 import {
   lazy,
@@ -777,6 +777,7 @@ function App({
   }, [theme]);
   const registration = projects.find((p) => p.cwd === cwd);
   const registered = !!registration?.available;
+  const workspace = useFileTabs(cwd);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (menu || e.isComposing) return;
@@ -2057,6 +2058,7 @@ function App({
                   />
                 ) : (
                   <Files
+                    workspace={workspace}
                     key={cwd}
                     cwd={cwd}
                     insert={current?.archived || busy ? undefined : reference}

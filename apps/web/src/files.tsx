@@ -8,6 +8,7 @@ import {
   RefreshCw,
   AtSign,
   ArrowLeft,
+  X,
 } from "lucide-react";
 import { post } from "./api";
 
@@ -167,8 +168,130 @@ function Preview({
     </section>
   );
 }
-export function Files({ cwd, insert }: { cwd: string; insert?: Reference }) {
-  const [path, select] = useState("");
+type DocumentTab = { path: string };
+type Workspace = { active: string; tabs: DocumentTab[] };
+export function useFileTabs(cwd: string) {
+  const [projects, set] = useState<Record<string, Workspace>>({});
+  const empty: Workspace = { active: "", tabs: [] };
+  const workspace = projects[cwd] ?? empty;
+  function update(fn: (old: Workspace) => Workspace) {
+    set((all) => ({ ...all, [cwd]: fn(all[cwd] ?? empty) }));
+  }
+  function select(path: string) {
+    update((w) => ({
+      active: path,
+      tabs:
+        path && !w.tabs.some((t) => t.path === path)
+          ? [...w.tabs, { path }]
+          : w.tabs,
+    }));
+  }
+  function close(path: string) {
+    update((w) => {
+      const tabs = w.tabs.filter((t) => t.path !== path);
+      return {
+        tabs,
+        active: w.active === path ? (tabs.at(-1)?.path ?? "") : w.active,
+      };
+    });
+  }
+  return { ...workspace, select, close };
+}
+function SearchFiles({
+  cwd,
+  choose,
+}: {
+  cwd: string;
+  choose: (path: string) => void;
+}) {
+  const [query, type] = useState("");
+  const [result, set] = useState<{
+    matches: string[];
+    partial: boolean;
+    error?: string;
+  }>();
+  useEffect(() => {
+    set(undefined);
+    if (!query.trim()) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(
+      () =>
+        post("files/search", { cwd, query }, signal)
+          .then((r) => {
+            if (!signal.aborted) set(r);
+          })
+          .catch((e) => {
+            if (!signal.aborted)
+              set({ matches: [], partial: false, error: e.message });
+          }),
+      200,
+    );
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [cwd, query]);
+  function open(path: string) {
+    type("");
+    choose(path);
+  }
+  return (
+    <div className="file-search">
+      <input
+        aria-label="搜索项目文件"
+        type="search"
+        placeholder="搜索文件名或路径"
+        maxLength={256}
+        value={query}
+        onChange={(e) => {
+          set(undefined);
+          type(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter" && result?.matches.length) {
+            e.preventDefault();
+            open(result.matches[0]);
+          }
+          if (e.key === "Escape" && query) {
+            e.stopPropagation();
+            type("");
+          }
+        }}
+      />
+      {!!query.trim() && (
+        <div>
+          {!result ? (
+            <small>正在搜索…</small>
+          ) : result.matches.length ? (
+            result.matches.map((p) => (
+              <button key={p} title={p} onClick={() => open(p)}>
+                <File />
+                {p}
+              </button>
+            ))
+          ) : (
+            <small>{result.error || "未找到匹配文件"}</small>
+          )}
+          {result?.partial && (
+            <small>部分结果 · 限 100 项，默认跳过依赖与构建目录</small>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+export function Files({
+  cwd,
+  insert,
+  workspace,
+}: {
+  cwd: string;
+  insert?: Reference;
+  workspace: ReturnType<typeof useFileTabs>;
+}) {
+  const { active: path, tabs, select, close } = workspace;
   const [selected, remember] = useState("");
   const [revision, refresh] = useState(0);
   const tree = useRef<HTMLDivElement>(null);
@@ -190,9 +313,28 @@ export function Files({ cwd, insert }: { cwd: string; insert?: Reference }) {
   }
   return (
     <>
+      <SearchFiles cwd={cwd} choose={choose} />
+      {!!tabs.length && (
+        <div className="file-tabs">
+          {tabs.map((t) => (
+            <div key={t.path}>
+              <button
+                title={t.path}
+                aria-pressed={t.path === path}
+                onClick={() => select(t.path)}
+              >
+                {t.path.split("/").at(-1)}
+              </button>
+              <button title={"关闭 " + t.path} onClick={() => close(t.path)}>
+                <X />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <div ref={tree} hidden={!!path} className="file-tree">
         <div className="bar">
-          <small>项目文件 · 只读</small>
+          <small>项目文件</small>
           <button title="刷新文件树" onClick={() => refresh((n) => n + 1)}>
             <RefreshCw />
           </button>

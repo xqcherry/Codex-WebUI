@@ -1798,3 +1798,46 @@ dialog [role="status"],
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.file-tabs,
+.file-tabs > div {
+  display: flex;
+  align-items: center;
+}
+.file-tabs {
+  overflow: auto;
+  gap: 4px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.file-tabs > div {
+  flex: none;
+  background: var(--side);
+  border-radius: 8px;
+}
+.file-tabs button {
+  padding: 5px;
+  max-width: 180px;
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.file-tabs [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.file-search {
+  padding: 6px;
+}
+.file-search input,
+.file-search button {
+  width: 100%;
+}
+.file-search button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.file-search > div {
+  max-height: 30vh;
+  overflow: auto;
+}
