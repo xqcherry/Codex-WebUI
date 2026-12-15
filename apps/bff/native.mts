@@ -40,6 +40,7 @@ async function start(proxy: ProxyMode) {
     backgroundTerminals,
     subagents,
     planApproval,
+    mcpInventory,
   } = await probe(exe, env);
   // Only this protocol revision has been verified for collaborationMode and thread/queue.
   // Stable request, event and approval allowlists remain unchanged.
@@ -197,6 +198,7 @@ async function start(proxy: ProxyMode) {
       backgroundTerminals: probeModes && backgroundTerminals,
       subagents: probeModes && subagents,
       planApproval: probeModes && planApproval,
+      mcpInventory,
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue: probeModes,
       permissionProfiles: probeModes,
@@ -271,6 +273,7 @@ export async function connectNative(proxy = automaticProxy) {
       backgroundTerminals: !!child?.backgroundTerminals,
       subagents: !!child?.subagents,
       planApproval: !!child?.planApproval,
+      mcpInventory: !!child?.mcpInventory,
       fastMode: !!child?.fastMode,
       compatibility: child?.alive()
         ? "稳定协议、stdio 握手和只读探测通过" +

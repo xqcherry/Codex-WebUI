@@ -646,7 +646,7 @@ stream_max_retries = 0
     }
     for (const [name, label] of [
       ["config", "设置"],
-      ["mcp", "MCP 服务配置"],
+      ["mcp", "MCP 服务清单"],
       ["hooks", "Hooks 与扩展"],
       ["plugins", "Hooks 与扩展"],
       ["export", "导出 Markdown"],

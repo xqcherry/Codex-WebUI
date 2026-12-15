@@ -1,4 +1,5 @@
 import { AgentTasks } from "./agent-tasks";
+import { McpInventory } from "./mcp-inventory";
 import { PlanApproval } from "./plan-approval";
 import { SessionStatusPanel } from "./session-status";
 import { SubagentPanel } from "./subagents";
@@ -226,6 +227,7 @@ export default function App({
     [expandedPaths, setExpandedPaths] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
   const openProxy = useCallback(() => M("网络与代理"), []);
+  const [mcpVerbose, setMcpVerbose] = useState(false);
   const left = leftOpen && !focus;
   function toggleDensity() {
     localStorage.density = compact ? "normal" : "compact";
@@ -1894,7 +1896,22 @@ export default function App({
       run: () => M("当前目录"),
     },
     { name: "config", label: tr("设置"), run: () => M("设置") },
-    { name: "mcp", label: tr("MCP 服务配置"), run: () => M("MCP 服务配置") },
+    {
+      name: "mcp",
+      label: tr(status.mcpInventory ? "MCP 服务清单" : "MCP 服务配置"),
+      argument: status.mcpInventory ? "verbose" : undefined,
+      run: (arg = "") => {
+        if (!status.mcpInventory) {
+          M("MCP 服务配置");
+        } else if (arg && arg !== "verbose") {
+          E("使用 /mcp 或 /mcp verbose");
+        } else {
+          E("");
+          setMcpVerbose(arg === "verbose");
+          M("MCP 服务清单");
+        }
+      },
+    },
     {
       name: "subagents",
       label: tr("子代理"),
@@ -3487,6 +3504,16 @@ export default function App({
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
+        {modal === "MCP 服务清单" && (
+          <McpInventory
+            key={id}
+            threadId={
+              registered && !current?.archived ? id || undefined : undefined
+            }
+            verbose={mcpVerbose}
+            config={() => M("MCP 服务配置")}
+          />
+        )}
         {modal === "Skills 与 MCP" && (
           <button onClick={() => M("MCP 服务配置")}>
             {tr("MCP 服务配置")}

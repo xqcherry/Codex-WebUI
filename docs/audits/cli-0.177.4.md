@@ -34,7 +34,7 @@
 | `/init` | 部分实现 | 设置编辑 AGENTS.md；tests/instructions-browser.mjs | 手工编辑真实文件，不等同于一键生成 |
 | `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
 | `/logout` | 部分实现 | 设置支持认证流程；tests/login-browser.mjs | WebUI 锁定不等于 account/logout；暂无同名命令 |
-| `/mcp` | 部分实现 | /mcp、配置、OAuth、探测与工具列表；tests/mcp-browser.mjs | 打开配置与工具列表；CLI 的参数快捷入口（如 verbose）仍待补齐 |
+| `/mcp` | 已验证 | /mcp、/mcp verbose、配置入口；tests/mcp-browser.mjs | 原生服务摘要与完整工具/资源/模板目录；当前授权会话和 CLI 全局显式区分。不调用工具或读取资源内容，不展示原始资源 URI 或配置端点 |
 | `/memories` | 未实现 | 无记忆设置界面 | memory/status 和 thread/memoryMode/set 等处于 gated 协议 |
 | `/mention` | 已验证 | @ 路径补全、文件选区；tests/modes.mjs | 等效入口不是 /mention |
 | `/model` | 已验证 | /model 与工具栏；tests/model-picker-browser.mjs、tests/modes.mjs | model/list、模型和推理强度 |

@@ -3,6 +3,7 @@ import {
   lookupPlan,
   preparePlan,
 } from "./approved-plan.mts";
+import { inventory, inventoryRequest } from "./mcp-inventory.mts";
 import {
   configStatus,
   observedTurn,
@@ -98,6 +99,27 @@ export function chat(
   visible: (id: string) => Promise<Summary>,
 ) {
   const { events, call, send } = native;
+  const discovering = new WeakSet<object>();
+  app.post("/api/v1/mcp-inventory", async (r) => {
+    const query = inventoryRequest.parse(r.body);
+    const state = native.state();
+    if (!state.online || !state.mcpInventory)
+      throw new Problem("当前 CLI 未开放 MCP 服务清单");
+    const owner = session(r);
+    if (discovering.has(owner)) throw new Problem("正在读取 MCP 服务清单");
+    discovering.add(owner);
+    try {
+      const thread = query.threadId ? await visible(query.threadId) : undefined;
+      if (thread) await authorized(thread.cwd);
+      const result = await inventory(native, query);
+      if (state.generation !== native.state().generation)
+        throw new Problem("本机服务正在恢复");
+      if (thread) await authorized(thread.cwd);
+      return result;
+    } finally {
+      discovering.delete(owner);
+    }
+  });
   app.post("/api/v1/permission-profiles", async (r) => {
     const { cwd } = z
       .strictObject({ cwd: z.string().min(1).max(4096) })

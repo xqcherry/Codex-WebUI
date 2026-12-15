@@ -123,7 +123,8 @@ export async function checkSchema(dir: string) {
   let goals = false,
     experimentalFeatures = false;
   let compact = false,
-    review = false;
+    review = false,
+    mcpInventory = false;
   for (const [name, methods] of Object.entries(required)) {
     const doc = await schema(name);
     const names = new Set<string>();
@@ -146,6 +147,8 @@ export async function checkSchema(dir: string) {
         names.has("configRequirements/read");
     if (name === "ClientRequest") review = names.has("review/start");
     if (name === "ClientRequest") compact = names.has("thread/compact/start");
+    if (name === "ClientRequest")
+      mcpInventory = names.has("mcpServerStatus/list");
     for (const m of methods)
       if (!names.has(m)) throw new SetupProblem("缺少协议方法 " + m);
   }
@@ -179,7 +182,22 @@ export async function checkSchema(dir: string) {
   const serviceTiers = (
     await Promise.all(tierFields.map((name) => schema("v2/" + name)))
   ).every((doc) => !!doc.properties?.serviceTier);
-  return { compact, review, goals, serviceTiers, experimentalFeatures };
+  if (mcpInventory) {
+    const params = (
+      await schema("v2/ListMcpServerStatusParams").catch(() => null)
+    )?.properties;
+    mcpInventory = ["detail", "threadId", "cursor", "limit"].every(
+      (field) => !!params?.[field],
+    );
+  }
+  return {
+    compact,
+    review,
+    goals,
+    serviceTiers,
+    experimentalFeatures,
+    mcpInventory,
+  };
 }
 
 export async function probe(exe: string, env: NodeJS.ProcessEnv) {

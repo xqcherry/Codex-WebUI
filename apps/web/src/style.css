@@ -3136,3 +3136,10 @@ article.service-row {
   .agent-task-grid { grid-template-columns: minmax(0, 1fr); }
   .agent-task-list { max-height: 32dvh; }
 }
+
+.mcp-inventory-service {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.mcp-inventory-service ul { margin-top: 4px; padding-inline-start: 24px; }
