@@ -1,4 +1,38 @@
 export const english: Readonly<Record<string, string>> = {
+  预设: "Presets",
+  预设槽位: "Preset slot",
+  预设名称: "Preset label",
+  原预设: "Current preset",
+  新预设: "New preset",
+  空槽位: "Empty slot",
+  "正在读取预设…": "Loading presets…",
+  "点击运行或按槽位数字，使用当前会话的发送与命令规则。":
+    "Click Run or press a slot number. Presets follow the send and command rules of this session.",
+  运行预设: "Run preset",
+  运行槽位: "Run slot",
+  编辑槽位: "Edit slot",
+  删除槽位: "Delete slot",
+  提示语或斜杠命令: "Prompt or slash command",
+  预览变更: "Preview changes",
+  确认预设变更: "Confirm preset change",
+  "从 CLI 用户配置中删除此槽位？": "Delete this slot from the CLI user config?",
+  预设已保存并核对: "Preset saved and verified",
+  "CLI 写入已返回，请重新读取以核对预设":
+    "The CLI write returned. Reload to verify the preset.",
+  "预设配置已变化，请重新读取":
+    "Preset configuration changed. Reload it before editing.",
+  "预设确认内容已变化，请重新预览":
+    "Preset confirmation changed. Preview the edit again.",
+  "当前 CLI 未公开兼容的用户预设配置":
+    "This CLI does not expose compatible user presets.",
+  "本机服务切换，请重新读取":
+    "The local service changed. Reload and try again.",
+  此预设槽位由其他配置层提供:
+    "This slot comes from another configuration layer.",
+  预设内容没有变化: "The preset is unchanged.",
+  "当前 WebUI 不支持此预设命令或参数":
+    "This preset command or argument is not available in WebUI.",
+  归档对话为只读: "Archived conversations are read-only.",
   复制到剪贴板: "Copy to clipboard",
   没有可复制的回复: "No agent response to copy",
   完整回复: "Whole response",

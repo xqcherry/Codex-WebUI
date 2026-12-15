@@ -8,8 +8,34 @@ export type AppCommand = {
   inlineSubmission?: boolean;
   shortcut?: string;
   available?: boolean;
-  run: (argument?: string) => void;
+  run: (argument?: string, source?: "preset") => void;
 };
+
+function parseCommand(text: string, commands: AppCommand[]) {
+  const inline = /^\/([\p{L}\d_-]+)[ \t]+([\s\S]*)$/u.exec(text);
+  const acceptsInline =
+    inline &&
+    commands.some(
+      (command) =>
+        command.inlineSubmission && command.name === inline[1].toLowerCase(),
+    );
+  return acceptsInline
+    ? inline
+    : /^\/([\p{L}\d_-]*)(?:[ \t]+([^\r\n]*))?$/u.exec(text);
+}
+
+export function exactCommand(text: string, commands: AppCommand[]) {
+  const match = parseCommand(text, commands);
+  if (!match) return;
+  const argument = match[2]?.trim() || "";
+  const command = commands.find(
+    (candidate) =>
+      candidate.name === match[1].toLowerCase() &&
+      candidate.available !== false &&
+      (!argument || candidate.argument),
+  );
+  return command && { command, argument };
+}
 
 export function matchCommands(commands: AppCommand[], text: string) {
   const query = text.trim().toLowerCase();
@@ -41,16 +67,7 @@ export function useSlash(
   const [cursor, setCursor] = useState({ draft, index: 0 });
   // Most commands remain single-line. Only a command that explicitly submits
   // its argument as a prompt may preserve line breaks from pasted text.
-  const inline = /^\/([\p{L}\d_-]+)[ \t]+([\s\S]*)$/u.exec(text);
-  const acceptsInline =
-    inline &&
-    commands.some(
-      (command) =>
-        command.inlineSubmission && command.name === inline[1].toLowerCase(),
-    );
-  const parsed = acceptsInline
-    ? inline
-    : /^\/([\p{L}\d_-]*)(?:[ \t]+([^\r\n]*))?$/u.exec(text);
+  const parsed = parseCommand(text, commands);
   const query = parsed?.[1].toLowerCase() ?? "";
   const argument = parsed?.[2]?.trim() || "";
   const matches = parsed

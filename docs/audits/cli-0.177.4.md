@@ -43,7 +43,7 @@
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
 | `/plan` | 已验证 | /plan、模式面板、计划确认；tests/modes.mjs、tests/plan-command-browser.mjs、tests/plan-approval-browser.mjs | 支持切换、内联提交和附件；确认后由原生协议在同项目新会话实施，不复制原会话历史 |
 | `/plugins` | 部分实现 | /plugins、Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
-| `/presets` | 部分实现 | 提示词模板和输入历史 | 尚未核对原生命令预设的创建、参数与互通 |
+| `/presets` | 部分实现 | /presets、侧栏；tests/presets-browser.mjs | 原生 `tui.presets.0–9` 用户槽位增删改、数字调用和互通已验；提示词与已支持的 WebUI 斜杠命令分别进入既有链路，保留草稿。当前设置生成及尚无 WebUI 对应入口的 CLI 命令参数待接 |
 | `/ps` | 部分实现 | /ps、会话菜单；tests/background-terminals-browser.mjs | 原生清单已接；只显示当前回合已收到的输出，清单协议本身不返回历史输出 |
 | `/pwd` | 已验证 | /pwd、/cwd、会话项目路径；tests/modes.mjs | 从已选线程或项目读取，不发模型请求 |
 | `/raw` | 不适用 | Web 已分块显示消息，独立 PTY 另行渲染 | 仅 TUI 原始滚屏，不对应原生聊天数据切换 |

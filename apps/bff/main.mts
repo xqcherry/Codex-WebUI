@@ -6,6 +6,7 @@ import { instructions, instructionRequest } from "./instructions.mts";
 import { mcp, mcpRequest } from "./mcp.mts";
 import { manageSkills, skillRequest } from "./skill-manager.mts";
 import { defaults, defaultsRequest } from "./defaults.mts";
+import { presets, presetRequest } from "./presets.mts";
 import { login } from "./login.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
@@ -343,6 +344,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   );
   app.post("/api/v1/experimental-features", async (r) =>
     experimentalFeatures(native, featureRequest.parse(r.body)),
+  );
+  app.post("/api/v1/presets", async (r) =>
+    presets(native, presetRequest.parse(r.body)),
   );
   app.post("/api/v1/defaults", async (r) => {
     const a = defaultsRequest.parse(r.body);

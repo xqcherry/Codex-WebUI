@@ -146,7 +146,8 @@ import {
 import { Item, Request, Diff } from "./messages";
 import { CopyButton } from "./code";
 import { useReferences, pathReference } from "./references";
-import { useSlash, type AppCommand } from "./slash";
+import { exactCommand, useSlash, type AppCommand } from "./slash";
+import { Presets } from "./presets";
 type Thread = {
   id: string;
   cwd: string;
@@ -344,7 +345,12 @@ export default function App({
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
   const options = modes[key] ?? initialOptions;
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
-  type SentDraft = { value: string; source?: string; extras: Extras };
+  type SentDraft = {
+    value: string;
+    source?: string;
+    extras: Extras;
+    preserveDraft?: boolean;
+  };
   type Submission =
     | { kind: "retry"; threadId: string; retry: string }
     | {
@@ -1022,24 +1028,28 @@ export default function App({
           delete next[key];
           return next;
         });
-      B((old) =>
-        old[key] === (sent.source ?? sent.value) ? { ...old, [key]: "" } : old,
-      );
-      // An explicit receipt check may come after more files were added.
-      setMap((old) => {
-        const current = old[key];
-        if (!current) return old;
-        return {
-          ...old,
-          [key]: {
-            files: current.files?.filter(
-              (file) => !sent.extras.files?.includes(file),
-            ),
-            skill:
-              current.skill === sent.extras.skill ? undefined : current.skill,
-          },
-        };
-      });
+      if (!sent.preserveDraft) {
+        B((old) =>
+          old[key] === (sent.source ?? sent.value)
+            ? { ...old, [key]: "" }
+            : old,
+        );
+        // An explicit receipt check may come after more files were added.
+        setMap((old) => {
+          const current = old[key];
+          if (!current) return old;
+          return {
+            ...old,
+            [key]: {
+              files: current.files?.filter(
+                (file) => !sent.extras.files?.includes(file),
+              ),
+              skill:
+                current.skill === sent.extras.skill ? undefined : current.skill,
+            },
+          };
+        });
+      }
       return true;
     }
     if (at === view.current) E(out.failure || "首轮未发送");
@@ -1070,25 +1080,30 @@ export default function App({
     value?: string,
     queuedSubmissionId?: string,
     reviewTarget?: ReviewSelection,
-    inline?: { source: string; options: TurnOptions },
+    inline?: {
+      source?: string;
+      options?: TurnOptions;
+      preserveDraft?: boolean;
+    },
   ) {
     const sending = op === "send" || op === "steer" || op === "enqueue";
     if (busy || writing.current || (sending && unknown)) return;
     const sent: SentDraft = {
       value: value ?? "",
-      extras,
+      extras: inline?.preserveDraft ? {} : extras,
       source: inline?.source,
+      preserveDraft: inline?.preserveDraft,
     };
     writing.current = true;
     const at = view.current;
     U(true);
     E("");
     try {
-      const files = sending ? await encodeFiles(extras.files) : undefined;
+      const files = sending ? await encodeFiles(sent.extras.files) : undefined;
       if (at !== view.current) return;
       const out = await writeAction({
         files,
-        skill: sending ? extras.skill?.id : undefined,
+        skill: sending ? sent.extras.skill?.id : undefined,
         threadId: op === "review" ? undefined : id || retry?.threadId,
         retry: op === "review" ? undefined : retry?.retry,
         turnId: run?.turnId,
@@ -1765,6 +1780,7 @@ export default function App({
       run: () => openSpeed(true),
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
+    { name: "presets", label: tr("预设"), run: () => M("预设") },
     { name: "copy", label: tr("复制到剪贴板"), run: openCopyResponse },
     { name: "agents", label: tr("任务中心"), run: () => M("任务中心") },
     {
@@ -1803,7 +1819,7 @@ export default function App({
       label:
         options.mode === "plan" ? tr("退出 Plan 模式") : tr("进入 Plan 模式"),
       available: !!status.planMode && !run && !busy && !current?.archived,
-      run: (argument = "") => {
+      run: (argument = "", source) => {
         if (argument && (roundBlocked || writing.current)) {
           E(roundBlocked || "正在提交，请稍候");
           return;
@@ -1818,6 +1834,7 @@ export default function App({
           void action("send", argument, undefined, undefined, {
             options: next,
             source: text,
+            preserveDraft: source === "preset",
           });
         }
       },
@@ -2026,6 +2043,23 @@ export default function App({
     },
     { name: "project", label: tr("添加项目"), run: add },
   ];
+  function invokePreset(input: string) {
+    if (input.startsWith("/")) {
+      const found = exactCommand(input, actions);
+      if (!found) return "当前 WebUI 不支持此预设命令或参数";
+      M("");
+      found.command.run(found.argument, "preset");
+      return;
+    }
+    if (current?.archived) return "归档对话为只读";
+    if (writing.current || roundBlocked)
+      return roundBlocked || "正在提交，请稍候";
+    if (!run && options.mode === "plan" && !status.planMode)
+      return "本机 Plan 不可用，请切换默认模式";
+    void action(run ? "steer" : "send", input, undefined, undefined, {
+      preserveDraft: true,
+    });
+  }
   const invokeShortcut = useEffectEvent((event: KeyboardEvent) => {
     const key = (event.shiftKey ? "shift+" : "") + event.key.toLowerCase();
     const match = actions.find(
@@ -2416,6 +2450,10 @@ export default function App({
           <button onClick={() => M("任务中心")}>
             <TaskIcon />
             {tr("任务中心")}
+          </button>
+          <button onClick={() => M("预设")}>
+            <BookOpenText />
+            {tr("预设")}
           </button>
           <button
             title={tr("自动化与收件箱")}
@@ -3513,6 +3551,7 @@ export default function App({
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
         {modal === "复制到剪贴板" && <CopyResponse text={copySource} />}
+        {modal === "预设" && <Presets run={invokePreset} />}
         {modal === "MCP 服务清单" && (
           <McpInventory
             key={id}

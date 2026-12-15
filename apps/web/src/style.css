@@ -3159,3 +3159,20 @@ article.service-row {
   white-space: nowrap;
 }
 .copy-response [role="status"] { min-height: 1.5em; }
+
+.preset-panel form { display: grid; gap: 8px; }
+.preset-slots { display: grid; gap: 4px; padding: 0; }
+.preset-slots li {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+.preset-slots li b { width: 1.3em; flex-shrink: 0; }
+.preset-slots li span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preset-slots li button { flex-shrink: 0; }
