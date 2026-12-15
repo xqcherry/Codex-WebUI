@@ -707,9 +707,22 @@ function App({
         ?.focus();
     } else dialog.current?.close();
   }, [modal]);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
     localStorage.theme = theme;
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const syncChrome = () => {
+      const background = getComputedStyle(root).backgroundColor;
+      document
+        .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+        .forEach((meta) => {
+          meta.content = background;
+        });
+    };
+    syncChrome();
+    system.addEventListener("change", syncChrome);
+    return () => system.removeEventListener("change", syncChrome);
   }, [theme]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
