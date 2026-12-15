@@ -2,4 +2,5 @@ packages:
   - apps/*
   - packages/*
 allowBuilds:
+  node-pty: true
   esbuild: true

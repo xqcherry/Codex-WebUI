@@ -51,6 +51,8 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { browse, fileRequest } = await import("./files.mts");
   const { projects, resolveProject, change } = await import("./projects.mts");
   const { chat } = await import("./chat.mts");
+  const { terminals } = await import("./terminal.mts");
+  const shells = terminals(app, session);
   const { call } = native;
   let indexes = new WeakMap<object, ReturnType<typeof native.threads>>();
   const id = z.string().uuid(),
@@ -137,6 +139,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       proposals.delete(s);
     }
     const result = await change(p.cwd, p.op, confirmed);
+    if (p.op === "remove") shells.remove(p.cwd);
     tasks.projectsChanged();
     return result;
   });
