@@ -106,6 +106,7 @@ async function check(page, label) {
   await box.waitFor();
   await capture("empty");
   await sidebar();
+  await page.locator(".folder button[aria-expanded=false]").first().click();
   await page.locator("nav .thread").first().click();
   await page.locator("article h3").waitFor();
   assert.equal(await page.locator("article img,article video").count(), 0);

@@ -38,6 +38,9 @@ try {
   await page.getByText("Local", { exact: true }).waitFor();
   console.log("session recovered");
   await page.waitForTimeout(1500);
+  const folders = page.locator(".folder button[aria-expanded=false]");
+  if (process.env.EXPECTED_THREAD || (await folders.count()))
+    await folders.first().click();
   if (process.env.EXPECTED_THREAD)
     await page.locator("nav .thread").first().waitFor();
   if (await page.locator("nav .thread").count()) {

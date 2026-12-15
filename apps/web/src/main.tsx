@@ -208,7 +208,7 @@ function App({
     [account, K] = useState<any>({}),
     [pendingPath, setPath] = useState(""),
     [refresh, Z] = useState(0),
-    [fold, Y] = useState<string[]>([]),
+    [expandedPaths, setExpandedPaths] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
   const left = leftOpen && !focus,
     right = rightOpen && !focus;
@@ -362,6 +362,8 @@ function App({
     reload = () => Z((x) => x + 1);
   function select(path = "", threadId = "") {
     closeMenu();
+    if (path && !threadId)
+      setExpandedPaths((old) => (old.includes(path) ? old : [...old, path]));
     if (!id && !cwd && path && !threadId)
       B((old) => {
         const target = "draft:" + path;
@@ -1117,9 +1119,9 @@ function App({
                 <div className="folder">
                   <button
                     title={path}
-                    aria-expanded={!fold.includes(path)}
+                    aria-expanded={expandedPaths.includes(path)}
                     onClick={() =>
-                      Y((old) =>
+                      setExpandedPaths((old) =>
                         old.includes(path)
                           ? old.filter((v) => v !== path)
                           : [...old, path],
@@ -1145,7 +1147,7 @@ function App({
                     <SquarePen />
                   </button>
                 </div>
-                {!fold.includes(path) && groups.get(path)?.map(row)}
+                {expandedPaths.includes(path) && groups.get(path)?.map(row)}
               </section>
             ))}
             {cursor && <button onClick={() => more(cursor)}>加载更多</button>}

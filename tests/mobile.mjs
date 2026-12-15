@@ -206,6 +206,7 @@ try {
   await page.locator("form input").fill("pair");
   await page.locator("form button").tap();
   await title("展开侧栏").tap();
+  await page.locator(".folder button[aria-expanded=false]").first().tap();
   await page.locator(".thread").first().tap();
   await page.locator(".source").waitFor();
   await page.locator(".usage summary").tap();

@@ -60,6 +60,7 @@ try {
   await delay(800);
   await page.locator("form input").fill("fixture");
   await page.keyboard.press("Enter");
+  await page.locator(".folder button[aria-expanded=false]").first().click();
   await page.locator("nav .thread").first().click();
   await page.locator("article h3").waitFor();
   const input = page.getByLabel("消息", { exact: true });

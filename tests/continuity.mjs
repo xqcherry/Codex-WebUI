@@ -158,8 +158,17 @@ try {
     };
   });
   await page.goto(origin);
+  assert.equal(
+    await page.locator("form input").getAttribute("autocomplete"),
+    "one-time-code",
+  );
   await page.locator("form input").fill("test");
   await page.locator("form button").click();
+  const folder = page.locator(".folder button[aria-expanded]").first();
+  await folder.waitFor();
+  assert.equal(await folder.getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator(".gate form").count(), 0);
+  await folder.click();
   const select = async (name) =>
     page.locator("nav .thread").filter({ hasText: name }).first().click();
   const msg = (n) => page.getByText("段落 " + n, { exact: true });
@@ -230,7 +239,7 @@ try {
     "cursor loop, mismatched page and late response leave the active thread intact",
   );
   const box = page.getByLabel("消息", { exact: true }),
-    send = page.getByTitle("发送", { exact: true });
+    send = page.getByRole("button", { name: "发送", exact: true });
   const files = page.locator("input[type=file]");
   const attach = (name, mimeType, body) =>
     files.setInputFiles({ name, mimeType, buffer: Buffer.from(body) });

@@ -128,6 +128,7 @@ try {
       path: resolve(process.env.BASELINE_DIR, name + ".png"),
     });
   }
+  await page.locator(".folder button[aria-expanded=false]").first().click();
   const rows = page.locator(".thread"),
     box = page.locator("textarea");
   await rows.first().click();

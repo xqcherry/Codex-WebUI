@@ -75,6 +75,7 @@ create(root,'m0_other_client','other-client-marker')
     await p.goto(origin);
     await p.locator("form input").fill(pair.trim().split("：")[1]);
     await p.locator("form button").click();
+    await p.locator(".folder button[aria-expanded=false]").first().click();
     const threads = p.locator("nav .thread");
     await threads.first().waitFor();
     assert.equal(await threads.count(), 1);
