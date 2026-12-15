@@ -436,6 +436,14 @@ try {
         status: "inProgress",
       },
       { type: "fileChange", id: "edit", changes: [], status: "failed" },
+      {
+        type: "commandExecution",
+        id: "nonzero",
+        command: "exit-example",
+        status: "completed",
+        exitCode: 2,
+        aggregatedOutput: "退出错误详情",
+      },
       { type: "plan", id: "p", text: "计划内容" },
     ],
   });
@@ -466,14 +474,20 @@ try {
   await page.getByText("第二段", { exact: true }).waitFor();
   await page.getByText("本轮任务说明").waitFor();
   await page.getByText("建议计划", { exact: true }).waitFor();
-  await page
-    .locator(".activity.broken[open]")
-    .filter({ hasText: "子任务失败" })
+  const failed = page.locator(".activity.broken");
+  assert.equal(await failed.count(), 3);
+  assert.equal(await page.locator(".activity.broken[open]").count(), 0);
+  const failedCommand = failed.filter({ hasText: "exit-example" });
+  await failedCommand
+    .locator("summary")
+    .getByText("失败", { exact: true })
     .waitFor();
-  await page
-    .locator(".activity.broken[open]")
-    .filter({ hasText: "文件变更" })
-    .waitFor();
+  assert.equal(
+    await failedCommand.getByText("退出错误详情", { exact: true }).isVisible(),
+    false,
+  );
+  await failedCommand.locator("summary").click();
+  await failedCommand.getByText("退出错误详情", { exact: true }).waitFor();
   const group = page.locator(".activity.grouped");
   await group.getByText("读取文件 · 2 次").click();
   await group.locator("summary").filter({ hasText: "inspect-0" }).click();
@@ -504,7 +518,7 @@ try {
   await tool.getByText("待审批", { exact: true }).waitFor({ state: "hidden" });
   assert.equal(await tool.getAttribute("open"), null);
   console.log(
-    "failed file change and pending command expanded; resolved command collapsed",
+    "failed tools collapsed with details available; pending command expanded until resolved",
   );
   emit("done", { threadId: "2", cwd, status: "completed" });
   await page.locator(".execution").waitFor({ state: "hidden" });

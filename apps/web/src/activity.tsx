@@ -101,7 +101,7 @@ export function Activity({
   }[];
   const broken =
     ["failed", "errored", "declined"].includes(i.status) ||
-    i.exitCode > 0 ||
+    (typeof i.exitCode === "number" && i.exitCode !== 0) ||
     states.some((s) => s.status === "errored" || s.status === "notFound");
   const action = i.commandActions?.[0];
   const subject =
@@ -147,7 +147,7 @@ export function Activity({
       className={"activity" + (broken ? " broken" : "")}
       data-kind={kind}
       data-state={broken ? "failed" : i.status}
-      open={broken || pending}
+      open={pending}
     >
       <summary>
         <Icon />
@@ -158,7 +158,7 @@ export function Activity({
               "/" +
               states.length +
               " · "}
-          {pending ? "待审批" : state(i.status ?? i.kind)}
+          {pending ? "待审批" : broken ? "失败" : state(i.status ?? i.kind)}
           {i.durationMs != null &&
             " · " + (i.durationMs / 1000).toFixed(1) + "s"}
         </small>
