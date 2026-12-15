@@ -1,10 +1,22 @@
 export const english: Readonly<Record<string, string>> = {
   用户设置迁移: "User settings migration",
   用户设置: "User settings",
-  "从 Claude Code 或 Cursor 导入用户级设置和 MCP":
-    "Import user settings and MCP from Claude Code or Cursor",
-  "从用户目录迁移设置和 MCP 服务，预览后只补缺失项。更改会影响使用此配置的项目。":
-    "Import settings and MCP servers from your home directory. Only missing entries are added after preview. Changes affect projects using this configuration.",
+  用户指令: "User instructions",
+  用户命令: "User command",
+  "CLI 未确认当前用户的迁移清单":
+    "The CLI did not confirm the current user's migration items",
+  "从 Claude Code 或 Cursor 导入用户级指令、能力文件和配置":
+    "Import user instructions, capabilities, and configuration from Claude Code or Cursor",
+  "从用户目录迁移指令、技能、命令、子代理、设置和 MCP。仅导入选中且未有目标的文件，设置只补缺失项。":
+    "Migrate instructions, skills, commands, subagents, settings, and MCP. Only selected files without an existing destination and missing settings are added.",
+  用户迁移路径或权限异常:
+    "The user migration path or permissions are unexpected",
+  用户指令或能力文件未通过迁移校验:
+    "User instructions or capability files failed migration validation",
+  "用户设置或 MCP 清单未通过迁移校验":
+    "User settings or MCP servers failed migration validation",
+  无法安全创建技能目录:
+    "The skill directory could not be created without replacing existing files",
   "用户目录没有可识别的迁移来源。":
     "No recognized import source was found in the home directory.",
   "当前 CLI 不支持用户设置迁移":

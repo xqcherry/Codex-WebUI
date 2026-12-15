@@ -2628,7 +2628,7 @@ export default function App({
                 <SettingLink
                   label={tr("用户设置迁移")}
                   description={tr(
-                    "从 Claude Code 或 Cursor 导入用户级设置和 MCP",
+                    "从 Claude Code 或 Cursor 导入用户级指令、能力文件和配置",
                   )}
                   action={() => open("用户设置迁移")}
                 />

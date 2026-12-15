@@ -39,18 +39,31 @@ export const skillRequest = z.discriminatedUnion("op", [
 ]);
 
 export async function skillBundle(cwd: string, source: string) {
+  return readSkillBundle(source, (path, mode, fn) =>
+    withHandle(cwd, path, mode, fn),
+  );
+}
+export async function readSkillBundle(
+  source: string,
+  read: <T>(
+    path: string,
+    mode: "preview" | "list",
+    fn: Parameters<typeof withHandle<T>>[3],
+  ) => Promise<T>,
+  synced = false,
+) {
   const files: { path: string; data: Buffer; mode: number }[] = [];
   let size = 0,
     count = 0;
   const sum = createHash("sha256");
   async function scan(dir: string) {
-    const names = await withHandle(
-      cwd,
+    const names = await read(
       [source, dir].filter(Boolean).join("/"),
       "list",
       (fd) => readdir("/proc/self/fd/" + fd.fd, { withFileTypes: true }),
     );
     for (const entry of names.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (synced && !dir && entry.name === ".trash") continue;
       const path = dir ? dir + "/" + entry.name : entry.name;
       if (
         ++count > 256 ||
@@ -64,8 +77,7 @@ export async function skillBundle(cwd: string, source: string) {
       }
       if (!entry.isFile())
         throw new Problem("技能目录中不能包含链接或特殊文件");
-      await withHandle(
-        cwd,
+      await read(
         [source, path].filter(Boolean).join("/"),
         "preview",
         async (fd) => {
@@ -88,19 +100,30 @@ export async function skillBundle(cwd: string, source: string) {
   }
   if (source) parts(source);
   await scan("");
-  const doc = files.find((f) => f.path === "SKILL.md");
-  if (!doc || doc.data.length > 128 * 1024)
+  const docs = files.filter((f) =>
+    synced ? f.path.split("/").at(-1) === "SKILL.md" : f.path === "SKILL.md",
+  );
+  if (!docs.length || docs.some((doc) => doc.data.length > 128 * 1024))
     throw new Problem("请选择含 SKILL.md（至多 128 KiB）的技能目录");
-  const markdown = new TextDecoder("utf-8", { fatal: true }).decode(doc.data);
-  const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1];
-  const name =
-    header &&
-    /^name:[ \t]*["']?([a-z0-9][a-z0-9-]{0,63})["']?[ \t]*\r?$/m.exec(
-      header,
-    )?.[1];
-  if (!name || !/^description:/m.test(header!))
-    throw new Problem("请检查 SKILL.md 的 name 和 description");
-  return { files, markdown, name, digest: sum.digest("hex") };
+  const manifests = docs.map((doc) => {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(doc.data);
+    const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1];
+    const name =
+      header &&
+      /^name:[ \t]*["']?([a-z0-9][a-z0-9-]{0,63})["']?[ \t]*\r?$/m.exec(
+        header,
+      )?.[1];
+    if (!name || !/^description:/m.test(header!))
+      throw new Problem("请检查 SKILL.md 的 name 和 description");
+    return { text, path: doc.path, name };
+  });
+  return {
+    files,
+    manifests,
+    markdown: manifests[0].text,
+    name: manifests[0].name,
+    digest: sum.digest("hex"),
+  };
 }
 
 export async function manageSkills(

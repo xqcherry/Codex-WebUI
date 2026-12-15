@@ -9,12 +9,13 @@ import { defaults, defaultsRequest } from "./defaults.mts";
 import { presets, presetRequest } from "./presets.mts";
 import { initGuide, initGuideRequest } from "./init-guide.mts";
 import { login } from "./login.mts";
-import { projectImport, projectImportRequest } from "./project-import.mts";
-import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import {
-  userSettingsImport,
-  userSettingsImportRequest,
-} from "./import-settings.mts";
+  projectImport,
+  projectImportRequest,
+  userImport,
+} from "./project-import.mts";
+import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
+import { userSettingsImportRequest } from "./import-settings.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
 import Fastify from "fastify";
@@ -395,7 +396,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     const owner = session(r);
     migratingUserSettings = true;
     try {
-      return await userSettingsImport(native, a, () => {
+      return await userImport(native, a, () => {
         if (session(r) !== owner) throw new Problem("配对已失效");
         return tasks.lockIdleAccount(
           "请等任务和待处理请求结束后再迁移用户设置",

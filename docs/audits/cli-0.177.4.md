@@ -30,7 +30,7 @@
 | `/goal` | 已验证 | /goal；tests/goals-browser.mjs | thread/goal/get、set、clear 及更新通知；模型为本地响应夹具 |
 | `/hooks` | 部分实现 | /hooks、设置 → Hooks 与扩展；tests/extensions-browser.mjs、tests/project-hooks-import-browser.mjs | 原生清单、详情及启停；项目 `.codex/hooks.json` 中的非托管条目可核对当前命令、确认或撤销原生哈希信任。其他位置的信任管理待核对 |
 | `/ide` | 未实现 | 文件及选区可从 WebUI 发送 | 没有 IDE 会话和打开文件上下文桥接 |
-| `/import` | 部分实现 | /import、设置 → 项目迁移／用户设置迁移；技能与扩展 → 用户插件迁移；tests/project-import-browser.mjs、tests/project-command-import-browser.mjs、tests/project-settings-import-browser.mjs、tests/project-hooks-import-browser.mjs、tests/user-settings-import-browser.mjs、tests/plugin-import-browser.mjs | 当前项目的指令、技能、命令、子代理、设置、MCP 与 Hooks；用户级设置、MCP 与插件单独迁移。隔离转换及冲突保护；MCP 默认停用、项目 Hooks 默认不受信任。用户级指令与能力文件、记忆、会话待核对 |
+| `/import` | 部分实现 | /import、设置 → 项目迁移／用户设置迁移；技能与扩展 → 用户插件迁移；tests/project-import-browser.mjs、tests/project-command-import-browser.mjs、tests/project-settings-import-browser.mjs、tests/project-hooks-import-browser.mjs、tests/user-settings-import-browser.mjs、tests/user-files-import-browser.mjs、tests/plugin-import-browser.mjs | 项目及用户级的指令、技能、命令、子代理、设置、MCP；项目 Hooks 与用户插件。CLI 仅支持从 Claude Code 迁移全局指令；Cursor 全局技能包含托管技能目录。MCP 默认停用，项目 Hooks 默认不受信任；用户级 Hooks、记忆和会话待核对 |
 | `/init` | 已验证 | /init、草稿预览、项目指令；tests/init-guide-browser.mjs、tests/instructions-browser.mjs | 原生 CLI 启动独立只读生成；复核原生历史后仅创建缺失的 AGENTS.md，已有文件在启动前跳过，预览后并发创建也不覆盖 |
 | `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
 | `/logout` | 已验证 | /logout、设置 → 账号与模型；tests/logout-browser.mjs | 确认后调用 account/logout，再以 account/read 核对；拒绝进行中任务，保留 WebUI 配对和历史。TUI 退出进程，WebUI 保持可浏览，不把锁定 WebUI 当成退出账号 |

@@ -11,7 +11,8 @@ import { isDeepStrictEqual } from "node:util";
 import { stringify } from "smol-toml";
 import { z } from "zod";
 import { withHandle } from "./files.mts";
-import { configFile, documentOf, exclusiveConfig } from "./config-file.mts";
+import { configFile, documentOf } from "./config-file.mts";
+import { fileImportKey } from "./import-keys.mts";
 import { withImportNative } from "./import-native.mts";
 import { Problem, type connectNative } from "./native.mts";
 import { hash, profile, secret } from "./runtime.mts";
@@ -53,7 +54,7 @@ const mcpKey = z
   .string()
   .refine((s) => s.startsWith("mcp:") && mcpName.safeParse(s.slice(4)).success);
 const keys = z
-  .array(z.union([z.literal("config"), mcpKey]))
+  .array(z.union([z.literal("config"), mcpKey, fileImportKey]))
   .min(1)
   .max(8);
 export const userSettingsImportRequest = z.discriminatedUnion("op", [
@@ -612,7 +613,7 @@ export async function prepareSettings(
         next,
       ]),
     ),
-    async apply(beforeCommit?: () => void) {
+    async apply() {
       if (native.state().generation !== versions) throw changed();
       const ids = rows
         .filter((row) => row.kind === "MCP_SERVER_CONFIG")
@@ -625,7 +626,6 @@ export async function prepareSettings(
         )
           throw changed();
       }
-      beforeCommit?.();
       await file.commit(next, async () => {
         if (native.state().generation !== versions) throw changed();
         const { config, layers } = await native.call("config/read", {
@@ -652,34 +652,4 @@ export async function prepareSettings(
       return rows.map(({ key, target }) => ({ key, target, done: true }));
     },
   };
-}
-
-export async function userSettingsImport(
-  native: Native,
-  a: z.infer<typeof userSettingsImportRequest>,
-  lock: () => () => void,
-) {
-  if (a.op === "scan")
-    return { rows: await scanSettings(native, undefined, a.source) };
-  if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
-  const plan = await prepareSettings(
-    native,
-    undefined,
-    a.source,
-    [...a.keys].sort(),
-  );
-  if (a.op === "preview") return { expected: plan.expected, rows: plan.rows };
-  if (a.expected !== plan.expected) throw changed();
-  return exclusiveConfig(async () => {
-    let release: (() => void) | undefined;
-    try {
-      return {
-        rows: await plan.apply(() => {
-          release = lock();
-        }),
-      };
-    } finally {
-      release?.();
-    }
-  });
 }

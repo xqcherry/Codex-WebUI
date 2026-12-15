@@ -200,9 +200,12 @@ try {
       const cursorSettings = join(home, "../.cursor/cli-config.json");
       await unlink(cursorSettings);
       await symlink(sourceConfig, cursorSettings);
-      assert.match(
-        (await action("scan", "扫描迁移项", 409)).error,
-        /路径或权限异常/,
+      const blocked = await scan();
+      assert(blocked.notices.some((notice) => /路径或权限异常/.test(notice)));
+      assert(
+        blocked.rows.every(
+          ({ kind }) => kind !== "CONFIG" && kind !== "MCP_SERVER_CONFIG",
+        ),
       );
       assert.equal(await readFile(dest, "utf8"), text);
       assert.equal(requests, 0);

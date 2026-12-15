@@ -2,6 +2,13 @@
 
 阶段状态以[总路线](00-roadmap.md)为准。
 
+### S11 · CLI 对齐第三十四批：用户指令与能力文件
+
+- 用户设置迁移页可分项预览原生转换的 Claude Code 用户指令，以及 Claude Code / Cursor 用户技能、命令和子代理。Cursor 没有原生全局指令迁移；技能包含 Cursor 托管目录及 Claude 同步技能（不包含回收站）。
+- 原生用户落点分别为 `CODEX_HOME/AGENTS.md`、其上级的 `.agents/skills` 和 `CODEX_HOME/agents`。不替换已有目标或覆盖指令；用户设置与文件清单各自校验，一方来源异常不阻挡另一方。
+- 隔离 Chromium + 本机 CLI 验证双来源、预览取消、覆盖指令并发变更拒绝、符号链接目标拒绝、技能附件权限、用户技能原生清单及项目文件保留。
+- 下一批核对用户级 Hooks 的原生迁移与未信任回读；记忆、历史及正式交付验收仍待推进。
+
 ### S11 · CLI 对齐第三十三批：用户设置与 MCP 迁移
 
 - 设置和 `/import` 均可进入用户设置迁移。隔离原生 CLI 转换 Claude Code / Cursor 的用户设置和 MCP；`.claude.json` 仅提取顶层 MCP，不把项目条目导入全局。

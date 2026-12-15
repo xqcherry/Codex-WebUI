@@ -78,14 +78,16 @@ export function ProjectImport({
   const [error, fail] = useState("");
   const [notices, announce] = useState<string[]>([]);
   const label = (row: Pick<Row, "key" | "kind" | "title" | "sourcePath">) => {
-    if (row.kind === "AGENTS_MD") return tr("项目指令");
+    if (row.kind === "AGENTS_MD") return tr(user ? "用户指令" : "项目指令");
     if (row.kind === "SKILLS") return row.key.slice(6);
     if (row.kind === "CONFIG") return tr(user ? "用户设置" : "项目设置");
     if (row.kind === "HOOKS") return tr("项目 Hook") + " · " + row.title;
     if (row.kind === "MCP_SERVER_CONFIG")
       return tr("MCP 服务") + " · " + row.title;
     return (
-      (row.kind === "COMMANDS" ? tr("项目命令") : tr("子代理配置")) +
+      (row.kind === "COMMANDS"
+        ? tr(user ? "用户命令" : "项目命令")
+        : tr("子代理配置")) +
       " · " +
       (row.title ?? row.sourcePath.split("/").at(-1))
     );
@@ -139,12 +141,12 @@ export function ProjectImport({
       <p>
         {tr(
           user
-            ? "从用户目录迁移设置和 MCP 服务，预览后只补缺失项。更改会影响使用此配置的项目。"
+            ? "从用户目录迁移指令、技能、命令、子代理、设置和 MCP。仅导入选中且未有目标的文件，设置只补缺失项。"
             : "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。",
         )}
       </p>
       <p>
-        <code>{cwd ?? "$CODEX_HOME/config.toml"}</code>
+        <code>{cwd ?? "$CODEX_HOME"}</code>
       </p>
       <div className="session-status-actions">
         <label>
