@@ -11,7 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("TEST_APP_ROOT", Path(__file__).resolve().parents[1]))
+CHROMIUM = os.environ.get("CHROMIUM")
 Local = runpy.run_path(str(ROOT / "deploy/desktop.py"))["Local"]
 
 
@@ -107,6 +108,15 @@ class Desktop(unittest.TestCase):
         self.assertEqual(opened, ["http://127.0.0.1:" + os.environ["PORT"]])
         first = field.get_text()
         self.assertEqual(len(first), 43)
+        if CHROMIUM:
+            subprocess.run(
+                ["node", Path(__file__).with_name("desktop-pair.mjs")],
+                check=True,
+                timeout=25,
+                env=dict(os.environ, CHROMIUM=CHROMIUM),
+                input=json.dumps({"origin": opened[0], "code": first}),
+                text=True,
+            )
         click("重新获取配对码")
         self.assertTrue(len(field.get_text()) == 43 and first != field.get_text())
         self.assertEqual(len(opened), 1)
