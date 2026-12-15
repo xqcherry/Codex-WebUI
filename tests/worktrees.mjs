@@ -64,4 +64,41 @@ test("linked Git metadata requires registered main root, checked backlink and in
   assert.equal(run(cwd, "show", "HEAD:notes"), "linked-only");
   assert.deepEqual(await readFile(join(main, ".git/index")), index);
   assert.equal(run(cwd, "status", "--porcelain"), "");
+  const { worktrees, treeAction } = await import("../apps/bff/worktrees.mts");
+  const check = () => undefined;
+  const request = {
+    op: "create",
+    cwd,
+    source: "refs/heads/main",
+    branch: "new/topic",
+  };
+  const plan = await treeAction(request, check);
+  const created = await treeAction(
+    { ...request, expected: plan.expected },
+    check,
+  );
+  const path = created.path;
+  assert.equal(await readFile(join(path, "notes"), "utf8"), "base\n");
+  const state = await worktrees(path, check);
+  assert.equal(state.main, main);
+  assert.equal(state.trees.find((t) => t.path === main).dirty, true);
+  assert.equal(state.trees.find((t) => t.path === path).branch, "new/topic");
+  assert.equal(run(path, "branch", "--show-current"), "new/topic");
+  const remove = { op: "remove", cwd: main, path };
+  await assert.rejects(
+    treeAction(remove, () => "终端活动中"),
+    /终端/,
+  );
+  const preview = await treeAction(remove, check);
+  await writeFile(join(path, "notes"), "uncommitted");
+  await assert.rejects(
+    treeAction({ ...remove, expected: preview.expected }, check),
+    /未提交/,
+  );
+  assert.equal(await readFile(join(path, "notes"), "utf8"), "uncommitted");
+  await writeFile(join(path, "notes"), "base\n");
+  await treeAction({ ...remove, expected: preview.expected }, check);
+  await assert.rejects(readFile(join(path, "notes")));
+  assert.equal(run(main, "rev-parse", "new/topic"), base);
+  assert.equal(run(main, "show", ":notes"), "main-only");
 });
