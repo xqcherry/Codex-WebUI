@@ -1,6 +1,19 @@
 import { spawn } from "node:child_process";
 import { constants as f } from "node:fs";
-import { lstat, open } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  lstat,
+  open,
+  mkdtemp,
+  readFile,
+  writeFile,
+  rm,
+  unlink,
+  rename,
+  copyFile,
+} from "node:fs/promises";
 import { z } from "zod";
 import { authorized } from "./projects.mts";
 import { parts, browse } from "./files.mts";
@@ -18,7 +31,12 @@ export const gitRequest = z.strictObject({
 const limit = 2 * 1024 * 1024;
 // Only expose an immutable view of the registered directory. Mask repo config
 // before Git starts: even a status read could otherwise execute clean filters.
-async function readGit(cwd: string, args: string[], configOnly = false) {
+async function readGit(
+  cwd: string,
+  args: string[],
+  configOnly = false,
+  stage?: string,
+) {
   await authorized(cwd);
   const root = await open(cwd, f.O_DIRECTORY | f.O_NOFOLLOW);
   try {
@@ -39,6 +57,8 @@ async function readGit(cwd: string, args: string[], configOnly = false) {
       ))
     )
       throw new Problem("此目录不是标准 Git 仓库根目录");
+    if (stage && !(await lstat(gitdir + "/objects")).isDirectory())
+      throw new Problem("Git 对象目录异常");
     return await new Promise<{ bytes: Buffer; truncated: boolean }>(
       (resolve, reject) => {
         const proc = spawn(
@@ -61,6 +81,16 @@ async function readGit(cwd: string, args: string[], configOnly = false) {
             "--ro-bind",
             "/proc/self/fd/3",
             "/project",
+            ...(stage
+              ? [
+                  "--bind",
+                  stage,
+                  "/stage",
+                  "--bind",
+                  "/proc/self/fd/3/.git/objects",
+                  "/project/.git/objects",
+                ]
+              : []),
             ...(configOnly
               ? ["--ro-bind", "/proc/self/fd/3/.git/config", "/settings"]
               : []),
@@ -88,6 +118,7 @@ async function readGit(cwd: string, args: string[], configOnly = false) {
               GIT_CONFIG_GLOBAL: "/dev/null",
               GIT_TERMINAL_PROMPT: "0",
               GIT_ALLOW_PROTOCOL: "",
+              ...(stage ? { GIT_INDEX_FILE: "/stage/index" } : {}),
             },
             stdio: ["ignore", "pipe", "ignore", root.fd],
             timeout: 12000,
@@ -103,7 +134,11 @@ async function readGit(cwd: string, args: string[], configOnly = false) {
         });
         const failed = () =>
           reject(
-            new Problem("隔离读取 Git 失败，请检查 bubblewrap 和仓库状态"),
+            new Problem(
+              stage
+                ? "索引操作失败，请刷新并核对差异"
+                : "隔离读取 Git 失败，请检查 bubblewrap 和仓库状态",
+            ),
           );
         proc.once("error", failed);
         proc.once("close", (code) => {
@@ -137,7 +172,7 @@ async function tracking(cwd: string) {
   }
   return flags;
 }
-export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
+async function inspect({ cwd, diff }: z.infer<typeof gitRequest>) {
   if (diff) {
     parts(diff.path);
     if (diff.group === "new") {
@@ -148,6 +183,7 @@ export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
         // A final newline terminates the preceding line; it is not an addition.
         text: text ? "+" + text.replace(/\n$/, "").replaceAll("\n", "\n+") : "",
         truncated: file.truncated,
+        version: file.version,
       };
     }
     const { bytes, truncated } = await readGit(cwd, [
@@ -156,6 +192,7 @@ export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
       "--no-textconv",
       "--no-color",
       "--no-renames",
+      "--full-index",
       "--ignore-submodules=all",
       ...(diff.group === "index" ? ["--cached"] : []),
       "--",
@@ -216,4 +253,137 @@ export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
     }
   }
   return { changes, truncated, repo };
+}
+
+const patchRequest = gitRequest.shape.diff.unwrap();
+export const stageRequest = z.strictObject({
+  cwd: z.string(),
+  diff: patchRequest,
+  expected: z.string().regex(/^[a-f0-9]{64}$/),
+  hunk: z.number().int().nonnegative().optional(),
+});
+function chunks(text: string) {
+  const [meta, ...hunks] = text.split(
+    /(?=^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@)/m,
+  );
+  return { meta, hunks };
+}
+async function snapshot(cwd: string, diff: z.infer<typeof patchRequest>) {
+  const status = await inspect({ cwd });
+  const change = status.changes?.find(
+    (c) => c.path === diff.path && c.group === diff.group,
+  );
+  const result = await inspect({ cwd, diff });
+  if (!change) return result;
+  const text = result.text ?? "";
+  if (
+    result.truncated ||
+    result.binary ||
+    text.includes("\ufffd") ||
+    /^(Binary files |Submodule )/m.test(text)
+  )
+    return result;
+  const { meta, hunks } = chunks(text);
+  const split =
+    change.status === "M" && !/^((old|new) mode |diff --cc )/m.test(meta);
+  const index = await readGit(cwd, [
+    "ls-files",
+    "--stage",
+    "-z",
+    "--",
+    diff.path,
+  ]);
+  const expected = createHash("sha256")
+    .update(index.bytes)
+    .update(JSON.stringify([diff, status.repo, change, text, result.version]))
+    .digest("hex");
+  return { ...result, expected, hunkCount: split ? hunks.length : 0 };
+}
+export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
+  return diff ? snapshot(cwd, diff) : inspect({ cwd });
+}
+
+// The working tree stays read-only. Git writes only loose objects and a private
+// alternate index; install it under Git's exclusive lock after rechecking state.
+export async function stage(a: z.infer<typeof stageRequest>) {
+  const { cwd, diff, expected, hunk } = a;
+  await authorized(cwd);
+  parts(diff.path);
+  const root = await open(cwd, f.O_DIRECTORY | f.O_NOFOLLOW);
+  try {
+    await authorized(cwd);
+    const st = await root.stat(),
+      current = await lstat(cwd);
+    if (st.dev !== current.dev || st.ino !== current.ino)
+      throw new Problem("项目目录已更换");
+    const repo = await open(
+      "/proc/self/fd/" + root.fd + "/.git",
+      f.O_DIRECTORY | f.O_NOFOLLOW,
+    );
+    try {
+      const dir = "/proc/self/fd/" + repo.fd;
+      const lock = await open(dir + "/index.lock", "wx", 0o600).catch(() => {
+        throw new Problem("索引已锁定，请等待其他 Git 操作完成");
+      });
+      let installed = false,
+        temp = "";
+      try {
+        const check = async () => {
+          const result = await snapshot(cwd, diff);
+          if (!("expected" in result) || expected !== result.expected)
+            throw new Problem("Git 状态已变化，请重新确认");
+          return result;
+        };
+        const result = await check();
+        temp = await mkdtemp(join(tmpdir(), "webui-index-"));
+        const index = dir + "/index";
+        const previous = await lstat(index).catch((e) => {
+          if (e.code !== "ENOENT") throw e;
+        });
+        if (previous) {
+          if (
+            !previous.isFile() ||
+            previous.nlink !== 1 ||
+            previous.size > 128 * 1024 * 1024
+          )
+            throw new Problem("索引文件异常或过大");
+          await copyFile(index, join(temp, "index"));
+        }
+        const reverse = diff.group === "index";
+        let args = reverse
+          ? ["reset", "-q", "--", diff.path]
+          : ["add", "--", diff.path];
+        if (hunk !== undefined) {
+          if (hunk >= result.hunkCount) throw new Problem("请选择有效差异块");
+          const { meta, hunks } = chunks(result.text ?? "");
+          await writeFile(join(temp, "selected.patch"), meta + hunks[hunk]);
+          args = [
+            "apply",
+            "--cached",
+            "--whitespace=nowarn",
+            ...(reverse ? ["--reverse"] : []),
+            "/stage/selected.patch",
+          ];
+        }
+        await readGit(cwd, args, false, temp);
+        const bytes = await readFile(join(temp, "index"));
+        if (bytes.toString("ascii", 0, 4) !== "DIRC")
+          throw new Problem("临时索引无效");
+        await lock.writeFile(bytes);
+        await lock.sync();
+        await check();
+        await rename(dir + "/index.lock", index);
+        installed = true;
+        return {};
+      } finally {
+        await lock.close();
+        if (!installed) await unlink(dir + "/index.lock").catch(() => {});
+        if (temp) await rm(temp, { recursive: true, force: true });
+      }
+    } finally {
+      await repo.close();
+    }
+  } finally {
+    await root.close();
+  }
 }

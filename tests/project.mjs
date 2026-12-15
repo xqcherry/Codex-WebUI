@@ -20,7 +20,7 @@ test("registered file tree and isolated Git views", async (t) => {
   process.env.CODEX_HOME = join(dir, "private");
   await mkdir(process.env.CODEX_HOME, { mode: 0o700 });
   await mkdir(cwd);
-  const { git } = await import("../apps/bff/git.mts");
+  const { git, stage } = await import("../apps/bff/git.mts");
   const { browse, findFiles, editFile, editRequest } =
     await import("../apps/bff/files.mts");
   const { change, resolveProject, projects } =
@@ -207,6 +207,54 @@ test("registered file tree and isolated Git views", async (t) => {
       assert.equal(repo.ahead, 1);
       assert.equal(repo.behind, 0);
       assert.equal(repo.head, run("rev-parse", "HEAD").toString().trim());
+    },
+  );
+  await t.test(
+    "select hunks, preserve unrelated index entries and reject stale previews",
+    async () => {
+      const file = "two hunks";
+      const base = Array.from(
+        { length: 30 },
+        (_, i) => "line " + i + "\n",
+      ).join("");
+      await write(file, base);
+      async function apply(path, group, hunk) {
+        const { expected } = await patch(path, group);
+        assert(expected);
+        return stage({ cwd, diff: { path, group }, expected, hunk });
+      }
+      await apply(file, "new");
+      run(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "two",
+      );
+      await write(name, "unrelated\n");
+      run("add", name);
+      const first = base.replace("line 0", "first");
+      const both = first.replace("line 28", "second");
+      await write(file, both);
+      await apply(file, "work", 0);
+      assert.equal(run("show", ":" + file).toString(), first);
+      await apply(file, "work");
+      assert.equal(run("show", ":" + file).toString(), both);
+      await apply(file, "index", 1);
+      assert.equal(run("show", ":" + file).toString(), first);
+      await apply(file, "index");
+      assert.equal(run("show", ":" + file).toString(), base);
+      assert.equal(run("show", ":" + name).toString(), "unrelated\n");
+      assert.equal(await readFile(join(cwd, file), "utf8"), both);
+      const { expected } = await patch(file, "work");
+      await write(file, "later");
+      await assert.rejects(
+        stage({ cwd, diff: { path: file, group: "work" }, expected }),
+        /已变化/,
+      );
+      assert.equal(run("show", ":" + file).toString(), base);
     },
   );
   const proposal = await resolveProject(cwd);
