@@ -76,6 +76,8 @@ import { AddProject, displayPath, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
+import { useWindowTitle, WindowTitleEditor } from "./window-title";
+import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
 import {
   AuthorizedProjects,
   SettingLink,
@@ -1908,6 +1910,52 @@ export default function App({
     (options.serviceTier === "inherit" ? undefined : options.serviceTier) ??
     defaults?.serviceTier ??
     (speedModel?.defaultServiceTier === "priority" ? "priority" : "default");
+  const titleAvailable = connected && status.version === "0.177.4";
+  const titleUsage = run?.usage ?? history.usage;
+  const titleContextUsed =
+    Number.isFinite(titleUsage?.last?.totalTokens) &&
+    titleUsage.last.totalTokens >= 0 &&
+    titleUsage.modelContextWindow > 0
+      ? Math.min(100, Math.round(100 * titleUsage.last.totalTokens / titleUsage.modelContextWindow))
+      : undefined;
+  const titleCount = (count: unknown) =>
+    typeof count === "number" && Number.isFinite(count) && count >= 0
+      ? count.toLocaleString(locale)
+      : undefined;
+  const titleWaiting = !!id && requests.some(({ params }) => params.threadId === id);
+  const titleWorking = !!(run || external);
+  const titleModel = run?.actualModel || run?.model || speedModel?.label || speedModel?.model || model || defaults?.model;
+  const titleEffort = run?.effort || effort || defaults?.effort || speedModel?.defaultEffort;
+  const windowTitle = useWindowTitle(
+    titleAvailable,
+    registered ? cwd : undefined,
+    status.generation,
+    refresh,
+    requests.length + finished.length,
+    {
+      "app-name": "Codex",
+      "project-name": registered ? projectNames.get(cwd) || base(cwd) : undefined,
+      "current-dir": registered ? displayPath(cwd, profile.homeDirectory) : undefined,
+      activity: titleWaiting ? "!" : titleWorking ? "●" : undefined,
+      "run-state": tr(titleWaiting ? "待处理" : titleWorking ? "执行中" : "就绪"),
+      "thread-name": current?.name || undefined,
+      "thread-title": id ? current?.name || current?.preview || id : undefined,
+      "thread-id": id,
+      "codex-version": status.version,
+      "context-used": titleContextUsed === undefined ? undefined : titleContextUsed + "%",
+      "context-remaining": titleContextUsed === undefined ? undefined : 100 - titleContextUsed + "%",
+      "used-tokens": titleUsage?.total?.totalTokens ? titleCount(titleUsage.total.totalTokens) : undefined,
+      "total-input-tokens": titleCount(titleUsage?.total?.inputTokens),
+      "total-output-tokens": titleCount(titleUsage?.total?.outputTokens),
+      model: titleModel,
+      reasoning: titleEffort,
+      "model-with-reasoning": [titleModel, titleEffort].filter(Boolean).join(" · "),
+      "fast-mode": tr((run?.serviceTier ?? currentTier) === "priority" ? "快速" : "标准"),
+      "task-progress": run?.plan?.length
+        ? run.plan.filter((step: { status: string }) => step.status === "completed").length + "/" + run.plan.length
+        : undefined,
+    },
+  );
   const canChangeSpeed =
     !!status.serviceTiers &&
     registered &&
@@ -2102,6 +2150,26 @@ export default function App({
       run: () => openSpeed(true),
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
+    {
+      name: "title",
+      label: tr("窗口标题"),
+      argument: tr("标题字段或 --clear"),
+      available: titleAvailable,
+      run: (arg = "") => {
+        if (!arg) {
+          M("窗口标题");
+          return;
+        }
+        const fields = titleArguments(arg);
+        if (!fields) {
+          E("标题字段无效");
+          return;
+        }
+        windowTitle.override(fields);
+        M("");
+        E("");
+      },
+    },
     { name: "presets", label: tr("预设"), run: () => M("预设") },
     {
       name: "init",
@@ -2530,6 +2598,8 @@ export default function App({
         );
       case "本机记忆":
         return <Memories back={back} />;
+      case "窗口标题":
+        return <WindowTitleEditor key={cwd} control={windowTitle} back={back} />;
       case "管理本地技能":
         return <SkillManager key={cwd} cwd={cwd} back={back} />;
       case "MCP 服务配置":
@@ -2635,7 +2705,20 @@ export default function App({
           />
         );
       case "desktop":
-        return <DesktopSettings />;
+        return (
+          <>
+            <DesktopSettings />
+            {titleAvailable && (
+              <SettingsSection title={tr("窗口标题")}>
+                <SettingLink
+                  label={tr("窗口标题")}
+                  description={tr("选择并排列浏览器标签和独立窗口标题中的字段")}
+                  action={() => open("窗口标题")}
+                />
+              </SettingsSection>
+            )}
+          </>
+        );
       case "projects":
         return (
           <>
@@ -4077,6 +4160,9 @@ export default function App({
         )}
         {modal === "本机记忆" && (
           <Memories key={id} threadId={id || undefined} />
+        )}
+        {modal === "窗口标题" && (
+          <WindowTitleEditor key={cwd} control={windowTitle} />
         )}
         {modal === "项目记忆迁移" && registered && (
           <MemoryImport key={cwd} cwd={cwd} back={backToSettings} />

@@ -3199,3 +3199,25 @@ article.service-row {
 .project-import pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .deleteThreadButton { color: var(--danger); border-color: var(--danger); }
+
+.titleEditor ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.titleEditor li {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.titleEditor .titleMove {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.titleEditor .titleMove button {
+  min-width: 28px;
+}

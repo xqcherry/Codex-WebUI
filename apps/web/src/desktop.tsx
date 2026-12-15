@@ -143,10 +143,6 @@ export function useDesktop(pending: number) {
         pending ? navigator.setAppBadge(pending) : navigator.clearAppBadge()
       ).catch(() => {});
     }
-    document.title = (pending ? "(" + pending + ") " : "") + "Codex · Local";
-    return () => {
-      document.title = "Codex · Local";
-    };
   }, [pending]);
   useEffect(() => {
     let last = Date.now();

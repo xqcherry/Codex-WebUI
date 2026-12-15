@@ -43,7 +43,7 @@
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
 | `/plan` | 已验证 | /plan、模式面板、计划确认；tests/modes.mjs、tests/plan-command-browser.mjs、tests/plan-approval-browser.mjs | 支持切换、内联提交和附件；确认后由原生协议在同项目新会话实施，不复制原会话历史 |
 | `/plugins` | 部分实现 | /plugins、Hooks 与扩展、用户插件迁移；tests/extensions-browser.mjs、tests/plugin-import-browser.mjs | 已安装清单、本地启停、从 Claude Code / Cursor 用户目录逐个迁移安装；通用商城搜索、浏览安装、卸载及分享待补 |
-| `/presets` | 部分实现 | /presets、侧栏；tests/presets-browser.mjs | 原生 `tui.presets.0–9` 用户槽位增删改、数字调用和互通已验；提示词与已支持的 WebUI 斜杠命令分别进入既有链路，保留草稿。已支持从当前模型、推理强度、档位与权限设置生成；权限预设经确认后回读完整策略。终端标题和状态行属于 TUI，其他尚无 WebUI 入口的原生命令仍不可调用 |
+| `/presets` | 部分实现 | /presets、侧栏；tests/presets-browser.mjs | 原生 `tui.presets.0–9` 用户槽位增删改、数字调用和互通已验；提示词与已支持的 WebUI 斜杠命令分别进入既有链路，保留草稿。已支持从当前模型、推理强度、档位与权限设置生成；权限预设经确认后回读完整策略。已有的标题命令可用于 Web 当前标签；状态行和其他尚无 WebUI 入口的原生命令仍待接入 |
 | `/ps` | 部分实现 | /ps、会话菜单；tests/background-terminals-browser.mjs | 原生清单已接；只显示当前回合已收到的输出，清单协议本身不返回历史输出 |
 | `/pwd` | 已验证 | /pwd、/cwd、会话项目路径；tests/modes.mjs | 从已选线程或项目读取，不发模型请求 |
 | `/raw` | 不适用 | Web 已分块显示消息，独立 PTY 另行渲染 | 仅 TUI 原始滚屏，不对应原生聊天数据切换 |
@@ -59,7 +59,7 @@
 | `/stop` | 已验证 | /stop、/ps 面板；tests/background-terminals-browser.mjs | 原生单项或批量终止，限制在当前线程；不关闭独立 PTY |
 | `/subagents` | 部分实现 | /subagents、会话菜单、任务动态；tests/subagents-browser.mjs | 可在父会话内查看层级和历史并只读追问；不把子代理提升为普通会话，不接管其他客户端原生轮次 |
 | `/theme` | 部分实现 | 应用外观；tests/appearance.mjs | 主题设置已接；不等同于 CLI 语法高亮主题选择 |
-| `/title` | 未实现 | 可修改会话名 | 尚无可配置窗口/标签标题字段 |
+| `/title` | 已验证 | /title、设置 → 通知与桌面 → 窗口标题；tests/window-title-browser.mjs | 字段顺序共享用户 `tui.terminal_title`，带参和 `--clear` 只影响当前浏览器标签，不改会话名；未观测字段保留但不显示（含 Daybreak 和企业计费） |
 | `/tui` | 不适用 | Web 页面布局由产品设置管理 | 仅切换终端滚屏/全屏渲染模式 |
 | `/vim` | 未实现 | 标准文本输入 | Vim Normal/Insert 尚未接入 |
 | `/warnings` | 部分实现 | 显示当前 CLI 初始化/轮次错误 | 无 CLI 历史警告面板 |

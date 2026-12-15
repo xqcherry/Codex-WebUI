@@ -7,6 +7,7 @@ import { mcp, mcpRequest } from "./mcp.mts";
 import { manageSkills, skillRequest } from "./skill-manager.mts";
 import { defaults, defaultsRequest } from "./defaults.mts";
 import { presets, presetRequest } from "./presets.mts";
+import { titleBranch, titleRequest, titleSettings } from "./title.mts";
 import { initGuide, initGuideRequest } from "./init-guide.mts";
 import { login } from "./login.mts";
 import {
@@ -380,6 +381,16 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   );
   app.post("/api/v1/presets", async (r) =>
     presets(native, presetRequest.parse(r.body)),
+  );
+  app.post("/api/v1/window-title", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const owner = session(r);
+    return titleSettings(native, titleRequest.parse(r.body), () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+    });
+  });
+  app.post("/api/v1/title-branch", async (r) =>
+    titleBranch(z.strictObject({ cwd }).parse(r.body).cwd),
   );
   app.post("/api/v1/init-guide", async (r) => {
     const args = initGuideRequest.parse(r.body);
