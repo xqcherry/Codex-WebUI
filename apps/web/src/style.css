@@ -350,7 +350,8 @@ dialog {
 dialog::backdrop {
   background: #0004;
 }
-dialog > button {
+dialog > button,
+.settings-content > button {
   width: 100%;
   padding-left: 10px;
 }
@@ -1242,7 +1243,7 @@ dialog .logout {
   font: var(--caption)/18px var(--ui-font);
   pointer-events: none;
 }
-header button[data-opener="left"]:focus-visible:after {
+header button[title][data-opener="left"]:focus-visible:after {
   left: 0;
   right: auto;
 }
@@ -2260,5 +2261,46 @@ form details { margin-bottom: 14px; font-size: var(--nav-size); }
   }
   .welcome textarea {
     min-height: 48px;
+  }
+}
+
+
+.settings-content > strong {
+  margin-block: 12px 6px;
+}
+.settings-content > strong:first-child {
+  margin-top: 0;
+}
+@media (min-width: 850px) and (min-height: 480px) {
+  dialog[aria-label="设置"] {
+    width: min(900px, 91vw);
+  }
+  .settings-layout {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 24px;
+    padding-block: 8px;
+  }
+  .settings-layout .settingIndex {
+    position: sticky;
+    top: 56px;
+    align-self: start;
+    flex-direction: column;
+    background: var(--side);
+    padding: 8px;
+    border-radius: 12px;
+  }
+  .settings-layout .settingIndex button {
+    border: 0;
+    padding-inline: 12px;
+  }
+  .settings-content {
+    padding-inline-end: 12px;
+  }
+  .settings-layout:has(#settings-0:focus) [aria-controls="settings-0"],
+  .settings-layout:has(#settings-1:focus) [aria-controls="settings-1"],
+  .settings-layout:has(#settings-2:focus-within) [aria-controls="settings-2"],
+  .settings-layout:has(#settings-3:focus-within) [aria-controls="settings-3"] {
+    background: var(--hover);
   }
 }

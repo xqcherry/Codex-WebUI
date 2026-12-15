@@ -2685,12 +2685,13 @@ export default function App({
           />
         )}
         {modal === "设置" && (
-          <>
+          <div className="settings-layout">
             <div className="settingIndex" role="group" aria-label="设置分类">
               {["账号与模型", "外观与通知", "本机诊断", "授权项目"].map(
                 (title, index) => (
                   <button
                     key={title}
+                    aria-controls={"settings-" + index}
                     onClick={() => {
                       const el = document.getElementById("settings-" + index);
                       if (el instanceof HTMLDetailsElement) el.open = true;
@@ -2703,154 +2704,160 @@ export default function App({
                 ),
               )}
             </div>
-            <strong id="settings-0" tabIndex={-1}>
-              账号与模型
-            </strong>
-            <section className="account-settings">
-              <p>
-                Codex CLI ·{" "}
-                {account.type ||
-                  (account.unavailable
-                    ? "状态暂不可用"
-                    : account.loginRequired
-                      ? "未登录"
-                      : "本地提供商")}{" "}
-                {account.plan}
-              </p>
-              {account.loginRequired && <Login refresh={K} />}
-              <p className="effectiveModel">
-                {registered ? "当前项目" : "全局"} · 提供商{" "}
-                {defaults?.provider || "CLI 默认"} · 模型{" "}
-                {defaults?.model ||
-                  models.find((m) => m.default)?.label ||
-                  "CLI 默认"}{" "}
-                · 推理 {defaults?.effort || "默认"}
-              </p>
-              {!models.length && (
-                <p>模型目录暂不可用。发送时将沿用 CLI 配置。</p>
-              )}
-              <button onClick={() => M("使用额度")}>
-                <Gauge />
-                查看使用额度
-              </button>
-            </section>
-            <button onClick={() => M("模型与推理强度")}>
-              <SlidersHorizontal />
-              模型与推理强度<small>{models.length} 个模型</small>
-            </button>
-            <button onClick={() => M("默认模型与权限")}>
-              <SlidersHorizontal />
-              默认模型与权限
-            </button>
-            <button
-              onClick={() => (registered ? M("管理本地技能") : M("添加项目"))}
-            >
-              管理本地技能{!registered && <small>请先添加项目</small>}
-            </button>
-            <button onClick={() => M("MCP 服务配置")}>MCP 服务配置</button>
-            <button onClick={() => M("项目与全局指令")}>
-              AGENTS.md 指令{instructions.dirty && <small>草稿</small>}
-            </button>
-            <button onClick={() => M("Hooks 与扩展")}>Hooks 与扩展</button>
-            <button onClick={() => M("CLI 版本与更新")}>CLI 版本与更新</button>
-            <button
-              onClick={() => (registered ? M("开发环境") : M("添加项目"))}
-            >
-              开发环境{!registered && <small>请先添加项目</small>}
-            </button>
-            <strong id="settings-1" tabIndex={-1}>
-              外观与通知
-            </strong>
-            <Appearance
-              bindings={bindings.keys}
-              theme={theme}
-              setTheme={setTheme}
-              compact={compact}
-              toggle={toggleDensity}
-              focus={toggleFocus}
-              help={() => M("快捷键")}
-            />
-            <DesktopSettings />
-            <button
-              className="logout"
-              onClick={() => post("logout").finally(lock)}
-            >
-              <Lock />
-              锁定并断开
-            </button>{" "}
-            <details id="settings-2" tabIndex={-1} className="settings-group">
-              <summary>
-                本机诊断
-                {profile.widePermissions && (
-                  <small className="warning">请核对目录权限</small>
-                )}
-                <ChevronDown />
-              </summary>
-              <p>
-                {profile.username} · UID {profile.uid}
-              </p>
-              {profile.widePermissions && (
-                <p className="warning">
-                  CODEX_HOME
-                  允许组或其他用户的部分访问。请核对系统权限和父目录；应用未改动原目录权限。
+            <div className="settings-content">
+              <strong id="settings-0" tabIndex={-1}>
+                账号与模型
+              </strong>
+              <section className="account-settings">
+                <p>
+                  Codex CLI ·{" "}
+                  {account.type ||
+                    (account.unavailable
+                      ? "状态暂不可用"
+                      : account.loginRequired
+                        ? "未登录"
+                        : "本地提供商")}{" "}
+                  {account.plan}
                 </p>
-              )}
-              <p>
-                Codex CLI {status.version ?? "未连接"} ·{" "}
-                {connected
-                  ? "已连接"
-                  : status.attempt === -1
-                    ? "恢复失败，请重启服务"
-                    : "正在重新连接"}{" "}
-                · 进程代次 {status.generation}
-                {status.compatibility && <span> · {status.compatibility}</span>}
-              </p>
-              <p>
-                运行中 {Object.keys(runs).length} · 等待处理 {requests.length}
-              </p>
-              <p>
-                在途请求 {status.pending ?? 0} · 重连{" "}
-                {Math.max(0, status.generation - 1)} 次 · 可选模型{" "}
-                {models.length}
-              </p>
-              <p>
-                最近同步{" "}
-                {status.lastSync
-                  ? new Date(status.lastSync).toLocaleString("zh-CN")
-                  : "暂无"}{" "}
-                · 最近异常 {status.failure || "无"}
-              </p>
-            </details>
-            <details id="settings-3" tabIndex={-1} className="settings-group">
-              <summary>
-                已授权项目 · {projects.length}
-                <ChevronDown />
-              </summary>
-              {!projects.length && (
-                <p>在侧栏添加项目后，可在这里调整顺序或移除授权。</p>
-              )}
-              {projects.map((p) => (
-                <div key={p.cwd}>
-                  {p.cwd}
-                  {!p.available && <small>目录已失效</small>}
-                  <footer>
-                    {["pin", "up", "down", "remove"].map((op, i) => (
-                      <button key={op} onClick={() => project(p.cwd, op)}>
-                        {
-                          [
-                            p.pinned ? "取消固定" : "固定",
-                            "上移",
-                            "下移",
-                            "移除",
-                          ][i]
-                        }
-                      </button>
-                    ))}
-                  </footer>
-                </div>
-              ))}
-            </details>
-          </>
+                {account.loginRequired && <Login refresh={K} />}
+                <p className="effectiveModel">
+                  {registered ? "当前项目" : "全局"} · 提供商{" "}
+                  {defaults?.provider || "CLI 默认"} · 模型{" "}
+                  {defaults?.model ||
+                    models.find((m) => m.default)?.label ||
+                    "CLI 默认"}{" "}
+                  · 推理 {defaults?.effort || "默认"}
+                </p>
+                {!models.length && (
+                  <p>模型目录暂不可用。发送时将沿用 CLI 配置。</p>
+                )}
+                <button onClick={() => M("使用额度")}>
+                  <Gauge />
+                  查看使用额度
+                </button>
+              </section>
+              <button onClick={() => M("模型与推理强度")}>
+                <SlidersHorizontal />
+                模型与推理强度<small>{models.length} 个模型</small>
+              </button>
+              <button onClick={() => M("默认模型与权限")}>
+                <SlidersHorizontal />
+                默认模型与权限
+              </button>
+              <button
+                onClick={() => (registered ? M("管理本地技能") : M("添加项目"))}
+              >
+                管理本地技能{!registered && <small>请先添加项目</small>}
+              </button>
+              <button onClick={() => M("MCP 服务配置")}>MCP 服务配置</button>
+              <button onClick={() => M("项目与全局指令")}>
+                AGENTS.md 指令{instructions.dirty && <small>草稿</small>}
+              </button>
+              <button onClick={() => M("Hooks 与扩展")}>Hooks 与扩展</button>
+              <button onClick={() => M("CLI 版本与更新")}>
+                CLI 版本与更新
+              </button>
+              <button
+                onClick={() => (registered ? M("开发环境") : M("添加项目"))}
+              >
+                开发环境{!registered && <small>请先添加项目</small>}
+              </button>
+              <strong id="settings-1" tabIndex={-1}>
+                外观与通知
+              </strong>
+              <Appearance
+                bindings={bindings.keys}
+                theme={theme}
+                setTheme={setTheme}
+                compact={compact}
+                toggle={toggleDensity}
+                focus={toggleFocus}
+                help={() => M("快捷键")}
+              />
+              <DesktopSettings />
+              <button
+                className="logout"
+                onClick={() => post("logout").finally(lock)}
+              >
+                <Lock />
+                锁定并断开
+              </button>{" "}
+              <details id="settings-2" tabIndex={-1} className="settings-group">
+                <summary>
+                  本机诊断
+                  {profile.widePermissions && (
+                    <small className="warning">请核对目录权限</small>
+                  )}
+                  <ChevronDown />
+                </summary>
+                <p>
+                  {profile.username} · UID {profile.uid}
+                </p>
+                {profile.widePermissions && (
+                  <p className="warning">
+                    CODEX_HOME
+                    允许组或其他用户的部分访问。请核对系统权限和父目录；应用未改动原目录权限。
+                  </p>
+                )}
+                <p>
+                  Codex CLI {status.version ?? "未连接"} ·{" "}
+                  {connected
+                    ? "已连接"
+                    : status.attempt === -1
+                      ? "恢复失败，请重启服务"
+                      : "正在重新连接"}{" "}
+                  · 进程代次 {status.generation}
+                  {status.compatibility && (
+                    <span> · {status.compatibility}</span>
+                  )}
+                </p>
+                <p>
+                  运行中 {Object.keys(runs).length} · 等待处理 {requests.length}
+                </p>
+                <p>
+                  在途请求 {status.pending ?? 0} · 重连{" "}
+                  {Math.max(0, status.generation - 1)} 次 · 可选模型{" "}
+                  {models.length}
+                </p>
+                <p>
+                  最近同步{" "}
+                  {status.lastSync
+                    ? new Date(status.lastSync).toLocaleString("zh-CN")
+                    : "暂无"}{" "}
+                  · 最近异常 {status.failure || "无"}
+                </p>
+              </details>
+              <details id="settings-3" tabIndex={-1} className="settings-group">
+                <summary>
+                  已授权项目 · {projects.length}
+                  <ChevronDown />
+                </summary>
+                {!projects.length && (
+                  <p>在侧栏添加项目后，可在这里调整顺序或移除授权。</p>
+                )}
+                {projects.map((p) => (
+                  <div key={p.cwd}>
+                    {p.cwd}
+                    {!p.available && <small>目录已失效</small>}
+                    <footer>
+                      {["pin", "up", "down", "remove"].map((op, i) => (
+                        <button key={op} onClick={() => project(p.cwd, op)}>
+                          {
+                            [
+                              p.pinned ? "取消固定" : "固定",
+                              "上移",
+                              "下移",
+                              "移除",
+                            ][i]
+                          }
+                        </button>
+                      ))}
+                    </footer>
+                  </div>
+                ))}
+              </details>
+            </div>
+          </div>
         )}
       </dialog>
     </div>
