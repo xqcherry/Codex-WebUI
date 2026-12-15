@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Bell, AppWindow } from "lucide-react";
+import { SettingRow, SettingsSection } from "./settings-layout";
 import { post } from "./api";
 type InstallEvent = Event & { prompt: () => Promise<void> };
 let install: InstallEvent | undefined;
@@ -80,15 +80,27 @@ export function DesktopSettings() {
   }
   return (
     <>
-      <button onClick={notifications}>
-        <Bell />
-        {enabled ? "关闭系统通知" : "开启系统通知"}
-      </button>
-      <button onClick={installApp} disabled={standalone}>
-        <AppWindow />
-        {standalone ? "已在独立窗口中运行" : "安装为独立窗口"}
-      </button>
-      {info && <p role="status">{info}</p>}
+      <SettingsSection title="通知">
+        <SettingRow
+          label="系统通知"
+          description="应用在后台时提示任务结果和待审批事项"
+        >
+          <button aria-pressed={enabled} onClick={notifications}>
+            {enabled ? "关闭系统通知" : "开启系统通知"}
+          </button>
+        </SettingRow>
+        {info && <p role="status">{info}</p>}
+      </SettingsSection>
+      <SettingsSection title="桌面集成">
+        <SettingRow
+          label="独立窗口"
+          description="从系统应用列表启动 Codex Web UI"
+        >
+          <button onClick={installApp} disabled={standalone}>
+            {standalone ? "已在独立窗口中运行" : "安装为独立窗口"}
+          </button>
+        </SettingRow>
+      </SettingsSection>
     </>
   );
 }

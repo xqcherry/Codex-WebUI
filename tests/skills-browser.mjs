@@ -10,6 +10,7 @@ await localBrowser(async ({ page, cwd, l, click }) => {
     "---\nname: check-local\ndescription: Review local files\n---\n# Instructions\nRead only.";
   await writeFile(join(cwd, "pack/SKILL.md"), md);
   await page.getByRole("button", { name: /设置/ }).click();
+  await page.getByRole("button", { name: "技能与扩展", exact: true }).click();
   await button("管理本地技能");
   await page.getByLabel("项目内技能目录").fill("pack");
   await button("预览安装");

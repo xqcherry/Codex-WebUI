@@ -9,6 +9,7 @@ await localBrowser(async ({ page, cwd, click, l }) => {
     page.getByRole("button", { name, exact: true }).click();
   const open = async () => {
     await page.getByRole("button", { name: /设置/ }).click();
+    await page.getByRole("button", { name: "项目与权限", exact: true }).click();
     await page.getByRole("button", { name: /AGENTS.md 指令/ }).click();
   };
   const editor = page.getByLabel("指令正文");

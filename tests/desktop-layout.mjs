@@ -36,13 +36,14 @@ await localBrowser(
     await page.getByRole("dialog", { name: "选择项目" }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /设置/ }).click();
-    await page.getByRole("button", { name: "外观与通知", exact: true }).click();
-    const rail = l(".settings-layout .settingIndex");
-    const section = l("#settings-1");
+    const appearance = page.getByRole("button", { name: "外观与交互", exact: true });
+    await appearance.click();
+    const rail = page.getByRole("navigation", { name: "设置分类" });
+    const section = page.getByRole("region", { name: "外观与交互", exact: true });
     const left = await rail.boundingBox(),
       right = await section.boundingBox();
     assert(left.x + left.width <= right.x);
-    assert(await section.evaluate((el) => el === document.activeElement));
+    assert.equal(await appearance.getAttribute("aria-current"), "page");
     await capture("settings");
     await page.keyboard.press("Escape");
     const changes = page.getByTitle("变更", { exact: true });

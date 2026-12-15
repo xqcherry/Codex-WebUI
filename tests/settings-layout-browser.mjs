@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { localBrowser } from "./local-browser.mjs";
+
+await localBrowser(
+  async ({ page, cwd, click }) => {
+    await page.getByRole("button", { name: /^设置/ }).click();
+    const settings = page.getByRole("dialog", { name: "设置", exact: true });
+    if (process.env.SETTINGS_LAYOUT_BASELINE === "1") {
+      await settings
+        .getByRole("button", { name: "授权项目", exact: true })
+        .click();
+      assert.equal(
+        await settings.locator("#settings-3").evaluate((el) => el.open),
+        true,
+      );
+      await settings
+        .getByRole("button", { name: "网络与代理", exact: true })
+        .count();
+      assert.equal(await settings.locator("#settings-0").isVisible(), true);
+      console.log(
+        "Previous settings used scroll anchors and showed multiple sections together",
+      );
+      return;
+    }
+
+    const navigation = settings.getByRole("navigation", { name: "设置分类" });
+    const category = (name) =>
+      navigation.getByRole("button", { name, exact: true });
+    const body = settings.locator(".settings-content");
+    const heading = (name) => body.getByRole("heading", { name, exact: true });
+    const action = (name) => body.getByRole("button", { name, exact: true });
+
+    await heading("账号与模型").waitFor();
+    const rail = await navigation.boundingBox();
+    assert(rail.x + rail.width < (await body.boundingBox()).x);
+    assert.equal(await body.getByText("在途请求").count(), 0);
+    assert.equal(
+      await body.getByText("已授权项目", { exact: false }).count(),
+      0,
+    );
+    await action("默认模型与权限").click();
+    await heading("默认模型与权限").waitFor();
+    await action("返回设置").click();
+    assert.equal(
+      await action("默认模型与权限").evaluate(
+        (el) => el === document.activeElement,
+      ),
+      true,
+    );
+
+    await category("本机诊断").click();
+    await heading("本机诊断").waitFor();
+    await body.getByText("已连接", { exact: true }).waitFor();
+    assert.equal(await body.getByText("在途请求").isVisible(), false);
+    await body.getByText("高级诊断", { exact: true }).click();
+    await body.getByText("在途请求").waitFor();
+    await body.getByText("可选模型").waitFor();
+
+    await category("项目与权限").click();
+    await heading("项目与权限").waitFor();
+    await body.getByText("~/project", { exact: true }).waitFor();
+    assert.equal(await body.getByText("固定", { exact: true }).count(), 0);
+    await action("添加项目").click();
+    await body.getByRole("button", { name: "other", exact: true }).click();
+    await action("选择此文件夹").click();
+    await action("检查目录").click();
+    await action("确认并添加").click();
+    await body.getByText("~/other", { exact: true }).waitFor();
+
+    const project = (name) => action(name + "的项目操作");
+    const menu = (name) =>
+      settings.getByRole("menuitem", { name, exact: true });
+    const firstProject = (path) =>
+      body
+        .locator(".settings-projects li")
+        .first()
+        .getByText(path, { exact: true })
+        .waitFor();
+    await project("project").click();
+    await menu("上移").click();
+    await firstProject("~/project");
+    await project("project").click();
+    await menu("下移").click();
+    await firstProject("~/other");
+    await project("project").click();
+    await menu("固定").click();
+    await firstProject("~/project");
+    await project("project").click();
+    await menu("取消固定").click();
+    await project("project").click();
+    await menu("固定").waitFor();
+    await page.keyboard.press("Escape");
+    await project("other").click();
+    page.once("dialog", (confirm) => confirm.accept());
+    await menu("移除授权").click();
+    await body
+      .getByText("~/other", { exact: true })
+      .waitFor({ state: "detached" });
+    assert.equal(
+      await readFile(join(cwd, "../other/still-here"), "utf8"),
+      "kept",
+    );
+
+    await category("外观与交互").click();
+    const compact = body.getByRole("switch", { name: "紧凑模式" });
+    await compact.click();
+    assert.equal(await compact.getAttribute("aria-checked"), "true");
+    await action("深色").click();
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    await action("浅色").click();
+    await action("快捷键").click();
+    await heading("快捷键").waitFor();
+    await action("返回设置").click();
+    await heading("外观与交互").waitFor();
+
+    await page.setViewportSize({ width: 360, height: 690 });
+    await category("通知与桌面").click();
+    await action("安装为独立窗口").waitFor();
+    assert(await settings.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await settings.getByRole("button", { name: "锁定并断开" }).waitFor();
+    await click("关闭");
+    await page.getByTitle("展开侧栏", { exact: true }).click();
+    await page.getByRole("button", { name: /^设置/ }).click();
+    await heading("通知与桌面").waitFor();
+    console.log(
+      "Settings categories, details and focus, diagnostics, project actions, themes, and mobile layout verified",
+    );
+  },
+  async ({ root }) => {
+    await mkdir(join(root, "other"));
+    await writeFile(join(root, "other", "still-here"), "kept");
+  },
+);

@@ -247,7 +247,7 @@ try {
   await text("返回文件树").tap();
   assert.equal(await title("src").getAttribute("aria-expanded"), "true");
   await title("src/logo.png").tap();
-  await text("二进制文件，无法预览").waitFor();
+  await text("下载文件").waitFor();
   await text("返回文件树").tap();
   await nav.locator(".file-tree").getByTitle(path, { exact: true }).tap();
   await text("引用路径").tap();
@@ -345,6 +345,7 @@ try {
   await box.fill("");
   await title("展开侧栏").tap();
   await page.getByRole("button", { name: /设置/ }).tap();
+  await page.getByRole("button", { name: "通知与桌面", exact: true }).tap();
   await text("开启系统通知").tap();
   await text("关闭系统通知").waitFor();
   await page.waitForFunction(

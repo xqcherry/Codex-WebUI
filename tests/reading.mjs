@@ -317,10 +317,11 @@ try {
   await page.locator(".shortcuts").waitFor();
   await page.locator("dialog button[title=关闭]").click();
   await page.getByRole("button", { name: /设置/ }).click();
+  await page.getByRole("button", { name: "外观与交互", exact: true }).click();
   await capture("appearance");
-  await page.getByRole("button", { name: "紧凑模式" }).click();
+  await page.getByRole("switch", { name: "紧凑模式" }).click();
   await page.locator(".layout.compact").waitFor();
-  await page.getByRole("button", { name: "紧凑模式" }).click();
+  await page.getByRole("switch", { name: "紧凑模式" }).click();
   await page.locator("dialog button[title=关闭]").click();
   console.log(
     "Markdown export, duplicate page rejection, favorites, filters, templates, focus and density OK",

@@ -47,6 +47,7 @@ try {
     const panel = l(".defaultsPanel");
     const open = async () => {
       await page.getByRole("button", { name: /设置/ }).click();
+      await page.getByRole("button", { name: "技能与扩展", exact: true }).click();
       await button("MCP 服务配置");
     };
     await open();

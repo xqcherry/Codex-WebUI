@@ -350,8 +350,7 @@ dialog {
 dialog::backdrop {
   background: #0004;
 }
-dialog > button,
-.settings-content > button {
+dialog > button {
   width: 100%;
   padding-left: 10px;
 }
@@ -897,26 +896,6 @@ progress {
   line-height: 21px;
   background: light-dark(#fff6d9, #463818);
 }
-.settings-group {
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
-}
-.settings-group summary {
-  color: inherit;
-  font-weight: 500;
-  padding: 8px 10px;
-}
-.settings-group summary svg {
-  margin-left: auto;
-}
-.settings-group[open] summary svg {
-  transform: rotate(180deg);
-}
-.settings-group > div {
-  padding: 10px;
-}
-
 /* Reading and composition */
 :focus-visible:not(textarea) {
   outline: 2px solid var(--accent);
@@ -1078,15 +1057,11 @@ textarea {
   padding: 5px 9px;
 }
 .choice-popup button,
-.thread-menu button,
-.appearance > button {
+.thread-menu button {
   width: 100%;
 }
-.theme-row,
-.theme-row > div,
 .shortcuts > div,
-.commands,
-.account-settings {
+.commands {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1101,20 +1076,13 @@ textarea {
   width: 100%;
 }
 .commands button,
-.theme-row > div,
 kbd {
   background: var(--side);
   border-radius: var(--radius-control);
 }
-.commands button:hover,
-.theme-row button[aria-pressed="true"] {
+.commands button:hover {
   background: var(--hover);
 }
-.appearance > button svg:last-child,
-.appearance kbd {
-  margin-left: auto;
-}
-.account-settings,
 .shortcuts {
   font-size: var(--nav-size);
 }
@@ -1164,10 +1132,7 @@ dialog::backdrop {
 dialog :is(button, summary) {
   min-height: 36px;
 }
-dialog .logout {
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 8px 8px;
-}
+
 .filters {
   flex-wrap: wrap;
 }
@@ -2156,18 +2121,13 @@ header .treeToggle {
   font-size: var(--nav-size);
   border: 1px solid var(--line);
 }
-.loginFlow,
-.effectiveModel {
+.loginFlow {
   width: 100%;
   overflow-wrap: anywhere;
 }
 .loginFlow a {
   color: inherit;
   text-decoration: underline;
-}
-dialog [id^="settings-"] {
-  scroll-margin-top: 55px;
-  display: block;
 }
 .defaultsPanel,
 .defaultsPanel label {
@@ -2368,42 +2328,248 @@ form details { margin-bottom: 14px; font-size: var(--nav-size); }
 }
 
 
-.settings-content > strong {
-  margin-block: 12px 6px;
+.settings-dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: min(880px, 96vw);
+  height: min(680px, calc(var(--visible-height) - 32px));
+  padding: 0;
+  overflow: hidden;
 }
-.settings-content > strong:first-child {
-  margin-top: 0;
+.settings-dialog > .bar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
 }
-@media (min-width: 850px) and (min-height: 480px) {
-  dialog[aria-label="设置"] {
-    width: min(900px, 91vw);
-  }
+.settings-layout {
+  grid-row: 3;
+  display: grid;
+  min-height: 0;
+  grid-template-columns: 176px minmax(0, 1fr);
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  min-height: 0;
+  padding: 10px;
+  background: var(--side);
+  border-inline-end: 1px solid var(--line);
+}
+.settings-categories {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  overflow: auto;
+}
+.settings-categories button {
+  flex: 0 0 auto;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+.settings-categories [aria-current="page"] {
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 600;
+}
+.settings-lock {
+  flex: 0 0 auto;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.settings-content {
+  min-width: 0;
+  min-height: 0;
+  padding: 20px clamp(12px, 3vw, 32px) 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.settings-content h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.settings-content h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.settings-section + .settings-section,
+.settings-diagnostics {
+  margin-top: 24px;
+}
+.settings-section > h3,
+.settings-section-heading {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings-section-heading small,
+.setting-label small,
+.setting-value small,
+.settings-section > p {
+  color: var(--muted);
+}
+.setting-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 4px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.setting-label {
+  min-width: 0;
+  flex: 1;
+  font-weight: 550;
+}
+.setting-label small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+}
+.setting-value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  text-align: end;
+}
+.setting-link,
+.settings-section > .model-settings-control {
+  text-align: start;
+  border-radius: 0;
+}
+.settings-section > .model-settings-control {
+  width: 100%;
+  padding: 9px 4px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.model-settings-control small {
+  margin-inline-start: auto;
+  white-space: normal;
+  text-align: end;
+}
+.settings-content .settings-switch {
+  min-width: 42px;
+  justify-content: center;
+  position: relative;
+}
+.settings-switch::before {
+  content: "";
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.settings-switch::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fg);
+  transform: translateX(-7px);
+}
+.settings-switch[aria-checked="true"]::before {
+  background: var(--accent);
+}
+.settings-switch[aria-checked="true"]::after {
+  background: var(--bg);
+  transform: translateX(7px);
+}
+.theme-segments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+}
+.theme-segments button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.settings-diagnostics summary {
+  border-bottom: 1px solid var(--line);
+}
+.settings-diagnostics summary svg {
+  margin-inline-start: auto;
+}
+.settings-diagnostics[open] summary svg {
+  transform: rotate(180deg);
+}
+.settings-projects {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.settings-project-trigger {
+  flex: 0 0 auto;
+}
+.settings-project-menu {
+  z-index: 2;
+  min-width: 120px;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  box-shadow: 0 4px 20px #0003;
+}
+.settings-project-menu [role="menuitem"] {
+  padding: 7px 10px;
+  border-radius: 5px;
+  outline: 0;
+  cursor: pointer;
+}
+.settings-project-menu [data-highlighted] {
+  background: var(--hover);
+}
+.settings-project-menu [data-disabled] {
+  color: var(--muted);
+  opacity: .55;
+  cursor: default;
+}
+.settings-project-menu [role="separator"] {
+  border-top: 1px solid var(--line);
+  margin-block: 3px;
+}
+@media (max-width: 640px) {
   .settings-layout {
-    display: grid;
-    grid-template-columns: 180px minmax(0, 1fr);
-    gap: 24px;
-    padding-block: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
   }
-  .settings-layout .settingIndex {
-    position: sticky;
-    top: 56px;
-    align-self: start;
-    flex-direction: column;
-    background: var(--side);
-    padding: 8px;
-    border-radius: 12px;
+  .settings-nav {
+    display: contents;
   }
-  .settings-layout .settingIndex button {
-    border: 0;
-    padding-inline: 12px;
+  .settings-categories {
+    grid-row: 1;
+    flex-direction: row;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
   }
   .settings-content {
-    padding-inline-end: 12px;
+    grid-row: 2;
+    padding-top: 14px;
   }
-  .settings-layout:has(#settings-0:focus) [aria-controls="settings-0"],
-  .settings-layout:has(#settings-1:focus) [aria-controls="settings-1"],
-  .settings-layout:has(#settings-2:focus-within) [aria-controls="settings-2"],
-  .settings-layout:has(#settings-3:focus-within) [aria-controls="settings-3"] {
-    background: var(--hover);
+  .settings-lock {
+    grid-row: 3;
+    margin: 0;
+    padding-inline: 12px;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .theme-segments svg {
+    display: none;
   }
 }

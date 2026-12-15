@@ -88,6 +88,7 @@ try {
   const dark = "rgb(32, 32, 32)",
     light = "rgb(255, 255, 255)";
   await page.getByRole("button", { name: /设置/ }).click();
+  await page.getByRole("button", { name: "外观与交互", exact: true }).click();
   await toggle("深色");
   await palette(dark);
   await page.emulateMedia({ colorScheme: "dark" });

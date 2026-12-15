@@ -48,6 +48,7 @@ await localBrowser(async ({ page, cwd, l }) => {
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   await page.getByRole("button", { name: /设置/ }).click();
+  await page.getByRole("button", { name: "技能与扩展", exact: true }).click();
   await button("Hooks 与扩展");
   const panel = l(".defaultsPanel");
   await panel.getByText(/已启用 未信任/).waitFor();

@@ -51,7 +51,8 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   const log = cwd + "/../tty-dir";
   const settings = async () => {
     await page.getByRole("button", { name: /设置/ }).click();
-    await page.getByText("开发环境", { exact: true }).click();
+    await page.getByRole("button", { name: "项目与权限", exact: true }).click();
+    await page.getByRole("button", { name: "开发环境", exact: true }).click();
   };
   const button = (name) =>
     l(".defaultsPanel").getByRole("button", { name, exact: true }).click();

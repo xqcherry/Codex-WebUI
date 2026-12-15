@@ -12,8 +12,9 @@ await localBrowser(async ({ page }) => {
   );
   await button("取消登录").click();
   await link.waitFor({ state: "detached" });
-  await button("授权项目").click();
-  assert(await page.locator("#settings-3").evaluate((el) => el.open));
+  await button("项目与权限").click();
+  await page.getByRole("heading", { name: /已授权项目/ }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "继续前往 OpenAI 登录" }).count(), 0);
   console.log(
     "native OAuth start/cancel and settings categories OK (no external sign-in)",
   );

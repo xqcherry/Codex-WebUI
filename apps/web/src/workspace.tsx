@@ -5,15 +5,9 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import {
-  Monitor,
-  Sun,
-  Moon,
-  AlignJustify,
-  Maximize2,
-  Keyboard,
-  Check,
-} from "lucide-react";
+import { Monitor, Sun, Moon } from "lucide-react";
+
+import { SettingLink, SettingRow, SettingsSection } from "./settings-layout";
 
 export type MenuTarget = {
   id: string;
@@ -118,6 +112,7 @@ export function Appearance({
   setTheme,
   compact,
   toggle,
+  focused,
   focus,
   help,
 }: {
@@ -126,45 +121,61 @@ export function Appearance({
   setTheme: (v: string) => void;
   compact: boolean;
   toggle: () => void;
+  focused: boolean;
   focus: () => void;
   help: () => void;
 }) {
   return (
-    <section className="appearance" aria-label="外观">
-      <div className="theme-row">
-        外观
-        <div role="group" aria-label="主题">
-          {(
-            [
-              ["system", "跟随系统", Monitor],
-              ["light", "浅色", Sun],
-              ["dark", "深色", Moon],
-            ] as const
-          ).map(([value, title, Icon]) => (
-            <button
-              key={value}
-              aria-pressed={theme === value}
-              onClick={() => setTheme(value)}
-            >
-              <Icon />
-              {title}
-            </button>
-          ))}
-        </div>
-      </div>
-      <button aria-pressed={compact} onClick={toggle}>
-        <AlignJustify />
-        紧凑模式{compact && <Check />}
-      </button>
-      <button onClick={focus}>
-        <Maximize2 />
-        专注模式{bindings.focus && <kbd>{shortcutText(bindings.focus)}</kbd>}
-      </button>
-      <button onClick={help}>
-        <Keyboard />
-        快捷键{bindings.help && <kbd>{shortcutText(bindings.help)}</kbd>}
-      </button>
-    </section>
+    <>
+      <SettingsSection title="界面">
+        <SettingRow label="主题" description="选择应用的配色">
+          <div className="theme-segments" role="group" aria-label="主题">
+            {(
+              [
+                ["system", "跟随系统", Monitor],
+                ["light", "浅色", Sun],
+                ["dark", "深色", Moon],
+              ] as const
+            ).map(([value, title, Icon]) => (
+              <button
+                key={value}
+                aria-pressed={theme === value}
+                onClick={() => setTheme(value)}
+              >
+                <Icon aria-hidden="true" />
+                {title}
+              </button>
+            ))}
+          </div>
+        </SettingRow>
+        <SettingRow label="紧凑模式" description="减少消息之间的间距">
+          <button
+            className="settings-switch"
+            role="switch"
+            aria-label="紧凑模式"
+            aria-checked={compact}
+            onClick={toggle}
+          />
+        </SettingRow>
+        <SettingRow label="专注模式" description="隐藏两侧面板，专注当前对话">
+          <button
+            className="settings-switch"
+            role="switch"
+            aria-label="专注模式"
+            aria-checked={focused}
+            onClick={focus}
+          />
+        </SettingRow>
+      </SettingsSection>
+      <SettingsSection title="操作">
+        <SettingLink
+          label="快捷键"
+          description="查看或调整常用操作"
+          value={bindings.help && shortcutText(bindings.help)}
+          action={help}
+        />
+      </SettingsSection>
+    </>
   );
 }
 

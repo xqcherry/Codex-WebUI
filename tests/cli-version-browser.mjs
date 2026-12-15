@@ -6,6 +6,7 @@ await localBrowser(async ({ page, l, click }) => {
   const box = page.getByLabel("消息", { exact: true });
   await box.fill("draft during CLI reload");
   const check = async () => {
+    await button("关于与更新");
     await button("CLI 版本与更新");
     await button("检查已安装版本");
     await button("确认重载 CLI");
@@ -16,6 +17,7 @@ await localBrowser(async ({ page, l, click }) => {
   await check();
   await page.getByText(/请先处理登录/).waitFor();
   await button("返回设置");
+  await button("账号与模型");
   await button("取消登录");
   await page.getByText("开始登录").waitFor();
   await check();

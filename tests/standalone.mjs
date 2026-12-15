@@ -88,6 +88,7 @@ try {
     const sidebar = page.getByTitle("展开侧栏", { exact: true });
     if (await sidebar.isVisible()) await sidebar.click();
     await page.getByRole("button", { name: /设置/ }).click();
+    await page.getByRole("button", { name: "通知与桌面", exact: true }).click();
     assert(await page.getByText("已在独立窗口中运行").isDisabled());
     console.log(
       "Chromium installed, launched in standalone mode, settings confirmed",
