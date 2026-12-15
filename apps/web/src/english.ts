@@ -640,6 +640,29 @@ export const english: Readonly<Record<string, string>> = {
     "Fast may increase usage. This default also affects future CLI sessions.",
   "设置 CLI 默认档位": "Set the CLI default tier",
   未提交改动: "Uncommitted changes",
+  后台终端: "Background terminals",
+  "只管理此对话中由 CLI 启动的后台终端，不影响独立终端。":
+    "This only manages CLI background terminals in this conversation, not standalone terminals.",
+  "当前未连接 CLI。": "The CLI is not connected.",
+  确认结束此后台终端: "Confirm stopping this background terminal",
+  确认结束当前对话的全部后台终端:
+    "Confirm stopping all background terminals in this conversation",
+  当前列出的后台终端数: "Background terminals listed",
+  "此对话未在本机 CLI 中加载。":
+    "This conversation is not loaded by the local CLI.",
+  "当前对话没有运行中的后台终端。":
+    "No background terminals are running in this conversation.",
+  结束全部后台终端: "Stop all background terminals",
+  "原生清单未返回此终端的输出。": "No terminal output was supplied by the CLI.",
+  结束此后台终端: "Stop this background terminal",
+  "正在读取后台终端…": "Loading background terminals\u2026",
+  "当前 CLI 不支持原生后台终端":
+    "This CLI does not support native background terminals.",
+  "CLI 返回了无效的后台终端清单":
+    "The CLI returned an invalid background terminal list.",
+  "后台终端清单已变化，请刷新":
+    "The background terminal list changed. Refresh and try again.",
+  "CLI 后台终端分页异常": "The CLI returned invalid terminal pagination.",
   实验选项: "Experimental features",
   "查看并保存 CLI 实验选项": "View and save CLI experimental features",
   "正在读取 CLI 实验选项…": "Loading CLI experimental features\u2026",

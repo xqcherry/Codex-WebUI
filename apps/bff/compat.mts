@@ -200,7 +200,30 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       ...options,
       timeout: 15000,
     });
-    return { version, ...(await checkSchema(dir)) };
+    const stable = await checkSchema(dir);
+    const backgroundTerminals =
+      version === "0.177.4" &&
+      (await run(
+        exe,
+        ["app-server", "generate-json-schema", "--experimental", "--out", dir],
+        {
+          ...options,
+          timeout: 15000,
+        },
+      )
+        .then(async () => {
+          const schema = JSON.parse(
+            await readFile(join(dir!, "ClientRequest.json"), "utf8"),
+          );
+          const names = new Set(
+            schema.oneOf.map((v: any) => v?.properties?.method?.enum?.[0]),
+          );
+          return ["list", "terminate", "clean"].every((op) =>
+            names.has("thread/backgroundTerminals/" + op),
+          );
+        })
+        .catch(() => false));
+    return { version, backgroundTerminals, ...stable };
   } catch (error) {
     throw new SetupProblem(
       "Codex CLI " +

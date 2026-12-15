@@ -1,3 +1,4 @@
+import { backgroundTerminals } from "./background-terminals.mts";
 import { reviewSelection, reviewTarget } from "./review-target.mts";
 import { goalOperation, parseGoal, readGoal } from "./goals.mts";
 import {
@@ -121,6 +122,31 @@ export function chat(
   const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
+  backgroundTerminals(
+    app,
+    native,
+    async (threadId) => {
+      const run = runs.get(threadId);
+      const target = run ?? (await visible(threadId));
+      return {
+        cwd: target.cwd,
+        owned: !!run,
+        archived: "archived" in target && target.archived,
+        output(itemId, processId) {
+          const item = run?.items.find(
+            (i) =>
+              i.type === "commandExecution" &&
+              i.id === itemId &&
+              i.processId === processId,
+          );
+          return typeof item?.aggregatedOutput === "string"
+            ? item.aggregatedOutput.slice(-8192)
+            : undefined;
+        },
+      };
+    },
+    busy,
+  );
   // Unsubscribe promptly. The CLI may keep the writer until stdio closes.
   const releasing = new Map<string, Promise<void>>();
   function release(threadId: string) {

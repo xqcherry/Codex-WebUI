@@ -1,3 +1,4 @@
+import { BackgroundTerminalsPanel } from "./background-terminals";
 import { ExperimentalSettings } from "./experimental";
 import { ReviewPanel, type ReviewSelection } from "./review-target";
 import { GoalBadge, GoalPanel, useGoal, type GoalAction } from "./goals";
@@ -1398,6 +1399,17 @@ export default function App({
     unarchive: () => action("unarchive"),
     export: () => M("导出 Markdown"),
   };
+  const [stopBackground, promptStopBackground] = useState(false);
+  const backgroundAvailable =
+    !!status.backgroundTerminals &&
+    !!id &&
+    registered &&
+    connected &&
+    !current?.archived;
+  function openBackground(stop: boolean) {
+    promptStopBackground(stop);
+    M("后台终端");
+  }
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
@@ -1447,6 +1459,15 @@ export default function App({
           disabled: !canExportThread,
           run: sessionCommands.export,
         },
+        ...(backgroundAvailable
+          ? [
+              {
+                label: tr("后台终端"),
+                icon: <Terminal />,
+                run: () => openBackground(false),
+              },
+            ]
+          : []),
         {
           label: tr("交还终端"),
           icon: <Terminal />,
@@ -1723,6 +1744,18 @@ export default function App({
     },
     { name: "config", label: tr("设置"), run: () => M("设置") },
     { name: "mcp", label: tr("MCP 服务配置"), run: () => M("MCP 服务配置") },
+    {
+      name: "ps",
+      label: tr("后台终端"),
+      available: backgroundAvailable,
+      run: () => openBackground(false),
+    },
+    {
+      name: "stop",
+      label: tr("结束全部后台终端"),
+      available: backgroundAvailable,
+      run: () => openBackground(true),
+    },
     {
       name: "experimental",
       label: tr("实验选项"),
@@ -3227,6 +3260,15 @@ export default function App({
         )}
         {modal === "网络与代理" && <NetworkSettings back={() => M("设置")} />}
         {modal === "CLI 版本与更新" && renderSettingPage(modal, backToSettings)}
+        {modal === "后台终端" && id && (
+          <BackgroundTerminalsPanel
+            key={id}
+            cwd={cwd}
+            threadId={id}
+            stop={stopBackground}
+            connected={connected}
+          />
+        )}
         {modal === "实验选项" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}

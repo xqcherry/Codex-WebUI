@@ -3064,3 +3064,13 @@ article.service-row {
   overflow-wrap: anywhere;
   color: var(--muted);
 }
+
+.background-terminal-row {
+  display: grid;
+  gap: var(--gap);
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.background-terminal-row pre { white-space: pre-wrap; }
+.background-terminal-row button { justify-self: start; }
