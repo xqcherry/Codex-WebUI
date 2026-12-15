@@ -35,25 +35,22 @@ export async function localBrowser(run, prepare, pageOptions) {
     page.setDefaultTimeout(9000);
     const l = (s) => page.locator(s);
 
+    const link = (rotate = false) =>
+      execFileSync(
+        process.execPath,
+        ["apps/bff/open.mts", rotate ? "--rotate" : "--link"],
+        { env, encoding: "utf8" },
+      ).trim();
+    let origin;
     async function pair() {
       child = spawn(process.execPath, ["apps/bff/main.mts"], {
         env,
         stdio: ["ignore", "pipe", "inherit"],
       });
       await once(child.stdout, "data", { signal: AbortSignal.timeout(12000) });
-      const [url, code] = execFileSync(
-        process.execPath,
-        ["apps/bff/open.mts"],
-        {
-          env,
-          encoding: "utf8",
-        },
-      )
-        .trim()
-        .split("\n");
+      const url = origin || link();
+      origin = new URL(url).origin;
       await page.goto(url);
-      await l("form input").fill(code.split("：")[1]);
-      await l("form button").click();
     }
     async function restart() {
       await page.goto("about:blank");
@@ -67,13 +64,15 @@ export async function localBrowser(run, prepare, pageOptions) {
       await pair();
       await page.getByTitle("添加项目", { exact: true }).click();
       await page.getByRole("button", { name: "project", exact: true }).click();
-      await page.getByRole("button", { name: "选择此文件夹", exact: true }).click();
+      await page
+        .getByRole("button", { name: "选择此文件夹", exact: true })
+        .click();
       await l(".projectForm button.solid").click();
       await page.getByText("确认并添加").click();
       await l(".projectForm").waitFor({ state: "detached" });
 
       const click = (title) => page.getByTitle(title, { exact: true }).click();
-      await run({ cwd, page, l, click, restart, home });
+      await run({ cwd, page, l, click, restart, home, link });
     } catch (e) {
       console.log((await l("body").innerText()).slice(-350));
       throw e;

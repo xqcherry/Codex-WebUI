@@ -19,6 +19,7 @@ import {
   secret,
   profile,
 } from "./runtime.mts";
+import { links } from "./link.mts";
 import { access } from "./access.mts";
 import { networkSettings } from "./network.mts";
 import { publicTurnError } from "./network-error.mts";
@@ -166,7 +167,8 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/projects", async () => projects());
   app.post("/api/v1/project-directories", async (r) =>
     projectDirectories(
-      z.strictObject({ parts: z.array(z.string().max(255)).max(64) })
+      z
+        .strictObject({ parts: z.array(z.string().max(255)).max(64) })
         .parse(r.body).parts,
     ),
   );
@@ -349,17 +351,19 @@ try {
   active?.stop();
   throw e;
 }
+const linkLauncher = await links(origin, session.invalidateLinks);
 const launcher = control(origin);
 const desktop =
   process.argv[2] === "--desktop"
     ? await desktopControl(() => shutdown("SIGTERM"))
     : undefined;
-console.log(origin + "  •  请另开终端运行 pnpm open 获取配对码");
+console.log(origin + "  •  请另开终端运行 pnpm open 获取访问链接");
 let stopping = false;
 async function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   tasks?.stopSchedule();
+  linkLauncher.close();
   launcher.close();
   desktop?.close();
   await tasks?.drain(signal === "SIGINT");

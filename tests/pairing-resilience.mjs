@@ -5,8 +5,9 @@ import { localBrowser } from "./local-browser.mjs";
 await localBrowser(async ({ page, home }) => {
   const env = { PATH: process.env.PATH, CODEX_HOME: home, HOME: home };
   await page.evaluate(() => sessionStorage.clear());
+  await page.context().clearCookies();
   await page.reload();
-  const field = page.getByLabel("一次性配对码");
+  const field = page.getByLabel("访问密钥");
   const [url, line] = execFileSync(process.execPath, ["apps/bff/open.mts"], {
     env,
     encoding: "utf8",

@@ -13,7 +13,7 @@ if (process.argv[2] === "--check") {
     .filter((line) => line.includes("SPEECH OUTPUT:"));
   let start = 0;
   for (const label of [
-    "一次性配对码",
+    "访问密钥",
     "消息",
     "搜索对话与命令",
     "消息",

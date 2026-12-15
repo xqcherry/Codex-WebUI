@@ -61,7 +61,7 @@ def exercise(home):
     app = root / "Codex Web UI"
     if not app.exists() and root == Path(__file__).resolve().parents[1]:
         app = root / "deploy/desktop.py"
-    # Only this test profile has the handler. No ticket in argv, URLs or files.
+    # Only this test profile has the handler. Use a disposable local link.
     apps = home / ".local/share/applications"
     apps.mkdir(parents=True)
     (home / ".config").mkdir()
@@ -73,7 +73,7 @@ def exercise(home):
     handler.write_text("""#!/bin/bash
 set -euo pipefail
 test "$#" = 1
-test "$1" = "http://127.0.0.1:$PORT"
+[[ "$1" == "http://127.0.0.1:$PORT/?token="* ]]
 cd "$SUITE"
 # Chromium needs no desktop services. Avoid starting a document portal mount.
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$HOME/no-browser-bus"
@@ -120,7 +120,7 @@ MimeType=x-scheme-handler/http;
                     first.terminate()
         sp.run(["desktop-file-validate", local.desktop], check=True)
         sp.run(["gtk-launch", "codex-webui"], check=True, timeout=8)
-        field = widget("一次性配对码")
+        field = widget("访问密钥")
 
         def ticket():
             if field.get_character_count() == 43:

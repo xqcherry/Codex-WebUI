@@ -145,7 +145,7 @@ class Desktop(unittest.TestCase):
             )
         )
         click("打开工作区")
-        self.assertEqual(opened, ["http://127.0.0.1:" + os.environ["PORT"]])
+        self.assertTrue(opened == ["http://127.0.0.1:" + os.environ["PORT"] + "/?token=" + field.get_text()])
         first = field.get_text()
         self.assertEqual(len(first), 43)
 
@@ -156,7 +156,7 @@ class Desktop(unittest.TestCase):
                 timeout=95 if step else 25,
                 env=dict(os.environ, CHROMIUM=CHROMIUM),
                 input=json.dumps(
-                    {"origin": opened[-1], "code": field.get_text(), "step": step}
+                    {"origin": opened[-1].split("/?")[0], "code": field.get_text(), "step": step}
                 ),
                 text=True,
             )
@@ -166,16 +166,16 @@ class Desktop(unittest.TestCase):
             browse("develop")
         elif CHROMIUM:
             browse()
-        click("重新获取配对码")
+        confirm_change(Gtk.ResponseType.OK, "重置密钥")
         self.assertTrue(len(field.get_text()) == 43 and first != field.get_text())
-        self.assertEqual(len(opened), 1)
+        self.assertEqual(len(opened), 2)
         if DELIVERY:
             original = self.local.child
             confirm_change(Gtk.ResponseType.OK, "停止服务")
             self.assertEqual(original.poll(), 0)
             self.assertIsNone(self.local.child)
             click("打开工作区")
-            self.assertEqual(len(opened), 2)
+            self.assertEqual(len(opened), 3)
             self.assertNotEqual(field.get_text(), first)
             browse("reopen")
         click("移除菜单入口")
@@ -219,13 +219,13 @@ class Desktop(unittest.TestCase):
             return json.loads(r.read())
 
         headers["X-Page"] = post("session", {"code": code}, 200)["page"]
-        post("session", {"code": code}, 401)
+        post("session", {"code": code}, 200)
         self.assertFalse(post("status", {}, 200).get("startupFault"))
         second = Local()
         other, fresh = second.pair()
         self.assertIsNone(second.child)
         self.assertEqual(other, url)
-        self.assertTrue(fresh != code)
+        self.assertTrue(fresh == code)
         post("session", {"code": fresh}, 200)
         self.assertNotIn(code, Path(f"/proc/{local.child.pid}/cmdline").read_text())
 

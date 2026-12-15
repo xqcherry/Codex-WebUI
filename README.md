@@ -31,7 +31,7 @@ pnpm build
 pnpm start
 ```
 
-In a second terminal in the same directory, run `pnpm open`. Open the address it prints (default: `http://127.0.0.1:43101`) and enter the one-time pairing code within 60 seconds. Pairing connects the browser to the local service; it does not sign in to Codex. Add a project and confirm its directory before starting work.
+In a second terminal in the same directory, run `pnpm open`. Open the private link it prints (default: `http://127.0.0.1:43101/?token=…`). The link expires 30 days after issue. Use the launcher or `pnpm open --rotate` to revoke it and associated logins. This connects the browser to the local service; it does not sign in to Codex. Add a project and confirm its directory before starting work.
 
 ## Documentation and contributing
 
@@ -40,7 +40,7 @@ In a second terminal in the same directory, run `pnpm open`. Open the address it
 - [Operations](docs/05-operations.md): setup, troubleshooting, upgrades, and rollback.
 - [Delivery checks](docs/04-delivery.md): how to verify a change before submitting it.
 
-When reporting an issue, include the app and Codex CLI versions, your Linux distribution, and the steps to reproduce it. Leave out pairing codes, credentials, and private conversation content.
+When reporting an issue, include the app and Codex CLI versions, your Linux distribution, and the steps to reproduce it. Leave out access links, tokens, credentials, and private conversation content.
 
 ## License
 

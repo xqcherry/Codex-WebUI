@@ -64,7 +64,7 @@ await localBrowser(async ({ home, cwd }) => {
       .split("\n");
     await page.goto(url);
     await page.bringToFront();
-    const field = page.getByLabel("一次性配对码");
+    const field = page.getByLabel("访问密钥");
     await field.click();
     await page.waitForTimeout(1000);
     console.log("Bitwarden", details.version, "content scripts", [...parsed]);

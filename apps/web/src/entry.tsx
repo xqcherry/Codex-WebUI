@@ -15,7 +15,11 @@ function Gate() {
   const request = useRef<AbortController | null>(null);
   const [connecting, pending] = useState(false);
   const [retryStatus, retry] = useState(false);
-  async function login(data?: object) {
+  async function login(data?: {
+    code?: string;
+    factor?: string;
+    restore?: true;
+  }) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -42,12 +46,16 @@ function Gate() {
       retry(paired);
       fail(
         paired
-          ? "配对已完成，但暂时无法读取工作区状态。请检查本机服务后重试。"
-          : signal.aborted || error instanceof TypeError
-            ? "连接本机服务失败，请检查启动器并重新获取配对码。"
-            : error instanceof Error
-              ? error.message
-              : "连接失败，请重新配对。",
+          ? "工作区暂不可用，请重试。"
+          : data?.restore &&
+              error instanceof Error &&
+              error.message === "访问密钥无效或已过期"
+            ? ""
+            : signal.aborted || error instanceof TypeError
+              ? "连接失败，请检查本机服务。"
+              : error instanceof Error
+                ? error.message
+                : "连接失败，请重新登录。",
       );
     } finally {
       if (request.current === controller) {
@@ -65,12 +73,24 @@ function Gate() {
       pending(false);
       retry(false);
       set(false);
-      fail("已锁定，请重新配对");
+      fail("已锁定");
     }
     addEventListener("webui-lock", reset);
     const factor = sessionStorage.getItem("factor");
-    if (factor) login({ factor });
-    else set(false);
+    const url = new URL(location.href);
+    const token = url.searchParams.get("token");
+    if (token !== null) {
+      url.searchParams.delete("token");
+      history.replaceState(history.state, "", url);
+    }
+    if (token === null && !factor && !localStorage.getItem("webui-device"))
+      set(false);
+    else
+      void login(
+        token !== null
+          ? { code: token }
+          : { restore: true, factor: factor ?? undefined },
+      );
     return () => {
       removeEventListener("webui-lock", reset);
     };
@@ -93,7 +113,7 @@ function Gate() {
           >
             重新连接
           </button>
-          <button onClick={lock}>重新配对</button>
+          <button onClick={lock}>重新登录</button>
         </div>
       </div>
     );
@@ -145,25 +165,12 @@ function Gate() {
         onSubmit={(e) => {
           e.preventDefault();
           const code = String(new FormData(e.currentTarget).get("code")).trim();
-          if (!code) return fail("请输入配对码。");
+          if (!code) return fail("请输入访问密钥。");
           void login({ code });
         }}
       >
         <CodeXml size={34} />
-        <h2>连接本机 Codex</h2>
-        <p>
-          在本机打开「Codex Web UI」启动器，复制配对码并粘贴到下方。配对码 60
-          秒内有效，只能使用一次。
-        </p>
-        <details>
-          <summary>没有配对码？</summary>
-          <p>
-            首次使用请打开程序目录中的启动器，在「安装与服务管理」中安装菜单入口。配对码过期时点击「重新获取配对码」。
-          </p>
-          <p>
-            从源码启动时，可在项目目录运行 <code>pnpm open</code>。
-          </p>
-        </details>
+        <h2>连接 Codex</h2>
         <input
           readOnly={connecting}
           autoFocus
@@ -172,8 +179,8 @@ function Gate() {
           spellCheck={false}
           name="code"
           required
-          aria-label="一次性配对码"
-          placeholder="配对码"
+          aria-label="访问密钥"
+          placeholder="访问密钥"
           autoComplete="one-time-code"
           data-bwignore="true"
           data-1p-ignore="true"

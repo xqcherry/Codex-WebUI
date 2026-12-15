@@ -1,4 +1,11 @@
 let page = "";
+function browserKey() {
+  const saved = localStorage.getItem("webui-device");
+  if (saved) return saved;
+  const id = crypto.randomUUID();
+  localStorage.setItem("webui-device", id);
+  return id;
+}
 export function lock() {
   sessionStorage.removeItem("factor");
   page = "";
@@ -15,6 +22,7 @@ export async function post(
       "Content-Type": "application/json",
       "X-Webui": "1",
       "X-Page": page,
+      "X-Device": browserKey(),
     },
     body: JSON.stringify(body),
     signal,
@@ -25,8 +33,7 @@ export async function post(
     throw new TypeError("提交结果待核对");
   }
   if (res.status === 401 && path !== "session") lock();
-  if (!res.ok)
-    throw Error((await res.json()).error || "配对已失效，请重新获取配对码");
+  if (!res.ok) throw Error((await res.json()).error || "访问密钥无效或已过期");
   if (path === "events") return res.body;
   if (path === "files/download") return res.blob();
   const data = await res.json();

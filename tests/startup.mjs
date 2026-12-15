@@ -179,7 +179,7 @@ esac
           page.setDefaultTimeout(5000);
           const [, ticket] = run(env, "apps/bff/open.mts").trim().split("\n");
           await page.goto(origin);
-          await page.getByLabel("一次性配对码").fill(ticket.split("：")[1]);
+          await page.getByLabel("访问密钥").fill(ticket.split("：")[1]);
           await page.keyboard.press("Enter");
           await page.getByRole("heading", { name: "本机诊断" }).waitFor();
           assert.match(await page.locator(".diagnosis").innerText(), expected);

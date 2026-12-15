@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build apps/web",
     "start": "node apps/bff/main.mts",
-    "open": "node apps/bff/open.mts",
+    "open": "node apps/bff/open.mts --link",
     "dev": "pnpm build && node --watch apps/bff/main.mts",
     "verify": "pnpm build && node --test tests/core.mjs tests/project.mjs tests/access.mjs tests/chat.mjs tests/events.mjs && pnpm test:continuity",
     "test:continuity": "node tests/continuity.mjs && TEST_BROWSER=firefox node tests/continuity.mjs",

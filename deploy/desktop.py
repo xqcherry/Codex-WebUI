@@ -109,11 +109,11 @@ class Local:
             "请检查 Codex 目录所有者与权限。",
         )
 
-    def ticket(self):
+    def ticket(self, rotate=False):
         # The existing helper verifies socket peer UID. Capture only in memory.
         result = sp.run(
             check=False,
-            args=[self.node, "apps/bff/open.mts"],
+            args=[self.node, "apps/bff/open.mts", "--rotate" if rotate else "--link"],
             cwd=ROOT,
             env=self.env,
             timeout=6,
@@ -123,16 +123,16 @@ class Local:
         if result.returncode:
             return None
         match = re.fullmatch(
-            r"(http://127\.0\.0\.1:(\d+))\n配对码（60 秒有效）：([\w-]{43})\n",
+            r"(http://127\.0\.0\.1:(\d+))/\?token=([\w-]{43})\n",
             result.stdout.decode(),
             re.ASCII,
         )
         require(match and 1024 <= int(match[2]) <= 65535, "本机启动器返回格式异常。")
         return match[1], match[3]
 
-    def pair(self):
+    def pair(self, rotate=False):
         self.prepare()
-        existing = self.ticket()
+        existing = self.ticket(rotate)
         if existing:
             return existing
         if self.unit.exists():
@@ -151,7 +151,7 @@ class Local:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             time.sleep(0.25)
-            answer = self.ticket()
+            answer = self.ticket(rotate)
             if answer:
                 return answer
             if self.child and self.child.poll() is not None:
@@ -485,13 +485,13 @@ def window(local, open_browser, auto=False):
         body.add(view)
         return view
 
-    label("打开工作区后，复制下方一次性配对码，在浏览器中粘贴并连接。请勿分享配对码。")
+    label("打开工作区即可登录，访问密钥有效期 30 天。")
     actions = Gtk.Box(spacing=8)
     body.add(actions)
     notice = label("首次使用可先安装应用菜单入口。请保留当前程序目录。")
     ticket = Gtk.Entry(editable=False)
     ticket.set_placeholder_text("等待本机服务就绪")
-    ticket.get_accessible().set_name("一次性配对码")
+    ticket.get_accessible().set_name("访问密钥")
     ticket.set_width_chars(46)
     body.add(ticket)
     tools = Gtk.Expander(label="安装与服务管理")
@@ -519,19 +519,12 @@ def window(local, open_browser, auto=False):
             ticket.grab_focus()
             ticket.select_region(0, -1)
 
-            def expire():
-                if ticket.get_text() == code:
-                    clear()
-                    notice.set_text("配对码已过期，请重新获取。")
-                return False
-
-            GLib.timeout_add_seconds(60, expire)
-            notice.set_text(url + "  ·  配对码 60 秒有效，按 Ctrl+C 复制。")
+            notice.set_text(url + "  ·  请勿分享访问密钥。")
             if result_open:
                 try:
-                    open_browser(url)
+                    open_browser(url + "/?token=" + code)
                 except (OSError, GLib.Error):
-                    notice.set_text("请在浏览器中打开 " + url + "，配对码 60 秒有效。")
+                    notice.set_text("请在浏览器中打开 " + url + "，输入访问密钥。")
         else:
             notice.set_text(result)
         return False
@@ -587,7 +580,7 @@ def window(local, open_browser, auto=False):
     start = button("打开工作区", local.pair, True)
     start.get_style_context().add_class("suggested-action")
     actions.add(start)
-    actions.add(button("重新获取配对码", local.pair))
+    actions.add(button("重置密钥", lambda: local.pair(True), True, "旧链接和已登录窗口将失效。"))
 
     def shortcut(remove):
         local.shortcut(remove)
@@ -608,7 +601,7 @@ def window(local, open_browser, auto=False):
             "disable": "已关闭登录自启。",
             "uninstall": "用户服务已卸载，配对和项目数据目录已保留。",
             "stop": "服务已停止。",
-            "restart": "已重启，请重新配对。",
+            "restart": "已重启。",
         }[action]
 
     def diagnose():
