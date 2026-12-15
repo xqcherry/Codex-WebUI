@@ -11,6 +11,10 @@ import { initGuide, initGuideRequest } from "./init-guide.mts";
 import { login } from "./login.mts";
 import { projectImport, projectImportRequest } from "./project-import.mts";
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
+import {
+  userSettingsImport,
+  userSettingsImportRequest,
+} from "./import-settings.mts";
 import { catalog } from "./models.mts";
 import { publicItem } from "./review.mts";
 import Fastify from "fastify";
@@ -380,6 +384,28 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  let migratingUserSettings = false;
+  app.post("/api/v1/user-settings-import", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    if (!native.state().projectImport)
+      throw new Problem("当前 CLI 不支持用户设置迁移");
+    const a = userSettingsImportRequest.parse(r.body);
+    if (migratingUserSettings)
+      throw new Problem("已有迁移正在处理，请稍后再试");
+    const owner = session(r);
+    migratingUserSettings = true;
+    try {
+      return await userSettingsImport(native, a, () => {
+        if (session(r) !== owner) throw new Problem("配对已失效");
+        return tasks.lockIdleAccount(
+          "请等任务和待处理请求结束后再迁移用户设置",
+          "正在迁移用户设置",
+        );
+      });
+    } finally {
+      migratingUserSettings = false;
+    }
+  });
   app.post("/api/v1/plugin-import", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const owner = session(r);

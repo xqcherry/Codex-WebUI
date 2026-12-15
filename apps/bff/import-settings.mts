@@ -1,13 +1,20 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import {
+  mkdir,
+  open,
+  readFile,
+  writeFile,
+  type FileHandle,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { stringify } from "smol-toml";
 import { z } from "zod";
 import { withHandle } from "./files.mts";
-import { configFile, documentOf } from "./config-file.mts";
+import { configFile, documentOf, exclusiveConfig } from "./config-file.mts";
 import { withImportNative } from "./import-native.mts";
 import { Problem, type connectNative } from "./native.mts";
-import { hash, secret } from "./runtime.mts";
+import { hash, profile, secret } from "./runtime.mts";
 
 type Source = "claude-code" | "cursor";
 type Native = Awaited<ReturnType<typeof connectNative>>;
@@ -32,6 +39,33 @@ const sources = {
   ],
   cursor: [".cursor/cli.json", ".cursor/mcp.json"],
 } as const;
+const userSources = {
+  "claude-code": [
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".claude.json",
+    ".mcp.json",
+  ],
+  cursor: [".cursor/cli-config.json", ".cursor/mcp.json"],
+} as const;
+const source = z.enum(["claude-code", "cursor"]);
+const mcpKey = z
+  .string()
+  .refine((s) => s.startsWith("mcp:") && mcpName.safeParse(s.slice(4)).success);
+const keys = z
+  .array(z.union([z.literal("config"), mcpKey]))
+  .min(1)
+  .max(8);
+export const userSettingsImportRequest = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("scan"), source }),
+  z.strictObject({ op: z.literal("preview"), source, keys }),
+  z.strictObject({
+    op: z.literal("apply"),
+    source,
+    keys,
+    expected: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+]);
 const value = z.string().max(32768);
 const env = z.record(
   z
@@ -108,7 +142,66 @@ const list = z.object({
     .max(32),
 });
 
-async function readSource(cwd: string, rel: string) {
+async function readUserSource(rel: string) {
+  // Inputs are fixed per adapter; never use a request-supplied home or path.
+  const flags =
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+  const stack: FileHandle[] = [];
+  try {
+    let fd = await open(profile.homeDirectory, flags | constants.O_DIRECTORY);
+    stack.push(fd);
+    const parts = rel.split("/");
+    for (const [index, part] of parts.entries()) {
+      fd = await open(
+        "/proc/self/fd/" + fd.fd + "/" + part,
+        flags | (index < parts.length - 1 ? constants.O_DIRECTORY : 0),
+      );
+      stack.push(fd);
+      const st = await fd.stat({ bigint: true });
+      if (st.uid !== BigInt(profile.uid!) || st.mode & 0o022n)
+        throw new Problem("用户配置来源的路径或权限异常");
+    }
+    const st = await fd.stat({ bigint: true });
+    const limit = rel === ".claude.json" ? 32n * 1024n * 1024n : 1048576n;
+    if (!st.isFile() || st.size > limit || st.nlink !== 1n)
+      throw new Problem("用户配置来源的类型或大小异常");
+    const data = Buffer.alloc(Number(st.size));
+    const { bytesRead } = await fd.read(data, 0, data.length, 0);
+    if (
+      bytesRead !== data.length ||
+      (await fd.stat({ bigint: true })).ctimeNs !== st.ctimeNs
+    )
+      throw changed();
+    if (rel.endsWith("mcp.json") || rel === ".claude.json") {
+      // Claude can store per-project services and other private records in
+      // .claude.json. Only its top-level user MCP definitions enter the worker.
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(data),
+        );
+      } catch {
+        throw invalidOutput();
+      }
+      const servers = own(record(parsed), "mcpServers");
+      if (servers === undefined) return undefined;
+      if (!record(servers)) throw invalidOutput();
+      const selected = Buffer.from(JSON.stringify({ mcpServers: servers }));
+      if (selected.length > 1048576) throw invalidOutput();
+      return selected;
+    }
+    return data;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (e instanceof Problem) throw e;
+    throw new Problem("用户配置来源的路径或权限异常");
+  } finally {
+    await Promise.all(stack.map((fd) => fd.close()));
+  }
+}
+
+async function readSource(cwd: string | undefined, rel: string) {
+  if (cwd === undefined) return readUserSource(rel);
   return withHandle(cwd, rel, "preview", async (fd) => {
     const before = await fd.stat({ bigint: true });
     if (before.size > 1048576n) throw invalidOutput();
@@ -159,12 +252,12 @@ type Settings = {
 const empty = (): Settings => ({ rows: [], inputs: "", servers: new Map() });
 
 async function converted(
-  cwd: string,
+  cwd: string | undefined,
   origin: Source,
   selection?: string[],
 ): Promise<Settings> {
   const assets: { path: string; data: Buffer }[] = [];
-  for (const path of sources[origin]) {
+  for (const path of (cwd === undefined ? userSources : sources)[origin]) {
     const data = await readSource(cwd, path);
     if (data !== undefined) assets.push({ path, data });
   }
@@ -176,15 +269,24 @@ async function converted(
   );
 
   return withImportNative(origin, async (project, cli) => {
+    const global = cwd === undefined;
+    const destination = global
+      ? join(cli.configHome, "config.toml")
+      : join(project, target);
+    const targetLabel = global ? "$CODEX_HOME/config.toml" : target;
+    const inScope = (path?: string | null) =>
+      global ? !path : path === project;
     for (const asset of assets) {
-      const path = join(project, asset.path);
+      const path = join(global ? cli.home : project, asset.path);
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
       await writeFile(path, asset.data, { flag: "wx", mode: 0o600 });
     }
-    const discovered = list.safeParse(await cli.detect());
+    const discovered = list.safeParse(
+      await (global ? cli.detectHome() : cli.detect()),
+    );
     if (
       !discovered.success ||
-      discovered.data.items.some((i) => i.cwd !== project)
+      discovered.data.items.some((i) => !inScope(i.cwd))
     )
       throw invalidOutput();
     const wanted = discovered.data.items.filter((i) =>
@@ -195,7 +297,7 @@ async function converted(
     );
     if (!wanted.length) return { ...empty(), inputs };
     const checked = await cli.convert(wanted);
-    const doc = documentOf(await readFile(join(project, target), "utf8"));
+    const doc = documentOf(await readFile(destination, "utf8"));
     const rows: Item[] = [];
     let config: Settings["config"];
     const servers = new Map<string, z.infer<typeof transport>>();
@@ -206,23 +308,31 @@ async function converted(
         !report ||
         report.failures.length ||
         !report.successes.length ||
-        report.successes.some((m) => m.cwd !== project)
+        report.successes.some((m) => !inScope(m.cwd))
       )
         throw invalidOutput();
       const sourcePath = assets
         .filter(({ path }) =>
-          kind === "CONFIG" ? !path.endsWith("mcp.json") : true,
+          kind === "CONFIG"
+            ? !path.endsWith("mcp.json") && path !== ".claude.json"
+            : true,
         )
         .map(({ path }) => path)
         .join(" · ");
       if (kind === "CONFIG") {
-        if (!report.successes.some((m) => m.target === join(project, target)))
+        if (!report.successes.some((m) => m.target === destination))
           throw invalidOutput();
         const { mcp_servers: _, ...rest } = doc;
         const parsed = nativeConfig.safeParse(rest);
         if (!parsed.success) throw invalidOutput();
         config = parsed.data;
-        rows.push({ key: "config", kind, target, sourcePath, conflict: false });
+        rows.push({
+          key: "config",
+          kind,
+          target: targetLabel,
+          sourcePath,
+          conflict: false,
+        });
       } else {
         const raw = record(doc.mcp_servers);
         for (const { name } of item.details?.mcpServers ?? []) {
@@ -236,7 +346,7 @@ async function converted(
             key: "mcp:" + name,
             title: name,
             kind,
-            target,
+            target: targetLabel,
             sourcePath,
             conflict: false,
             unavailable: !parsed.success,
@@ -297,7 +407,7 @@ function additions(doc: Doc, changes: Change[]) {
   return { add, preserve };
 }
 
-async function effectiveMcpNames(native: Native, cwd: string) {
+async function effectiveMcpNames(native: Native, cwd?: string) {
   const { config } = await native.call("config/read", {
     cwd,
     includeLayers: false,
@@ -307,7 +417,7 @@ async function effectiveMcpNames(native: Native, cwd: string) {
 
 export async function scanSettings(
   native: Native,
-  cwd: string,
+  cwd: string | undefined,
   origin: Source,
 ): Promise<Item[]> {
   const data = await converted(cwd, origin);
@@ -425,7 +535,7 @@ function contains(actual: unknown, expected: unknown): boolean {
 
 export async function prepareSettings(
   native: Native,
-  cwd: string,
+  cwd: string | undefined,
   origin: Source,
   keys: string[],
 ) {
@@ -493,9 +603,16 @@ export async function prepareSettings(
   return {
     rows,
     expected: hash(
-      JSON.stringify([privateSalt, file.version, versions, data.inputs, next]),
+      JSON.stringify([
+        privateSalt,
+        file.path,
+        file.version,
+        versions,
+        data.inputs,
+        next,
+      ]),
     ),
-    async apply() {
+    async apply(beforeCommit?: () => void) {
       if (native.state().generation !== versions) throw changed();
       const ids = rows
         .filter((row) => row.kind === "MCP_SERVER_CONFIG")
@@ -508,21 +625,61 @@ export async function prepareSettings(
         )
           throw changed();
       }
+      beforeCommit?.();
       await file.commit(next, async () => {
         if (native.state().generation !== versions) throw changed();
         const { config, layers } = await native.call("config/read", {
           cwd,
           includeLayers: true,
         });
-        const layer = layers?.find(
-          (layer: any) =>
-            layer.name?.type === "project" &&
-            layer.name.dotCodexFolder === dirname(file.path),
+        const layer = layers?.find((layer: any) =>
+          cwd === undefined
+            ? layer.name?.type === "user" &&
+              !layer.name.profile &&
+              layer.name.file === file.path
+            : layer.name?.type === "project" &&
+              layer.name.dotCodexFolder === dirname(file.path),
         );
-        if (!layer || layer.disabledReason || !contains(config, expectedDoc))
+        if (
+          native.state().generation !== versions ||
+          !layer ||
+          layer.disabledReason ||
+          !contains(config, expectedDoc) ||
+          (cwd === undefined && !contains(layer.config, expectedDoc))
+        )
           throw invalidMerge();
       });
       return rows.map(({ key, target }) => ({ key, target, done: true }));
     },
   };
+}
+
+export async function userSettingsImport(
+  native: Native,
+  a: z.infer<typeof userSettingsImportRequest>,
+  lock: () => () => void,
+) {
+  if (a.op === "scan")
+    return { rows: await scanSettings(native, undefined, a.source) };
+  if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
+  const plan = await prepareSettings(
+    native,
+    undefined,
+    a.source,
+    [...a.keys].sort(),
+  );
+  if (a.op === "preview") return { expected: plan.expected, rows: plan.rows };
+  if (a.expected !== plan.expected) throw changed();
+  return exclusiveConfig(async () => {
+    let release: (() => void) | undefined;
+    try {
+      return {
+        rows: await plan.apply(() => {
+          release = lock();
+        }),
+      };
+    } finally {
+      release?.();
+    }
+  });
 }

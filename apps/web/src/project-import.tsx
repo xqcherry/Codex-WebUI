@@ -45,12 +45,30 @@ export function ProjectImport({
   cwd,
   openHooks,
   openPlugins,
-}: {
-  cwd: string;
-  openHooks: () => void;
+  openUserSettings,
+  back,
+  openMcp,
+}: (
+  | {
+      cwd: string;
+      openHooks: () => void;
+      openUserSettings: () => void;
+      back?: never;
+      openMcp?: never;
+    }
+  | {
+      cwd?: undefined;
+      openHooks?: never;
+      openUserSettings?: never;
+      back: () => void;
+      openMcp: () => void;
+    }
+) & {
   openPlugins: () => void;
 }) {
   const { t: tr } = useLocale();
+  const user = cwd === undefined;
+  const endpoint = user ? "user-settings-import" : "project-import";
   const [source, changeSource] = useState<Source>("claude-code");
   const [rows, show] = useState<Row[]>();
   const [chosen, choose] = useState<string[]>([]);
@@ -62,7 +80,7 @@ export function ProjectImport({
   const label = (row: Pick<Row, "key" | "kind" | "title" | "sourcePath">) => {
     if (row.kind === "AGENTS_MD") return tr("项目指令");
     if (row.kind === "SKILLS") return row.key.slice(6);
-    if (row.kind === "CONFIG") return tr("项目设置");
+    if (row.kind === "CONFIG") return tr(user ? "用户设置" : "项目设置");
     if (row.kind === "HOOKS") return tr("项目 Hook") + " · " + row.title;
     if (row.kind === "MCP_SERVER_CONFIG")
       return tr("MCP 服务") + " · " + row.title;
@@ -89,17 +107,17 @@ export function ProjectImport({
         choose([]);
         show(undefined);
         announce([]);
-        const result = await post("project-import", { op, cwd, source });
+        const result = await post(endpoint, { op, cwd, source });
         show(result.rows);
         announce(result.notices ?? []);
       } else if (op === "preview") {
         stage(undefined);
-        stage(await post("project-import", { op, cwd, source, keys: chosen }));
+        stage(await post(endpoint, { op, cwd, source, keys: chosen }));
       } else if (preview) {
         stage(undefined);
         finish(
           (
-            await post("project-import", {
+            await post(endpoint, {
               op,
               cwd,
               source,
@@ -120,11 +138,13 @@ export function ProjectImport({
     <section className="defaultsPanel project-import">
       <p>
         {tr(
-          "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。",
+          user
+            ? "从用户目录迁移设置和 MCP 服务，预览后只补缺失项。更改会影响使用此配置的项目。"
+            : "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。",
         )}
       </p>
       <p>
-        <code>{cwd}</code>
+        <code>{cwd ?? "$CODEX_HOME/config.toml"}</code>
       </p>
       <div className="session-status-actions">
         <label>
@@ -155,7 +175,13 @@ export function ProjectImport({
         </p>
       ))}
       {rows?.length === 0 && !notices.length && (
-        <p role="status">{tr("当前项目没有可识别的迁移来源。")}</p>
+        <p role="status">
+          {tr(
+            user
+              ? "用户目录没有可识别的迁移来源。"
+              : "当前项目没有可识别的迁移来源。",
+          )}
+        </p>
       )}
       {!!rows?.length && !outcome && (
         <>
@@ -326,6 +352,10 @@ export function ProjectImport({
               <button onClick={openHooks}>{tr("打开 Hooks 与扩展")}</button>
             </>
           )}
+          {openMcp &&
+            outcome.some((row) => row.done && row.key.startsWith("mcp:")) && (
+              <button onClick={openMcp}>{tr("打开 MCP 服务配置")}</button>
+            )}
         </section>
       )}
       {busy && <p role="status">{tr("正在核对迁移项…")}</p>}
@@ -333,6 +363,16 @@ export function ProjectImport({
       <button disabled={busy} onClick={openPlugins}>
         {tr("用户插件迁移")}
       </button>
+      {openUserSettings && (
+        <button disabled={busy} onClick={openUserSettings}>
+          {tr("用户设置迁移")}
+        </button>
+      )}
+      {back && (
+        <button disabled={busy} onClick={back}>
+          {tr("返回设置")}
+        </button>
+      )}
     </section>
   );
 }

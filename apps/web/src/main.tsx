@@ -2624,6 +2624,15 @@ export default function App({
                   action={() => open("项目迁移")}
                 />
               )}
+              {status.projectImport && (
+                <SettingLink
+                  label={tr("用户设置迁移")}
+                  description={tr(
+                    "从 Claude Code 或 Cursor 导入用户级设置和 MCP",
+                  )}
+                  action={() => open("用户设置迁移")}
+                />
+              )}
               <SettingLink
                 label={tr("开发环境")}
                 description={tr("管理项目内的环境动作")}
@@ -3977,6 +3986,14 @@ export default function App({
             cwd={cwd}
             openHooks={() => M("Hooks 与扩展")}
             openPlugins={() => M("用户插件迁移")}
+            openUserSettings={() => M("用户设置迁移")}
+          />
+        )}
+        {modal === "用户设置迁移" && (
+          <ProjectImport
+            back={backToSettings}
+            openPlugins={() => M("用户插件迁移")}
+            openMcp={() => M("MCP 服务配置")}
           />
         )}
         {(modal === "生成项目指令" || modal === "预览项目指令") && (

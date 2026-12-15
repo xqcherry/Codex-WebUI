@@ -44,7 +44,10 @@ export async function withImportNative<T>(
   run: (
     project: string,
     rpc: {
+      home: string;
+      configHome: string;
       detect(cwd?: string): Promise<unknown>;
+      detectHome(): Promise<unknown>;
       convert(items: unknown[]): Promise<z.infer<typeof completed>>;
     },
   ) => Promise<T>,
@@ -143,6 +146,15 @@ export async function withImportNative<T>(
         throw nativeFault();
       child.stdin.write('{"method":"initialized","params":{}}\n');
       return await run(project, {
+        home: folder,
+        configHome: nativeHome,
+        detectHome: () =>
+          call("externalAgentConfig/detect", {
+            cwds: [],
+            includeHome: true,
+            maxSessions: 0,
+            migrationSource: source,
+          }),
         detect: (cwd = project) => {
           if (
             resolve(cwd) !== cwd ||

@@ -1,4 +1,22 @@
 export const english: Readonly<Record<string, string>> = {
+  用户设置迁移: "User settings migration",
+  用户设置: "User settings",
+  "从 Claude Code 或 Cursor 导入用户级设置和 MCP":
+    "Import user settings and MCP from Claude Code or Cursor",
+  "从用户目录迁移设置和 MCP 服务，预览后只补缺失项。更改会影响使用此配置的项目。":
+    "Import settings and MCP servers from your home directory. Only missing entries are added after preview. Changes affect projects using this configuration.",
+  "用户目录没有可识别的迁移来源。":
+    "No recognized import source was found in the home directory.",
+  "当前 CLI 不支持用户设置迁移":
+    "This CLI does not support user settings migration",
+  用户配置来源的路径或权限异常:
+    "The user settings source has an unexpected path or permissions",
+  用户配置来源的类型或大小异常:
+    "The user settings source has an unexpected file type or size",
+  请等任务和待处理请求结束后再迁移用户设置:
+    "Wait for tasks and pending requests to finish before migrating user settings",
+  正在迁移用户设置: "User settings migration is in progress",
+  "打开 MCP 服务配置": "Open MCP server settings",
   用户插件迁移: "User plugin migration",
   "从 Claude Code 或 Cursor 安装用户级插件":
     "Install user plugins from Claude Code or Cursor",
