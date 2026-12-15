@@ -1,52 +1,33 @@
-# Codex Web UI ｜ 本地客户端
+# Codex Web UI
 
-**开发入口：[2.0 总路线与当前阶段](docs/00-roadmap.md)** · [桌面端对照](docs/09-desktop-parity.md) · [CLI 能力](docs/10-cli-capabilities.md)。下文使用说明对应已有版本，路线图不是已上线功能清单。
+**A browser workspace for your local Codex CLI.**
 
-**2.0 使用指南 · Linux x64**　[实测记录与兼容边界](docs/06-progress.md) · [安装、升级与回滚](docs/05-operations.md)
+**在浏览器里使用本机 Codex 的开发工作区。**
 
-## 从桌面开始
+[![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-24292f?logo=github)](https://github.com/xqcherry/Codex-WebUI/releases)
+[![Platform: Linux x64](https://img.shields.io/badge/platform-Linux%20x64-2563eb?logo=linux&logoColor=white)](#quick-start)
+[![License: not specified](https://img.shields.io/badge/license-not%20specified-lightgrey)](#license)
 
-1. 使用日常运行 Codex 的普通用户。准备 Node.js 24.12+、Codex CLI、系统 Python 3（含 PyGObject 和 GTK 3）、flock 和默认浏览器。发行包已含前端和运行依赖，无需另装 pnpm。Git 工作流还需要 Git、bubblewrap 和可用的非特权用户命名空间。
-2. 核对发布方提供的 SHA-256，解压到新的个人目录。双击 **Codex Web UI**，选择「运行」，在「安装与服务管理」中点击「本机诊断」和「安装菜单入口」。已有旧版本时先停服，再用「切换程序目录」，不要覆盖安装。详见解压目录的 `START.md`（源码中为 `deploy/START.md`）。
-3. 点击「打开工作区」，把启动器中选中的一次性配对码复制到本机页面。配对码 60 秒有效，过期可重新获取。浏览器配对不等于登录模型账号。以后可从应用菜单打开，登录自启另需 systemd 用户会话。
+[English](#english) · [简体中文](#简体中文)
 
-Web UI 与终端里的 Codex 使用同一份本机会话。浏览器可以换，账号可以重新认证，线程归属不因此改变。界面参考 Codex 桌面版，但不接入它的共享记录、云端任务或远程设备服务。
+## English
 
-## 从项目到推送
+Codex Web UI is a Linux client for the Codex CLI already installed on your machine. Use a desktop-inspired interface to work with Codex, review changes, and manage projects. The CLI remains the execution engine and manages native conversations under the same `CODEX_HOME`.
 
-- **对话与计划**：添加项目，核对解析后的路径再授权。新对话首次发送会创建原生线程并使用模型额度。在输入区打开「模式与权限」，可用时选择 Plan，先审阅步骤再决定是否执行。审批时核对命令、目录和权限，不确定时拒绝。刷新前保存草稿；重进后从侧栏选择原对话继续，不要重复发送未确认结果的任务。
-- **并行开发**：在 Git 项目打开「工作树与环境」，选择基线分支，填写新分支名，预览并确认创建。回到原项目可再建一棵工作树。分别打开「项目终端 → 新建终端」，核对目录后运行构建。隐藏面板不会停止进程。终端是本机 Shell，不受模型的只读模式限制。
-- **编辑与审查**：打开「变更 → 文件」，选择文件，点击「编辑文件」，用 Ctrl+S 保存。在「变更 → Git」核对差异，按块或整个文件暂存。点击「准备提交」，填写作者与提交信息，核对暂存内容再确认本地提交。推送是单独操作，确认远端和分支后再执行。
-- **自动化**：创建计划前确认项目、时间和指令。服务在线时才会执行，可能消耗模型额度；在收件箱查看结果。关闭浏览器不等于停止后台服务。
+### What you can do
 
-## 使用提示
+- **Work with Codex:** start or resume conversations, review plans, respond to approval requests, and export conversations as Markdown.
+- **Develop side by side:** create Git worktrees, run interactive terminals, and edit project files without leaving the browser.
+- **Review and ship:** inspect diffs, stage whole files or individual hunks, commit, and push.
+- **Automate recurring tasks:** schedule work and review results in the inbox while the local service is running.
 
-- 侧栏显示未发出的草稿。切换对话可恢复输入选区；向上翻阅时新输出不会强制滚动，点击「跳至最新」恢复跟随。
-- 在当前标签页记住最近 20 个离开底部的阅读位置。重新载入的历史起始轮次变化时回到最新位置。草稿和阅读状态均不写入浏览器持久存储。
-- Ctrl/⌘ + K 可按项目、更新时间、运行状态筛选。输入 `>` 查找命令，方向键移动，回车执行。最近打开和收藏仅在本次页面连接内保留；结果来自已验证的分页，可继续搜索。
-- 打开对话后按 Ctrl/⌘ + F，或选择标题旁的「… → 对话内查找」。有更早分页时可点「读取全部历史并搜索」，再点击结果定位。查找仅针对已保存的提问、回复和计划。
-- 在「… → 导出 Markdown」中确认下载。导出读取全部可见历史分页，跳过工具与审批记录。合并到消息正文中的敏感内容仍可能保留。
-- 在侧栏右键或用 Shift + F10 收藏对话。新对话旁的书本按钮提供提示词模板，只插入草稿，不发送。标题栏的任务动态可切换任务、查看待审批和未读结果。
-- Ctrl/⌘ + / 查看快捷键；Ctrl/⌘ + Shift + F 切换专注模式。侧栏可拖动、键盘调整或双击分隔条复位。
-- 右侧文件树按需展开。文件预览和 Git 变更中的「引用路径」会把相对路径插到草稿光标处，不会自动发送。代码支持行号、折叠、换行和复制；差异可按变更块跳转。
-- Ctrl/⌘ + Shift + M 搜索模型、选择推理强度。上下文用量可展开查看；Skills 与 MCP 可在输入框工具栏搜索。系统通知需主动开启，后台提示不含消息正文。
-- 构建后运行 `pnpm test:reading` 可使用合成对话执行 Chromium 回归检查，无需登录或运行本机服务。可用 `CHROMIUM` 指定浏览器路径。
+### Quick start
 
-## 交还终端
+**Requirements:** Linux x64, Node.js 24.12+, an authenticated Codex CLI, `flock`, and system Python 3. Git integration also requires Git, bubblewrap, and unprivileged user namespaces.
 
-任务结束后，Codex 可能短暂保留写入锁。可以等待原生进程释放，也可以在已授权项目的「对话操作 → 交还终端」中复制恢复命令。需要立即续写时，确认「释放空闲写入」，等到页面确认后，在同一用户和同一 CODEX_HOME 的终端执行 `codex resume <线程 ID>`。
+**Release packages.** Check [GitHub Releases](https://github.com/xqcherry/Codex-WebUI/releases) for available packages. Verify the SHA-256 checksum and extract to a new directory. If the package includes the **Codex Web UI** launcher, use it to open the workspace. The launcher needs PyGObject, GTK 3, and a default browser. Follow the bundled `START.md` for setup or the [operations guide](docs/05-operations.md) for older packages.
 
-手动释放只关闭本 Web 实例空闲的 stdio 连接，所有已配对标签页会短暂重连，不删除原生锁文件、不操作独立 CLI。还有任务、审批、待重试首条消息，或不能确认所有已加载线程均空闲时，不执行释放。此操作不会抢占其他客户端的写入权。
-
-## 共用本机 Codex
-
-只使用本机 CLI，不附带副本、不自动安装或更新。优先使用绝对路径 `CODEX_BIN`，否则按 PATH 的绝对目录顺序查找 `codex`。显式入口无效时不会切换到其他程序。建议使用[官方独立安装](https://github.com/openai/codex#installing-and-running-codex)，更新由用户在终端执行 `codex update`，完成后重启 Web UI。
-
-启动会读取实际版本、生成并检查稳定协议、核对 stdio 握手与本机目录，并进行只读探测。失败时配对后只显示本机诊断；通过后在「设置 → 本机诊断」查看版本和检查结果。协议通过不代表所有线程可见，来源、审批、沙箱和项目授权仍逐项校验。
-
-## 从源码启动
-
-使用当前 Linux 系统用户，在已登录 Codex CLI 的环境中运行，要求 Node.js ≥ 24.12、pnpm 12.9.1、flock 与系统 Python 3。请勿使用 sudo。
+**From source.** In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -54,57 +35,59 @@ pnpm build
 pnpm start
 ```
 
-另开同一用户的终端，在本仓库执行 `pnpm open`，用浏览器访问输出的本机地址（默认 http://127.0.0.1:43101），在页面输入 60 秒内有效的一次性配对码。它只用于本机浏览器配对，不是模型账号登录。端口冲突可用 `PORT=43102 pnpm start`。停止服务前先确认任务已结束，再按 Ctrl+C。
+In a second terminal in the same directory, run `pnpm open`. Open the address it prints (default: `http://127.0.0.1:43101`) and enter the one-time pairing code within 60 seconds. Pairing connects the browser to the local service; it does not sign in to Codex. Add a project and confirm its directory before starting work.
 
-点击「项目」旁的添加按钮确认本机绝对路径，或选择已发现的项目。浏览历史不需要授权项目目录；执行和文件预览需要。新建对话的第一次发送会使用真实模型额度并创建原生线程。浏览器刷新会清空未发送草稿。
+### Documentation and contributing
 
-构建和基本检查：`pnpm verify`（包括 Chromium 和 Firefox 连续性测试，需预装对应浏览器）。推荐使用 `pnpm test:isolated`，它只在临时 HOME 和独立端口配对，另测同 UID 多配置隔离。服务启动后的 Chromium 只读检查：`pnpm test:e2e`（可用 `CHROMIUM` 指定本机 Chromium 可执行文件；检查会领取新配对码，替换之前尚未兑换的码）。
+- [Roadmap](docs/00-roadmap.md) and [progress](docs/06-progress.md): development status and what has actually been verified.
+- [Architecture](docs/02-architecture.md) and [local access model](docs/03-security.md): how the browser, local service, and CLI work together.
+- [Operations](docs/05-operations.md): setup, troubleshooting, upgrades, and rollback.
+- [Delivery checks](docs/04-delivery.md): how to verify a change before submitting it.
 
-### 开发回归检查
+When reporting an issue, include the app and Codex CLI versions, your Linux distribution, and the steps to reproduce it. Leave out pairing codes, credentials, and private conversation content.
 
-- `pnpm verify` 包括真实临时 Git 仓库的只读检查，需要 Git 和 bubblewrap。部署时若系统不支持隔离，Git 视图将拒绝读取。
-- `pnpm test:mobile` 在 Chromium 中模拟触摸、横竖屏、软键盘和通知权限。可通过 `BASELINE_DIR` 保存合成页面截图。安装 Playwright 对应的 Firefox 后，使用 `TEST_BROWSER=firefox pnpm test:reading` 或 `TEST_BROWSER=firefox pnpm test:e2e` 验证主流程。
-- `pnpm test:recovery` 在临时 HOME 和端口使用真实 Codex 创建测试线程，断开并恢复测试实例的 app-server 20 次，复核三个页面的历史和草稿，再从 Web 发送测试消息并中断，最后由 TUI 恢复。需要 Linux 用户级 systemd、系统 Python 3 和 pexpect。模型指向不可用的回环地址，不使用日常凭据。可用 `TEST_APP_ROOT` 指向已校验的解压目录测试发行包。
+### License
 
-- `pnpm test:workspace` 检查六种界面状态、键盘焦点、无障碍树、200% 浏览器缩放、附件数量限制和 Markdown 外部请求。设置 `BASELINE_DIR` 保存合成截图。使用完整 Chromium，`pnpm test:standalone` 会在临时配置目录内安装、启动并卸载测试 PWA。
-- `node tests/upgrade.mjs 旧版解压目录 新版解压目录` 在临时用户服务中测试偏好、升级、降回旧版读取和异常文件保留；只传入已校验的发行目录。
+No project license has been specified in this repository.
 
-### 合成负载检查
+---
 
-构建后执行 `pnpm test:load 30` 做短测。正式稳定性检查使用 1000 个项目、三个标签页，预热 30 秒后计时两小时，每 10 分钟采样。需要 Chromium 和本机 Codex 稳定协议生成命令。使用临时 HOME、独立端口和模拟 stdio，不读取日常对话、不发起推理，不能替代真实模型验收。
+## 简体中文
+
+Codex Web UI 是一个 Linux 客户端，直接连接你已安装的 Codex CLI。你可以在类似桌面端的界面里与 Codex 协作、审查改动和管理项目。任务仍由本机 CLI 执行，原生会话仍由同一个 `CODEX_HOME` 下的 Codex 管理。
+
+### 主要功能
+
+- **与 Codex 协作：** 新建或恢复会话、审阅计划、处理审批，并将会话导出为 Markdown。
+- **并行开发：** 在浏览器里创建 Git 工作树、运行交互式终端、编辑项目文件。
+- **审查与交付：** 查看差异，按文件或变更块暂存，再提交和推送。
+- **定时任务：** 本机服务运行期间执行已安排的任务，结果可在收件箱查看。
+
+### 快速开始
+
+**环境要求：** Linux x64、Node.js 24.12+、已登录的 Codex CLI、`flock` 和系统 Python 3。Git 功能另需 Git、bubblewrap 和非特权用户命名空间。
+
+**使用发行包。** 在 [GitHub Releases](https://github.com/xqcherry/Codex-WebUI/releases) 查看可用发行包。核对 SHA-256 后解压到新目录。如果包内有 **Codex Web UI** 启动器，可用它打开工作区。图形启动器需要 PyGObject、GTK 3 和默认浏览器；安装步骤见随包的 `START.md`，旧包见[运维指南](docs/05-operations.md)。
+
+**从源码启动。** 使用日常运行 Codex 的 Linux 用户，在仓库根目录执行。源码启动另需 pnpm 12.9.1。
 
 ```sh
-log=$(mktemp)
-rc=0
-LOAD_PROJECTS=1000 node tests/load/run.mjs 7200 >"$log" 2>&1 || rc=$?
-printf 'exit=%s\n' "$rc" >>"$log"
-node tests/load/audit-hour.mjs --delivery "$log"
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
 ```
 
-## 生产部署
+在同目录另开一个终端，运行 `pnpm open`。打开命令输出的地址（默认 `http://127.0.0.1:43101`），在 60 秒内输入一次性配对码。配对只连接浏览器和本机服务，不等同于登录 Codex。添加项目并确认目录后即可开始工作。
 
-`pnpm release` 构建含运行依赖的 Linux x64 压缩包及校验文件。解包后按上方桌面步骤启动；命令行仅用于源码开发或可选运维。Git 视图要求 Git 和 bubblewrap；用户级 systemd 服务、升级与回滚见[运维说明](docs/05-operations.md)。发行目录中的 BUILD.txt 记录对应的 Git 提交与构建环境。
+### 文档与贡献
 
-## 阅读顺序
+- [路线图](docs/00-roadmap.md)与[开发记录](docs/06-progress.md)：了解当前阶段和已验证的功能。
+- [架构说明](docs/02-architecture.md)与[本地访问说明](docs/03-security.md)：了解浏览器、本机服务和 CLI 的关系。
+- [运维指南](docs/05-operations.md)：安装、排障、升级与回滚。
+- [交付检查](docs/04-delivery.md)：提交改动前应做哪些验证。
 
-| 文档 | 回答的问题 |
-| --- | --- |
-| [01 · 产品定义与交互规格](docs/01-product.md) | 最终用户能完成什么？页面、状态、快捷键如何工作？ |
-| [02 · 架构、协议与数据契约](docs/02-architecture.md) | 如何复用 CLI、识别线程、分页、审批和恢复？ |
-| [03 · 本地访问与隔离](docs/03-security.md) | 访问凭据、路径、模型网络和多人边界如何落实？ |
-| [04 · 实施路线与最终验收](docs/04-delivery.md) | 怎样按真实使用结果推进阶段和交付正式版？ |
-| [05 · 运维、升级与回滚](docs/05-operations.md) | 怎样部署、排障、保护已有数据并安全退出？ |
+反馈问题时，建议附上应用和 Codex CLI 版本、Linux 发行版及复现步骤。请勿附上配对码、凭据或私人会话内容。
 
-## 已锁定的选择
+### 许可证
 
-- **1A**：主列表只收录经过验证的本机 CLI 与本客户端线程。其他来源默认隐藏，知道线程 ID 也不能直接打开。
-- **2A**：由允许展示的线程按本机工作目录汇总项目；支持显式添加、排序、固定。发现目录不代表获得文件访问权。
-- **3A**：先服务当前系统用户。最终版支持同机多用户各自独立部署，不引入共享后端、账号历史库或管理员代看。
-- **唯一会话真源**：固定 CODEX_HOME 下由 Codex 管理的原生存储。源代码留在原项目目录；浏览器不是备份，也不是第二个会话库。
-- **发布策略**：一个正式目标，分阶段集成，不做 Demo。独立交互终端、文件编辑、Git 写操作及 Worktree 生命周期管理均为正式必交付能力。
-
-## 实施与验证范围
-
-开发优先：按 04 做当前变更需要的检查。复用本机 CLI 登录与默认 CODEX_HOME，仅做必要构建、核心路径与数据安全检查。来源不明的线程隐藏，不阻塞其他功能。
-
-01–05 为实施规格，不表示功能已运行或通过。实际验收与未决项以 06 及对应测试为准。
+本仓库尚未指定项目许可证。
