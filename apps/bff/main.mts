@@ -1,3 +1,4 @@
+import { mcp, mcpRequest } from "./mcp.mts";
 import { manageSkills, skillRequest } from "./skill-manager.mts";
 import { defaults, defaultsRequest } from "./defaults.mts";
 import { login } from "./login.mts";
@@ -244,6 +245,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/git/commit", async (r) =>
     gitWrite(commitRequest.parse(r.body), commit),
   );
+  app.post("/api/v1/mcp", async (r) => {
+    const a = mcpRequest.parse(r.body);
+    return (a.op === "add" || a.op === "toggle") && a.cwd && a.expected
+      ? gitWrite({ cwd: a.cwd }, () => mcp(native, a))
+      : mcp(native, a);
+  });
   app.post("/api/v1/skills", async (r) =>
     manageSkills(native, skillRequest.parse(r.body)),
   );
