@@ -1,3 +1,4 @@
+import { Environments } from "./environments";
 import { Automations } from "./automations";
 import { CliVersion } from "./cli-version";
 import { Extensions } from "./extensions";
@@ -2179,6 +2180,17 @@ function App({
             </button>
           </div>
         )}
+        {modal === "开发环境" && (
+          <Environments
+            key={cwd}
+            cwd={cwd}
+            terminal={() => {
+              M("");
+              showShell(true);
+            }}
+            back={() => M("设置")}
+          />
+        )}
         {modal === "工作树与环境" && (
           <Worktrees
             key={cwd}
@@ -2525,6 +2537,11 @@ function App({
             </button>
             <button onClick={() => M("Hooks 与扩展")}>Hooks 与扩展</button>
             <button onClick={() => M("CLI 版本与更新")}>CLI 版本与更新</button>
+            <button
+              onClick={() => (registered ? M("开发环境") : M("添加项目"))}
+            >
+              开发环境{!registered && <small>请先添加项目</small>}
+            </button>
             <strong id="settings-1" tabIndex={-1}>
               外观与通知
             </strong>

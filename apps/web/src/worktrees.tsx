@@ -1,3 +1,4 @@
+import { Presets, initialize } from "./environments";
 import { useState, useEffect, useRef } from "react";
 import { post } from "./api";
 import type { Project } from "./dialogs";
@@ -103,18 +104,7 @@ export function Worktrees({
       let message = "";
       if (!path && command.trim()) {
         try {
-          const { id } = await post("terminal", {
-            cwd: result.path,
-            op: "open",
-            cols: 90,
-            rows: 24,
-          });
-          await post("terminal", {
-            cwd: result.path,
-            op: "write",
-            id,
-            data: command + "\r",
-          });
+          await initialize(result.path, command);
         } catch (e) {
           message =
             "工作树已创建，请核对终端初始化状态：" + (e as Error).message;
@@ -250,6 +240,7 @@ export function Worktrees({
                     onChange={(e) => name(e.target.value)}
                   />
                 </label>
+                <Presets cwd={cwd} choose={init} />
                 <label>
                   初始化命令（可选，仅本次）
                   <input

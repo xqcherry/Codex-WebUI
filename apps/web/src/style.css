@@ -2159,3 +2159,9 @@ dialog [id^="settings-"] {
 .automations label input {
   grid-column: 1/-1;
 }
+.defaultsPanel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 38vh;
+  overflow: auto;
+}
