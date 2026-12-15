@@ -2065,3 +2065,32 @@ dialog [id^="settings-"] {
   scroll-margin-top: 55px;
   display: block;
 }
+.defaultsPanel,
+.defaultsPanel label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.defaultsPanel label {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.defaultsPanel label small {
+  text-align: right;
+}
+.defaultsPanel select {
+  grid-column: 1/-1;
+  width: 100%;
+  min-width: 0;
+}
+.defaultsPanel code {
+  font-size: 12px;
+}
+.defaultsPanel .settingIndex {
+  margin-bottom: 0;
+}
+.defaultsPanel [aria-pressed="true"] {
+  background: var(--line);
+  font-weight: 600;
+}

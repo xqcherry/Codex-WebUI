@@ -1,3 +1,4 @@
+import { DefaultsPanel } from "./defaults";
 import { Login } from "./login";
 import { Worktrees } from "./worktrees";
 import {
@@ -2354,6 +2355,14 @@ function App({
             }}
           />
         )}
+        {modal === "默认模型与权限" && (
+          <DefaultsPanel
+            key={cwd}
+            cwd={registered ? cwd : undefined}
+            models={models}
+            back={() => M("设置")}
+          />
+        )}
         {modal === "设置" && (
           <>
             <div className="settingIndex" role="group" aria-label="设置分类">
@@ -2407,6 +2416,10 @@ function App({
             <button onClick={() => M("模型与推理强度")}>
               <SlidersHorizontal />
               模型与推理强度<small>{models.length} 个模型</small>
+            </button>
+            <button onClick={() => M("默认模型与权限")}>
+              <SlidersHorizontal />
+              默认模型与权限
             </button>
             <strong id="settings-1" tabIndex={-1}>
               外观与通知
