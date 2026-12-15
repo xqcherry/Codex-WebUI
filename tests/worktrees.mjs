@@ -101,4 +101,23 @@ test("linked Git metadata requires registered main root, checked backlink and in
   await assert.rejects(readFile(join(path, "notes")));
   assert.equal(run(main, "rev-parse", "new/topic"), base);
   assert.equal(run(main, "show", ":notes"), "main-only");
+
+  const { operate, workflow } = await import("../apps/bff/workflow.mts");
+  const apply = async (op, options = {}) => {
+    const args = { cwd: main, op, name, email, ...options };
+    const plan = await operate(args);
+    return operate({ ...args, expected: plan.expected });
+  };
+  run(main, "commit", "-qm", "main");
+  const pick = () => apply("cherry-pick", { target: "refs/heads/linked" });
+  assert.deepEqual((await pick()).conflicts, ["notes"]);
+  assert.equal((await workflow(main)).current, "cherry-pick");
+  await apply("abort");
+  assert.equal(run(main, "show", "HEAD:notes"), "main-only");
+  await pick();
+  await apply("resolve", { target: "notes", resolution: "theirs" });
+  await apply("continue");
+  assert.equal(run(main, "show", "HEAD:notes"), "linked-only");
+  assert.equal(run(cwd, "rev-parse", "HEAD"), oid);
+  assert.notEqual(run(main, "rev-parse", "HEAD"), oid);
 });
