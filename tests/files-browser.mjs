@@ -51,6 +51,9 @@ await localBrowser(async ({ cwd, page, l, click }) => {
     await page.getByLabel("消息", { exact: true }).inputValue(),
     /@notes.md 第 2–2 行：\nexternal/,
   );
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "消息",
+  );
   await contents.press("Control+s");
   await contents.waitFor({ state: "hidden" });
   assert.equal(
@@ -72,4 +75,34 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   console.log(
     "edit, external conflict, merge, line reference, create, move, delete OK",
   );
+  await writeFile(join(cwd, "huge.txt"), "x".repeat(1024 * 1024 + 1));
+  await button("返回文件树").click();
+  await click("刷新文件树");
+  await l(".file-tree").getByText("huge.txt").click();
+  await page.getByText(/禁止覆盖/).waitFor();
+  assert.equal(await button("编辑文件").count(), 0);
+  await click("关闭 huge.txt");
+  await button("编辑文件").click();
+  await contents.fill("draft in first project");
+  await click("关闭变更面板");
+  const other = join(cwd, "other");
+  await mkdir(other);
+  await writeFile(join(other, "notes.md"), "second project");
+  await click("添加项目");
+  await l(".projectForm input").fill(other);
+  await l(".projectForm button.solid").click();
+  await page.getByText("确认并添加").click();
+  await l(".projectForm").waitFor({ state: "detached" });
+  await click("变更");
+  await l(".file-tree").getByText("notes.md").click();
+  await l(".preview pre").filter({ hasText: "second project" }).waitFor();
+  assert.equal(await contents.count(), 0);
+  await click("关闭变更面板");
+  await l("nav section")
+    .filter({ hasText: "project" })
+    .getByTitle("新建项目对话")
+    .click();
+  await click("变更");
+  assert.equal(await contents.inputValue(), "draft in first project");
+  console.log("truncation and project-specific drafts OK");
 });
