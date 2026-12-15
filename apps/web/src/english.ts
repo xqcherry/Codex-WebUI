@@ -589,6 +589,9 @@ export const english: Readonly<Record<string, string>> = {
     "Let the CLI's automatic reviewer evaluate requests for additional permissions.",
   "允许读取；编辑文件或访问网络需要审批。":
     "Read files; ask before editing files or using the network.",
+  当前目录: "Current directory",
+  "对话标题最多 256 个字符":
+    "Conversation titles are limited to 256 characters.",
   目标: "Goal",
   目标内容: "Objective",
   目标进行中: "Goal active",

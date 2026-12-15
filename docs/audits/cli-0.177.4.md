@@ -12,44 +12,44 @@
 | --- | --- | --- | --- |
 | `/agents` | 部分实现 | 侧栏、任务动态、独立工作树 | 缺少原生命令中心的服务器与会话切换视图 |
 | `/approve` | 未实现 | 现有按钮只处理正在等待的审批 | thread/approveGuardianDeniedAction 是另一个操作，不能用一次批准冒充 |
-| `/archive` | 已验证 | 会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive；当前无同名斜杠入口 |
+| `/archive` | 已验证 | /archive、会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive |
 | `/cd` | 部分实现 | 授权项目切换及新会话 | 不会迁移当前线程；原生支持后续轮次更新目录，需保持目录授权与线程归属 |
-| `/clear` | 已验证 | 新对话；tests/modes.mjs | 保留旧会话；暂无 /clear 快捷入口 |
+| `/clear` | 已验证 | /clear、新对话；tests/modes.mjs | 保留旧会话，不清除浏览器历史 |
 | `/compact` | 已验证 | /compact 和会话菜单；tests/modes.mjs | thread/compact/start |
-| `/config` | 部分实现 | 设置页；tests/defaults-browser.mjs | 覆盖常用应用配置；尚非原生终端配置面板的完整选项 |
+| `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs | 覆盖常用应用配置；尚非原生终端配置面板的完整选项 |
 | `/copy` | 部分实现 | 消息/代码块复制 | 缺少 CLI 的响应、代码块、引文统一选择面板 |
 | `/daemon` | 部分实现 | 本机服务诊断与应用启动器 | 管理的是 WebUI 服务，不是原生 daemon 各项操作 |
 | `/delete` | 未实现 | 仅归档可用 | thread/delete 永久删除及后代关系尚未接入 |
 | `/diff` | 已验证 | /diff、变更面板；tests/git-browser.mjs | 追加显示 Git 及轮次变更入口，具体展示不同 |
 | `/exit` | 不适用 | 浏览器/窗口关闭与服务退出分离 | 不能把关闭标签页等同于终止本机服务 |
 | `/experimental` | 未实现 | 仅个别应用选项 | experimentalFeature/list 与 enablement/set 尚无通用 UI |
-| `/export` | 部分实现 | 会话菜单导出 Markdown；tests/reading.mjs | 已接原生历史分页；暂无同名命令及完整 CLI 导出选项对照 |
-| `/fast` | 未实现 | 模型选项不含服务档位 | 需要读取原生模型档位并通过真实请求回读，不能用推理强度冒充 |
+| `/export` | 部分实现 | /export、会话菜单导出 Markdown；tests/reading.mjs（导出）、tests/modes.mjs（命令入口） | 已接原生历史分页；完整 CLI 导出选项仍待对照 |
+| `/fast` | 未实现 | 模型选项不含服务档位 | 隔离 TUI 已确认选择后写入 service_tier = "fast" 并显示 priority；待接模型档位、持久化和真实请求验证 |
 | `/feedback` | 未实现 | 本机诊断 | 本地诊断不是原生反馈上传，需单独核对确认与数据范围 |
-| `/fork` | 已验证 | 从末尾创建分支；tests/modes.mjs | thread/fork；当前无同名斜杠入口 |
+| `/fork` | 已验证 | /fork、从末尾创建分支；tests/modes.mjs | thread/fork |
 | `/goal` | 已验证 | /goal；tests/goals-browser.mjs | thread/goal/get、set、clear 及更新通知；模型为本地响应夹具 |
-| `/hooks` | 部分实现 | 设置 → Hooks 与扩展；tests/extensions-browser.mjs | 原生 hooks/list 与详情可读，尚无完整信任/禁用工作流 |
+| `/hooks` | 部分实现 | /hooks、设置 → Hooks 与扩展；tests/extensions-browser.mjs | 原生 hooks/list 与详情可读，尚无完整信任/禁用工作流 |
 | `/ide` | 未实现 | 文件及选区可从 WebUI 发送 | 没有 IDE 会话和打开文件上下文桥接 |
 | `/import` | 未实现 | 历史浏览不等同于导入 | externalAgentConfig 原生通道尚未接入 |
 | `/init` | 部分实现 | 设置编辑 AGENTS.md；tests/instructions-browser.mjs | 手工编辑真实文件，不等同于一键生成 |
 | `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
 | `/logout` | 部分实现 | 设置支持认证流程；tests/login-browser.mjs | WebUI 锁定不等于 account/logout；暂无同名命令 |
-| `/mcp` | 部分实现 | 配置、OAuth、探测与工具列表；tests/mcp-browser.mjs | 未统一提供 CLI 命令及参数快捷入口 |
+| `/mcp` | 部分实现 | /mcp、配置、OAuth、探测与工具列表；tests/mcp-browser.mjs | 打开配置与工具列表；CLI 的参数快捷入口（如 verbose）仍待补齐 |
 | `/memories` | 未实现 | 无记忆设置界面 | memory/status 和 thread/memoryMode/set 等处于 gated 协议 |
 | `/mention` | 已验证 | @ 路径补全、文件选区；tests/modes.mjs | 等效入口不是 /mention |
 | `/model` | 已验证 | /model 与工具栏；tests/model-picker-browser.mjs、tests/modes.mjs | model/list、模型和推理强度 |
-| `/new` | 已验证 | /new、快捷键、项目新对话；tests/modes.mjs | 新对话保持项目授权 |
+| `/new` | 已验证 | /new、快捷键、项目/clear、新对话；tests/modes.mjs | 新对话保持项目授权 |
 | `/permissions` | 已验证 | /permissions、输入区、默认权限设置；tests/modes.mjs、tests/defaults-browser.mjs | 原生 profile/审批者回读；WebUI 完全访问逐对话确认 |
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
 | `/plan` | 部分实现 | /plan、模式面板；tests/modes.mjs | 原生计划/切回已验证；暂不支持 /plan <提示语> 一次提交 |
-| `/plugins` | 部分实现 | Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
+| `/plugins` | 部分实现 | /plugins、Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
 | `/presets` | 部分实现 | 提示词模板和输入历史 | 尚未核对原生命令预设的创建、参数与互通 |
 | `/ps` | 部分实现 | 独立终端面板；tests/terminal-browser.mjs | 独立 PTY 不等于原生轮次后台终端清单 |
-| `/pwd` | 已验证 | 会话项目路径与终端 cwd；tests/project-picker-browser.mjs | 暂无按命令查询当前线程目录 |
+| `/pwd` | 已验证 | /pwd、/cwd、会话项目路径；tests/modes.mjs | 从已选线程或项目读取，不发模型请求 |
 | `/raw` | 不适用 | Web 已分块显示消息，独立 PTY 另行渲染 | 仅 TUI 原始滚屏，不对应原生聊天数据切换 |
 | `/rc` | 未实现 | WebUI 自有配对/连接 | 未接入原生远控命令，两个配对系统不是同一协议 |
 | `/recap` | 未实现 | 支持压缩，但不等同于不改历史的摘要 | 单独核对原生摘要执行 |
-| `/rename` | 已验证 | 会话菜单重命名 | thread/name/set；当前无同名斜杠入口 |
+| `/rename` | 已验证 | /rename、会话菜单重命名；tests/modes.mjs | thread/name/set |
 | `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs | thread/list、thread/read、thread/resume |
 | `/review` | 部分实现 | /review 与 Git 侧栏；tests/review-browser.mjs | review/start 已覆盖未提交变更及自定义要求；目标分支/提交预设仍缺 |
 | `/side` | 部分实现 | 同项目新会话和从末尾分支 | 没有侧问与主会话的联动上下文 |
@@ -63,7 +63,7 @@
 | `/tui` | 不适用 | Web 页面布局由产品设置管理 | 仅切换终端滚屏/全屏渲染模式 |
 | `/vim` | 未实现 | 标准文本输入 | Vim Normal/Insert 尚未接入 |
 | `/warnings` | 部分实现 | 显示当前 CLI 初始化/轮次错误 | 无 CLI 历史警告面板 |
-| `/worktree` | 已验证 | 工作树面板；tests/worktrees-browser.mjs、tests/modes.mjs | 复用真实 Git 工作树和独立对话，尚无同名斜杠入口 |
+| `/worktree` | 已验证 | /worktree、工作树面板；tests/worktrees-browser.mjs、tests/modes.mjs | 复用真实 Git 工作树和独立对话 |
 
 
 ## 默认补全之外
@@ -82,4 +82,4 @@
 | 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。对用户可操作的实验选项，先核对原生元数据和持久化行为再开放。 |
 | 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；供应商设置向导、原生会话后台终端、跨客户端命令中心、剩余状态聚合待后续独立验证。 |
 
-下一批优先复用现有会话和设置动作补齐命令入口，再按实际依赖推进 Fast 档位、Review 目标、实验功能视图、后台终端和子代理导航；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
+会话和设置快捷入口已补首批。下一批按实际依赖推进 Fast 档位、Review 目标、实验功能视图、后台终端和子代理导航；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。

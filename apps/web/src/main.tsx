@@ -1365,6 +1365,24 @@ export default function App({
       });
     return () => c.abort();
   }, []);
+  const canModifyThread =
+    !!id &&
+    !!current &&
+    registered &&
+    connected &&
+    !run &&
+    !external &&
+    !busy &&
+    !unknown;
+  const canExportThread =
+    !!id && connected && !!history.turns && !run && !inProgress;
+  const sessionCommands = {
+    rename: () => M("重命名"),
+    fork: () => action("fork"),
+    archive: () => action("archive"),
+    unarchive: () => action("unarchive"),
+    export: () => M("导出 Markdown"),
+  };
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
@@ -1411,8 +1429,8 @@ export default function App({
         {
           label: tr("导出 Markdown"),
           icon: <Download />,
-          disabled: !connected || !history.turns || !!run || inProgress,
-          run: () => M("导出 Markdown"),
+          disabled: !canExportThread,
+          run: sessionCommands.export,
         },
         {
           label: tr("交还终端"),
@@ -1433,20 +1451,22 @@ export default function App({
         {
           label: tr("重命名"),
           icon: <Pencil />,
-          disabled,
-          run: () => M("重命名"),
+          disabled: !canModifyThread || !!current?.archived,
+          run: sessionCommands.rename,
         },
         {
           label: tr("从末尾创建分支"),
           icon: <GitFork />,
-          disabled,
-          run: () => action("fork"),
+          disabled: !canModifyThread || !!current?.archived,
+          run: sessionCommands.fork,
         },
         {
           label: current?.archived ? tr("恢复归档") : tr("归档"),
           icon: current?.archived ? <ArchiveRestore /> : <Archive />,
-          disabled,
-          run: () => action(current?.archived ? "unarchive" : "archive"),
+          disabled: !canModifyThread,
+          run: current?.archived
+            ? sessionCommands.unarchive
+            : sessionCommands.archive,
         },
       );
     return result;
@@ -1601,6 +1621,66 @@ export default function App({
       label: tr("新对话"),
       shortcut: bindings.keys.new,
       run: () => select(cwd),
+    },
+    { name: "clear", label: tr("新对话"), run: () => select(cwd) },
+    {
+      name: "rename",
+      label: tr("重命名"),
+      argument: tr("标题"),
+      available: canModifyThread && !current?.archived,
+      run: (value = "") => {
+        if (value) {
+          if (value.length > 256) {
+            E("对话标题最多 256 个字符");
+            return;
+          }
+          void action("rename", value);
+        } else sessionCommands.rename();
+      },
+    },
+    {
+      name: "fork",
+      label: tr("从末尾创建分支"),
+      available: canModifyThread && !current?.archived,
+      run: sessionCommands.fork,
+    },
+    {
+      name: "archive",
+      label: tr("归档"),
+      available: canModifyThread && !current?.archived,
+      run: sessionCommands.archive,
+    },
+    {
+      name: "export",
+      label: tr("导出 Markdown"),
+      available: canExportThread,
+      run: sessionCommands.export,
+    },
+    {
+      name: "pwd",
+      label: tr("当前目录"),
+      available: !!cwd,
+      run: () => M("当前目录"),
+    },
+    {
+      name: "cwd",
+      label: tr("当前目录"),
+      available: !!cwd,
+      run: () => M("当前目录"),
+    },
+    { name: "config", label: tr("设置"), run: () => M("设置") },
+    { name: "mcp", label: tr("MCP 服务配置"), run: () => M("MCP 服务配置") },
+    { name: "hooks", label: tr("Hooks 与扩展"), run: () => M("Hooks 与扩展") },
+    {
+      name: "plugins",
+      label: tr("Hooks 与扩展"),
+      run: () => M("Hooks 与扩展"),
+    },
+    {
+      name: "worktree",
+      label: tr("工作树与环境"),
+      available: registered && connected,
+      run: () => M("工作树与环境"),
     },
     {
       name: "resume",
@@ -2962,6 +3042,11 @@ export default function App({
               <X />
             </button>
           </div>
+        )}
+        {modal === "当前目录" && (
+          <p className="current-directory">
+            <code>{current?.cwd ?? cwd}</code>
+          </p>
         )}
         {modal === "开发环境" && renderSettingPage(modal, backToSettings)}
         {modal === "工作树与环境" && (

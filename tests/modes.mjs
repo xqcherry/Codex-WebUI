@@ -605,6 +605,69 @@ stream_max_retries = 0
     console.log(
       "new WebUI conversation inherited saved custom permissions and default reviewer OK",
     );
+    const slash = async (name) => {
+      await box.fill("/" + name);
+      await box.press("Enter");
+    };
+    const beforeAliases = requests.length;
+    await slash("rename slash-session");
+    await l(".thread").getByText("slash-session", { exact: true }).waitFor();
+    const forkReply = page
+      .waitForResponse(
+        (r) =>
+          r.url().endsWith("/action") &&
+          r.request().postDataJSON()?.op === "fork",
+      )
+      .then((r) => r.json());
+    const readFork = page.waitForResponse(
+      async (r) =>
+        r.url().endsWith("/history") &&
+        r.ok() &&
+        r.request().postDataJSON()?.threadId === (await forkReply).threadId,
+    );
+    await slash("fork");
+    const forked = await forkReply;
+    assert(forked.threadId && !forked.failure);
+    await readFork;
+    await slash("rename slash-fork");
+    await l(".thread.active")
+      .getByText("slash-fork", { exact: true })
+      .waitFor();
+    const show = async (name, label) => {
+      await slash(name);
+      const dialog = page.getByRole("dialog", { name: label, exact: true });
+      await dialog.waitFor();
+      return dialog;
+    };
+    for (const name of ["pwd", "cwd"]) {
+      const dir = await show(name, "当前目录");
+      assert.equal(await dir.locator("code").innerText(), linked);
+      await page.keyboard.press("Escape");
+    }
+    for (const [name, label] of [
+      ["config", "设置"],
+      ["mcp", "MCP 服务配置"],
+      ["hooks", "Hooks 与扩展"],
+      ["plugins", "Hooks 与扩展"],
+      ["export", "导出 Markdown"],
+      ["worktree", "工作树与环境"],
+    ]) {
+      await show(name, label);
+      await page.keyboard.press("Escape");
+    }
+    await slash("archive");
+    await l(".thread")
+      .getByText("slash-fork", { exact: true })
+      .waitFor({ state: "hidden" });
+    await l(".thread").getByText("slash-session", { exact: true }).click();
+    await slash("clear");
+    await page
+      .getByTitle("对话操作", { exact: true })
+      .waitFor({ state: "hidden" });
+    assert.equal(requests.length, beforeAliases);
+    console.log(
+      "CLI slash aliases use existing native thread and settings routes; no slash command sent to the model",
+    );
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);
     throw e;
