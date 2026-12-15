@@ -86,3 +86,37 @@ export function control(origin: string) {
   srv.listen(socket, () => void chmod(socket, 0o600));
   return srv;
 }
+
+// Only a foreground-independent GUI launch opts into this private channel.
+// Never issue pairing tickets here, or expose lifecycle commands over HTTP.
+export async function desktopControl(stop: () => Promise<void>) {
+  const path = join(dir, "desktop");
+  await unlink(path).catch((e) => {
+    if (e.code !== "ENOENT") throw e;
+  });
+  const server = createServer({ allowHalfOpen: true }, (client) => {
+    client.on("error", () => {});
+    if (!sameUser(client)) return void client.destroy();
+    client.setTimeout(2000, () => client.destroy());
+    let command = "";
+    client.on("data", (chunk) => {
+      command += chunk.toString("utf8");
+      if (command.length > 6) client.destroy();
+    });
+    client.on("end", () => {
+      if (client.destroyed) return;
+      if (command === "status") return void client.end("online");
+      if (command !== "stop") return void client.destroy();
+      client.setTimeout(0);
+      void stop().then(
+        () => client.end("stopped"),
+        () => client.destroy(),
+      );
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(path, resolve);
+  });
+  return server;
+}

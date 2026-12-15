@@ -12,7 +12,13 @@ import Fastify from "fastify";
 import assets from "@fastify/static";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { exclusive, control, secret, profile } from "./runtime.mts";
+import {
+  desktopControl,
+  exclusive,
+  control,
+  secret,
+  profile,
+} from "./runtime.mts";
 import { access } from "./access.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
 const port = z.coerce
@@ -318,6 +324,10 @@ try {
   throw e;
 }
 const launcher = control(origin);
+const desktop =
+  process.argv[2] === "--desktop"
+    ? await desktopControl(() => shutdown("SIGTERM"))
+    : undefined;
 console.log(origin + "  •  请另开终端运行 pnpm open 获取配对码");
 let stopping = false;
 async function shutdown(signal: string) {
@@ -325,6 +335,7 @@ async function shutdown(signal: string) {
   stopping = true;
   tasks?.stopSchedule();
   launcher.close();
+  desktop?.close();
   await tasks?.drain(signal === "SIGINT");
   active?.stop();
   // A browser may retain a speculative or long-lived socket while navigating away.

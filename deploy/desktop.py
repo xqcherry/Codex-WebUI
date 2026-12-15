@@ -1,9 +1,14 @@
 #!/usr/bin/python3 -I
 """Linux user launcher. No HTTP management endpoint or browser-held service credentials."""
 
+import hashlib
 import os
 import re
+import select
 import shutil
+import socket
+import stat
+import struct
 import subprocess as sp
 import tempfile
 import time
@@ -124,10 +129,11 @@ class Local:
         if existing:
             return existing
         if self.unit.exists():
+            self.child = None
             self.manage("start")
         elif not self.child or self.child.poll() is not None:
             self.child = sp.Popen(
-                [self.node, "apps/bff/main.mts"],
+                [self.node, "apps/bff/main.mts", "--desktop"],
                 cwd=ROOT,
                 env=self.env,
                 stdin=sp.DEVNULL,
@@ -158,6 +164,50 @@ class Local:
             stderr=sp.DEVNULL,
             timeout=50,
         )
+
+    def standalone(self, stop=False):
+        key = hashlib.sha256(str(self.home.resolve()).encode()).hexdigest()[:20]
+        folder = Path(f"/tmp/codex-webui-{os.getuid()}-{key}")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+            peer.settimeout(42 if stop else 3)
+            try:
+                info = folder.lstat()
+                require(
+                    stat.S_ISDIR(info.st_mode)
+                    and info.st_uid == os.getuid()
+                    and not (info.st_mode & 0o077),
+                    "本机运行目录权限异常。",
+                )
+                peer.connect(str(folder / "desktop"))
+            except (FileNotFoundError, ConnectionRefusedError):
+                return False
+            pid, uid, _ = struct.unpack(
+                "3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            )
+            require(uid == os.getuid(), "服务用户不匹配。")
+            # Wait for the exact process to release its instance lock. No PID signalling.
+            fd = os.pidfd_open(pid) if stop else None
+            try:
+                peer.sendall(b"stop" if stop else b"status")
+                peer.shutdown(socket.SHUT_WR)
+                with peer.makefile("rb") as stream:
+                    reply = stream.read(16)
+                require(
+                    reply == (b"stopped" if stop else b"online"),
+                    "启动器未收到服务确认。",
+                )
+                if fd is not None:
+                    require(
+                        select.select([fd], [], [], 8)[0],
+                        "等待进程退出超时，请稍后重试。",
+                    )
+                    if self.child and self.child.pid == pid:
+                        self.child.wait(timeout=1)
+                        self.child = None
+                return True
+            finally:
+                if fd is not None:
+                    os.close(fd)
 
     def manage(self, action):
         require(
@@ -356,10 +406,7 @@ def window(local, open_browser, auto=False):
         )
 
     def manage(action):
-        if action in ("stop", "restart") and local.child and local.child.poll() is None:
-            local.child.terminate()
-            local.child.wait(timeout=40)
-            local.child = None
+        if action in ("stop", "restart") and local.standalone(stop=True):
             if action == "restart":
                 return local.pair()
         else:
@@ -377,11 +424,7 @@ def window(local, open_browser, auto=False):
         check = local.command(local.cli, "--version")
         match = re.fullmatch(rb"codex-cli ([0-9a-zA-Z.+-]+)\s*", check.stdout)
         require(check.returncode == 0 and match, "Codex CLI 版本检查失败。")
-        state = (
-            "本窗口已启动"
-            if local.child and local.child.poll() is None
-            else "未安装用户服务"
-        )
+        state = "桌面后台服务运行中" if local.standalone() else "未安装用户服务"
         if local.unit.exists():
             active = local.command("/usr/bin/systemctl", "--user", "is-active", UNIT)
             state = (
