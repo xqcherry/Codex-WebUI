@@ -7,12 +7,35 @@ type Change = { path: string; status: string; group: string };
 function Patch({
   cwd,
   change,
+  refresh,
   insert,
 }: {
   cwd: string;
   change: Change;
+  refresh: () => void;
   insert?: Reference;
 }) {
+  const [busy, wait] = useState(false),
+    [error, report] = useState("");
+  const verb = change.group === "index" ? "取消暂存" : "暂存";
+  async function apply(hunk?: number) {
+    if (!result?.expected || busy) return;
+    wait(true);
+    report("");
+    try {
+      await post("git/stage", {
+        cwd,
+        diff: { path: change.path, group: change.group },
+        expected: result.expected,
+        hunk,
+      });
+      refresh();
+    } catch (e) {
+      report((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
   const [open, toggle] = useState(false),
     [result, set] = useState<any>();
   useEffect(() => {
@@ -35,7 +58,7 @@ function Patch({
     };
   }, [open, cwd, change]);
   return (
-    <section>
+    <section data-git-group={change.group}>
       <button
         className="thread"
         title={change.path}
@@ -52,8 +75,24 @@ function Patch({
         ) : (
           <>
             <PathActions path={change.path} insert={insert} />
+            {result.expected && (
+              <button disabled={busy} onClick={() => apply()}>
+                {verb}整个文件
+              </button>
+            )}
+            {error && (
+              <p role="alert">
+                {error}
+                <button onClick={refresh}>重新读取</button>
+              </p>
+            )}
             {result.text ? (
-              <Diff text={result.text} />
+              <Diff
+                text={result.text}
+                hunkAction={
+                  result.hunkCount ? { label: verb, busy, apply } : undefined
+                }
+              />
             ) : (
               <small>
                 {result.error ||
@@ -157,7 +196,13 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
               {title} · {rows.length}
             </b>
             {rows.map((c) => (
-              <Patch key={c.path} change={c} cwd={cwd} insert={insert} />
+              <Patch
+                refresh={() => reload((n) => n + 1)}
+                key={c.path}
+                change={c}
+                cwd={cwd}
+                insert={insert}
+              />
             ))}
           </div>
         ) : null;

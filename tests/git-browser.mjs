@@ -48,4 +48,22 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await click("下一个差异块");
   await l(".diff-tools").getByText("2/2").waitFor();
   console.log("Git tracking and hunk navigation OK");
+  const action = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await action("暂存第 2 块");
+  const index = l('[data-git-group="index"]');
+  await index.waitFor();
+  assert.equal(git("show", ":" + file), original.replace("line-22", "second"));
+  await index.getByTitle(file).click();
+  await action("取消暂存第 1 块");
+  await index.waitFor({ state: "hidden" });
+  await click(file);
+  await action("暂存整个文件");
+  await index.waitFor();
+  assert.match(git("show", ":" + file), /first[\s\S]*second/);
+  await index.getByTitle(file).click();
+  await action("取消暂存整个文件");
+  await index.waitFor({ state: "hidden" });
+  assert.equal(git("show", ":" + file), original);
+  console.log("stage and unstage individual hunks and full files OK");
 });

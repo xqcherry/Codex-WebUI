@@ -238,7 +238,13 @@ function parsePatch(text: string, split: boolean) {
   });
   return { rows, hunks, plus, minus };
 }
-export function Diff({ text }: { text: string }) {
+export function Diff({
+  text,
+  hunkAction,
+}: {
+  text: string;
+  hunkAction?: { label: string; busy: boolean; apply: (index: number) => void };
+}) {
   const [split, columns] = useState(false);
   const patch = useMemo(() => parsePatch(text, split), [text, split]);
   const [wrapped, wrap] = useState(false);
@@ -304,6 +310,16 @@ export function Diff({ text }: { text: string }) {
         </button>
         <CopyButton text={text} label="复制差异" />
       </div>
+      {hunkAction && patch && patch.hunks > 0 && (
+        <button
+          disabled={hunkAction.busy || (index < 0 && patch.hunks > 1)}
+          onClick={() => hunkAction.apply(Math.max(index, 0))}
+        >
+          {index < 0 && patch.hunks > 1
+            ? "请用箭头选择差异块"
+            : hunkAction.label + "第 " + (Math.max(0, index) + 1) + " 块"}
+        </button>
+      )}
       <pre
         ref={pre}
         className={
