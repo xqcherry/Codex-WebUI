@@ -29,6 +29,13 @@ const api = {
 let repeat = false;
 let events;
 const reconnects = [];
+let seq = 2;
+const emit = (type, payload) =>
+  events.write(
+    "data: " +
+      JSON.stringify({ seq: ++seq, generation: "1", type, payload }) +
+      "\n\n",
+  );
 let writes = 0;
 app.post("/api/v1/:name", async (req, res) => {
   const name = req.params.name;
@@ -53,6 +60,10 @@ app.post("/api/v1/:name", async (req, res) => {
         "\n\n",
     );
     return;
+  }
+  if (name === "favorite") {
+    emit("favorites", req.body.star ? [req.body.threadId] : []);
+    return {};
   }
   if (name === "action") writes++;
   if (name !== "history") return api[name] ?? {};
@@ -310,13 +321,6 @@ try {
     "Markdown export, duplicate page rejection, favorites, filters, templates, focus and density OK",
   );
   await page.waitForTimeout(200);
-  let seq = 2;
-  const emit = (type, payload) =>
-    events.write(
-      "data: " +
-        JSON.stringify({ seq: ++seq, generation: "1", type, payload }) +
-        "\n\n",
-    );
   emit("run", {
     threadId: "3",
     turnId: "extra",
