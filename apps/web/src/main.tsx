@@ -1017,18 +1017,17 @@ function App({
     </button>
   );
   const add = () => project("");
+  const sendBlock =
+    (unknown && "请先核对上次发送回执") ||
+    (external && "当前只读，请核对线程状态") ||
+    (account.loginRequired && "请先登录 Codex 并刷新") ||
+    (!connected && "等待本机连接，请检查连接状态") ||
+    (!registered && (cwd ? "请先确认项目目录" : "请先选择项目")) ||
+    (busy && "正在提交，请稍候") ||
+    (!text.trim() && "请输入消息");
   const send = () => {
-    if (
-      !external &&
-      !unknown &&
-      !account.loginRequired &&
-      connected &&
-      registered &&
-      text.trim() &&
-      !busy &&
-      !current?.archived
-    )
-      action(run ? "steer" : "send", text);
+    if (sendBlock || current?.archived) return;
+    action(run ? "steer" : "send", text);
   };
   return (
     <div
@@ -1149,7 +1148,16 @@ function App({
           </button>
           <button onClick={() => M("设置")}>
             <Settings />
-            设置<small>{account.plan || account.type || "未登录"}</small>
+            设置
+            <small>
+              {account.plan ||
+                account.type ||
+                (account.loginRequired
+                  ? "未登录"
+                  : account.unavailable
+                    ? "状态未知"
+                    : "CLI 默认")}
+            </small>
           </button>
         </aside>
       )}
@@ -1427,6 +1435,18 @@ function App({
             </button>
           ) : (
             <>
+              {text.trim() &&
+                !registered &&
+                !account.loginRequired &&
+                connected && (
+                  <button
+                    onClick={() =>
+                      cwd ? project(cwd) : paths.length ? M("选择项目") : add()
+                    }
+                  >
+                    {cwd ? "请先确认项目目录" : "请先选择项目"} · 保留草稿
+                  </button>
+                )}
               {account.loginRequired && (
                 <small>
                   请在本机终端运行 codex login，登录后刷新。历史仍可查看。
@@ -1540,16 +1560,11 @@ function App({
                   )}
                   <button
                     className="solid round"
-                    title={retry ? "重试" : run ? "追加指导" : "发送"}
-                    disabled={
-                      external ||
-                      !!unknown ||
-                      account.loginRequired ||
-                      !connected ||
-                      busy ||
-                      !text.trim() ||
-                      !registered
+                    aria-label={retry ? "重试" : run ? "追加指导" : "发送"}
+                    title={
+                      sendBlock || (retry ? "重试" : run ? "追加指导" : "发送")
                     }
+                    disabled={!!sendBlock}
                     onClick={send}
                   >
                     <ArrowUp />
