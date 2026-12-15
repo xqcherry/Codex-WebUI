@@ -21,6 +21,7 @@ type Defaults = {
   effort?: string;
   serviceTier?: ServiceTier;
   fastEnabled?: boolean;
+  inheritsOtherTier?: boolean;
 };
 
 export function useModelDefaults(

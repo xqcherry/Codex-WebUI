@@ -2,6 +2,14 @@ export const english: Readonly<Record<string, string>> = {
   预设: "Presets",
   预设槽位: "Preset slot",
   预设名称: "Preset label",
+  从当前模型设置生成: "Create from current model settings",
+  当前模型设置: "Current model settings",
+  保存到槽位: "Save to slot",
+  当前对话暂不能切换模型:
+    "The model cannot be changed in this conversation right now.",
+  模型命令参数无效: "Invalid model command arguments.",
+  所选模型不支持请求的服务档位:
+    "The selected model does not support the requested service tier.",
   原预设: "Current preset",
   新预设: "New preset",
   空槽位: "Empty slot",

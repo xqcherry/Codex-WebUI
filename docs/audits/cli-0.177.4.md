@@ -37,13 +37,13 @@
 | `/mcp` | 已验证 | /mcp、/mcp verbose、配置入口；tests/mcp-browser.mjs | 原生服务摘要与完整工具/资源/模板目录；当前授权会话和 CLI 全局显式区分。不调用工具或读取资源内容，不展示原始资源 URI 或配置端点 |
 | `/memories` | 未实现 | 无记忆设置界面 | memory/status 和 thread/memoryMode/set 等处于 gated 协议 |
 | `/mention` | 已验证 | @ 路径补全、文件选区；tests/modes.mjs | 等效入口不是 /mention |
-| `/model` | 已验证 | /model 与工具栏；tests/model-picker-browser.mjs、tests/modes.mjs | model/list、模型和推理强度 |
+| `/model` | 已验证 | /model 与工具栏；tests/model-picker-browser.mjs、tests/modes.mjs | model/list；精确模型 ID 和原生 --reasoning / --speed 参数；部分 ID 仍可搜索 |
 | `/new` | 已验证 | /new、快捷键、项目新对话；tests/modes.mjs | 新对话保持项目授权 |
 | `/permissions` | 已验证 | /permissions、输入区、默认权限设置；tests/modes.mjs、tests/defaults-browser.mjs | 原生 profile/审批者回读；WebUI 完全访问逐对话确认 |
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
 | `/plan` | 已验证 | /plan、模式面板、计划确认；tests/modes.mjs、tests/plan-command-browser.mjs、tests/plan-approval-browser.mjs | 支持切换、内联提交和附件；确认后由原生协议在同项目新会话实施，不复制原会话历史 |
 | `/plugins` | 部分实现 | /plugins、Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
-| `/presets` | 部分实现 | /presets、侧栏；tests/presets-browser.mjs | 原生 `tui.presets.0–9` 用户槽位增删改、数字调用和互通已验；提示词与已支持的 WebUI 斜杠命令分别进入既有链路，保留草稿。当前设置生成及尚无 WebUI 对应入口的 CLI 命令参数待接 |
+| `/presets` | 部分实现 | /presets、侧栏；tests/presets-browser.mjs | 原生 `tui.presets.0–9` 用户槽位增删改、数字调用和互通已验；提示词与已支持的 WebUI 斜杠命令分别进入既有链路，保留草稿。当前模型、推理强度与档位已可生成及调用；当前权限设置生成和完整审批参数待接，终端标题和状态行属于 TUI |
 | `/ps` | 部分实现 | /ps、会话菜单；tests/background-terminals-browser.mjs | 原生清单已接；只显示当前回合已收到的输出，清单协议本身不返回历史输出 |
 | `/pwd` | 已验证 | /pwd、/cwd、会话项目路径；tests/modes.mjs | 从已选线程或项目读取，不发模型请求 |
 | `/raw` | 不适用 | Web 已分块显示消息，独立 PTY 另行渲染 | 仅 TUI 原始滚屏，不对应原生聊天数据切换 |

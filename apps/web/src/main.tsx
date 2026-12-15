@@ -148,6 +148,11 @@ import { CopyButton } from "./code";
 import { useReferences, pathReference } from "./references";
 import { exactCommand, useSlash, type AppCommand } from "./slash";
 import { Presets } from "./presets";
+import {
+  formatModelCommand,
+  parseModelCommand,
+  type ModelCommand,
+} from "./model-command";
 type Thread = {
   id: string;
   cwd: string;
@@ -222,8 +227,8 @@ export default function App({
     ),
     [modal, M] = useState(""),
     [models, F] = useState<Model[]>([]),
-    [model, G] = useState(""),
-    [effort, J] = useState(""),
+    [defaultModel, G] = useState(""),
+    [defaultEffort, J] = useState(""),
     [account, K] = useState<any>({}),
     [pendingPath, setPath] = useState(""),
     [refresh, Z] = useState(0),
@@ -344,6 +349,21 @@ export default function App({
           tr("新对话");
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
   const options = modes[key] ?? initialOptions;
+  const [modelOverrides, setModelOverrides] = useState<
+    Record<string, { model: string; effort: string }>
+  >({});
+  const { model, effort } = modelOverrides[key] ?? {
+    model: defaultModel,
+    effort: defaultEffort,
+  };
+  function moveModel(target: string) {
+    setModelOverrides((old) => {
+      if (!old[key] || key === target) return old;
+      const next = { ...old, [target]: old[key] };
+      delete next[key];
+      return next;
+    });
+  }
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
   type SentDraft = {
     value: string;
@@ -1021,13 +1041,15 @@ export default function App({
       remember();
       const target = out.threadId;
       inputs.record(target || key, sent.value);
-      if (!id && target)
+      if (!id && target) {
+        moveModel(target);
         setModes((old) => {
           if (!old[key]) return old;
           const next = { ...old, [target]: old[key] };
           delete next[key];
           return next;
         });
+      }
       if (!sent.preserveDraft) {
         B((old) =>
           old[key] === (sent.source ?? sent.value)
@@ -1296,6 +1318,7 @@ export default function App({
       if (at !== view.current) return;
       if (out.threadId && out.threadId !== id) {
         const target: string = out.threadId;
+        moveModel(target);
         setModes((old) => {
           if (!old[key]) return old;
           const next = { ...old, [target]: old[key] };
@@ -1702,6 +1725,13 @@ export default function App({
   const add = () => project("");
   const [modelRequest, openModel] = useState<{ query: string }>();
   const updateModel = (name: string, level: string) => {
+    if (modelOverrides[key]) {
+      setModelOverrides((old) => ({
+        ...old,
+        [key]: { model: name, effort: level },
+      }));
+      return;
+    }
     G(name);
     J(level);
   };
@@ -1760,6 +1790,68 @@ export default function App({
     (!connected && tr("等待本机连接，请检查连接状态")) ||
     (!registered && (cwd ? tr("请先确认项目目录") : tr("请先选择项目"))) ||
     (busy && tr("正在提交，请稍候"));
+  function applyModelCommand(command: ModelCommand) {
+    if (
+      !connected ||
+      !registered ||
+      run ||
+      external ||
+      busy ||
+      writing.current ||
+      retry ||
+      unknown ||
+      current?.archived
+    )
+      return "当前对话暂不能切换模型";
+    const selected = models.find((entry) => entry.model === command.model);
+    if (!selected) return "当前 CLI 未提供所选模型，请重新选择";
+    if (command.effort && !selected.efforts.includes(command.effort))
+      return "所选模型不支持该推理强度";
+    const tier = command.tier;
+    if (
+      tier &&
+      (!status.serviceTiers ||
+        (tier === "priority" &&
+          (!selected.fastTier || defaults?.fastEnabled === false)))
+    )
+      return "所选模型不支持请求的服务档位";
+    setModelOverrides((old) => ({
+      ...old,
+      [key]: {
+        model: selected.model,
+        effort:
+          command.effort ??
+          (currentEffort && selected.efforts.includes(currentEffort)
+            ? currentEffort
+            : (selected.defaultEffort ?? "")),
+      },
+    }));
+    if (tier)
+      setModes((old) => ({
+        ...old,
+        [key]: { ...(old[key] ?? initialOptions), serviceTier: tier },
+      }));
+  }
+  const currentEffort =
+    effort ||
+    (!model || model === defaults?.model ? defaults?.effort : undefined) ||
+    speedModel?.defaultEffort;
+  const explicitTier =
+    options.serviceTier === "priority" || options.serviceTier === "default";
+  const currentModelPreset =
+    speedModel &&
+    connected &&
+    registered &&
+    (explicitTier || !!defaults) &&
+    (explicitTier || !defaults?.inheritsOtherTier) &&
+    (!currentEffort || speedModel.efforts.includes(currentEffort)) &&
+    (currentTier !== "priority" || supportsFast)
+      ? formatModelCommand({
+          model: speedModel.model,
+          effort: currentEffort,
+          tier: status.serviceTiers ? currentTier : undefined,
+        })
+      : undefined;
   const actions: AppCommand[] = [
     {
       name: "model",
@@ -1768,6 +1860,22 @@ export default function App({
       shortcut: bindings.keys.model,
       available: !current?.archived,
       run: (query = "") => {
+        const command = parseModelCommand(query);
+        // Exact IDs follow CLI recall; names and partial IDs still search.
+        if (
+          query.includes("--") ||
+          models.some((entry) => entry.model === command?.model)
+        ) {
+          const message = command
+            ? applyModelCommand(command)
+            : "模型命令参数无效";
+          if (message) E(message);
+          else {
+            E("");
+            M("");
+          }
+          return;
+        }
         M("");
         if (narrow) S(false);
         openModel({ query });
@@ -3551,7 +3659,9 @@ export default function App({
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
         {modal === "复制到剪贴板" && <CopyResponse text={copySource} />}
-        {modal === "预设" && <Presets run={invokePreset} />}
+        {modal === "预设" && (
+          <Presets run={invokePreset} modelInput={currentModelPreset} />
+        )}
         {modal === "MCP 服务清单" && (
           <McpInventory
             key={id}

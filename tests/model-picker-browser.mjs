@@ -114,14 +114,15 @@ try {
       await popover.waitFor({ state: "hidden" });
 
       const editor = page.getByLabel("消息", { exact: true });
-      await editor.fill("/model " + candidate.model);
+      const partialModelId = candidate.model.slice(0, -1);
+      await editor.fill("/model " + partialModelId);
       await editor.press("Enter");
       await popover
         .getByRole("button", { name: candidate.label, exact: true })
         .waitFor();
       assert.equal(
         await popover.getByLabel("搜索模型").inputValue(),
-        candidate.model,
+        partialModelId,
       );
       await page.keyboard.press("Escape");
       await popover.waitFor({ state: "hidden" });

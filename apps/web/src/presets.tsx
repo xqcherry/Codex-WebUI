@@ -14,13 +14,20 @@ type Preview = {
 };
 const slots = "1234567890".split("");
 
-export function Presets({ run }: { run: (input: string) => string | void }) {
+export function Presets({
+  run,
+  modelInput,
+}: {
+  run: (input: string) => string | void;
+  modelInput?: string;
+}) {
   const { t: tr } = useLocale();
   const [view, show] = useState<View>();
   const [form, setForm] = useState<{
     slot: string;
     input: string;
     label: string;
+    chooseSlot?: boolean;
   }>();
   const [proposal, setProposal] = useState<{
     change: Change;
@@ -70,6 +77,22 @@ export function Presets({ run }: { run: (input: string) => string | void }) {
 
   function execute(row: Row) {
     fail(run(row.input) ?? "");
+  }
+  const writable = slots.filter(
+    (slot) => view?.rows.find((row) => row.slot === slot)?.editable !== false,
+  );
+  function captureModel() {
+    const slot =
+      writable.find((id) => !view?.rows.some((row) => row.slot === id)) ??
+      writable[0];
+    if (!modelInput || !slot) return;
+    fail("");
+    setForm({
+      slot,
+      input: modelInput,
+      label: tr("当前模型设置"),
+      chooseSlot: true,
+    });
   }
 
   return (
@@ -150,6 +173,25 @@ export function Presets({ run }: { run: (input: string) => string | void }) {
           <b>
             {tr("预设槽位")} {form.slot}
           </b>
+          {form.chooseSlot && (
+            <label>
+              {tr("保存到槽位")}
+              <select
+                aria-label={tr("保存到槽位")}
+                value={form.slot}
+                disabled={busy}
+                onChange={(event) =>
+                  setForm({ ...form, slot: event.currentTarget.value })
+                }
+              >
+                {writable.map((slot) => (
+                  <option key={slot} value={slot}>
+                    {slot}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             {tr("预设名称")}
             <input
@@ -196,6 +238,12 @@ export function Presets({ run }: { run: (input: string) => string | void }) {
               <p>
                 {tr("点击运行或按槽位数字，使用当前会话的发送与命令规则。")}
               </p>
+              <button
+                disabled={!modelInput || !writable.length || busy}
+                onClick={captureModel}
+              >
+                {tr("从当前模型设置生成")}
+              </button>
               <ol className="preset-slots">
                 {slots.map((slot, index) => {
                   const row = view.rows.find((entry) => entry.slot === slot);
