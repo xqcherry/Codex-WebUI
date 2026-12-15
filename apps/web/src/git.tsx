@@ -1,3 +1,4 @@
+import { BranchPanel } from "./branches";
 import { RemoteSync } from "./remote";
 import { useEffect, useState } from "react";
 import { ChevronRight, ChevronDown, RefreshCw } from "lucide-react";
@@ -162,6 +163,7 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
         </div>
       )}
       <RemoteSync cwd={cwd} refresh={() => reload((n) => n + 1)} />
+      <BranchPanel cwd={cwd} refresh={() => reload((n) => n + 1)} />
       {last && <p role="status">已提交 {last.slice(0, 10)}</p>}
       {state.changes?.some((c) => c.group === "index") && (
         <Commit

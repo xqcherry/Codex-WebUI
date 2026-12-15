@@ -1946,3 +1946,31 @@ textarea.file-editor {
 .git-actions [role="alert"] {
   color: light-dark(#aa3422, #ffb3a4);
 }
+.git-log > div > button,
+.git-comparison > div > button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.git-log > div > button small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.git-log > div {
+  border-top: 1px solid var(--line);
+}
+.git-comparison > pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.branch-panel fieldset > div {
+  width: 100%;
+}
+.branch-panel [aria-pressed="true"],
+.git-log [aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--tint);
+}
