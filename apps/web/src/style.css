@@ -2135,3 +2135,27 @@ dialog [id^="settings-"] {
   border-radius: 8px;
   padding: 10px;
 }
+.automations article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.automations article > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.automations pre {
+  white-space: pre-wrap;
+  max-height: 32vh;
+  overflow: auto;
+}
+.automations input {
+  width: 100%;
+  min-width: 0;
+}
+.automations label input {
+  grid-column: 1/-1;
+}

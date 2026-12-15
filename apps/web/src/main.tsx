@@ -1,3 +1,4 @@
+import { Automations } from "./automations";
 import { CliVersion } from "./cli-version";
 import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
@@ -71,6 +72,7 @@ import {
   Download,
   Shrink,
   TextSearch,
+  CalendarClock,
   Activity as TaskIcon,
   BookOpenText,
   Gauge,
@@ -309,6 +311,8 @@ function App({
     );
     return () => clearTimeout(t);
   }, [theme, sizes, loaded]);
+  const [scheduleRev, scheduleRefresh] = useState(0),
+    [automationUnread, setAutomationUnread] = useState(0);
   const [finished, setFinished] = useState<Task[]>([]);
   const [occupied, setOccupied] = useState<string[]>([]);
   useEffect(() => {
@@ -607,6 +611,14 @@ function App({
     window.addEventListener("focus", reload);
     let generation = 0;
     const stop = listen((type, p) => {
+      if (type === "automations") {
+        setAutomationUnread(p.unread);
+        scheduleRefresh((n) => n + 1);
+      }
+      if (type === "sync") {
+        setAutomationUnread(p.automationUnread ?? 0);
+        scheduleRefresh((n) => n + 1);
+      }
       if (type === "account") capabilities();
       if (type === "projects") post("projects").then(P).catch(fail);
       if (type === "state") {
@@ -1320,6 +1332,11 @@ function App({
       shortcut: bindings.keys.find,
       run: () => M("对话内查找"),
     },
+    {
+      name: "automations",
+      label: "自动化与收件箱",
+      run: () => M("自动化与收件箱"),
+    },
     { name: "tasks", label: "任务动态", run: () => M("任务动态") },
     {
       name: "help",
@@ -1455,6 +1472,11 @@ function App({
           >
             <Search />
             搜索对话{searchKey && <small>{shortcutText(searchKey)}</small>}
+          </button>
+          <button title="自动化与收件箱" onClick={() => M("自动化与收件箱")}>
+            <CalendarClock />
+            自动化
+            {automationUnread > 0 && <small>{automationUnread} 未读</small>}
           </button>
           <div className="bar project-heading">
             <small>{archive ? "已归档" : "项目"}</small>
@@ -2334,6 +2356,15 @@ function App({
               M("");
               if (narrow) S(false);
             }}
+          />
+        )}
+        {modal === "自动化与收件箱" && (
+          <Automations
+            projects={projects}
+            cwd={cwd}
+            rev={scheduleRev}
+            add={add}
+            open={select}
           />
         )}
         {modal === "任务动态" && (

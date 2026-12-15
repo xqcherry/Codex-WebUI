@@ -1,0 +1,368 @@
+import { useState, useEffect } from "react";
+import { post } from "./api";
+import type { Project } from "./dialogs";
+type Job = {
+  id: string;
+  title: string;
+  text: string;
+  cwd: string;
+  next: number;
+  minutes: number;
+  paused?: boolean;
+};
+const status = {
+  starting: "正在创建会话",
+  running: "运行中",
+  unknown: "结果待核对，未自动重发",
+  completed: "已完成",
+  failed: "执行失败",
+  interrupted: "已停止",
+  unavailable: "未启动，请检查项目、登录和并发任务",
+};
+type RecordItem = {
+  id: string;
+  title: string;
+  cwd: string;
+  threadId?: string;
+  read: boolean;
+  status: keyof typeof status;
+  started: number;
+  ended?: number;
+};
+type View = {
+  jobs: Job[];
+  history: RecordItem[];
+  locked: boolean;
+  unread: number;
+};
+type Request =
+  | { op: "create"; job: Job }
+  | { op: "pause" | "resume" | "cancel" | "read"; id: string };
+const stamp = (n: number) =>
+  new Date(n).toLocaleString("zh-CN", { hour12: false });
+const interval = (n: number) => (n ? "每隔 " + n + " 分钟" : "仅一次");
+export function Automations({
+  projects,
+  cwd,
+  rev,
+  open,
+  add,
+}: {
+  projects: Project[];
+  cwd: string;
+  rev: number;
+  open: (path: string, id: string) => void;
+  add: () => void;
+}) {
+  const [data, set] = useState<View>(),
+    [error, warn] = useState(""),
+    [busy, wait] = useState(false),
+    [nonce, refresh] = useState(0);
+  const [panel, tab] = useState<"计划" | "收件箱" | "新建">("计划");
+  const [proposal, preview] = useState<Request>();
+  const [path, choose] = useState(
+    projects.find((p) => p.cwd === cwd && p.available)?.cwd ||
+      projects.find((p) => p.available)?.cwd ||
+      "",
+  );
+  const [name, title] = useState(""),
+    [text, edit] = useState(""),
+    [time, schedule] = useState(""),
+    [minutes, repeat] = useState(0);
+  useEffect(() => {
+    const c = new AbortController();
+    post("automations", { op: "list" }, c.signal)
+      .then((r) => {
+        if (!c.signal.aborted) set(r);
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) warn(e.message);
+      });
+    return () => c.abort();
+  }, [rev, nonce]);
+  function plan() {
+    const next = time ? new Date(time).getTime() : 0;
+    if (time && (!Number.isFinite(next) || next <= Date.now())) {
+      warn("请选择未来时间，或留空以立即运行");
+      return;
+    }
+    warn("");
+    preview({
+      op: "create",
+      job: {
+        id: crypto.randomUUID(),
+        cwd: path,
+        title: name.trim(),
+        text: text.trim(),
+        next,
+        minutes,
+      },
+    });
+  }
+  async function submit(req: Request) {
+    if (busy) return;
+    wait(true);
+    warn("");
+    try {
+      const result = await post("automations", req);
+      set(result);
+      preview(undefined);
+      if (req.op === "create") {
+        tab(req.job.next ? "计划" : "收件箱");
+        title("");
+        edit("");
+        schedule("");
+        repeat(0);
+      }
+    } catch (e) {
+      warn((e as Error).message);
+      refresh((n) => n + 1);
+    } finally {
+      wait(false);
+    }
+  }
+  const item =
+    proposal && proposal.op !== "create"
+      ? data?.jobs.find((j) => j.id === proposal.id)
+      : undefined;
+  const active = proposal?.op === "create" ? proposal.job : item;
+  const available = projects.filter((p) => p.available);
+  return (
+    <section className="defaultsPanel automations">
+      {error && <p role="alert">{error}</p>}
+      {data?.locked && (
+        <p role="alert">调度存储异常，执行已暂停。请核对本机配置。</p>
+      )}
+      {proposal ? (
+        <>
+          <strong>
+            {proposal.op === "create"
+              ? "确认自动化"
+              : proposal.op === "cancel"
+                ? "取消后续运行"
+                : "恢复调度"}{" "}
+            · {active?.title}
+          </strong>
+          {active && (
+            <>
+              <code>{active.cwd}</code>
+              <p>
+                {active.next ? stamp(active.next) : "立即运行"} ·{" "}
+                {interval(active.minutes)}
+              </p>
+              <pre>{active.text}</pre>
+            </>
+          )}
+          <p>
+            {proposal.op === "cancel"
+              ? "不会删除历史或停止已开始的轮次。"
+              : "计划内容保存在本机，客户端服务在线时将通过 CLI 在只读沙箱发起新会话，可能产生模型费用。不会自动批准工具请求。离线错过多次只补一次。"}
+          </p>
+          <button
+            className="solid"
+            disabled={busy || !active}
+            onClick={() => submit(proposal)}
+          >
+            {proposal.op === "create"
+              ? "确认创建"
+              : proposal.op === "cancel"
+                ? "确认取消"
+                : "确认恢复"}
+          </button>
+          <button disabled={busy} onClick={() => preview(undefined)}>
+            返回
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="settingIndex">
+            {(["计划", "收件箱", "新建"] as const).map((name) => (
+              <button
+                key={name}
+                aria-pressed={panel === name}
+                disabled={busy}
+                onClick={() => {
+                  tab(name);
+                  warn("");
+                }}
+              >
+                {name}
+                {name === "收件箱" && !!data?.unread && (
+                  <small>{data.unread}</small>
+                )}
+              </button>
+            ))}
+          </div>
+          {panel === "新建" ? (
+            available.length ? (
+              <>
+                <label>
+                  项目
+                  <select
+                    aria-label="自动化项目"
+                    value={path}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    {available.map((p) => (
+                      <option key={p.cwd} value={p.cwd}>
+                        {p.cwd}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <input
+                  aria-label="计划名称"
+                  placeholder="计划名称"
+                  maxLength={80}
+                  value={name}
+                  onChange={(e) => title(e.target.value)}
+                />
+                <textarea
+                  aria-label="自动化指令"
+                  placeholder="例如：检查当前改动并列出尚未覆盖的测试"
+                  maxLength={8000}
+                  rows={5}
+                  value={text}
+                  onChange={(e) => edit(e.target.value)}
+                />
+                <label>
+                  首次运行（本地时间，留空立即）
+                  <input
+                    aria-label="首次运行"
+                    type="datetime-local"
+                    value={time}
+                    onChange={(e) => schedule(e.target.value)}
+                  />
+                </label>
+                <label>
+                  重复
+                  <select
+                    aria-label="重复间隔"
+                    value={minutes}
+                    onChange={(e) => repeat(Number(e.target.value))}
+                  >
+                    {[0, 15, 30, 60, 360, 1440, 10080].map((n) => (
+                      <option key={n} value={n}>
+                        {n
+                          ? (
+                              {
+                                15: "每 15 分钟",
+                                30: "每 30 分钟",
+                                60: "每小时",
+                                360: "每 6 小时",
+                                1440: "每天",
+                                10080: "每周",
+                              } as Record<number, string>
+                            )[n]
+                          : "仅一次"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="solid"
+                  disabled={
+                    !data ||
+                    data.locked ||
+                    !name.trim() ||
+                    !text.trim() ||
+                    !path
+                  }
+                  onClick={plan}
+                >
+                  预览计划
+                </button>
+              </>
+            ) : (
+              <button onClick={add}>添加项目</button>
+            )
+          ) : !data ? null : panel === "计划" ? (
+            <>
+              {!data.jobs.length && <p>暂无计划。选择「新建」设置只读任务。</p>}
+              {data.jobs.map((j) => (
+                <article key={j.id}>
+                  <strong>
+                    {j.title} · {j.paused ? "已暂停" : "已安排"}
+                  </strong>
+                  <code>{j.cwd}</code>
+                  <small>
+                    {interval(j.minutes)} ·{" "}
+                    {j.next ? stamp(j.next) : "等待调度"}
+                  </small>
+                  <details>
+                    <summary>查看指令</summary>
+                    <pre>{j.text}</pre>
+                  </details>
+                  <div>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        j.paused
+                          ? preview({ op: "resume", id: j.id })
+                          : submit({ op: "pause", id: j.id })
+                      }
+                    >
+                      {j.paused ? "恢复计划" : "暂停计划"}
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => preview({ op: "cancel", id: j.id })}
+                    >
+                      取消计划
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </>
+          ) : (
+            <>
+              {!data.history.length && <p>暂无运行记录</p>}
+              {data.history.map((r) => (
+                <article key={r.id}>
+                  <strong>
+                    {r.title} · {status[r.status]}
+                  </strong>
+                  <code>{r.cwd}</code>
+                  <small>
+                    {stamp(r.started)}
+                    {r.ended && " → " + stamp(r.ended)}
+                  </small>
+                  <div>
+                    {r.threadId && (
+                      <button
+                        onClick={() => {
+                          if (r.ended && !r.read)
+                            void submit({ op: "read", id: r.id });
+                          open(r.cwd, r.threadId!);
+                        }}
+                      >
+                        打开会话
+                      </button>
+                    )}
+                    {r.ended && !r.read && (
+                      <button
+                        disabled={busy}
+                        onClick={() => submit({ op: "read", id: r.id })}
+                      >
+                        标为已读
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
+          <button
+            disabled={busy}
+            onClick={() => {
+              warn("");
+              refresh((n) => n + 1);
+            }}
+          >
+            刷新记录
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
