@@ -47,7 +47,15 @@ const tasks = active
   : null;
 async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { settings } = await import("./settings.mts");
-  const { git, gitRequest, stage, stageRequest } = await import("./git.mts");
+  const {
+    git,
+    gitRequest,
+    stage,
+    stageRequest,
+    commitPreview,
+    commitRequest,
+    commit,
+  } = await import("./git.mts");
   const {
     browse,
     fileRequest,
@@ -172,6 +180,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   );
   app.post("/api/v1/git", async (r) => git(gitRequest.parse(r.body)));
   app.post("/api/v1/git/stage", async (r) => stage(stageRequest.parse(r.body)));
+  app.post("/api/v1/git/preview", async (r) =>
+    commitPreview(z.strictObject({ cwd }).parse(r.body).cwd),
+  );
+  app.post("/api/v1/git/commit", async (r) =>
+    commit(commitRequest.parse(r.body)),
+  );
   const tasks = chat(app, native, session, visible);
   return tasks;
 }

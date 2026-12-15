@@ -20,7 +20,12 @@ test("registered file tree and isolated Git views", async (t) => {
   process.env.CODEX_HOME = join(dir, "private");
   await mkdir(process.env.CODEX_HOME, { mode: 0o700 });
   await mkdir(cwd);
-  const { git, stage } = await import("../apps/bff/git.mts");
+  const {
+    git,
+    stage,
+    commitPreview,
+    commit: record,
+  } = await import("../apps/bff/git.mts");
   const { browse, findFiles, editFile, editRequest } =
     await import("../apps/bff/files.mts");
   const { change, resolveProject, projects } =
@@ -255,6 +260,32 @@ test("registered file tree and isolated Git views", async (t) => {
         /已变化/,
       );
       assert.equal(run("show", ":" + file).toString(), base);
+    },
+  );
+  await t.test(
+    "commit only confirmed staged files; stale index is rejected",
+    async () => {
+      const { expected, files } = await commitPreview(cwd);
+      assert.deepEqual(files, [name]);
+      const input = {
+        cwd,
+        expected,
+        message: "保存已选修改",
+        name: "Fixture",
+        email: "test@example.invalid",
+      };
+      await write("another.txt", "staged");
+      run("add", "another.txt");
+      await assert.rejects(record(input), /已改变/);
+      run("reset", "-q", "--", "another.txt");
+      const { oid } = await record(input);
+      assert.equal(run("rev-parse", "HEAD").toString().trim(), oid);
+      assert.equal(
+        run("log", "-1", "--format=%s").toString().trim(),
+        input.message,
+      );
+      assert.equal(run("diff", "--cached").toString(), "");
+      assert.equal(await readFile(join(cwd, "two hunks"), "utf8"), "later");
     },
   );
   const proposal = await resolveProject(cwd);

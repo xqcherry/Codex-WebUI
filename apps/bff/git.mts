@@ -81,6 +81,9 @@ async function readGit(
             "--ro-bind",
             "/proc/self/fd/3",
             "/project",
+            ...(args[0] === "update-ref"
+              ? ["--bind", "/proc/self/fd/3/.git", "/project/.git"]
+              : []),
             ...(stage
               ? [
                   "--bind",
@@ -135,8 +138,8 @@ async function readGit(
         const failed = () =>
           reject(
             new Problem(
-              stage
-                ? "索引操作失败，请刷新并核对差异"
+              stage || args[0] === "update-ref"
+                ? "Git 写入失败，请刷新并核对仓库状态"
                 : "隔离读取 Git 失败，请检查 bubblewrap 和仓库状态",
             ),
           );
@@ -385,5 +388,144 @@ export async function stage(a: z.infer<typeof stageRequest>) {
     }
   } finally {
     await root.close();
+  }
+}
+
+export const commitRequest = z.strictObject({
+  cwd: z.string(),
+  expected: z.string().regex(/^[a-f0-9]{64}$/),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .regex(/^[^<>\p{Cc}]+$/u),
+  email: z
+    .string()
+    .trim()
+    .max(254)
+    .regex(/^[^<>@\s\p{Cc}]+@[^<>@\s\p{Cc}]+$/u),
+  message: z
+    .string()
+    .trim()
+    .min(1)
+    .max(10000)
+    .refine((v) => !v.includes("\0")),
+});
+export async function commitPreview(cwd: string) {
+  const status = await inspect({ cwd });
+  const branch = status.repo?.branch,
+    head = status.repo?.head;
+  if (!branch || branch.includes("\ufffd"))
+    throw new Problem("请先切换到本地分支");
+  if (status.truncated || status.changes?.some((c) => c.group === "conflict"))
+    throw new Problem("存在冲突或变更列表不完整");
+  const { bytes, truncated } = await readGit(cwd, [
+    "diff",
+    "--cached",
+    "--raw",
+    "--no-abbrev",
+    "-z",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+  ]);
+  if (truncated || !bytes.length) throw new Problem("没有可完整预览的暂存修改");
+  const fields = bytes.toString().split("\0").slice(0, -1);
+  const files: string[] = [];
+  for (let i = 1; i < fields.length; i += 2) {
+    const path = fields[i];
+    if (path.includes("\ufffd") || !parts(path).length)
+      throw new Problem("暂存区包含无法核对的路径");
+    files.push(path);
+  }
+  const expected = createHash("sha256")
+    .update(JSON.stringify([cwd, branch, head]))
+    .update(bytes)
+    .digest("hex");
+  return { expected, files, branch, head };
+}
+export async function commit(a: z.infer<typeof commitRequest>) {
+  const { cwd, expected } = a;
+  const check = async () => {
+    const preview = await commitPreview(cwd);
+    if (preview.expected !== expected)
+      throw new Problem("分支或暂存内容已改变，请重新确认");
+    return preview;
+  };
+  const { branch, head } = await check();
+  const repo = await open(join(cwd, ".git"), f.O_DIRECTORY | f.O_NOFOLLOW);
+  const dir = "/proc/self/fd/" + repo.fd;
+  try {
+    await authorized(cwd);
+    const lock = await open(dir + "/index.lock", "wx", 0o600).catch(() => {
+      throw new Problem("索引已锁定，请稍后重试");
+    });
+    let temp = "";
+    try {
+      await check();
+      for (const name of [
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "rebase-merge",
+        "rebase-apply",
+        "sequencer",
+      ]) {
+        const exists = await lstat(dir + "/" + name).then(
+          () => true,
+          (e) => e.code !== "ENOENT",
+        );
+        if (exists) throw new Problem("请先完成当前 Git 操作");
+      }
+      const index = await lstat(dir + "/index");
+      if (
+        !index.isFile() ||
+        index.nlink !== 1 ||
+        index.size > 128 * 1024 * 1024
+      )
+        throw new Problem("索引异常或过大");
+      temp = await mkdtemp(join(tmpdir(), "webui-commit-"));
+      await copyFile(dir + "/index", join(temp, "index"));
+      const create = async (args: string[]) => {
+        const oid = (await readGit(cwd, args, false, temp)).bytes
+          .toString()
+          .trim();
+        if (!/^[a-f0-9]{40}$/.test(oid)) throw new Problem("创建 Git 对象失败");
+        return oid;
+      };
+      const identity = [
+        "-c",
+        "user.name=" + a.name,
+        "-c",
+        "user.email=" + a.email,
+      ];
+      const tree = await create(["write-tree"]);
+      const oid = await create([
+        ...identity,
+        "commit-tree",
+        tree,
+        ...(head ? ["-p", head] : []),
+        "-m",
+        a.message,
+      ]);
+      await check();
+      await readGit(cwd, [
+        "update-ref",
+        "--no-deref",
+        "-m",
+        "commit: " + oid.slice(0, 10),
+        "refs/heads/" + branch,
+        oid,
+        head ?? "0".repeat(40),
+      ]);
+      return { oid, branch };
+    } finally {
+      await lock.close();
+      await unlink(dir + "/index.lock");
+      if (temp) await rm(temp, { recursive: true, force: true });
+    }
+  } finally {
+    await repo.close();
   }
 }
