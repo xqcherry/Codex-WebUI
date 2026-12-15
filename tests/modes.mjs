@@ -108,6 +108,14 @@ stream_max_retries = 0
     await l(".projectForm button.solid").click();
     await page.getByText("确认并添加").click();
     await l(".projectForm").waitFor({ state: "detached" });
+    await l(".model-control").click();
+    const choice = l(".models button").nth(1);
+    await choice.click();
+    const modelId = (await choice.locator("small").first().innerText()).split(
+      " · ",
+    )[0];
+    await l(".levels").getByText("low", { exact: true }).click();
+    await page.getByText("应用到输入框").click();
     await box.fill("/plan");
     await box.press("Enter");
     await l(".turn-control").filter({ hasText: "Plan" }).click();
@@ -184,6 +192,8 @@ stream_max_retries = 0
       ["plan", "default"],
     );
     assert(contexts.every((c) => c.sandbox_policy.type === "read-only"));
+    assert(contexts.every((c) => c.model === modelId && c.effort === "low"));
+    console.log("Both CLI turns used", modelId, "low");
     console.log(
       "CLI Plan → default, read-only override, path and skill input OK",
     );
