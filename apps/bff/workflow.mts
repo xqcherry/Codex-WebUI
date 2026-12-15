@@ -14,6 +14,7 @@ const operation = z.enum([
   "apply",
   "pop",
   "drop",
+  "cherry-pick",
   "merge",
   "rebase",
   "continue",
@@ -74,11 +75,11 @@ async function stateFiles(cwd: string) {
   if (await exists("MERGE_HEAD")) return "merge";
   if (
     (await exists("rebase-apply")) ||
-    (await exists("CHERRY_PICK_HEAD")) ||
     (await exists("REVERT_HEAD")) ||
     (await exists("sequencer"))
   )
     return "other";
+  if (await exists("CHERRY_PICK_HEAD")) return "cherry-pick";
   return "";
 }
 export async function workflow(cwd: string) {
@@ -237,6 +238,34 @@ async function snapshot(a: Action) {
             (op === "pop" ? "，成功后删除储藏" : "，保留储藏"));
       args = ["stash", op, ...(op === "drop" ? [] : ["--index"]), stash.ref];
       break;
+    case "cherry-pick": {
+      clean();
+      const ref = refs.find((r) => r.ref === target);
+      if (!ref || ref.id === head) throw new Problem("请选择其他分支");
+      const parents = (await output(cwd, ["show", "-s", "--format=%P", ref.id]))
+        .trim()
+        .split(" ");
+      if (parents.length !== 1 || !parents[0])
+        throw new Problem("仅支持转移单父提交");
+      paths = await changed(parents[0], ref.id);
+      patch = await output(cwd, [
+        "diff",
+        ...diffFlags,
+        parents[0],
+        ref.id,
+        "--",
+      ]);
+      impact =
+        "仅将 " +
+        ref.name +
+        " 的最新提交 " +
+        ref.id +
+        " 应用到 " +
+        branch +
+        "，保留来源分支";
+      args = ["cherry-pick", "--no-edit", ref.id];
+      break;
+    }
     case "merge":
     case "rebase": {
       clean();
@@ -274,10 +303,15 @@ async function snapshot(a: Action) {
           throw new Problem("当前变基包含需单独审核的动作");
       }
       paths = tracked;
-      if (op === "abort") paths.push(...(await changed(head, "ORIG_HEAD")));
+      if (op === "abort" && current !== "cherry-pick")
+        paths.push(...(await changed(head, "ORIG_HEAD")));
       impact =
         (op === "continue" ? "继续" : "中止") +
-        (current === "merge" ? "合并" : "变基") +
+        (current === "merge"
+          ? "合并"
+          : current === "cherry-pick"
+            ? "转移提交"
+            : "变基") +
         (op === "abort" ? "，当前冲突处理将被丢弃" : "");
       args = [current, "--" + op];
       break;
@@ -352,11 +386,13 @@ async function snapshot(a: Action) {
     if (!parts(path).length || path.includes("\ufffd"))
       throw new Problem("操作包含无法核对的路径");
   const pending =
-    current === "merge"
-      ? await output(cwd, ["rev-parse", "MERGE_HEAD"])
-      : current === "rebase"
-        ? await output(cwd, ["rev-parse", "ORIG_HEAD"])
-        : "";
+    current === "cherry-pick"
+      ? await output(cwd, ["rev-parse", "CHERRY_PICK_HEAD"])
+      : current === "merge"
+        ? await output(cwd, ["rev-parse", "MERGE_HEAD"])
+        : current === "rebase"
+          ? await output(cwd, ["rev-parse", "ORIG_HEAD"])
+          : "";
   const expected = hash(
     JSON.stringify([
       state.expected,
@@ -434,7 +470,11 @@ export async function operate(a: Action) {
         stashPush: op === "stash",
       });
     } catch (e) {
-      if (["merge", "rebase", "continue", "apply", "pop"].includes(op)) {
+      if (
+        ["cherry-pick", "merge", "rebase", "continue", "apply", "pop"].includes(
+          op,
+        )
+      ) {
         const next = await workflow(cwd);
         if (next.conflicts.length) return { conflicts: next.conflicts };
       }

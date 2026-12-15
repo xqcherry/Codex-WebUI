@@ -9,6 +9,7 @@ const labels = {
   apply: "应用储藏",
   pop: "弹出储藏",
   drop: "删除储藏",
+  "cherry-pick": "转移最新提交",
   merge: "合并",
   rebase: "变基",
   continue: "继续操作",
@@ -69,7 +70,10 @@ export function Workflow({
   const ready = info && !info.current && !info.conflicts.length;
   const branches = info?.refs.filter((r) => r.id !== info.head) ?? [];
   const identity =
-    request && ["merge", "rebase", "continue", "stash"].includes(request.op);
+    request &&
+    ["merge", "rebase", "cherry-pick", "continue", "stash"].includes(
+      request.op,
+    );
   async function load() {
     wait(true);
     fail("");
@@ -289,14 +293,16 @@ export function Workflow({
                           change={pick}
                         />
                         <div className="git-buttons">
-                          {(["merge", "rebase"] as const).map((op) => (
-                            <button
-                              key={op}
-                              onClick={() => preview({ op, target: branch })}
-                            >
-                              {labels[op]}
-                            </button>
-                          ))}
+                          {(["merge", "rebase", "cherry-pick"] as const).map(
+                            (op) => (
+                              <button
+                                key={op}
+                                onClick={() => preview({ op, target: branch })}
+                              >
+                                {labels[op]}
+                              </button>
+                            ),
+                          )}
                         </div>
                       </>
                     )}
@@ -342,7 +348,7 @@ export function Workflow({
                     </div>
                   </div>
                 ))}
-                {(info.current === "merge" || info.current === "rebase") && (
+                {["merge", "rebase", "cherry-pick"].includes(info.current) && (
                   <div className="git-buttons">
                     <button
                       disabled={!!info.conflicts.length}
