@@ -3,13 +3,21 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-export function auditHour(text) {
+export const auditHour = (text) => audit(text, 3600);
+export const auditDelivery = (text) => audit(text, 7200);
+
+function audit(text, seconds) {
+  const delivery = seconds === 7200;
+  const required = seconds / 600 + 1;
+  let interactions;
+  let exited = false;
+  let worstDrift = 0;
   const lines = text.trimEnd().split("\n");
   const starts = lines.filter((line) => line.startsWith("warm-up:"));
   assert.deepEqual(
     starts,
-    ["warm-up: 30s; measured run: 3600s"],
-    "expected one hour run, not concatenated logs",
+    [`warm-up: 30s; measured run: ${seconds}s`],
+    `expected one ${seconds}s run, not concatenated logs`,
   );
   const samples = [];
   let latency;
@@ -17,19 +25,43 @@ export function auditHour(text) {
   let warm = false;
   for (const line of lines) {
     if (line === starts[0]) warm = true;
-    if (line === "3600s soak passed") {
+    if (line === `${seconds}s soak passed`) {
       assert(
-        !complete && latency && samples.length === 7,
+        !complete && latency && samples.length === required,
         "premature or duplicate pass marker",
       );
       complete = true;
     }
+    if (delivery && line.startsWith("exit=")) {
+      assert(
+        complete && !exited && line === "exit=0",
+        "missing pass or unsuccessful exit",
+      );
+      exited = true;
+    }
     if (!line.startsWith("{")) continue;
     const row = JSON.parse(line);
+    if (delivery && "inputP95" in row) {
+      assert(!warm && !interactions, "unexpected interaction summary");
+      for (const [key, limit] of Object.entries({
+        inputP95: 50,
+        panelP95: 100,
+        cachedP95: 150,
+        historyRequestP95: Infinity,
+      }))
+        assert(
+          Number.isFinite(row[key]) && row[key] >= 0 && row[key] <= limit,
+          key,
+        );
+      interactions = row;
+    }
     if ("deltaPaintP95" in row) {
-      assert(!latency && samples.length === 7, "unexpected paint summary");
       assert(
-        Number.isSafeInteger(row.deltaSamples) && row.deltaSamples >= 3600,
+        !latency && samples.length === required,
+        "unexpected paint summary",
+      );
+      assert(
+        Number.isSafeInteger(row.deltaSamples) && row.deltaSamples >= seconds,
         "too few deltas",
       );
       assert(
@@ -43,7 +75,7 @@ export function auditHour(text) {
     if (!("elapsed" in row)) continue;
     const last = samples.at(-1);
     assert(
-      warm && samples.length < 7 && row.elapsed === samples.length * 600,
+      warm && samples.length < required && row.elapsed === samples.length * 600,
       "missing or duplicate sample",
     );
     assert(
@@ -74,6 +106,23 @@ export function auditHour(text) {
       ),
       "stalled task",
     );
+    if (delivery) {
+      assert(interactions, "missing interaction timings");
+      assert(
+        Number.isFinite(row.drift) && row.drift >= 0 && row.drift < 3,
+        "reading drift",
+      );
+      worstDrift = Math.max(worstDrift, row.drift);
+      assert(
+        Array.isArray(row.reconnects) &&
+          row.reconnects.length === 3 &&
+          row.reconnects.every(
+            (v, i) =>
+              Number.isSafeInteger(v) && v >= (last?.reconnects[i] ?? 0),
+          ),
+        "invalid reconnect counts",
+      );
+    }
     samples.push(row);
   }
   const latest = samples.at(-1);
@@ -82,9 +131,12 @@ export function auditHour(text) {
     minutes: latest?.elapsed / 60,
     measuredMs: latest?.measuredMs,
     ticks: latest?.ticks,
-    complete,
+    complete: complete && (!delivery || exited),
+    ...(delivery
+      ? { worstDrift, reconnects: latest?.reconnects, interactions }
+      : {}),
   };
-  if (samples.length === 7) {
+  if (samples.length === required) {
     for (const key of ["browser", "bff"]) {
       const first = samples[0][key];
       const growth = latest[key] / first - 1;
@@ -97,9 +149,12 @@ export function auditHour(text) {
 }
 
 if (import.meta.main) {
-  const report = auditHour(
-    readFileSync(process.argv[2] ?? "release/contracts/hour.log", "utf8"),
-  );
+  const report =
+    process.argv[2] === "--delivery"
+      ? auditDelivery(readFileSync(process.argv[3], "utf8"))
+      : auditHour(
+          readFileSync(process.argv[2] ?? "release/contracts/hour.log", "utf8"),
+        );
   console.log(JSON.stringify(report));
   if (!report.complete) process.exitCode = 2;
 }

@@ -1,10 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditHour } from "./load/audit-hour.mjs";
+import { auditHour, auditDelivery } from "./load/audit-hour.mjs";
 
 const log = (options = {}) => {
-  const { count = 7, p95 = 150, end = true, edit = () => {} } = options;
-  const lines = ["warm-up: 30s; measured run: 3600s"];
+  const {
+    seconds = 3600,
+    count = 7,
+    p95 = 150,
+    end = true,
+    edit = () => {},
+  } = options;
+  const lines = [`warm-up: 30s; measured run: ${seconds}s`];
   for (let i = 0; i < count; i++) {
     const row = {
       elapsed: 600 * i,
@@ -19,8 +25,8 @@ const log = (options = {}) => {
   }
   if (end)
     lines.push(
-      JSON.stringify({ deltaSamples: 3600, deltaPaintP95: p95 }),
-      "3600s soak passed",
+      JSON.stringify({ deltaSamples: seconds, deltaPaintP95: p95 }),
+      `${seconds}s soak passed`,
     );
   return lines.join("\n");
 };
@@ -56,4 +62,46 @@ test("reject combined runs, missing samples, stalled streams and out-of-budget m
         }),
       ),
     );
+});
+
+test("delivery requires 13 distinct samples, stable reading, timing budgets and a successful exit", () => {
+  const delivery = (change = () => {}) =>
+    JSON.stringify({
+      inputP95: 49,
+      panelP95: 99,
+      cachedP95: 149,
+      historyRequestP95: 220,
+    }) +
+    "\n" +
+    log({
+      seconds: 7200,
+      count: 13,
+      edit(row, i) {
+        row.drift = 1;
+        row.reconnects = [0, 0, 0];
+        change(row, i);
+      },
+    });
+  assert.throws(() => auditDelivery(log()));
+  const full = delivery();
+  assert(!auditDelivery(full).complete);
+  assert(auditDelivery(full + "\nexit=0").complete);
+  assert.throws(() => auditDelivery(full + "\nexit=143"));
+  assert.throws(() =>
+    auditDelivery(full.replace('"inputP95":49', '"inputP95":51')),
+  );
+  assert.throws(() =>
+    auditDelivery(
+      delivery((r, i) => {
+        if (i === 5) r.drift = 3;
+      }),
+    ),
+  );
+  assert.throws(() =>
+    auditDelivery(
+      delivery((r, i) => {
+        if (i === 5) r.reconnects[1] = 1;
+      }),
+    ),
+  );
 });
