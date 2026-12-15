@@ -911,22 +911,12 @@ progress {
   width: 100%;
   text-align: start;
 }
-.project-picker button span,
 .settings-section-heading h3 {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   white-space: nowrap;
-}
-.project-picker button span > * {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.project-picker strong {
-  flex-shrink: 0;
-  max-width: 60%;
 }
 .settings-section-heading h3 small {
   padding: 0 7px;
@@ -2285,9 +2275,27 @@ header .treeToggle {
   gap: 8px;
   overflow-wrap: anywhere;
 }
+.skill-toolbar,
 .skillManager article {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.skillManager article,
+.skill-install {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+}
+.skillManager article p {
+  margin: 3px 0;
+}
+.skill-install[open] summary {
+  margin-bottom: 8px;
+}
+.skill-install label {
+  margin-bottom: 8px;
 }
 .skillManager input {
   min-width: 0;
@@ -2917,4 +2925,32 @@ article.service-row {
 .defaultsPanel .add-service {
   color: var(--accent);
   font-weight: 550;
+}
+
+.pair-title,
+.cli-version-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cli-version-label {
+  flex-wrap: wrap;
+}
+.cli-version-label small {
+  font-variant-numeric: tabular-nums;
+}
+.project-picker button .project-name,
+.settings-projects .project-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-projects .project-name {
+  margin-inline-end: auto;
+}
+.settings-projects svg,
+.project-picker button svg {
+  flex-shrink: 0;
 }

@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronRight, Folder, Lock, Pin } from "lucide-react";
-import { displayPath, type Project } from "./dialogs";
+import { type Project } from "./dialogs";
 
 const ProjectSettingsMenu = lazy(() => import("./settings-project-menu"));
 
@@ -45,7 +45,7 @@ export function SettingRow({
   description,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   description?: string;
   children?: ReactNode;
 }) {
@@ -200,13 +200,11 @@ export function SettingsLayout({
 
 export function AuthorizedProjects({
   projects,
-  home,
   names,
   action,
   add,
 }: {
   projects: Project[];
-  home?: string;
   names: ReadonlyMap<string, string>;
   add: () => void;
   action: (path: string, op: string) => Promise<void>;
@@ -231,18 +229,10 @@ export function AuthorizedProjects({
           const name = names.get(p.cwd) || p.cwd.split("/").at(-1) || p.cwd;
           return (
             <li key={p.cwd} className="setting-row">
-              {p.pinned ? (
-                <Pin aria-hidden="true" />
-              ) : (
-                <Folder aria-hidden="true" />
-              )}
-              <span className="setting-label">
-                {name}
-                <small>
-                  {displayPath(p.cwd, home)}
-                  {!p.available && " · 目录已失效"}
-                </small>
-              </span>
+              <Folder aria-hidden="true" />
+              <span className="project-name">{name}</span>
+              {p.pinned && <Pin role="img" aria-label="已固定" />}
+              {!p.available && <small>目录已失效</small>}
               <Suspense fallback={null}>
                 <ProjectSettingsMenu
                   name={name}

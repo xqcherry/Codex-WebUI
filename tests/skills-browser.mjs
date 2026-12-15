@@ -12,6 +12,7 @@ await localBrowser(async ({ page, cwd, l, click }) => {
   await page.getByRole("button", { name: /设置/ }).click();
   await page.getByRole("button", { name: "技能与扩展", exact: true }).click();
   await button("管理本地技能");
+  await page.getByText("安装项目技能", { exact: true }).click();
   await page.getByLabel("项目内技能目录").fill("pack");
   await button("预览安装");
   assert.equal(await l(".skillManager pre").innerText(), md);

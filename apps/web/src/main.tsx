@@ -1642,7 +1642,7 @@ export default function App({
         return (
           <>
             <SettingsSection title="账号">
-              <SettingRow label="Codex CLI" description="登录状态">
+              <SettingRow label="登录方式">
                 {account.type ||
                   (account.unavailable
                     ? "状态暂不可用"
@@ -1659,14 +1659,8 @@ export default function App({
               />
             </SettingsSection>
             <SettingsSection title="模型">
-              <SettingRow label="生效配置">
-                <span>
-                  {defaults?.provider || "CLI 默认"} ·{" "}
-                  {defaults?.model ||
-                    models.find((m) => m.default)?.label ||
-                    "CLI 默认"}{" "}
-                  · 推理 {defaults?.effort || "默认"}
-                </span>
+              <SettingRow label="提供商">
+                {defaults?.provider || "CLI 默认"}
               </SettingRow>
               <ModelControl
                 settings
@@ -1709,7 +1703,6 @@ export default function App({
           <>
             <AuthorizedProjects
               projects={projects}
-              home={profile.homeDirectory}
               names={projectNames}
               add={() => open("添加项目")}
               action={project}
@@ -1762,7 +1755,14 @@ export default function App({
         return (
           <>
             <SettingsSection title="运行状态">
-              <SettingRow label="Codex CLI" description={status.version}>
+              <SettingRow
+                label={
+                  <span className="cli-version-label">
+                    Codex CLI{" "}
+                    {status.version && <small>{status.version}</small>}
+                  </span>
+                }
+              >
                 {connected
                   ? "已连接"
                   : status.attempt === -1
@@ -2968,13 +2968,8 @@ export default function App({
                       onClick={() => (available ? select(path) : project(path))}
                     >
                       <Folder aria-hidden="true" />
-                      <span>
-                        <strong>
-                          {projectNames.get(path) || base(path) || "项目"}
-                        </strong>
-                        <small>
-                          {displayPath(path, profile.homeDirectory)}
-                        </small>
+                      <span className="project-name">
+                        {projectNames.get(path) || base(path) || "项目"}
                       </span>
                     </button>
                   ))}

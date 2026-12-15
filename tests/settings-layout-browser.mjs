@@ -71,14 +71,20 @@ await localBrowser(
           return Math.abs(r.y + r.height / 2 - c.y - c.height / 2) < 2;
         }),
     );
-    await body.getByText("~/project", { exact: true }).waitFor();
+    await body
+      .locator(".settings-projects")
+      .getByText("project", { exact: true })
+      .waitFor();
     assert.equal(await body.getByText("固定", { exact: true }).count(), 0);
     await action("添加项目").click();
     await body.getByRole("button", { name: "other", exact: true }).click();
     await action("选择此文件夹").click();
     await action("检查目录").click();
     await action("确认并添加").click();
-    await body.getByText("~/other", { exact: true }).waitFor();
+    await body
+      .locator(".settings-projects")
+      .getByText("other", { exact: true })
+      .waitFor();
 
     const project = (name) => action(name + "的项目操作");
     const menu = (name) =>
@@ -91,13 +97,13 @@ await localBrowser(
         .waitFor();
     await project("project").click();
     await menu("上移").click();
-    await firstProject("~/project");
+    await firstProject("project");
     await project("project").click();
     await menu("下移").click();
-    await firstProject("~/other");
+    await firstProject("other");
     await project("project").click();
     await menu("固定").click();
-    await firstProject("~/project");
+    await firstProject("project");
     await project("project").click();
     await menu("取消固定").click();
     await project("project").click();
@@ -107,7 +113,8 @@ await localBrowser(
     page.once("dialog", (confirm) => confirm.accept());
     await menu("移除授权").click();
     await body
-      .getByText("~/other", { exact: true })
+      .locator(".settings-projects")
+      .getByText("other", { exact: true })
       .waitFor({ state: "detached" });
     assert.equal(
       await readFile(join(cwd, "../other/still-here"), "utf8"),

@@ -83,6 +83,10 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
       wait(false);
     }
   }
+  const query = term.trim().toLowerCase();
+  const skills = data?.items.filter((s) =>
+    (s.name + " " + s.description).toLowerCase().includes(query),
+  );
   return (
     <section className="skillManager">
       {error && <p role="alert">{error}</p>}
@@ -126,27 +130,34 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
         </>
       ) : (
         <>
-          <code>{cwd}</code>
-          <label>
-            项目内技能目录
+          <div className="skill-toolbar">
             <input
-              placeholder="例如 skills/review，留空表示项目根目录"
-              value={source}
-              onChange={(e) => edit(e.target.value)}
+              aria-label="筛选本地技能"
+              placeholder="搜索本地技能"
+              value={term}
+              onChange={(e) => search(e.target.value)}
             />
-          </label>
-          <button
-            disabled={busy}
-            onClick={() => submit({ op: "install", source })}
-          >
-            预览安装
-          </button>
-          <input
-            aria-label="筛选本地技能"
-            placeholder="按名称或说明筛选"
-            value={term}
-            onChange={(e) => search(e.target.value)}
-          />
+            <button onClick={reload} disabled={busy}>
+              重新扫描
+            </button>
+          </div>
+          <details className="skill-install">
+            <summary>安装项目技能</summary>
+            <label>
+              项目内技能目录
+              <input
+                placeholder="例如 skills/review，留空表示项目根目录"
+                value={source}
+                onChange={(e) => edit(e.target.value)}
+              />
+            </label>
+            <button
+              disabled={busy}
+              onClick={() => submit({ op: "install", source })}
+            >
+              预览安装
+            </button>
+          </details>
           {data ? (
             <>
               {!!data.errors && (
@@ -155,45 +166,42 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
                   及目录权限。
                 </p>
               )}
-              {data.items
-                .filter((s) =>
-                  (s.name + " " + s.description)
-                    .toLowerCase()
-                    .includes(term.toLowerCase()),
-                )
-                .map((s) => (
-                  <article key={s.id}>
-                    <strong>{s.name}</strong>{" "}
+              {skills?.map((s) => (
+                <article key={s.id}>
+                  <div>
+                    <strong>{s.name}</strong>
+                    {s.description && <p>{s.description}</p>}
                     <small>
                       {s.scope} · {s.enabled ? "已启用" : "已停用"}
                     </small>
-                    <p>{s.description}</p>
-                    {s.mutable ? (
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          submit({
-                            op: "toggle",
-                            id: s.id,
-                            enabled: !s.enabled,
-                          })
-                        }
-                      >
-                        {s.enabled ? "停用" : "启用"}
-                      </button>
-                    ) : (
-                      <small>由系统管理</small>
-                    )}
-                  </article>
-                ))}
-              {!data.items.length && <p>当前目录没有已发现的技能。</p>}
+                  </div>
+                  {s.mutable ? (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        submit({
+                          op: "toggle",
+                          id: s.id,
+                          enabled: !s.enabled,
+                        })
+                      }
+                    >
+                      {s.enabled ? "停用" : "启用"}
+                    </button>
+                  ) : (
+                    <small>由系统管理</small>
+                  )}
+                </article>
+              ))}
+              {!skills?.length && (
+                <p>
+                  {query ? "没有匹配的技能。" : "当前目录没有已发现的技能。"}
+                </p>
+              )}
             </>
           ) : (
             !error && <p>正在读取本机技能…</p>
           )}
-          <button onClick={reload} disabled={busy}>
-            重新扫描
-          </button>
           <button onClick={back}>返回设置</button>
         </>
       )}

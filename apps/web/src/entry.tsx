@@ -169,8 +169,10 @@ function Gate() {
           void login({ code });
         }}
       >
-        <CodeXml size={34} />
-        <h2>连接 Codex</h2>
+        <h2 className="pair-title">
+          <CodeXml size={26} aria-hidden="true" />
+          连接 Codex
+        </h2>
         <input
           readOnly={connecting}
           autoFocus
