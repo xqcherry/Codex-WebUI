@@ -67,6 +67,8 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     await import("./worktrees.mts");
   const { repository } = await import("./repository.mts");
   const { settings } = await import("./settings.mts");
+  const { environment } = await import("./environments.mts");
+  app.post("/api/v1/environment", async (r) => environment(r.body));
   const { workflow, flowRequest, operate } = await import("./workflow.mts");
   const { remoteList, syncRequest, syncRemote } = await import("./remote.mts");
   const {
