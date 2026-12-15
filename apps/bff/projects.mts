@@ -16,6 +16,8 @@ const schema = z.array(
 );
 const projectStore = await store("projects", schema, []);
 let rows = projectStore.get();
+const indexByPath = () => new Map(rows.map((row) => [row.cwd, row]));
+let byPath = indexByPath();
 export async function resolveProject(path: string) {
   if (!isAbsolute(path)) throw new Problem("请输入绝对路径");
   const cwd = await realpath(path).catch(() => null);
@@ -60,16 +62,17 @@ export function suspend(path: string) {
 }
 export async function authorized(cwd: string) {
   const p = await resolveProject(cwd);
+  const registered = byPath.get(cwd);
   if (
     suspended.has(cwd) ||
     p.cwd !== cwd ||
-    !rows.some((r) => r.cwd === cwd && r.dev === p.dev && r.ino === p.ino)
+    registered?.dev !== p.dev ||
+    registered.ino !== p.ino
   )
     throw new Problem("请先添加并确认项目目录");
   return cwd;
 }
-export const managedBy = (cwd: string) =>
-  rows.find((p) => p.cwd === cwd)?.worktreeOf;
+export const managedBy = (cwd: string) => byPath.get(cwd)?.worktreeOf;
 export const projects = () =>
   Promise.all(
     rows.map(async ({ cwd, pinned, worktreeOf }) => ({
@@ -123,6 +126,7 @@ export async function change(
     }
     await projectStore.update(() => next);
     rows = next;
+    byPath = indexByPath();
     return projects();
   } finally {
     writing = false;
