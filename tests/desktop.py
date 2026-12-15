@@ -114,6 +114,19 @@ class Desktop(unittest.TestCase):
         self.assertFalse(self.local.desktop.exists())
         self.assertFalse(field.get_text())
 
+    def test_reopen_and_stop(self):
+        local = self.local
+        self.assertFalse(local.standalone())
+        local.pair()
+        second = Local()
+        self.assertTrue(second.standalone())
+        self.assertTrue(second.standalone(stop=True))
+        self.assertEqual(local.child.wait(timeout=3), 0)
+        self.assertFalse(second.standalone())
+        local.pair()
+        self.assertTrue(local.standalone(stop=True))
+        self.assertIsNone(local.child)
+
     def test_service(self):
         local = self.local
         url, code = local.pair()
