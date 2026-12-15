@@ -174,24 +174,39 @@ export function Plan({ steps }: { steps: { step: string; status: string }[] }) {
   );
 }
 export function Usage({ usage: u }: any) {
-  const used = u?.last?.totalTokens,
-    window = u?.modelContextWindow;
-  if (!used) return null;
+  const used = u?.last?.totalTokens;
+  if (!Number.isFinite(used) || used < 0) return null;
+  const limit = u.modelContextWindow;
+  const percent =
+    Number.isFinite(limit) && limit > 0
+      ? Math.round((used * 100) / limit)
+      : undefined;
   return (
-    <small
-      title={
-        "本次输入 " +
-        u.last.inputTokens +
-        " · 输出 " +
-        u.last.outputTokens +
-        " · 累计 " +
-        u.total.totalTokens +
-        " tokens"
-      }
-    >
-      {window && <progress aria-label="上下文占用" value={used} max={window} />}{" "}
-      {used.toLocaleString()} {window ? " / " + window.toLocaleString() : ""}{" "}
-      tokens
-    </small>
+    <details className="usage">
+      <summary aria-label="查看上下文用量">
+        {percent !== undefined && (
+          <>
+            <progress aria-label="上下文占用" value={used} max={limit} />
+            {percent}%
+          </>
+        )}
+        {percent === undefined ? used.toLocaleString() + " tokens" : " 上下文"}
+      </summary>
+      <div>
+        <b>
+          {used.toLocaleString()}
+          {percent !== undefined ? " / " + limit.toLocaleString() : ""} tokens
+        </b>
+        {Number.isFinite(u.last.inputTokens) && (
+          <small>本次输入 {u.last.inputTokens.toLocaleString()}</small>
+        )}
+        {Number.isFinite(u.last.outputTokens) && (
+          <small>本次输出 {u.last.outputTokens.toLocaleString()}</small>
+        )}
+        {Number.isFinite(u.total?.totalTokens) && (
+          <small>累计 {u.total.totalTokens.toLocaleString()} tokens</small>
+        )}
+      </div>
+    </details>
   );
 }

@@ -1,19 +1,77 @@
-import { useState, useEffect } from "react";
-import { Check, Copy } from "lucide-react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import {
+  Check,
+  Copy,
+  CircleAlert,
+  WrapText,
+  ListOrdered,
+  ChevronUp,
+  ChevronDown,
+} from "lucide-react";
 import type { highlight } from "./highlight";
+export function CopyButton({
+  text,
+  label = "复制",
+}: {
+  text: string;
+  label?: string;
+}) {
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 2200);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice("已复制");
+    } catch {
+      setNotice("复制失败，请手动选择");
+    }
+  }
+  return (
+    <button
+      type="button"
+      className="copy"
+      title={label}
+      aria-label={label}
+      onClick={copy}
+    >
+      {notice === "已复制" ? <Check /> : notice ? <CircleAlert /> : <Copy />}
+      <span role="status">{notice}</span>
+    </button>
+  );
+}
 export function Code({ text, language }: { text: string; language: string }) {
-  const [copied, set] = useState(false),
-    [tokens, update] = useState<Awaited<ReturnType<typeof highlight>>>();
+  const [wrapped, wrap] = useState(false);
+  const [numbered, number] = useState(true);
+  const lines = useMemo(
+    () => (text.length <= 200000 ? text.split("\n", 5001) : []),
+    [text],
+  );
+  const canNumber = lines.length > 0 && lines.length <= 5000;
+  const [collapsed, fold] = useState(false),
+    [highlighted, update] = useState<{
+      text: string;
+      language: string;
+      rows: Awaited<ReturnType<typeof highlight>>;
+    }>();
+  // Effects run after paint. Never render the previous chunk's tokens for new code.
+  const tokens =
+    highlighted?.text === text && highlighted.language === language
+      ? highlighted.rows
+      : undefined;
   useEffect(() => {
     let active = true;
     update(undefined);
-    if (!language || text.length > 80000) return;
+    if (collapsed || !canNumber || !language || text.length > 80000) return;
     const timer = setTimeout(
       () =>
         import("./highlight")
           .then((m) => m.highlight(text, language.toLowerCase()))
           .then((rows) => {
-            if (active) update(rows);
+            if (active && rows) update({ text, language, rows });
           })
           .catch(() => {}),
       120,
@@ -22,93 +80,191 @@ export function Code({ text, language }: { text: string; language: string }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [text, language]);
+  }, [text, language, collapsed, canNumber]);
   return (
     <div className="source">
       <div>
         <small>{language || "文本"}</small>
-        <button
-          title="复制代码"
-          onClick={() =>
-            navigator.clipboard.writeText(text).then(() => {
-              set(true);
-              setTimeout(() => set(false), 1600);
-            })
-          }
-        >
-          {copied ? <Check /> : <Copy />}
+        {!collapsed && (
+          <>
+            {canNumber && (
+              <button
+                title="行号"
+                aria-pressed={numbered}
+                onClick={() => number((v) => !v)}
+              >
+                <ListOrdered />
+              </button>
+            )}
+            <button
+              title="代码自动换行"
+              aria-pressed={wrapped}
+              onClick={() => wrap((v) => !v)}
+            >
+              <WrapText />
+            </button>
+          </>
+        )}
+        <button aria-expanded={!collapsed} onClick={() => fold(!collapsed)}>
+          {collapsed ? "展开" : "收起"}
         </button>
+        <CopyButton text={text} label="复制代码" />
       </div>
-      <pre>
-        {tokens
-          ? tokens.map((line, i) => (
-              <div key={i}>
-                {line.length
-                  ? line.map((t, j) => (
-                      <span
-                        key={j}
-                        style={{
-                          color: t.htmlStyle?.["--shiki-dark"]
-                            ? "light-dark(" +
-                              t.htmlStyle.color +
-                              "," +
-                              t.htmlStyle["--shiki-dark"] +
-                              ")"
-                            : t.color,
-                        }}
-                      >
-                        {t.content}
-                      </span>
-                    ))
-                  : " "}
-              </div>
-            ))
-          : text}
+      <pre
+        hidden={collapsed}
+        className={
+          (wrapped ? "wrapped " : "") +
+          (numbered && canNumber ? "numbered" : "")
+        }
+      >
+        {!collapsed &&
+          (tokens
+            ? tokens.map((line, i) => (
+                <div key={i} className="code-line">
+                  {line.length
+                    ? line.map((t, j) => (
+                        <span
+                          key={j}
+                          style={{
+                            color: t.htmlStyle?.["--shiki-dark"]
+                              ? "light-dark(" +
+                                t.htmlStyle.color +
+                                "," +
+                                t.htmlStyle["--shiki-dark"] +
+                                ")"
+                              : t.color,
+                          }}
+                        >
+                          {t.content}
+                        </span>
+                      ))
+                    : " "}
+                </div>
+              ))
+            : canNumber
+              ? lines.map((line, i) => (
+                  <div key={i} className="code-line">
+                    {line || " "}
+                  </div>
+                ))
+              : text)}
       </pre>
     </div>
   );
 }
-export function Diff({ text }: { text: string }) {
+
+function parsePatch(text: string) {
   let old = 1,
     next = 1,
-    inHunk = !text.startsWith("diff --git") && !text.startsWith("--- ");
-  const lines = text.trimEnd().split("\n");
-  if (lines.length > 10000) return <pre>{text}</pre>;
-  return (
-    <pre className="patch">
-      {lines.map((line, i) => {
-        if (line.startsWith("diff --git ")) inHunk = false;
-        const match = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-        if (match) {
-          old = Number(match[1]);
-          next = Number(match[2]);
-          inHunk = true;
-          return (
-            <div key={i} className="hunk">
-              {line}
-            </div>
-          );
-        }
-        if (!inHunk) {
-          if (line.startsWith("+++ "))
-            return (
-              <div key={i} className="filename">
-                {line.slice(4).replace(/^b\//, "")}
-              </div>
-            );
-          if (/^(diff --git |index |--- )/.test(line)) return null;
-          return <div key={i}>{line}</div>;
-        }
-        const plus = line.startsWith("+"),
-          minus = line.startsWith("-");
+    plus = 0,
+    minus = 0,
+    hunks = 0;
+  let inHunk = !text.startsWith("diff --git") && !text.startsWith("--- ");
+  const lines = text.replace(/\n$/, "").split("\n", 10001);
+  if (lines.length > 10000) return null;
+  const rows = lines.map((line, i) => {
+    if (line.startsWith("diff --git ")) inHunk = false;
+    const match = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if (match) {
+      old = Number(match[1]);
+      next = Number(match[2]);
+      inHunk = true;
+      hunks++;
+      return (
+        <div key={i} className="hunk">
+          {line}
+        </div>
+      );
+    }
+    if (!inHunk) {
+      if (line.startsWith("+++ "))
         return (
-          <div key={i} className={plus ? "plus" : minus ? "minus" : ""}>
-            <i>{plus ? "" : old++}</i>
-            <i>{minus ? "" : next++}</i>
-            {line}
+          <div className="filename" key={i}>
+            {line.slice(4).replace(/^b\//, "")}
           </div>
         );
-      })}
-    </pre>
+      if (/^(diff --git |index |--- )/.test(line)) return null;
+      return <div key={i}>{line}</div>;
+    }
+    if (line.startsWith("\\ "))
+      return (
+        <div className="no-newline" key={i}>
+          {line}
+        </div>
+      );
+    const added = line.startsWith("+"),
+      removed = line.startsWith("-");
+    if (added) plus++;
+    if (removed) minus++;
+    return (
+      <div key={i} className={added ? "plus" : removed ? "minus" : ""}>
+        <i>{added ? "" : old++}</i>
+        <i>{removed ? "" : next++}</i>
+        <span>{line}</span>
+      </div>
+    );
+  });
+  return { rows, hunks, plus, minus };
+}
+export function Diff({ text }: { text: string }) {
+  const patch = useMemo(() => parsePatch(text), [text]);
+  const [wrapped, wrap] = useState(false);
+  const [index, pick] = useState(-1);
+  const pre = useRef<HTMLPreElement>(null);
+  useEffect(() => pick(-1), [text]);
+  function move(direction: number) {
+    const box = pre.current;
+    if (!box) return;
+    const marks = box.querySelectorAll<HTMLElement>(".hunk");
+    if (!marks.length) return;
+    const at =
+      index === -1
+        ? direction > 0
+          ? 0
+          : marks.length - 1
+        : (index + direction + marks.length) % marks.length;
+    pick(at);
+    marks[at].scrollIntoView({ block: "nearest", inline: "nearest" });
+    box.scrollTop +=
+      marks[at].getBoundingClientRect().top -
+      box.getBoundingClientRect().top -
+      1;
+    box.scrollLeft = 0;
+  }
+  return (
+    <section className="diff-view">
+      <div className="diff-tools">
+        {patch && (
+          <small aria-label="行数变化">
+            <b>+{patch.plus}</b>
+            <b>−{patch.minus}</b>
+          </small>
+        )}
+        {patch && patch.hunks > 1 && (
+          <>
+            <button title="上一个差异块" onClick={() => move(-1)}>
+              <ChevronUp />
+            </button>
+            <small role="status">
+              {index < 0 ? "–" : index + 1}/{patch.hunks}
+            </small>
+            <button title="下一个差异块" onClick={() => move(1)}>
+              <ChevronDown />
+            </button>
+          </>
+        )}
+        <button
+          title="差异自动换行"
+          aria-pressed={wrapped}
+          onClick={() => wrap((v) => !v)}
+        >
+          <WrapText />
+        </button>
+        <CopyButton text={text} label="复制差异" />
+      </div>
+      <pre ref={pre} className={"patch" + (wrapped ? " wrapped" : "")}>
+        {patch ? patch.rows : text}
+      </pre>
+    </section>
   );
 }

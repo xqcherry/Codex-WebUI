@@ -1,13 +1,12 @@
 import { Activity, Change } from "./activity";
-import { Code } from "./code";
+import { Code, CopyButton } from "./code";
 export { Diff } from "./code";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
-import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { memo, useId, useState } from "react";
+
 import { post } from "./api";
-export function Item({ item: i }: { item: any }) {
-  const [copied, copy] = useState(false);
+export const Item = memo(function Item({ item: i }: { item: any }) {
   if (i.type === "userMessage")
     return (
       <div className="user">
@@ -50,22 +49,13 @@ export function Item({ item: i }: { item: any }) {
         >
           {i.text}
         </Markdown>
-        <button
-          title="复制"
-          onClick={() =>
-            navigator.clipboard.writeText(i.text).then(() => {
-              copy(true);
-              setTimeout(() => copy(false), 1600);
-            })
-          }
-        >
-          {copied ? <Check /> : <Copy />}
-        </button>
+        <CopyButton text={i.text} />
       </article>
     );
   return <Activity item={i} />;
-}
+});
 export function Request({ req, cwd, title, fail }: any) {
+  const heading = useId();
   const [pending, wait] = useState(false);
   const [answers, set] = useState<Record<string, string>>({});
   const p = req.params,
@@ -80,83 +70,92 @@ export function Request({ req, cwd, title, fail }: any) {
     });
   }
   return (
-    <div className="approval">
-      <b>
-        {input
-          ? "需要回答"
-          : permissions
-            ? "仅在本轮授予以下权限？"
-            : req.kind === "file"
-              ? "允许修改文件？"
-              : "允许执行命令？"}
-      </b>
-      <p>
-        {title} · {p.cwd || cwd}
-      </p>
-      {input ? (
-        p.questions.map((q: any) => (
-          <fieldset key={q.id}>
-            <legend>{q.header}</legend>
-            {q.question}
-            {q.options?.map((o: any) => (
-              <button
-                key={o.label}
-                aria-pressed={answers[q.id] === o.label}
-                className={answers[q.id] === o.label ? "active" : ""}
-                onClick={() => set({ ...answers, [q.id]: o.label })}
-              >
-                {o.label} · {o.description}
-              </button>
-            ))}
-            {(!q.options?.length || q.isOther) && (
-              <input
-                aria-label={q.question}
-                type={q.isSecret ? "password" : "text"}
-                autoComplete="off"
-                value={answers[q.id] || ""}
-                onChange={(e) => set({ ...answers, [q.id]: e.target.value })}
-              />
+    <div className="approval" role="group" aria-labelledby={heading}>
+      <div
+        className="approval-body"
+        tabIndex={0}
+        role="region"
+        aria-labelledby={heading}
+      >
+        <b id={heading}>
+          {input
+            ? "需要回答"
+            : permissions
+              ? "仅在本轮授予以下权限？"
+              : req.kind === "file"
+                ? "允许修改文件？"
+                : "允许执行命令？"}
+        </b>
+        <p>
+          {title} · {p.cwd || cwd}
+        </p>
+        {input ? (
+          p.questions.map((q: any) => (
+            <fieldset key={q.id}>
+              <legend>{q.header}</legend>
+              {q.question}
+              {q.options?.map((o: any) => (
+                <button
+                  key={o.label}
+                  aria-pressed={answers[q.id] === o.label}
+                  className={answers[q.id] === o.label ? "active" : ""}
+                  onClick={() => set({ ...answers, [q.id]: o.label })}
+                >
+                  {o.label} · {o.description}
+                </button>
+              ))}
+              {(!q.options?.length || q.isOther) && (
+                <input
+                  aria-label={q.question}
+                  type={q.isSecret ? "password" : "text"}
+                  autoComplete="off"
+                  value={answers[q.id] || ""}
+                  onChange={(e) => set({ ...answers, [q.id]: e.target.value })}
+                />
+              )}
+            </fieldset>
+          ))
+        ) : (
+          <>
+            {permissions && (
+              <div className="permissions">
+                {p.permissions.network?.enabled && (
+                  <strong>允许访问网络</strong>
+                )}
+                {fs?.read?.map((path: string) => (
+                  <div key={path}>读取 · {path}</div>
+                ))}
+                {fs?.write?.map((path: string) => (
+                  <div key={path}>写入 · {path}</div>
+                ))}
+                {fs?.entries?.map((e: any, i: number) => (
+                  <div key={i}>
+                    {e.access === "read"
+                      ? "读取"
+                      : e.access === "write"
+                        ? "写入"
+                        : "禁止"}{" "}
+                    · {e.path.path}
+                  </div>
+                ))}
+                <p>授权会影响本轮内后续操作，轮次结束即失效。</p>
+              </div>
             )}
-          </fieldset>
-        ))
-      ) : (
-        <>
-          {permissions && (
-            <div className="permissions">
-              {p.permissions.network?.enabled && <strong>允许访问网络</strong>}
-              {fs?.read?.map((path: string) => (
-                <div key={path}>读取 · {path}</div>
-              ))}
-              {fs?.write?.map((path: string) => (
-                <div key={path}>写入 · {path}</div>
-              ))}
-              {fs?.entries?.map((e: any, i: number) => (
-                <div key={i}>
-                  {e.access === "read"
-                    ? "读取"
-                    : e.access === "write"
-                      ? "写入"
-                      : "禁止"}{" "}
-                  · {e.path.path}
-                </div>
-              ))}
-              <p>授权会影响本轮内后续操作，轮次结束即失效。</p>
-            </div>
-          )}
-          {p.command && <pre>{p.command}</pre>}
-          {p.kind === "writeStdin" && <strong>向运行中的进程发送输入</strong>}
-          {p.networkApprovalContext && (
-            <p>
-              网络访问 · {p.networkApprovalContext.protocol} ·{" "}
-              {p.networkApprovalContext.host}
-            </p>
-          )}
-          {p.changes?.map((c: any, n: number) => (
-            <Change key={n} change={c} />
-          ))}
-          {p.reason}
-        </>
-      )}
+            {p.command && <pre>{p.command}</pre>}
+            {p.kind === "writeStdin" && <strong>向运行中的进程发送输入</strong>}
+            {p.networkApprovalContext && (
+              <p>
+                网络访问 · {p.networkApprovalContext.protocol} ·{" "}
+                {p.networkApprovalContext.host}
+              </p>
+            )}
+            {p.changes?.map((c: any, n: number) => (
+              <Change key={n} change={c} />
+            ))}
+            {p.reason}
+          </>
+        )}
+      </div>
       <footer>
         <button disabled={pending} onClick={() => submit(false)}>
           {input ? "取消" : "拒绝"}

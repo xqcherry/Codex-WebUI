@@ -1,23 +1,37 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, ChevronDown, RefreshCw } from "lucide-react";
 import { post } from "./api";
+import { PathActions, type Reference } from "./files";
 import { Diff } from "./messages";
 type Change = { path: string; status: string; group: string };
-function Patch({ cwd, change }: { cwd: string; change: Change }) {
+function Patch({
+  cwd,
+  change,
+  insert,
+}: {
+  cwd: string;
+  change: Change;
+  insert?: Reference;
+}) {
   const [open, toggle] = useState(false),
     [result, set] = useState<any>();
   useEffect(() => {
     if (!open) return;
-    let live = true;
-    post("git", { cwd, diff: { path: change.path, group: change.group } })
+    const ctrl = new AbortController();
+    set(undefined);
+    post(
+      "git",
+      { cwd, diff: { path: change.path, group: change.group } },
+      ctrl.signal,
+    )
       .then((data) => {
-        if (live) set(data);
+        if (!ctrl.signal.aborted) set(data);
       })
       .catch((e) => {
-        if (live) set({ error: e.message });
+        if (!ctrl.signal.aborted) set({ error: e.message });
       });
     return () => {
-      live = false;
+      ctrl.abort();
     };
   }, [open, cwd, change]);
   return (
@@ -37,6 +51,7 @@ function Patch({ cwd, change }: { cwd: string; change: Change }) {
           <small>读取中…</small>
         ) : (
           <>
+            <PathActions path={change.path} insert={insert} />
             {result.text ? (
               <Diff text={result.text} />
             ) : (
@@ -51,7 +66,8 @@ function Patch({ cwd, change }: { cwd: string; change: Change }) {
     </section>
   );
 }
-export function Git({ cwd }: { cwd: string }) {
+export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
+  const [query, search] = useState("");
   const [rev, reload] = useState(0),
     [state, set] = useState<{
       changes?: Change[];
@@ -80,6 +96,21 @@ export function Git({ cwd }: { cwd: string }) {
           <RefreshCw />
         </button>
       </div>
+      {!!state.changes?.length && (
+        <input
+          type="search"
+          aria-label="筛选变更文件"
+          placeholder="按路径筛选变更"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+      )}
+      {state.changes?.length &&
+      !state.changes.some((c) =>
+        c.path.toLowerCase().includes(query.toLowerCase()),
+      ) ? (
+        <small>没有匹配路径</small>
+      ) : null}
       {state.error ||
         (!state.changes
           ? "读取中…"
@@ -88,14 +119,18 @@ export function Git({ cwd }: { cwd: string }) {
             : null)}
       {Object.entries({ work: "未暂存", index: "已暂存", new: "未跟踪" }).map(
         ([group, title]) => {
-          const rows = state.changes?.filter((c) => c.group === group);
+          const rows = state.changes?.filter(
+            (c) =>
+              c.group === group &&
+              c.path.toLowerCase().includes(query.toLowerCase()),
+          );
           return rows?.length ? (
             <div key={group}>
               <b>
                 {title} · {rows.length}
               </b>
               {rows.map((c) => (
-                <Patch key={c.path} change={c} cwd={cwd} />
+                <Patch key={c.path} change={c} cwd={cwd} insert={insert} />
               ))}
             </div>
           ) : null;

@@ -119,11 +119,10 @@ export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
     if (diff.group === "new") {
       const file = await browse({ cwd, path: diff.path, mode: "preview" });
       if (file.binary) return { binary: true };
+      const text = file.text || "";
       return {
-        text: (file.text || "")
-          .split("\n")
-          .map((s) => "+" + s)
-          .join("\n"),
+        // A final newline terminates the preceding line; it is not an addition.
+        text: text ? "+" + text.replace(/\n$/, "").replaceAll("\n", "\n+") : "",
         truncated: file.truncated,
       };
     }
