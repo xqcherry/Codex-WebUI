@@ -40,6 +40,7 @@ type Run = {
   diff?: string;
   usage?: any;
   model?: string;
+  compacting?: boolean;
 };
 export function chat(
   app: FastifyInstance,
@@ -298,6 +299,7 @@ export function chat(
     cwd: z.string().optional(),
     op: z.enum([
       "send",
+      "compact",
       "interrupt",
       "handoff",
       "steer",
@@ -316,7 +318,13 @@ export function chat(
   });
   async function execute(a: z.infer<typeof schema>, owner: object) {
     const { generation, planMode } = native.state();
-    if ((a.mode || a.readOnly !== undefined) && a.op !== "send")
+    const compacting = a.op === "compact";
+    if (compacting && !native.state().compact)
+      throw new Problem("当前 CLI 不支持上下文压缩");
+    if (
+      (a.mode || (a.readOnly !== undefined && !compacting)) &&
+      a.op !== "send"
+    )
       throw new Problem("仅新轮次允许切换模式");
     if (a.mode === "plan" && !planMode)
       throw new Problem("本机 CLI 未通过 Plan 模式探测");
@@ -356,6 +364,8 @@ export function chat(
       if (a.skill) input.push(await skillInput(native, cwd, a.skill));
     }
     if (a.op === "interrupt" || a.op === "steer") {
+      if (run?.compacting && a.op === "steer")
+        throw new Problem("压缩中不能追加指导");
       if (!run || run.turnId !== a.turnId) throw new Problem("轮次已改变");
       if (a.op === "interrupt")
         await call("turn/interrupt", {
@@ -420,7 +430,7 @@ export function chat(
       await native.retire();
       return { released: true };
     }
-    if (a.op !== "send" && a.op !== "fork") {
+    if (!compacting && a.op !== "send" && a.op !== "fork") {
       if (!t) throw new Problem("缺少线程");
       if (a.op === "rename") {
         if (!a.text) throw new Problem("请输入标题");
@@ -429,7 +439,8 @@ export function chat(
       emit("refresh", t.id);
       return {};
     }
-    if (a.op === "fork" ? !t : !a.text) throw new Problem("缺少线程或内容");
+    if (compacting || a.op === "fork" ? !t : !a.text)
+      throw new Problem("缺少线程或内容");
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
     const fork = a.op === "fork";
@@ -528,20 +539,21 @@ export function chat(
         void release(threadId);
       throw new Problem("服务正在切换或并发已满，请核对线程状态");
     }
-    const model = a.model ?? defaultModel;
+    const model = compacting ? defaultModel : (a.model ?? defaultModel);
     const effort =
       a.effort ?? (model === defaultModel ? defaultEffort : undefined);
     if (planMode && !model) {
       if (!pending) void release(threadId);
       throw new Problem("未能核实协作模式使用的模型");
     }
-    const mode = planMode ? (a.mode ?? "default") : undefined;
+    const mode = planMode && !compacting ? (a.mode ?? "default") : undefined;
     if (a.retry) unsent.delete(a.retry);
     const next = {
       threadId,
       cwd,
       turnId: "",
       items: [],
+      compacting,
       mode,
       effort,
       model,
@@ -551,6 +563,12 @@ export function chat(
     };
     runs.set(threadId, next);
     try {
+      if (compacting) {
+        // This RPC returns {}, not a turn. The native started event binds its ID.
+        await call("thread/compact/start", { threadId });
+        if (runs.get(threadId) === next) emit("run", next);
+        return { threadId };
+      }
       const result = await call("turn/start", {
         clientUserMessageId: a.key,
         threadId,

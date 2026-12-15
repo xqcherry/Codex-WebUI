@@ -24,7 +24,7 @@ async function start() {
     "CODEX_SANDBOX",
   ])
     Reflect.deleteProperty(env, k);
-  const version = await probe(exe, env);
+  const { version, compact } = await probe(exe, env);
   // Only this protocol revision has been verified for collaborationMode.
   // Stable request, event and approval allowlists remain unchanged.
   const probeModes = version === "0.177.4";
@@ -155,6 +155,7 @@ async function start() {
     return {
       version,
       planMode,
+      compact,
       threads,
       call,
       stop,
@@ -214,6 +215,7 @@ export async function connectNative() {
       attempt,
       version: child?.version,
       planMode: !!child?.planMode,
+      compact: !!child?.compact,
       compatibility: child?.alive()
         ? "稳定协议、stdio 握手和只读探测通过" +
           (child.planMode ? " · Plan 已探测" : "")

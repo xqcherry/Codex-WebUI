@@ -57,6 +57,7 @@ import {
   Lock,
   SlidersHorizontal,
   Download,
+  Shrink,
   TextSearch,
   Activity as TaskIcon,
   BookOpenText,
@@ -913,7 +914,11 @@ function App({
         turnId: run?.turnId,
         cwd,
         op,
-        ...(op === "send" ? options : {}),
+        ...(op === "send"
+          ? options
+          : op === "compact"
+            ? { readOnly: options.readOnly }
+            : {}),
         text: value,
         model: model || undefined,
         effort: effort || undefined,
@@ -1028,6 +1033,19 @@ function App({
       y: y || bounds.bottom + 4,
     });
   }
+  const canCompact = !!(
+    id &&
+    registered &&
+    status.compact &&
+    connected &&
+    !run &&
+    !external &&
+    !busy &&
+    !current?.archived &&
+    history.turns?.length &&
+    !account.loginRequired &&
+    !unknown
+  );
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
@@ -1059,6 +1077,12 @@ function App({
           icon: <TextSearch />,
           disabled: !history.turns,
           run: () => M("对话内查找"),
+        },
+        {
+          label: "压缩上下文",
+          icon: <Shrink />,
+          disabled: !canCompact,
+          run: () => M("压缩上下文"),
         },
         {
           label: "导出 Markdown",
@@ -1169,6 +1193,12 @@ function App({
       },
     },
     {
+      name: "compact",
+      label: "压缩上下文",
+      available: canCompact,
+      run: () => M("压缩上下文"),
+    },
+    {
       name: "plan",
       label: options.mode === "plan" ? "退出 Plan 模式" : "进入 Plan 模式",
       available: !!status.planMode && !run && !busy && !current?.archived,
@@ -1271,6 +1301,7 @@ function App({
       !status.planMode &&
       "本机 Plan 不可用，请切换默认模式") ||
     (unknown && "请先核对上次发送回执") ||
+    (run?.compacting && "请等待压缩完成") ||
     (external && "当前只读，请核对线程状态") ||
     (account.loginRequired && "请先登录 Codex 并刷新") ||
     (!connected && "等待本机连接，请检查连接状态") ||
@@ -1595,7 +1626,9 @@ function App({
                   <small className="execution" role="status">
                     {requests.some((q) => q.params.threadId === id)
                       ? "等待处理"
-                      : "正在执行…"}{" "}
+                      : run.compacting
+                        ? "正在压缩上下文…"
+                        : "正在执行…"}{" "}
                     {run.mode === "plan" && "· Plan "} ·{" "}
                     {run.sandbox === "readOnly" ? "只读沙箱" : "工作区沙箱"} ·{" "}
                     {run.policy}
@@ -1786,7 +1819,11 @@ function App({
                   rows={2}
                   value={text}
                   placeholder={
-                    run ? "追加指导…" : "向 Codex 提问，输入 / 查看命令"
+                    run?.compacting
+                      ? "压缩中，可继续编辑草稿"
+                      : run
+                        ? "追加指导…"
+                        : "向 Codex 提问，输入 / 查看命令"
                   }
                   onChange={(e) => {
                     slash.reset();
@@ -1826,7 +1863,11 @@ function App({
                     open={() => M("模型与推理强度")}
                   />
                   {run && (
-                    <button title="停止" onClick={() => action("interrupt")}>
+                    <button
+                      title="停止"
+                      disabled={!run.turnId}
+                      onClick={() => action("interrupt")}
+                    >
                       <Square />
                     </button>
                   )}
@@ -2116,6 +2157,22 @@ function App({
               添加项目
             </button>
           </>
+        )}
+        {modal === "压缩上下文" && (
+          <section className="turn-settings">
+            <b>{title}</b>
+            <p>
+              请求本机 Codex
+              压缩当前对话的上下文。此操作会调用模型，不会发送输入框里的草稿。
+            </p>
+            <button
+              className="solid"
+              disabled={!canCompact}
+              onClick={() => action("compact")}
+            >
+              开始压缩
+            </button>
+          </section>
         )}
         {modal === "模式与权限" && (
           <TurnSettings

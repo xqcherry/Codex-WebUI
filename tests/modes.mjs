@@ -166,6 +166,14 @@ stream_max_retries = 0
     await box.press("Enter");
     await l(".input-history button").filter({ hasText: "普通追问" }).click();
     assert.equal(await box.inputValue(), "普通追问");
+    await box.fill("压缩时保留此草稿");
+    await page.getByTitle("对话操作", { exact: true }).click();
+    await page.getByRole("menuitem", { name: "压缩上下文" }).click();
+    await page.getByText("开始压缩", { exact: true }).click();
+    await page.getByText("已压缩上下文", { exact: true }).first().waitFor();
+    assert.equal(await box.inputValue(), "压缩时保留此草稿");
+    assert(!JSON.stringify(requests).includes("压缩时保留此草稿"));
+    console.log("compact via native RPC, draft retained OK");
     await page.keyboard.press("Control+Shift+o");
     await box.press("Control+ArrowUp");
     assert.equal(await box.inputValue(), "");
@@ -189,11 +197,11 @@ stream_max_retries = 0
     }
     assert.deepEqual(
       contexts.map((c) => c.collaboration_mode.mode),
-      ["plan", "default"],
+      ["plan", "default", "default"],
     );
     assert(contexts.every((c) => c.sandbox_policy.type === "read-only"));
     assert(contexts.every((c) => c.model === modelId && c.effort === "low"));
-    console.log("Both CLI turns used", modelId, "low");
+    console.log("Chat and compact turns used", modelId, "low");
     console.log(
       "CLI Plan → default, read-only override, path and skill input OK",
     );
