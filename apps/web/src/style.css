@@ -1881,3 +1881,15 @@ textarea.file-editor {
 .patch.side-by-side .diff-pair > span + span {
   border-left: 1px solid var(--line);
 }
+.git-summary {
+  padding: 8px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.git-summary small {
+  margin-left: 8px;
+}
+.git-summary div {
+  color: var(--muted);
+  margin-top: 4px;
+}

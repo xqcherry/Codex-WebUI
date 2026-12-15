@@ -71,6 +71,13 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
   const [rev, reload] = useState(0),
     [state, set] = useState<{
       changes?: Change[];
+      repo?: {
+        head?: string;
+        branch?: string;
+        upstream?: string;
+        ahead?: number;
+        behind?: number;
+      };
       truncated?: boolean;
       error?: string;
     }>({});
@@ -96,6 +103,22 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
           <RefreshCw />
         </button>
       </div>
+      {state.repo && (
+        <div className="git-summary">
+          <strong title={cwd}>
+            {cwd.split("/").at(-1)} · {state.repo.branch || "分离 HEAD"}
+          </strong>
+          <small>{state.repo.head?.slice(0, 10) ?? "尚无提交"}</small>
+          <div>
+            {state.repo.upstream ? "跟踪 " + state.repo.upstream : "未跟踪上游"}
+            {state.repo.ahead !== undefined
+              ? " · 领先 " + state.repo.ahead + " · 落后 " + state.repo.behind
+              : state.repo.upstream
+                ? " · 上游不可用"
+                : ""}
+          </div>
+        </div>
+      )}
       {!!state.changes?.length && (
         <input
           type="search"
@@ -117,25 +140,28 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
           : !state.changes.length
             ? "没有可显示的变更"
             : null)}
-      {Object.entries({ work: "未暂存", index: "已暂存", new: "未跟踪" }).map(
-        ([group, title]) => {
-          const rows = state.changes?.filter(
-            (c) =>
-              c.group === group &&
-              c.path.toLowerCase().includes(query.toLowerCase()),
-          );
-          return rows?.length ? (
-            <div key={group}>
-              <b>
-                {title} · {rows.length}
-              </b>
-              {rows.map((c) => (
-                <Patch key={c.path} change={c} cwd={cwd} insert={insert} />
-              ))}
-            </div>
-          ) : null;
-        },
-      )}
+      {Object.entries({
+        conflict: "冲突",
+        work: "未暂存",
+        index: "已暂存",
+        new: "未跟踪",
+      }).map(([group, title]) => {
+        const rows = state.changes?.filter(
+          (c) =>
+            c.group === group &&
+            c.path.toLowerCase().includes(query.toLowerCase()),
+        );
+        return rows?.length ? (
+          <div key={group}>
+            <b>
+              {title} · {rows.length}
+            </b>
+            {rows.map((c) => (
+              <Patch key={c.path} change={c} cwd={cwd} insert={insert} />
+            ))}
+          </div>
+        ) : null;
+      })}
       {state.truncated && <small>变更列表已截断</small>}
     </>
   );

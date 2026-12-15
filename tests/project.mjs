@@ -181,6 +181,34 @@ test("registered file tree and isolated Git views", async (t) => {
       assert.equal(await readFile(join(other, "test.txt"), "utf8"), "kept");
     },
   );
+  await t.test(
+    "tracking metadata without enabling repository config",
+    async () => {
+      const commit = (msg) =>
+        run(
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.invalid",
+          "commit",
+          "-qm",
+          msg,
+        );
+      run("branch", "-M", "topic");
+      commit("base");
+      run("remote", "add", "origin", join(dir, "bare.git"));
+      run("update-ref", "refs/remotes/origin/main", "HEAD");
+      run("branch", "--set-upstream-to=origin/main", "topic");
+      run("add", name);
+      commit("local");
+      const { repo } = await git({ cwd });
+      assert.equal(repo.branch, "topic");
+      assert.equal(repo.upstream, "origin/main");
+      assert.equal(repo.ahead, 1);
+      assert.equal(repo.behind, 0);
+      assert.equal(repo.head, run("rev-parse", "HEAD").toString().trim());
+    },
+  );
   const proposal = await resolveProject(cwd);
   await rename(cwd, join(dir, "old"));
   await mkdir(cwd);

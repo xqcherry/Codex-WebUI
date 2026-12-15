@@ -18,7 +18,7 @@ export const gitRequest = z.strictObject({
 const limit = 2 * 1024 * 1024;
 // Only expose an immutable view of the registered directory. Mask repo config
 // before Git starts: even a status read could otherwise execute clean filters.
-async function readGit(cwd: string, args: string[]) {
+async function readGit(cwd: string, args: string[], configOnly = false) {
   await authorized(cwd);
   const root = await open(cwd, f.O_DIRECTORY | f.O_NOFOLLOW);
   try {
@@ -61,6 +61,9 @@ async function readGit(cwd: string, args: string[]) {
             "--ro-bind",
             "/proc/self/fd/3",
             "/project",
+            ...(configOnly
+              ? ["--ro-bind", "/proc/self/fd/3/.git/config", "/settings"]
+              : []),
             "--ro-bind-data",
             "0",
             "/project/.git/config",
@@ -113,6 +116,27 @@ async function readGit(cwd: string, args: string[]) {
     await root.close();
   }
 }
+// Parse config as data, without includes. Never load repository hooks, credentials,
+// URLs or filters; only pass tracking names and fetch mappings back to status.
+async function tracking(cwd: string) {
+  const { bytes, truncated } = await readGit(
+    cwd,
+    ["config", "--no-includes", "--null", "--list", "--file", "/settings"],
+    true,
+  );
+  if (truncated) throw new Problem("Git 配置过大，无法核对跟踪关系");
+  const flags: string[] = [];
+  for (const pair of bytes.toString().split("\0")) {
+    const at = pair.indexOf("\n");
+    if (at === -1) continue;
+    const k = pair.slice(0, at),
+      v = pair.slice(at + 1);
+    if (!/^(branch\..+\.(remote|merge)|remote\..+\.fetch)$/.test(k)) continue;
+    if (/[\x00-\x20=]/.test(k + v) || k.length + v.length > 4096) continue;
+    flags.push("-c", k + "=" + v);
+  }
+  return flags;
+}
 export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
   if (diff) {
     parts(diff.path);
@@ -140,27 +164,56 @@ export async function git({ cwd, diff }: z.infer<typeof gitRequest>) {
     return { text: bytes.toString(), truncated };
   }
   const { bytes, truncated } = await readGit(cwd, [
+    ...(await tracking(cwd)),
     "status",
-    "--porcelain=v1",
+    "--porcelain=v2",
+    "--branch",
     "-z",
     "--untracked-files=all",
     "--no-renames",
     "--ignore-submodules=all",
   ]);
   const changes = [];
+  const repo: {
+    head?: string;
+    branch?: string;
+    upstream?: string;
+    ahead?: number;
+    behind?: number;
+  } = {};
   for (const row of bytes.toString().split("\0").slice(0, -1)) {
-    const path = row.slice(3);
+    if (row.startsWith("# ")) {
+      const [, field, ...rest] = row.split(" ");
+      const value = rest.join(" ");
+      if (field === "branch.oid" && value !== "(initial)") repo.head = value;
+      if (field === "branch.head" && value !== "(detached)")
+        repo.branch = value;
+      if (field === "branch.upstream") repo.upstream = value;
+      if (field === "branch.ab" && /^\+\d+ -\d+$/.test(value)) {
+        repo.ahead = Number(rest[0]);
+        repo.behind = Math.abs(Number(rest[1]));
+      }
+      continue;
+    }
+    const kind = row[0];
+    if (!["1", "u", "?"].includes(kind)) continue;
+    const path = row
+      .split(" ")
+      .slice(kind === "1" ? 8 : kind === "u" ? 10 : 1)
+      .join(" ");
     try {
-      parts(path);
+      if (!parts(path).length) continue;
     } catch {
       continue;
     }
-    if (row.startsWith("??")) changes.push({ group: "new", status: "?", path });
+    if (kind === "?") changes.push({ group: "new", status: "?", path });
+    else if (kind === "u")
+      changes.push({ group: "conflict", status: row.slice(2, 4), path });
     else {
-      if (row[0] !== " ")
-        changes.push({ group: "index", status: row[0], path });
-      if (row[1] !== " ") changes.push({ group: "work", status: row[1], path });
+      if (row[2] !== ".")
+        changes.push({ group: "index", status: row[2], path });
+      if (row[3] !== ".") changes.push({ group: "work", status: row[3], path });
     }
   }
-  return { changes, truncated };
+  return { changes, truncated, repo };
 }
