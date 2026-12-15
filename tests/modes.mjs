@@ -136,7 +136,7 @@ stream_max_retries = 0
   const page = await browser.newPage();
   page.setDefaultTimeout(9000);
   const l = (s) => page.locator(s);
-  const box = l("textarea");
+  const box = page.getByLabel("消息", { exact: true });
   try {
     await page.goto(url);
     await l("form input").fill(code.split("：")[1]);
@@ -349,6 +349,27 @@ stream_max_retries = 0
     await l(".thread").filter({ hasText: "草稿" }).first().click();
     assert.equal(await box.inputValue(), "保留未发送文本");
     console.log("native fork, archive and restore, original draft isolated OK");
+    await writeFile(
+      join(cwd, "preview.ts"),
+      "const first = 0;\nconst selected = 67;\n",
+    );
+    await page.getByTitle("变更", { exact: true }).click();
+    await page.getByRole("button", { name: "文件", exact: true }).click();
+    await l(".file-tree").getByText("preview.ts").click();
+    await page.getByText("编辑文件", { exact: true }).click();
+    await l(".file-editor").evaluate((el) => el.setSelectionRange(17, 37));
+    await page.getByText("引用选区或当前行", { exact: true }).click();
+    const sent = requests.length;
+    await box.press("Enter");
+    await l(".scroll article")
+      .filter({ hasText: "mode-reply-" + (sent + 1) })
+      .first()
+      .waitFor();
+    assert(
+      JSON.stringify(requests.at(-1).input).includes("const selected = 67;"),
+    );
+    assert(!JSON.stringify(requests.at(-1).input).includes("const first = 0;"));
+    console.log("native turn received selected source line only OK");
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);
     throw e;
