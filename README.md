@@ -4,7 +4,7 @@
 
 [![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-24292f?logo=github)](https://github.com/xqcherry/Codex-WebUI/releases)
 [![Platform: Linux x64](https://img.shields.io/badge/platform-Linux%20x64-2563eb?logo=linux&logoColor=white)](#quick-start)
-[![License: not specified](https://img.shields.io/badge/license-not%20specified-lightgrey)](#license)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](#license)
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -65,4 +65,4 @@ When reporting an issue, include the app and Codex CLI versions, your Linux dist
 
 ## License
 
-No project license has been specified in this repository.
+Licensed under the [MIT License](LICENSE).

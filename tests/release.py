@@ -21,7 +21,7 @@ def check_desktop(root):
             and launcher.stat().st_mode & 0o100
             and launcher.read_bytes().startswith(b'#!/usr/bin/python3 -I\n'),
             'launcher missing or not executable')
-    for name in ('START.md', 'README.md', 'README.zh-CN.md', 'apps/web/dist/index.html',
+    for name in ('START.md', 'LICENSE', 'README.md', 'README.zh-CN.md', 'apps/web/dist/index.html',
                  'apps/web/dist/local.svg', 'apps/bff/main.mts', 'apps/bff/open.mts',
                  'deploy/service.mjs', 'deploy/codex-webui.service.in',
                  'node_modules/node-pty/build/Release/pty.node'):

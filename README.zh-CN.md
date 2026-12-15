@@ -4,7 +4,7 @@
 
 [![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-24292f?logo=github)](https://github.com/xqcherry/Codex-WebUI/releases)
 [![Platform: Linux x64](https://img.shields.io/badge/platform-Linux%20x64-2563eb?logo=linux&logoColor=white)](#快速开始)
-[![License: not specified](https://img.shields.io/badge/license-not%20specified-lightgrey)](#许可证)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](#许可证)
 
 [English](README.md) · **简体中文**
 
@@ -66,4 +66,4 @@ pnpm start
 
 ## 许可证
 
-本仓库尚未指定项目许可证。
+本项目采用 [MIT 许可证](LICENSE)。
