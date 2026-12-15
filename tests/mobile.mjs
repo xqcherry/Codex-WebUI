@@ -241,7 +241,7 @@ try {
   await title("变更").tap();
   await nav.getByText("文件", { exact: true }).tap();
   await title("src").tap();
-  await title(path).tap();
+  await nav.locator(".file-tree").getByTitle(path, { exact: true }).tap();
   await nav.locator(".source").waitFor();
   await capture("touch-file");
   await text("返回文件树").tap();
@@ -249,7 +249,7 @@ try {
   await title("src/logo.png").tap();
   await text("二进制文件，无法预览").waitFor();
   await text("返回文件树").tap();
-  await title(path).tap();
+  await nav.locator(".file-tree").getByTitle(path, { exact: true }).tap();
   await text("引用路径").tap();
   await nav.waitFor({ state: "hidden" });
   assert.equal(await box.inputValue(), '检查 @"src/mobile view.ts" ');
