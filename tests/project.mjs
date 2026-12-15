@@ -21,7 +21,7 @@ test("registered file tree and isolated Git views", async (t) => {
   await mkdir(process.env.CODEX_HOME, { mode: 0o700 });
   await mkdir(cwd);
   const { git } = await import("../apps/bff/git.mts");
-  const { browse } = await import("../apps/bff/files.mts");
+  const { browse, findFiles } = await import("../apps/bff/files.mts");
   const { change, resolveProject, projects } =
     await import("../apps/bff/projects.mts");
   const preview = (path) => browse({ cwd, path, mode: "preview" });
@@ -50,6 +50,11 @@ test("registered file tree and isolated Git views", async (t) => {
   );
   assert.equal((await preview(name)).text, "work\n");
   await assert.rejects(preview("link"), /链接/);
+  assert.deepEqual((await findFiles({ cwd, query: "示例 FILE" })).matches, [
+    name,
+  ]);
+  for (const query of [".env", "link", ".git/"])
+    assert.deepEqual((await findFiles({ cwd, query })).matches, []);
   await assert.rejects(patch(".env.local"), /受保护/);
   assert.equal((await patch("binary")).binary, true);
   for (const [input, expected] of [

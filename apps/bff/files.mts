@@ -89,3 +89,49 @@ export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
     await Promise.all(stack.map((h) => h.close()));
   }
 }
+
+export const searchRequest = z.strictObject({
+  cwd: z.string(),
+  query: z.string().trim().min(1).max(256),
+});
+export async function findFiles(
+  { cwd, query }: z.infer<typeof searchRequest>,
+  cancelled = () => false,
+) {
+  const needle = query.toLowerCase(),
+    dirs = [""],
+    matches: string[] = [];
+  let scanned = 0,
+    partial = false;
+  // Traverse only directories accepted by the same descriptor checks as preview.
+  while (dirs.length && !cancelled()) {
+    const path = dirs.shift()!;
+    if (++scanned > 400) {
+      partial = true;
+      break;
+    }
+    try {
+      const { entries } = await browse({ cwd, path, mode: "list" });
+      for (const entry of entries ?? []) {
+        const child = path ? path + "/" + entry.name : entry.name;
+        if (entry.dir) {
+          if (
+            ["node_modules", "vendor", ".venv", "target", "dist"].includes(
+              entry.name,
+            ) &&
+            !needle.includes(entry.name)
+          ) {
+            partial = true;
+            continue;
+          }
+          dirs.push(child);
+        } else if (child.toLowerCase().includes(needle)) matches.push(child);
+        if (matches.length >= 100) return { matches, partial: true };
+      }
+    } catch (e) {
+      if (!path) throw e;
+      partial = true;
+    }
+  }
+  return { matches, partial };
+}

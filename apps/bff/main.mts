@@ -48,7 +48,8 @@ const tasks = active
 async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const { settings } = await import("./settings.mts");
   const { git, gitRequest } = await import("./git.mts");
-  const { browse, fileRequest } = await import("./files.mts");
+  const { browse, fileRequest, findFiles, searchRequest } =
+    await import("./files.mts");
   const { projects, resolveProject, change } = await import("./projects.mts");
   const { chat } = await import("./chat.mts");
   const { terminals } = await import("./terminal.mts");
@@ -157,6 +158,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   });
   app.post("/api/v1/models", async () => catalog(native));
   app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body)));
+  app.post("/api/v1/files/search", async (r, reply) =>
+    findFiles(searchRequest.parse(r.body), () => reply.raw.destroyed),
+  );
   app.post("/api/v1/git", async (r) => git(gitRequest.parse(r.body)));
   const tasks = chat(app, native, session, visible);
   return tasks;
