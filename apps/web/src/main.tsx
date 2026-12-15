@@ -20,6 +20,7 @@ import { Instructions, useInstructions } from "./instructions";
 import { Recap } from "./recap";
 import { ProjectImport } from "./project-import";
 import { MemoryImport } from "./memory-import";
+import { Memories } from "./memories";
 import { SessionImport } from "./session-import";
 import { ThreadDelete } from "./thread-delete";
 import { PluginImport } from "./plugin-import";
@@ -2259,6 +2260,12 @@ export default function App({
       run: sessionCommands.archive,
     },
     {
+      name: "memories",
+      label: tr("本机记忆"),
+      available: !!status.memories && connected,
+      run: () => M("本机记忆"),
+    },
+    {
       name: "delete",
       label: tr("永久删除对话"),
       available: !!status.threadDeletion && canModifyThread,
@@ -2521,6 +2528,8 @@ export default function App({
         return (
           <DefaultsPanel key={cwd} cwd={scope} models={models} back={back} />
         );
+      case "本机记忆":
+        return <Memories back={back} />;
       case "管理本地技能":
         return <SkillManager key={cwd} cwd={cwd} back={back} />;
       case "MCP 服务配置":
@@ -2692,6 +2701,14 @@ export default function App({
       case "extensions":
         return (
           <SettingsSection title={tr("扩展能力")}>
+            {!!status.memories && (
+              <SettingLink
+                label={tr("本机记忆")}
+                description={tr("设置记忆的使用、生成或清空")}
+                action={() => open("本机记忆")}
+              />
+            )}
+
             <SettingLink
               label={tr("管理本地技能")}
               description={tr("查看与管理可用的技能")}
@@ -4057,6 +4074,9 @@ export default function App({
             openMemory={() => M("项目记忆迁移")}
             openSessions={() => M("历史会话迁移")}
           />
+        )}
+        {modal === "本机记忆" && (
+          <Memories key={id} threadId={id || undefined} />
         )}
         {modal === "项目记忆迁移" && registered && (
           <MemoryImport key={cwd} cwd={cwd} back={backToSettings} />

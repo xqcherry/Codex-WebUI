@@ -16,6 +16,7 @@ import {
 } from "./project-import.mts";
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import { memoryImport, memoryImportRequest } from "./import-memory.mts";
+import { memories, memoriesRequest } from "./memories.mts";
 import { importSessions, sessionImportRequest } from "./import-sessions.mts";
 import { deleteThread, threadDeleteRequest } from "./delete-thread.mts";
 import { userSettingsImportRequest } from "./import-settings.mts";
@@ -393,6 +394,24 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       : defaults(native, a);
   });
   const tasks = chat(app, native, session, visible);
+  app.post("/api/v1/memories", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const a = memoriesRequest.parse(r.body);
+    const owner = session(r);
+    return memories(
+      native,
+      visible,
+      a,
+      () =>
+        tasks.lockIdleAccount(
+          "请等任务和待处理请求结束后再更改记忆",
+          "正在更改本机记忆",
+        ),
+      () => {
+        if (session(r) !== owner) throw new Problem("配对已失效");
+      },
+    );
+  });
   app.post("/api/v1/thread-delete", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const input = threadDeleteRequest.parse(r.body);

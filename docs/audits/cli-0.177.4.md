@@ -35,7 +35,7 @@
 | `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
 | `/logout` | 已验证 | /logout、设置 → 账号与模型；tests/logout-browser.mjs | 确认后调用 account/logout，再以 account/read 核对；拒绝进行中任务，保留 WebUI 配对和历史。TUI 退出进程，WebUI 保持可浏览，不把锁定 WebUI 当成退出账号 |
 | `/mcp` | 已验证 | /mcp、/mcp verbose、配置入口；tests/mcp-browser.mjs | 原生服务摘要与完整工具/资源/模板目录；当前授权会话和 CLI 全局显式区分。不调用工具或读取资源内容，不展示原始资源 URI 或配置端点 |
-| `/memories` | 未实现 | 无记忆设置界面 | memory/status 和 thread/memoryMode/set 等处于 gated 协议 |
+| `/memories` | 已验证 | /memories、设置 → 技能与扩展 → 本机记忆；tests/memories-browser.mjs | CLI 0.177.4 原生启用、使用与生成设置、当前会话的生成模式及全局记忆清空；已归档会话不改模式。项目覆盖保留，清空需单独确认 |
 | `/mention` | 已验证 | @ 路径补全、文件选区；tests/modes.mjs | 等效入口不是 /mention |
 | `/model` | 已验证 | /model 与工具栏；tests/model-picker-browser.mjs、tests/modes.mjs | model/list；精确模型 ID 和原生 --reasoning / --speed 参数；部分 ID 仍可搜索 |
 | `/new` | 已验证 | /new、快捷键、项目新对话；tests/modes.mjs | 新对话保持项目授权 |
@@ -78,7 +78,7 @@
 | --- | --- |
 | 会话、权限与模式 | `goals`、`defer_goal_tools`、`guardian_approval`、模型推理和原生 Plan 走现有协议；已验证 Goal、权限及队列。实验握手只开放经验证版本。 |
 | 推理与工具执行 | `fast_mode` 的 Fast/Standard 已验证；`ultrafast_mode` 的独立产品支持仍未验证；原生子代理导航、历史与只读追问已用 `multi_agent_v1` 测试夹具验证；`multi_agent_v2` 尚待单独验收；终端 PTY 和 CLI 的后台命令会话分别管理。 |
-| 扩展和集成 | hooks、plugins、skills、MCP 有部分入口；Apps、工具连接器发现、记忆、导入以及语音等仍未对齐。不把由 CLI 内部执行的工具能力标为 Web 客户端提供了 UI。 |
+| 扩展和集成 | hooks、plugins、skills、MCP 有部分入口；本机记忆设置和主要导入流程已接入；Apps、工具连接器发现和语音等仍未对齐。不把由 CLI 内部执行的工具能力标为 Web 客户端提供了 UI。 |
 | 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。面向用户的 beta 选项已按原生目录接入与验证保存；其余旗标不出现在实验面板。 |
 | 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；/status 已聚合本次服务观测的配置与用量；供应商向导、跨客户端命令中心仍待独立验证。 |
 
