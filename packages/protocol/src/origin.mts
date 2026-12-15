@@ -1,4 +1,4 @@
-/** Codex 0.177.4. Applies to thread/read results only, never thread/list.
+/** Applies to thread/read results only, never thread/list.
  * Not an authorization check on its own: callers must bind the native home,
  * validate local execution and recheck every fork ancestor before disclosure.
  */

@@ -21,7 +21,7 @@ def manifest(root):
         setup(root)
     cli = Path(CODEX).resolve()
     candidates = list(cli.parents[1].glob('node_modules/@openai/codex-linux-*/vendor/*/bin/codex'))
-    binary, = candidates
+    binary = candidates[0] if len(candidates) == 1 else cli
     result = dict(version=version(root), arch=platform.machine(), linux=platform.system(),
                   binarySha256=digest(binary), launcherSha256=digest(cli))
     requests = {}
@@ -59,7 +59,14 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--print']:
         print(json.dumps(observed, indent=2))
     else:
-        reference = Path(__file__).with_name('protocol-0.177.4.json')
-        if observed != json.loads(reference.read_text()):
+        reference = Path(__file__).with_name('protocol-' + observed['version'].removeprefix('codex-cli ') + '.json')
+        if not reference.exists():
+            raise SystemExit('No historical fingerprint; inspect --print output')
+        expected = json.loads(reference.read_text())
+        # The standalone launcher is the native executable, not the npm wrapper.
+        # Require the exact recorded native digest in that case, not an arbitrary launcher.
+        if observed['launcherSha256'] == observed['binarySha256']:
+            expected['launcherSha256'] = expected['binarySha256']
+        if observed != expected:
             raise SystemExit('Protocol drift: review --print output before accepting a new baseline')
         print('OK binary, launcher, generated files and request sets match')

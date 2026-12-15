@@ -1,3 +1,4 @@
+import {codexLauncher} from "../apps/bff/compat.mts";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -38,9 +39,7 @@ if (command === "uninstall") {
     unit("daemon-reload");
   }
 } else {
-  const codex =
-    process.env.CODEX_BIN ||
-    execFileSync("which", ["codex"], { encoding: "utf8" }).trim();
+  const codex = await codexLauncher();
   const home = process.env.CODEX_HOME || join(homedir(), ".codex");
   const port = Number(process.env.PORT || 43101);
   if (
@@ -52,10 +51,6 @@ if (command === "uninstall") {
     statSync(home).uid !== process.getuid()
   )
     throw Error("请检查 CODEX_HOME、CODEX_BIN、PORT");
-  const version = execFileSync(codex, ["--version"], {
-    encoding: "utf8",
-  }).trim();
-  if (version !== "codex-cli 0.177.4") throw Error("需要 codex-cli 0.177.4");
   const fields = {
     ROOT: root,
     NODE: process.execPath,

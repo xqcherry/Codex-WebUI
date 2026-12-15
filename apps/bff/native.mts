@@ -1,48 +1,29 @@
-import { realpath, access } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { codexLauncher, probe, SetupProblem } from "./compat.mts";
+export { SetupProblem };
 import { setTimeout as delay } from "node:timers/promises";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { home } from "./runtime.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 export class Problem extends Error {}
-export class SetupProblem extends Error {}
+
 export class NativeRejection extends Problem {}
-async function binary() {
-  const paths = process.env.CODEX_BIN
-    ? [process.env.CODEX_BIN]
-    : (process.env.PATH ?? "")
-        .split(":")
-        .filter(isAbsolute)
-        .map((d) => join(d, "codex"));
-  for (const p of paths) {
-    if (!isAbsolute(p)) throw new SetupProblem("CODEX_BIN 必须为绝对路径");
-    try {
-      await access(p, 1);
-      return await realpath(p);
-    } catch {}
-  }
-  throw new SetupProblem("找不到可执行的 Codex CLI");
-}
-async function start(exe: string) {
-  if (
-    execFileSync(exe, ["--version"], {
-      encoding: "utf8",
-      timeout: 5000,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim() !== "codex-cli 0.177.4"
-  )
-    throw new SetupProblem("需要 codex-cli 0.177.4");
+async function start() {
+  const exe = await realpath(await codexLauncher());
   const env = { ...process.env, CODEX_HOME: home };
   for (const k of [
     "CODEX_THREAD_ID",
     "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
     "CODEX_MANAGED_BY_NPM",
+    "CODEX_MANAGED_PACKAGE_ROOT",
+    "CODEX_MANAGED_BY_BUN",
     "CODEX_SANDBOX",
   ])
     Reflect.deleteProperty(env, k);
+  const version = await probe(exe, env);
   const child = spawn(exe, ["app-server", "--stdio"], {
     cwd: home,
     env,
@@ -51,7 +32,8 @@ async function start(exe: string) {
   });
   const events = new EventEmitter();
   let seq = 0,
-    closed = false;
+    closed = false,
+    retiring = false;
   let lastSync = Date.now(),
     failure: string | null = null;
   const pending = new Map<number, (msg: any) => void>();
@@ -68,13 +50,17 @@ async function start(exe: string) {
   child.once("exit", stop).once("error", stop);
   child.stdin.on("error", stop);
   function send(msg: unknown) {
-    if (!closed) child.stdin.write(JSON.stringify(msg) + "\n");
+    if (!closed && !retiring) child.stdin.write(JSON.stringify(msg) + "\n");
   }
-  function call(method: string, params: unknown = {}): Promise<any> {
+  function call(
+    method: string,
+    params: unknown = {},
+    timeoutMs = 45000,
+  ): Promise<any> {
     return new Promise((ok, fail) => {
-      if (closed) return fail(new Problem("本机服务已停止"));
+      if (closed || retiring) return fail(new Problem("本机服务已停止"));
       const id = ++seq;
-      const timeout = setTimeout(() => pending.get(id)?.(null), 45000);
+      const timeout = setTimeout(() => pending.get(id)?.(null), timeoutMs);
       pending.set(id, (msg) => {
         clearTimeout(timeout);
         pending.delete(id);
@@ -121,9 +107,21 @@ async function start(exe: string) {
     } else events.emit("notice", msg);
   });
   try {
-    const info = await call("initialize", {
-      clientInfo: { name: WEB_ORIGIN, version: "1.0.0" },
-    });
+    const info = await call(
+      "initialize",
+      {
+        clientInfo: { name: WEB_ORIGIN, version: "1.5.1" },
+      },
+      10000,
+    );
+    if (
+      info?.platformOs !== "linux" ||
+      typeof info.userAgent !== "string" ||
+      info.userAgent.split(" ")[0] !== WEB_ORIGIN + "/" + version
+    )
+      throw new SetupProblem("app-server 握手版本或平台不匹配");
+    if (info.codexHome !== home)
+      throw new SetupProblem("app-server 返回的 CODEX_HOME 不匹配");
     send({ method: "initialized" });
     const threads = () =>
       localThreads(home, info.codexHome, {
@@ -132,31 +130,60 @@ async function start(exe: string) {
         list: (params) => call("thread/list", params),
       });
     await threads();
+    const loaded = await call("thread/loaded/list", { limit: 1 }, 5000);
+    if (
+      !Array.isArray(loaded?.data) ||
+      !loaded.data.every((v: unknown) => typeof v === "string") ||
+      !(loaded.nextCursor === null || typeof loaded.nextCursor === "string")
+    )
+      throw new SetupProblem("thread/loaded/list 响应不兼容");
     return {
+      version,
       threads,
       call,
       stop,
       send,
       events,
-      alive: () => !closed,
+      alive: () => !closed && !retiring,
+      retiring: () => retiring,
+      // A successful unsubscribe does not imply that Codex released its writer.
+      // Close only our idle stdio session, then use the normal reconnect path.
+      async retire() {
+        if (closed || retiring || pending.size)
+          throw new Problem("本机仍有请求，请稍后重试");
+        retiring = true;
+        const exit = once(child, "exit", { signal: AbortSignal.timeout(8000) });
+        child.stdin.end();
+        await exit.catch(() => {
+          throw new Problem("尚未确认写入已释放，请核对本机连接状态");
+        });
+      },
       metrics: () => ({ pending: pending.size, lastSync, failure }),
     };
   } catch (e) {
     stop();
-    throw e;
+    throw new SetupProblem(
+      "Codex CLI " +
+        version +
+        " · " +
+        (e instanceof SetupProblem
+          ? e.message
+          : "app-server stdio 握手或只读探测失败"),
+    );
   }
 }
 
 // The HTTP process and authenticated pages survive a native generation change.
 // Never queue calls while unavailable or retry a possibly committed operation.
 export async function connectNative() {
-  const exe = await binary();
+  let fault: string | null = null;
   const events = new EventEmitter();
   type Child = Awaited<ReturnType<typeof start>>;
   let child: Child | undefined,
     stopped = false,
     generation = 0,
-    attempt = 0;
+    attempt = 0,
+    handoffGeneration = 0;
   function live() {
     if (!child?.alive())
       throw new Problem("app-server 不可用，请检查本机连接状态");
@@ -165,10 +192,14 @@ export async function connectNative() {
   function state() {
     return {
       generation,
+      handoffGeneration,
       ...child?.metrics(),
       online: !!child?.alive(),
       attempt,
-      version: "0.177.4",
+      version: child?.version,
+      compatibility: child?.alive()
+        ? "稳定协议、stdio 握手和只读探测通过"
+        : fault,
     };
   }
   function attach(c: Child) {
@@ -177,6 +208,7 @@ export async function connectNative() {
       return;
     }
     if (!c.alive()) throw new Problem("初始化失败");
+    fault = null;
     child = c;
     generation++;
     attempt = 0;
@@ -186,6 +218,7 @@ export async function connectNative() {
       });
     c.events.once("closed", () => {
       if (child !== c) return;
+      if (c.retiring()) handoffGeneration = generation + 1;
       child = undefined;
       if (!stopped) {
         events.emit("lost");
@@ -202,21 +235,28 @@ export async function connectNative() {
       await delay(backoff);
       if (stopped) return;
       try {
-        attach(await start(exe));
+        attach(await start());
         return;
-      } catch {}
+      } catch (e) {
+        fault = e instanceof SetupProblem ? e.message : "本机握手失败";
+      }
     }
     attempt = -1;
     events.emit("state", state());
   }
-  attach(await start(exe));
+  attach(await start());
   return {
     events,
     state,
-    call: async (method: string, params: unknown = {}) =>
-      live().call(method, params),
+    call: async (method: string, params: unknown = {}, timeoutMs?: number) =>
+      live().call(method, params, timeoutMs),
     send: (message: unknown) => live().send(message),
     threads: async () => live().threads(),
+    retire: () => {
+      const closing = live().retire();
+      events.emit("state", state());
+      return closing;
+    },
     stop: () => {
       stopped = true;
       child?.stop();

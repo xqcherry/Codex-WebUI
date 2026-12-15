@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import time
 
-from native import CODEX, WEB, check, env, history, server, setup, terminal, wait_tui
+from native import CODEX, WEB, check, env, history, server, setup, terminal, wait_tui, version
 from locks import contested
 
 
@@ -22,7 +22,7 @@ def run(root):
     if started['status'] != 'started' or not Path(started['socketPath']).is_relative_to(profile):
         raise RuntimeError('unexpected daemon ownership')
     try:
-        check(started['appServerVersion'] == '0.177.4', 'isolated daemon matches CLI')
+        check(started['appServerVersion'] == version(root).removeprefix('codex-cli '), 'isolated daemon matches CLI')
         with server(root) as s:
             own = s.call('thread/start', threadSource=WEB, sandbox='read-only')['thread']['id']
             s.turn(own, 'M0-daemon-web')

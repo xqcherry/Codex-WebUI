@@ -29,7 +29,7 @@ def profile():
         raise SystemExit('Unsafe test directory')
     if STAMP.is_symlink() or STAMP.read_text() != RECIPE:
         raise SystemExit('Missing isolated profile marker')
-    if version(ROOT) != 'codex-cli 0.177.4':
+    if not (Path(__file__).parent / ('protocol-' + version(ROOT).removeprefix('codex-cli ') + '.json')).is_file():
         raise SystemExit('Revalidate protocol for this CLI version first')
 
 

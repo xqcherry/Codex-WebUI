@@ -2,6 +2,25 @@ import { z } from "zod";
 import { isAbsolute, resolve } from "node:path";
 import { Problem } from "./native.mts";
 
+// A future native policy must not silently become "granular".
+const approval = z.union([
+  z.enum(["untrusted", "on-request", "never"]),
+  z.strictObject({
+    granular: z.strictObject({
+      mcp_elicitations: z.boolean(),
+      request_permissions: z.boolean().optional(),
+      rules: z.boolean(),
+      sandbox_approval: z.boolean(),
+      skill_approval: z.boolean().optional(),
+    }),
+  }),
+]);
+export function approvalName(value: unknown) {
+  const result = approval.safeParse(value);
+  if (!result.success) return null;
+  return typeof result.data === "string" ? result.data : "granular";
+}
+
 const path = z
   .string()
   .refine((p) => isAbsolute(p) && p === resolve(p) && !/[\x00-\x1f]/.test(p));

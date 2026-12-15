@@ -50,7 +50,12 @@ test("attachment content and names are checked before native input", () => {
   assert.throws(() => decodeFiles([{ ...text, data: "/w==" }]));
 });
 
-import { reviewable, decision, publicItem } from "../apps/bff/review.mts";
+import {
+  approvalName,
+  reviewable,
+  decision,
+  publicItem,
+} from "../apps/bff/review.mts";
 test("only show public reasoning summaries and grant declared turn scopes", () => {
   const p = {
     itemId: "item",
@@ -104,4 +109,77 @@ test("question answers cannot grant permissions", () => {
   assert.deepEqual(decision("input", p, true, { q: "a" }), {
     answers: { q: { answers: ["a"] } },
   });
+});
+
+import {
+  codexLauncher,
+  parseVersion,
+  probe,
+  SetupProblem,
+} from "../apps/bff/compat.mts";
+import { mkdtemp, writeFile, symlink, rm, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+test("Codex launcher honors explicit path and follows a stable PATH entry", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "webui-launcher-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const launcher = join(dir, "codex");
+  await symlink(process.execPath, launcher);
+  const PATH = ".:/nonexistent:" + dir;
+  assert.equal(await codexLauncher({ PATH }), launcher);
+  assert.equal(
+    await codexLauncher({ PATH, CODEX_BIN: process.execPath }),
+    process.execPath,
+  );
+  for (const CODEX_BIN of ["", "./codex", "/nonexistent/codex", dir])
+    await assert.rejects(codexLauncher({ PATH, CODEX_BIN }), SetupProblem);
+});
+test("version is detected, not pinned; malformed identity fails closed", () => {
+  for (const v of ["1.2.3", "0.409.1-alpha.2", "2.1.0+build.8"])
+    assert.equal(parseVersion("codex-cli " + v + "\n"), v);
+  for (const bad of [
+    "",
+    "codex-cli unknown",
+    "other 1.2.3",
+    "codex-cli 1.2.3\nnoise",
+  ])
+    assert.throws(() => parseVersion(bad), SetupProblem);
+});
+test("valid version without app-server protocol is diagnostic only", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "webui-compat-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "codex");
+  await writeFile(
+    file,
+    '#!/bin/sh\ncase "$1" in\n--version) echo "codex-cli 7.8.9";;\napp-server) echo "{\\"oneOf\\":[]}" > "$4/ClientRequest.json";;\n*) exit 1;;\nesac\n',
+    { mode: 0o700 },
+  );
+  await assert.rejects(
+    probe(file, { ...process.env, CODEX_HOME: dir }),
+    /7\.8\.9.*缺少协议方法 initialize/,
+  );
+  assert.deepEqual(await readdir(dir), ["codex"]);
+});
+
+test("unknown approval policies do not default to granular", () => {
+  const granular = {
+    mcp_elicitations: true,
+    rules: true,
+    sandbox_approval: true,
+  };
+  assert.equal(approvalName({ granular }), "granular");
+  for (const policy of ["on-request", "untrusted", "never"])
+    assert.equal(approvalName(policy), policy);
+  for (const value of [
+    null,
+    undefined,
+    "future",
+    "granular",
+    {},
+    { granular: {} },
+    { granular: { ...granular, unknown: true } },
+    { granular: { ...granular, rules: 1 } },
+  ])
+    assert.equal(approvalName(value), null);
 });

@@ -15,7 +15,7 @@ import time
 import pexpect
 
 WEB = 'codex_webui_local'
-CODEX = shutil.which('codex')
+CODEX = os.environ.get('CODEX_BIN', shutil.which('codex'))
 CONFIG = '''model_provider = "offline"
 model = "m0-offline"
 [model_providers.offline]
@@ -48,7 +48,7 @@ def setup(root):
         home.mkdir()
         (home / '.codex').mkdir()
         (home / '.codex/config.toml').write_text(CONFIG)
-    check(version(root) == 'codex-cli 0.177.4', 'version 0.177.4, IP sockets denied')
+    check(version(root).startswith('codex-cli '), 'CLI identified, IP sockets denied')
 
 
 def env(root, slot='A'):

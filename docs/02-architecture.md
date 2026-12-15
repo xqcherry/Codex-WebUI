@@ -4,7 +4,7 @@
 
 ## 1. 证据边界
 
-**已观察**：本机 codex-cli 0.177.4 提供实验性 app-server、stdio、generate-ts 与 generate-json-schema。当前 CODEX_HOME 下同时存在 sessions、archived_sessions、索引、SQLite 与写入锁目录。这些文件名不是稳定 API。
+**已观察**：本机 Codex CLI 提供实验性 app-server、stdio、generate-ts 与 generate-json-schema。当前 CODEX_HOME 下同时存在 sessions、archived_sessions、索引、SQLite 与写入锁目录。这些文件名不是稳定 API。
 
 **文档参考**：[官方 app-server 协议](https://developers.openai.com/codex/app-server/)。线上文档可能领先于安装版本。方法名出现在二进制中，不等于默认稳定 API 开放；返回字段存在，不等于具备本地来源证明。
 
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | apps/web | React、Vite、Tailwind、Radix；TanStack Query 管服务端视图，Zustand 管瞬时界面，虚拟滚动、Markdown 与 Shiki | 原生 RPC、凭据、持久会话库 |
 | apps/bff | Node.js 24、Fastify；同源静态服务、认证、项目策略、事件流、请求去重、生命周期 | 任意命令代理、直接写 Codex 数据库 |
-| packages/protocol | 固定版本生成类型、运行时校验、能力矩阵、原生事件转业务事件 | 将全部原生参数暴露给浏览器 |
+| packages/protocol | 生成类型快照、运行时校验、能力矩阵、原生事件转业务事件 | 将全部原生参数暴露给浏览器 |
 
 pnpm workspace 锁定依赖。生产仅一个 HTTP 入口；开发也由同源网关保护 API。浏览器与 BFF 使用 HTTP + Fetch 读取 SSE；BFF 与子进程使用 stdio JSON-RPC。每个系统用户的每个固定 CODEX_HOME 只允许一个本应用实例，使用进程级独占锁，独立 CLI 可并存。
 

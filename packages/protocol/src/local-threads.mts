@@ -3,7 +3,7 @@ import { lstat, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { verifyOrigin, type Metadata, type Origin } from './origin.mts'
 
-/** Only the dedicated local, verified 0.177.4 stdio connection may implement this port.
+/** Only the dedicated local, verified stdio connection may implement this port.
  * Missing thread => null; transport failure => throw, never an empty result. */
 export interface NativeReads {
   read(id: string): Promise<unknown>
