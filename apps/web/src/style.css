@@ -3176,3 +3176,6 @@ article.service-row {
   white-space: nowrap;
 }
 .preset-slots li button { flex-shrink: 0; }
+
+.permission-preset-details dd { margin: 2px 0 8px; }
+.permission-preset-details code { white-space: pre-wrap; overflow-wrap: anywhere; }

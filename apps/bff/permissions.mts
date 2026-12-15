@@ -1,13 +1,16 @@
 import { z } from "zod";
 import { Problem, type connectNative } from "./native.mts";
+import {
+  formatPermissionPreset,
+  permissionPreset,
+  reviewerId,
+  nativeApproval,
+} from "../../packages/protocol/src/permission-preset.mts";
 
 type NativeCall = Awaited<ReturnType<typeof connectNative>>["call"];
 
 export const permissionReviewers = ["user", "auto_review"] as const;
-export const configuredReviewer = z.enum([
-  ...permissionReviewers,
-  "guardian_subagent",
-]);
+export const configuredReviewer = reviewerId;
 
 const profileId = z.string().min(1).max(256);
 export const permissionChoice = z.discriminatedUnion("kind", [
@@ -19,6 +22,11 @@ export const permissionChoice = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("profile"),
     id: profileId,
+    confirmed: z.literal(true),
+  }),
+  z.strictObject({
+    kind: z.literal("command"),
+    settings: permissionPreset,
     confirmed: z.literal(true),
   }),
 ]);
@@ -87,19 +95,27 @@ export async function nativePermission(
     };
   }
   const profile =
-    choice.kind === "profile"
-      ? choice.id
-      : choice.kind === "full"
-        ? ":danger-full-access"
-        : choice.kind === "readOnly"
-          ? ":read-only"
-          : ":workspace";
+    choice.kind === "command"
+      ? choice.settings.profile
+      : choice.kind === "profile"
+        ? choice.id
+        : choice.kind === "full"
+          ? ":danger-full-access"
+          : choice.kind === "readOnly"
+            ? ":read-only"
+            : ":workspace";
   const profiles = await permissionProfiles(call, cwd);
   if (
     (choice.kind === "profile" && profile.startsWith(":")) ||
     !profiles.some((entry) => entry.id === profile && entry.allowed)
   )
     throw new Problem("当前项目不允许选择此权限配置");
+  if (choice.kind === "command")
+    return {
+      permissions: profile,
+      approvalPolicy: choice.settings.policy,
+      approvalsReviewer: choice.settings.reviewer,
+    };
   return {
     permissions: profile,
     ...(choice.kind !== "profile"
@@ -107,4 +123,47 @@ export async function nativePermission(
       : {}),
     approvalsReviewer: choice.kind === "auto" ? "auto_review" : "user",
   };
+}
+
+export async function capturePermissionPreset(
+  call: NativeCall,
+  cwd: string,
+  choice: PermissionChoice,
+) {
+  const resolved = await nativePermission(call, cwd, choice);
+  const profile =
+    resolved.permissions ??
+    (resolved.sandbox === "read-only" ? ":read-only" : ":workspace");
+  // A legacy sandbox can include extra writable roots or network settings
+  // that no built-in profile reproduces. Do not label that a portable preset.
+  if (!resolved.permissions) {
+    const { config } = await call("config/read", { cwd, includeLayers: false });
+    if (
+      resolved.sandbox === "workspace-write" &&
+      config?.sandbox_workspace_write
+    )
+      throw new Problem("当前沙箱设置未对应到原生权限配置");
+  }
+  if (!resolved.permissions || choice.kind === "inherit") {
+    if (
+      !(await permissionProfiles(call, cwd)).some(
+        (entry) => entry.id === profile && entry.allowed,
+      )
+    )
+      throw new Problem("当前项目不允许选择此权限配置");
+  }
+  const policy = nativeApproval.safeParse(
+    resolved.approvalPolicy ??
+      (await call("config/read", { cwd, includeLayers: false })).config
+        ?.approval_policy,
+  );
+  const command =
+    policy.success &&
+    formatPermissionPreset({
+      profile,
+      policy: policy.data,
+      reviewer: resolved.approvalsReviewer,
+    });
+  if (!command) throw new Problem("当前权限无法生成原生权限预设");
+  return command;
 }

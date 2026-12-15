@@ -17,9 +17,11 @@ const slots = "1234567890".split("");
 export function Presets({
   run,
   modelInput,
+  permissionInput,
 }: {
   run: (input: string) => string | void;
   modelInput?: string;
+  permissionInput?: () => Promise<string>;
 }) {
   const { t: tr } = useLocale();
   const [view, show] = useState<View>();
@@ -81,18 +83,30 @@ export function Presets({
   const writable = slots.filter(
     (slot) => view?.rows.find((row) => row.slot === slot)?.editable !== false,
   );
-  function captureModel() {
+  function capture(input: string, label: string) {
     const slot =
       writable.find((id) => !view?.rows.some((row) => row.slot === id)) ??
       writable[0];
-    if (!modelInput || !slot) return;
+    if (!input || !slot) return;
     fail("");
     setForm({
       slot,
-      input: modelInput,
-      label: tr("当前模型设置"),
+      input,
+      label: tr(label),
       chooseSlot: true,
     });
+  }
+  async function capturePermissions() {
+    if (!permissionInput || busy) return;
+    setBusy(true);
+    fail("");
+    try {
+      capture(await permissionInput(), "当前权限设置");
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -240,9 +254,17 @@ export function Presets({
               </p>
               <button
                 disabled={!modelInput || !writable.length || busy}
-                onClick={captureModel}
+                onClick={() =>
+                  modelInput && capture(modelInput, "当前模型设置")
+                }
               >
                 {tr("从当前模型设置生成")}
+              </button>
+              <button
+                disabled={!permissionInput || !writable.length || busy}
+                onClick={() => void capturePermissions()}
+              >
+                {tr("从当前权限设置生成")}
               </button>
               <ol className="preset-slots">
                 {slots.map((slot, index) => {

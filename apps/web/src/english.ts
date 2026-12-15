@@ -4,6 +4,19 @@ export const english: Readonly<Record<string, string>> = {
   预设名称: "Preset label",
   从当前模型设置生成: "Create from current model settings",
   当前模型设置: "Current model settings",
+  当前权限设置: "Current permission settings",
+  从当前权限设置生成: "Create from current permission settings",
+  原生权限预设参数: "Native permission preset arguments",
+  当前对话暂不能应用权限预设:
+    "Permission presets are unavailable in this conversation right now.",
+  "权限预设需要权限配置、审批策略和审核者":
+    "A permission preset needs a profile, approval policy, and reviewer.",
+  "确认权限预设的配置、审批策略与审核者。":
+    "Review the preset profile, approval policy, and reviewer.",
+  当前沙箱设置未对应到原生权限配置:
+    "The current sandbox does not map to a native permission profile.",
+  当前权限无法生成原生权限预设:
+    "The current permissions do not map to a native preset.",
   保存到槽位: "Save to slot",
   当前对话暂不能切换模型:
     "The model cannot be changed in this conversation right now.",

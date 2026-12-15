@@ -15,6 +15,7 @@ import { backgroundTerminals } from "./background-terminals.mts";
 import { reviewSelection, reviewTarget } from "./review-target.mts";
 import { goalOperation, parseGoal, readGoal } from "./goals.mts";
 import {
+  capturePermissionPreset,
   nativePermission,
   configuredReviewer,
   permissionChoice,
@@ -127,6 +128,23 @@ export function chat(
     if (!native.state().permissionProfiles)
       throw new Problem("当前 CLI 未协商权限配置协议");
     return { profiles: await permissionProfiles(call, await authorized(cwd)) };
+  });
+  app.post("/api/v1/permission-preset", async (r) => {
+    const { cwd, choice } = z
+      .strictObject({
+        cwd: z.string().min(1).max(4096),
+        choice: permissionChoice.optional(),
+      })
+      .parse(r.body);
+    if (!native.state().permissionProfiles)
+      throw new Problem("当前 CLI 未协商权限配置协议");
+    return {
+      input: await capturePermissionPreset(
+        call,
+        await authorized(cwd),
+        choice ?? { kind: "inherit" },
+      ),
+    };
   });
   const statuses = new Map<string, Map<string, string>>();
   app.post("/api/v1/model-defaults", async (r) => {

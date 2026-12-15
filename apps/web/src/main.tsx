@@ -33,6 +33,7 @@ import {
   TurnControl,
   TurnSettings,
   initialOptions,
+  isReadOnlySelection,
   sandboxLabel,
   type TurnOptions,
 } from "./modes";
@@ -148,6 +149,10 @@ import { CopyButton } from "./code";
 import { useReferences, pathReference } from "./references";
 import { exactCommand, useSlash, type AppCommand } from "./slash";
 import { Presets } from "./presets";
+import {
+  parsePermissionPreset,
+  type PermissionPreset,
+} from "../../../packages/protocol/src/permission-preset.mts";
 import {
   formatModelCommand,
   parseModelCommand,
@@ -348,6 +353,8 @@ export default function App({
           run?.title ||
           tr("新对话");
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
+  const [pendingPermission, setPendingPermission] =
+    useState<PermissionPreset>();
   const options = modes[key] ?? initialOptions;
   const [modelOverrides, setModelOverrides] = useState<
     Record<string, { model: string; effort: string }>
@@ -1143,8 +1150,7 @@ export default function App({
               }
             : op === "compact"
               ? {
-                  readOnly:
-                    options.readOnly || options.permission?.kind === "readOnly",
+                  readOnly: isReadOnlySelection(options),
                 }
               : {}),
         text: value,
@@ -1510,8 +1516,7 @@ export default function App({
     )
       return;
     const at = view.current;
-    const readOnly =
-      options.readOnly || options.permission?.kind === "readOnly";
+    const readOnly = isReadOnlySelection(options);
     writing.current = true;
     U(true);
     E("");
@@ -1723,6 +1728,30 @@ export default function App({
     </button>
   );
   const add = () => project("");
+  function openPermissionSettings(preset?: PermissionPreset) {
+    setPendingPermission(preset);
+    E("");
+    M("模式与权限");
+  }
+  const canCapturePermission =
+    !!status.permissionProfiles &&
+    registered &&
+    connected &&
+    !run &&
+    !external &&
+    !busy &&
+    !unknown &&
+    !retry &&
+    !current?.archived;
+  async function capturePermissionInput() {
+    const value = await post("permission-preset", {
+      cwd,
+      choice:
+        options.permission ??
+        (options.readOnly ? { kind: "readOnly" } : undefined),
+    });
+    return value.input as string;
+  }
   const [modelRequest, openModel] = useState<{ query: string }>();
   const updateModel = (name: string, level: string) => {
     if (modelOverrides[key]) {
@@ -1974,7 +2003,23 @@ export default function App({
     {
       name: "permissions",
       label: tr("模式与权限"),
-      run: () => M("模式与权限"),
+      argument: tr("原生权限预设参数"),
+      run: (input = "") => {
+        if (!input) {
+          openPermissionSettings();
+          return;
+        }
+        if (!canCapturePermission || writing.current) {
+          E("当前对话暂不能应用权限预设");
+          return;
+        }
+        const recipe = parsePermissionPreset(input);
+        if (!recipe) {
+          E("权限预设需要权限配置、审批策略和审核者");
+          return;
+        }
+        openPermissionSettings(recipe);
+      },
     },
     {
       name: "new",
@@ -3288,7 +3333,7 @@ export default function App({
                   <TurnControl
                     options={options}
                     run={run}
-                    open={() => M("模式与权限")}
+                    open={() => openPermissionSettings()}
                   />
                   <ModelControl
                     shortcut={
@@ -3660,7 +3705,13 @@ export default function App({
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
         {modal === "复制到剪贴板" && <CopyResponse text={copySource} />}
         {modal === "预设" && (
-          <Presets run={invokePreset} modelInput={currentModelPreset} />
+          <Presets
+            run={invokePreset}
+            modelInput={currentModelPreset}
+            permissionInput={
+              canCapturePermission ? capturePermissionInput : undefined
+            }
+          />
         )}
         {modal === "MCP 服务清单" && (
           <McpInventory
@@ -3942,6 +3993,7 @@ export default function App({
             cwd={cwd}
             nativeProfiles={!!status.permissionProfiles}
             planMode={!!status.planMode}
+            preset={pendingPermission}
             run={run}
             busy={busy}
             apply={(value) => {

@@ -3,6 +3,7 @@ import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 import { ListChecks, ShieldCheck } from "lucide-react";
+import type { PermissionPreset } from "../../../packages/protocol/src/permission-preset.mts";
 
 type Permission =
   | { kind: "inherit" }
@@ -10,7 +11,8 @@ type Permission =
   | { kind: "auto" }
   | { kind: "readOnly" }
   | { kind: "full"; confirmed: true }
-  | { kind: "profile"; id: string; confirmed: true };
+  | { kind: "profile"; id: string; confirmed: true }
+  | { kind: "command"; settings: PermissionPreset; confirmed: true };
 type Profile = { id: string; description: string | null; allowed: boolean };
 export type TurnOptions = {
   mode: "default" | "plan";
@@ -19,6 +21,11 @@ export type TurnOptions = {
   serviceTier?: ServiceTier | "inherit";
 };
 export const initialOptions: TurnOptions = { mode: "default", readOnly: false };
+export const isReadOnlySelection = (options: TurnOptions) =>
+  options.readOnly ||
+  options.permission?.kind === "readOnly" ||
+  (options.permission?.kind === "command" &&
+    options.permission.settings.profile === ":read-only");
 
 type ActiveTurn = {
   mode?: string;
@@ -82,11 +89,13 @@ export function TurnControl({
       : tr(sandboxLabel(run.sandbox))
     : permission?.kind === "profile"
       ? permission.id
-      : permission && permission.kind !== "inherit"
-        ? tr(presets.find((entry) => entry.kind === permission.kind)!.label)
-        : options.readOnly
-          ? tr("仅限只读")
-          : "";
+      : permission?.kind === "command"
+        ? permission.settings.profile
+        : permission && permission.kind !== "inherit"
+          ? tr(presets.find((entry) => entry.kind === permission.kind)!.label)
+          : options.readOnly
+            ? tr("仅限只读")
+            : "";
   const Icon = plan ? ListChecks : ShieldCheck;
   return (
     <button
@@ -113,6 +122,7 @@ export function TurnSettings({
   apply,
   cwd,
   nativeProfiles,
+  preset,
 }: {
   options: TurnOptions;
   planMode: boolean;
@@ -120,13 +130,16 @@ export function TurnSettings({
   busy: boolean;
   cwd: string;
   nativeProfiles: boolean;
+  preset?: PermissionPreset;
   apply: (value: TurnOptions) => void;
 }) {
   const { t: tr } = useLocale();
   const [value, set] = useState(options);
   const [profiles, setProfiles] = useState<Profile[]>();
   const [error, setError] = useState("");
-  const [confirming, confirm] = useState<Permission>();
+  const [confirming, confirm] = useState<Permission | undefined>(
+    preset && { kind: "command", settings: preset, confirmed: true },
+  );
   const [attempt, retry] = useState(0);
   useEffect(() => {
     setProfiles(undefined);
@@ -144,6 +157,8 @@ export function TurnSettings({
   }, [cwd, nativeProfiles, attempt]);
   const choose = (permission?: Permission, readOnly = false) =>
     set({ ...value, permission, readOnly });
+  const allowed = (profile: string) =>
+    profiles?.some((entry) => entry.id === profile && entry.allowed);
   if (run)
     return (
       <section className="turn-settings">
@@ -241,6 +256,7 @@ export function TurnSettings({
       </div>
       {value.permission &&
         value.permission.kind !== "profile" &&
+        value.permission.kind !== "command" &&
         value.permission.kind !== "inherit" && (
           <p>
             {tr(
@@ -260,16 +276,42 @@ export function TurnSettings({
         </p>
       )}
       <p>{tr("权限仅应用到当前对话，不更改 CLI 默认配置。")}</p>
+      {value.permission?.kind === "command" && (
+        <PermissionPresetDetails settings={value.permission.settings} />
+      )}
       {confirming && (
         <section role="group" aria-label={tr("确认权限更改")}>
-          <p>
-            {confirming.kind === "profile"
-              ? tr("自定义配置可能允许访问项目外文件或网络。") +
-                " " +
-                confirming.id
-              : tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络。")}
-          </p>
+          {confirming.kind === "command" ? (
+            <>
+              <p>{tr("确认权限预设的配置、审批策略与审核者。")}</p>
+              {confirming.settings.profile === ":danger-full-access" ? (
+                <p>
+                  {tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络。")}
+                </p>
+              ) : (
+                !confirming.settings.profile.startsWith(":") && (
+                  <p>{tr("自定义配置可能允许访问项目外文件或网络。")}</p>
+                )
+              )}
+              <PermissionPresetDetails settings={confirming.settings} />
+              {profiles && !allowed(confirming.settings.profile) && (
+                <p role="alert">{tr("当前项目不允许选择此权限配置")}</p>
+              )}
+            </>
+          ) : (
+            <p>
+              {confirming.kind === "profile"
+                ? tr("自定义配置可能允许访问项目外文件或网络。") +
+                  " " +
+                  confirming.id
+                : tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络。")}
+            </p>
+          )}
           <button
+            disabled={
+              confirming.kind === "command" &&
+              !allowed(confirming.settings.profile)
+            }
             onClick={() => {
               choose(confirming);
               confirm(undefined);
@@ -290,6 +332,8 @@ export function TurnSettings({
           (!!value.permission &&
             value.permission.kind !== "inherit" &&
             !profiles) ||
+          (value.permission?.kind === "command" &&
+            !allowed(value.permission.settings.profile)) ||
           (!planMode && value.mode === "plan")
         }
         onClick={() => apply(value)}
@@ -297,5 +341,29 @@ export function TurnSettings({
         {tr("应用到当前对话")}
       </button>
     </section>
+  );
+}
+
+function PermissionPresetDetails({ settings }: { settings: PermissionPreset }) {
+  const { t: tr } = useLocale();
+  return (
+    <dl className="permission-preset-details">
+      <dt>{tr("权限配置")}</dt>
+      <dd>
+        <code>{settings.profile}</code>
+      </dd>
+      <dt>{tr("审批策略")}</dt>
+      <dd>
+        <code>
+          {typeof settings.policy === "string"
+            ? settings.policy
+            : JSON.stringify(settings.policy, null, 2)}
+        </code>
+      </dd>
+      <dt>{tr("审批者")}</dt>
+      <dd>
+        <code>{settings.reviewer}</code>
+      </dd>
+    </dl>
   );
 }
