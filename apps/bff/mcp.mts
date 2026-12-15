@@ -167,7 +167,8 @@ export async function mcp(
       !Object.keys(row.tools ?? {}).length
     )
       throw new Problem("尚未确认服务连接，请检查地址和服务进程");
-    return { tools: Object.keys(row.tools ?? {}).length };
+    const names = Object.keys(row.tools ?? {}).sort();
+    return { tools: names.length, names };
   }
   if (disabled) throw new Problem("CLI 未启用此项目配置");
   if (a.op === "add" && server) throw new Problem("已有同名服务");

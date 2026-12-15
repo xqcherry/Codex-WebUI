@@ -43,7 +43,13 @@ export function ConnectionNotice({
   );
 }
 
-export function NetworkSettings({ back, heading = true }: { back?: () => void; heading?: boolean }) {
+export function NetworkSettings({
+  back,
+  heading = true,
+}: {
+  back?: () => void;
+  heading?: boolean;
+}) {
   const [state, set] = useState<State>();
   const [mode, setMode] = useState<Config["mode"]>("auto");
   const [address, setAddress] = useState("");
@@ -116,7 +122,7 @@ export function NetworkSettings({ back, heading = true }: { back?: () => void; h
         </button>
       )}
       {heading && <h3>网络与代理</h3>}
-      <p role="status">
+      <p className="proxy-state" role="status">
         {state?.online
           ? "当前生效来源：" + (sources[state.source ?? ""] ?? "未知")
           : "Codex 后台未就绪"}
@@ -129,22 +135,24 @@ export function NetworkSettings({ back, heading = true }: { back?: () => void; h
       )}
       <fieldset disabled={!state || busy || state.locked}>
         <legend>代理模式</legend>
-        <label>
-          <input
-            type="radio"
-            checked={mode === "auto"}
-            onChange={() => setMode("auto")}
-          />{" "}
-          自动（服务环境变量优先，其次系统代理）
-        </label>
-        <label>
-          <input
-            type="radio"
-            checked={mode === "manual"}
-            onChange={() => setMode("manual")}
-          />{" "}
-          手动代理
-        </label>
+        <div className="proxy-options">
+          <label>
+            <input
+              type="radio"
+              checked={mode === "auto"}
+              onChange={() => setMode("auto")}
+            />{" "}
+            自动
+          </label>
+          <label>
+            <input
+              type="radio"
+              checked={mode === "manual"}
+              onChange={() => setMode("manual")}
+            />{" "}
+            手动代理
+          </label>
+        </div>
         {mode === "manual" && (
           <label>
             代理地址
@@ -158,26 +166,24 @@ export function NetworkSettings({ back, heading = true }: { back?: () => void; h
             />
           </label>
         )}
-        <button
-          type="button"
-          className="solid"
-          disabled={!dirty || (mode === "manual" && !address.trim())}
-          onClick={() => void update("save")}
-        >
-          保存代理
-        </button>{" "}
-        <button
-          type="button"
-          disabled={dirty || (state?.online && !state.pending)}
-          onClick={() => void update("apply")}
-        >
-          应用代理
-        </button>
+        <div className="proxy-actions">
+          <button
+            type="button"
+            className="solid"
+            disabled={!dirty || (mode === "manual" && !address.trim())}
+            onClick={() => void update("save")}
+          >
+            保存代理
+          </button>{" "}
+          <button
+            type="button"
+            disabled={dirty || (state?.online && !state.pending)}
+            onClick={() => void update("apply")}
+          >
+            应用代理
+          </button>
+        </div>
       </fieldset>
-      <p>
-        设置在运行 Codex
-        的本机生效。后台已连接不代表模型可用，保存后可发送消息验证。
-      </p>
     </section>
   );
 }

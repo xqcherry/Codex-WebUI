@@ -819,10 +819,27 @@ progress {
   width: 100%;
   text-align: start;
 }
-.project-picker button span {
-  display: grid;
+.project-picker button span,
+.settings-section-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+.project-picker button span > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-picker strong {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+.settings-section-heading h3 small {
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--hover);
 }
 .directory-picker {
   display: grid;
@@ -2265,7 +2282,10 @@ header .treeToggle {
   padding: 3px 7px;
   font-size: 18px;
 }
-form details { margin-bottom: 14px; font-size: var(--nav-size); }
+form details {
+  margin-bottom: 14px;
+  font-size: var(--nav-size);
+}
 
 .nav-state,
 .panel-state {
@@ -2337,7 +2357,6 @@ form details { margin-bottom: 14px; font-size: var(--nav-size); }
     min-height: 48px;
   }
 }
-
 
 .settings-dialog[open] {
   display: grid;
@@ -2548,7 +2567,7 @@ form details { margin-bottom: 14px; font-size: var(--nav-size); }
 }
 .settings-project-menu [data-disabled] {
   color: var(--muted);
-  opacity: .55;
+  opacity: 0.55;
   cursor: default;
 }
 .settings-project-menu [role="separator"] {
@@ -2601,4 +2620,149 @@ form details { margin-bottom: 14px; font-size: var(--nav-size); }
 }
 .connection-notice {
   margin-block: 8px;
+}
+
+.network-settings {
+  display: grid;
+  gap: 16px;
+  font-size: var(--nav-size);
+}
+.network-settings p {
+  margin: 0;
+}
+.proxy-state {
+  color: var(--muted);
+}
+.network-settings legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.proxy-options,
+.proxy-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.proxy-options {
+  background: var(--side);
+  padding: 4px;
+  border-radius: 12px;
+}
+.proxy-options label {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  margin: 0;
+  padding: 5px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.proxy-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.proxy-options label:has(:checked) {
+  background: var(--bg);
+  box-shadow: 0 1px 4px #0002;
+  font-weight: 600;
+}
+.proxy-options label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.proxy-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.config-path,
+.service-row small,
+.mcpForm small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+article.service-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 7px 0;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--nav-size);
+}
+.service-row details {
+  flex: 1;
+  min-width: 0;
+}
+.service-row summary {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.service-row summary:before {
+  content: "›";
+  color: var(--muted);
+}
+.service-row details[open] summary:before {
+  transform: rotate(90deg);
+}
+.service-row details div {
+  padding: 3px 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.service-row button {
+  flex: none;
+}
+.service-row .service-toggle {
+  order: 2;
+  width: 34px;
+  height: 20px;
+  padding: 3px;
+  margin: 7px 4px;
+  border-radius: 12px;
+  background: var(--muted);
+  font-size: 0;
+  gap: 0;
+}
+.service-toggle:before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+}
+.service-toggle[aria-pressed="true"] {
+  background: #1684eb;
+  justify-content: flex-end;
+}
+.service-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.config-path {
+  padding: 6px 8px;
+  font-size: var(--caption);
+  color: var(--muted);
+  max-width: 240px;
+}
+.services-empty {
+  text-align: center;
+  padding: 22px;
+  color: var(--muted);
+  font-size: var(--nav-size);
+  background: var(--side);
+  border-radius: 12px;
+  margin: 0;
+}
+.defaultsPanel .add-service {
+  color: var(--accent);
+  font-weight: 550;
 }

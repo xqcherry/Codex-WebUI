@@ -7,6 +7,16 @@ await localBrowser(
   async ({ page, cwd, click }) => {
     await page.locator(".project-context button").first().click();
     await page.getByRole("button", { name: /project ~\/project/ }).waitFor();
+    const centers = await page
+      .locator(".project-picker section button")
+      .first()
+      .evaluate((el) =>
+        [...el.querySelectorAll("svg,strong,small")].map((n) => {
+          const r = n.getBoundingClientRect();
+          return r.y + r.height / 2;
+        }),
+      );
+    assert(Math.max(...centers) - Math.min(...centers) < 2);
     await page.getByRole("button", { name: "浏览文件夹" }).click();
     const picker = page.getByRole("region", { name: "浏览文件夹" });
     const folder = (name) => picker.getByRole("button", { name, exact: true });

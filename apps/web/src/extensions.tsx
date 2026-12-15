@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { post } from "./api";
+const ServiceActions = lazy(() => import("./service-actions"));
 
 type Entry = {
   kind: "hook" | "plugin";
@@ -18,7 +19,22 @@ const trust: Record<string, string> = {
   modified: "内容已变更",
   managed: "受管理",
 };
+function HookExecution({ id, cwd }: { id: string; cwd?: string }) {
+  const [content, set] = useState("加载中…");
+  useEffect(() => {
+    const c = new AbortController();
+    post("extensions", { op: "detail", id, cwd }, c.signal).then(
+      (r) => set(r.execution || "暂无执行详情"),
+      (e) => {
+        if (!c.signal.aborted) set(e.message);
+      },
+    );
+    return () => c.abort();
+  }, [id, cwd]);
+  return <pre>{content}</pre>;
+}
 export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
+  const [expanded, expand] = useState("");
   const [data, set] = useState<{ entries: Entry[]; errors: string[] }>(),
     [error, warn] = useState(""),
     [message, notify] = useState(""),
@@ -37,6 +53,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
     return () => c.abort();
   }, [cwd, revision]);
   function reload() {
+    expand("");
     set(undefined);
     warn("");
     refresh((n) => n + 1);
@@ -94,53 +111,90 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
         </>
       ) : (
         <>
-          <p>
-            Hooks · {cwd || "全局"}。扩展仅列出本机已安装项。启用不等于已授权。
-          </p>
           {data?.errors.map((e) => (
             <small key={e}>{e}</small>
           ))}
           {data
             ? (["hook", "plugin"] as const).map((kind) => {
-                const items = data.entries.filter((i) => i.kind === kind);
+                const items = data.entries
+                  .filter((i) => i.kind === kind)
+                  .sort((a, b) => a.label.localeCompare(b.label));
+                const groups = new Map<string, Entry[]>();
+                for (const item of items) {
+                  const rows = groups.get(item.label) ?? [];
+                  rows.push(item);
+                  groups.set(item.label, rows);
+                }
                 return (
                   <section key={kind}>
                     <strong>
                       {kind === "hook" ? "Hooks" : "已安装扩展"} ·{" "}
                       {items.length}
                     </strong>
-                    {items.map((item) => (
-                      <article key={item.id}>
-                        <p>
-                          {item.label} · {item.detail} · {item.source}
-                        </p>
-                        <small>
-                          {item.enabled ? "已启用" : "已停用"}{" "}
-                          {item.trust && (trust[item.trust] || "未知信任状态")}
-                        </small>
-                        {item.managed ? (
-                          <small> · 由来源管理</small>
-                        ) : (
-                          <button disabled={busy} onClick={() => submit(item)}>
-                            {item.enabled ? "停用" : "启用"}
-                          </button>
+                    {!items.length && <small>暂无内容</small>}
+                    {[...groups].map(([event, rows]) => (
+                      <section key={event}>
+                        {rows.length > 1 && (
+                          <h4>
+                            {event} · {rows.length}
+                          </h4>
                         )}
-                      </article>
+                        {rows.map((item) => (
+                          <article className="service-row" key={item.id}>
+                            <details
+                              open={expanded === item.id}
+                              onToggle={(e) => {
+                                if (e.currentTarget.open) expand(item.id);
+                                else
+                                  expand((old) => (old === item.id ? "" : old));
+                              }}
+                            >
+                              <summary>
+                                <strong>{item.label}</strong>
+                                <small>
+                                  {item.enabled ? "已启用" : "已停用"}{" "}
+                                  {item.trust &&
+                                    (trust[item.trust] || "未知信任状态")}
+                                </small>
+                              </summary>
+                              <div>
+                                {item.detail} · {item.source}
+                              </div>
+                              {kind === "hook" && expanded === item.id && (
+                                <HookExecution id={item.id} cwd={cwd} />
+                              )}
+                            </details>
+                            {item.managed ? (
+                              <small>由来源管理</small>
+                            ) : (
+                              <button
+                                className="service-toggle"
+                                aria-pressed={item.enabled}
+                                disabled={busy}
+                                onClick={() => submit(item)}
+                              >
+                                {item.enabled ? "停用" : "启用"}
+                              </button>
+                            )}
+                          </article>
+                        ))}
+                      </section>
                     ))}
                   </section>
                 );
               })
             : !error && <small>正在读取本机扩展…</small>}
-          <button
-            disabled={busy}
-            onClick={() => {
-              notify("");
-              reload();
-            }}
-          >
-            刷新扩展
-          </button>
-          <button onClick={back}>返回设置</button>
+          <Suspense fallback={<button onClick={back}>返回设置</button>}>
+            <ServiceActions
+              back={back}
+              busy={busy}
+              label="刷新扩展"
+              refresh={() => {
+                notify("");
+                reload();
+              }}
+            />
+          </Suspense>
         </>
       )}
     </section>

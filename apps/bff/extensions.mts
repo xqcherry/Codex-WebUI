@@ -9,6 +9,7 @@ const cwd = z.string().min(1).optional(),
   token = z.string().length(64);
 export const extensionRequest = z.discriminatedUnion("op", [
   z.strictObject({ cwd, op: z.literal("read") }),
+  z.strictObject({ cwd, op: z.literal("detail"), id: token }),
   z.strictObject({
     cwd,
     op: z.literal("toggle"),
@@ -28,11 +29,17 @@ type Item = {
   enabled: boolean;
   managed: boolean;
   trust?: string;
+  execution?: string;
 };
 const hook = z.object({
   key: z.string(),
   eventName: z.string(),
   handlerType: z.string(),
+  command: z.string().optional(),
+  server: z.string().optional(),
+  tool: z.string().optional(),
+  matcher: z.string().nullish(),
+  timeoutSec: z.number().optional(),
   source: z.string(),
   enabled: z.boolean(),
   currentHash: z.string(),
@@ -64,6 +71,17 @@ async function inventory(native: Native, path: string) {
         key: item.key,
         label: item.eventName,
         detail: item.handlerType,
+        execution: [
+          item.matcher && "匹配：" + item.matcher,
+          item.timeoutSec && "超时：" + item.timeoutSec + " 秒",
+          item.handlerType === "command"
+            ? item.command
+            : item.handlerType === "mcpTool"
+              ? [item.server, item.tool].join(" / ")
+              : null,
+        ]
+          .filter(Boolean)
+          .join("\n"),
         source: item.source,
         enabled: item.enabled,
         managed: item.isManaged || !["user", "project"].includes(item.source),
@@ -153,8 +171,15 @@ export async function extensions(
   const path = a.cwd ? await authorized(a.cwd) : home;
   const { entries, errors } = await inventory(native, path);
   if (a.op === "read")
-    return { entries: entries.map(({ key, ...item }) => item), errors };
+    return {
+      entries: entries.map(({ key, execution, ...item }) => item),
+      errors,
+    };
   const item = entries.find((i) => i.id === a.id);
+  if (a.op === "detail") {
+    if (!item || item.kind !== "hook") throw new Problem("Hook 已变化，请刷新");
+    return { execution: item.execution };
+  }
   if (!item || item.managed || item.enabled === a.enabled)
     throw new Problem("条目已变化或由策略管理，请刷新");
   const f = await configFile();

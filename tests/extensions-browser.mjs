@@ -53,6 +53,13 @@ await localBrowser(async ({ page, cwd, l }) => {
   const panel = l(".defaultsPanel");
   await panel.getByText(/已启用 未信任/).waitFor();
   assert(!(await panel.innerText()).includes("not-for-ui"));
+  const hook = panel.locator("article").filter({ hasText: "stop" });
+  await hook.locator("summary").click();
+  await hook
+    .locator("pre")
+    .getByText(/printf not-for-ui/)
+    .waitFor();
+  await hook.locator("summary").click();
   for (const name of ["stop", "trial"]) {
     const item = panel.locator("article").filter({ hasText: name });
     for (const action of ["停用", "启用"]) {
@@ -62,9 +69,12 @@ await localBrowser(async ({ page, cwd, l }) => {
     }
   }
   await panel.getByText(/已启用 未信任/).waitFor();
+  await button("更多操作");
+  await page.getByRole("menuitem", { name: "刷新扩展" }).click();
+  await panel.getByText(/已启用 未信任/).waitFor();
   const cfg = await readFile(join(cwd, "../.codex/config.toml"), "utf8");
   assert(cfg.includes("[hooks.state.") && !cfg.includes("trusted_hash"));
   console.log(
-    "Native Hooks and installed local extension toggles round-trip without granting trust or revealing command OK",
+    "Native Hooks and installed local extension toggles round-trip without granting trust; command visible on expansion OK",
   );
 }, prepare);

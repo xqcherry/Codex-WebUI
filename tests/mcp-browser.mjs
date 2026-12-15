@@ -47,10 +47,15 @@ try {
     const panel = l(".defaultsPanel");
     const open = async () => {
       await page.getByRole("button", { name: /设置/ }).click();
-      await page.getByRole("button", { name: "技能与扩展", exact: true }).click();
+      await page
+        .getByRole("button", { name: "技能与扩展", exact: true })
+        .click();
       await button("MCP 服务配置");
     };
     await open();
+    await button("更多操作");
+    await page.getByRole("menuitem", { name: "刷新服务" }).click();
+    await panel.getByText("新增 HTTP 服务").click();
     await page.getByLabel("服务名称").fill("trial");
     const field = page.getByLabel("服务地址");
     await field.fill("https://user:secret@example.invalid/");
@@ -73,6 +78,8 @@ try {
     assert(!(await panel.innerText()).includes("hidden-value"));
     await button("检查连接");
     await panel.getByText(/已发现 1 个工具/).waitFor();
+    await panel.locator("article summary").click();
+    await panel.getByText("hello", { exact: true }).waitFor();
     assert(calls.includes("initialize") && calls.includes("tools/list"));
     assert(!calls.includes("tools/call"));
     await button("停用");

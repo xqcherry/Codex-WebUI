@@ -33,6 +33,7 @@ await localBrowser(
     const action = (name) => body.getByRole("button", { name, exact: true });
 
     await heading("账号与模型").waitFor();
+    assert.equal(await body.getByText("当前项目 · CLI 配置").count(), 0);
     const rail = await navigation.boundingBox();
     assert(rail.x + rail.width < (await body.boundingBox()).x);
     assert.equal(await body.getByText("在途请求").count(), 0);
@@ -60,6 +61,16 @@ await localBrowser(
 
     await category("项目与权限").click();
     await heading("项目与权限").waitFor();
+    assert(
+      await body
+        .locator(".settings-section-heading h3")
+        .filter({ hasText: "已授权项目" })
+        .evaluate((h) => {
+          const r = h.getBoundingClientRect(),
+            c = h.querySelector("small").getBoundingClientRect();
+          return Math.abs(r.y + r.height / 2 - c.y - c.height / 2) < 2;
+        }),
+    );
     await body.getByText("~/project", { exact: true }).waitFor();
     assert.equal(await body.getByText("固定", { exact: true }).count(), 0);
     await action("添加项目").click();

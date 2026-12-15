@@ -182,7 +182,7 @@ export function AddProject({
         </details>
       )}
       {!proposal && path && <p>已选目录：{displayPath(path, home)}</p>}
-      {proposal ? (
+      {proposal && (
         <>
           <div>
             <FolderCheck />
@@ -193,8 +193,6 @@ export function AddProject({
             任务。任务仍受 CLI 沙箱与审批策略约束。
           </p>
         </>
-      ) : (
-        <p>先检查真实路径，再确认授权。只查看历史不需要添加项目。</p>
       )}
       {error && <p role="alert">{error}</p>}
       <button className="solid" disabled={busy || !path}>

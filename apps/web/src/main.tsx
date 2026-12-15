@@ -1654,12 +1654,7 @@ export default function App({
               />
             </SettingsSection>
             <SettingsSection title="模型">
-              <SettingRow
-                label="生效配置"
-                description={
-                  registered ? "当前项目 · CLI 配置" : "全局 · CLI 配置"
-                }
-              >
+              <SettingRow label="生效配置">
                 <span>
                   {defaults?.provider || "CLI 默认"} ·{" "}
                   {defaults?.model ||
@@ -2304,7 +2299,14 @@ export default function App({
           {!connected && (
             <div role="status" className="bar">
               <small>连接中断 · 草稿保留，暂停发送</small>
-              <button onClick={() => { setSettingsCategory("diagnostics"); M("设置"); }}>查看连接状态</button>
+              <button
+                onClick={() => {
+                  setSettingsCategory("diagnostics");
+                  M("设置");
+                }}
+              >
+                查看连接状态
+              </button>
             </div>
           )}
           {unknown && (
@@ -2431,7 +2433,12 @@ export default function App({
                   </button>
                 )}
               {account.loginRequired && (
-                <button onClick={() => { setSettingsCategory("account"); M("设置"); }}>
+                <button
+                  onClick={() => {
+                    setSettingsCategory("account");
+                    M("设置");
+                  }}
+                >
                   登录 Codex · 历史仍可查看
                 </button>
               )}
@@ -2955,6 +2962,7 @@ export default function App({
                   {items.map((path) => (
                     <button
                       key={path}
+                      title={displayPath(path, profile.homeDirectory)}
                       onClick={() => (available ? select(path) : project(path))}
                     >
                       <Folder aria-hidden="true" />

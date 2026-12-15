@@ -94,7 +94,7 @@ stream_max_retries = 0
   page.setDefaultTimeout(15000);
   const box = page.getByLabel("消息", { exact: true });
   await page.goto(url);
-  await page.getByLabel("一次性配对码").fill(code.split("：")[1]);
+  await page.getByLabel("访问密钥").fill(code.split("：")[1]);
   await page.getByRole("button", { name: "连接", exact: true }).click();
   await page.getByTitle("添加项目", { exact: true }).click();
   await page.getByText("手动输入路径", { exact: true }).click();
