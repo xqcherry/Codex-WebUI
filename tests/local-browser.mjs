@@ -1,4 +1,4 @@
-// Isolated HOME, real authenticated BFF. No model requests.
+// Isolated HOME, real authenticated BFF. Only isolated CLI state; callers may configure a loopback model.
 import { chromium } from "playwright";
 
 import { createServer } from "node:http";
@@ -30,26 +30,40 @@ export async function localBrowser(run, prepare) {
     };
     reserved.close();
     await once(reserved, "close");
-    child = spawn(process.execPath, ["apps/bff/main.mts"], {
-      env,
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    await once(child.stdout, "data", { signal: AbortSignal.timeout(12000) });
-    const [url, code] = execFileSync(process.execPath, ["apps/bff/open.mts"], {
-      env,
-      encoding: "utf8",
-    })
-      .trim()
-      .split("\n");
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
     const page = await browser.newPage();
     page.setDefaultTimeout(9000);
     const l = (s) => page.locator(s);
 
-    try {
+    async function pair() {
+      child = spawn(process.execPath, ["apps/bff/main.mts"], {
+        env,
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      await once(child.stdout, "data", { signal: AbortSignal.timeout(12000) });
+      const [url, code] = execFileSync(
+        process.execPath,
+        ["apps/bff/open.mts"],
+        {
+          env,
+          encoding: "utf8",
+        },
+      )
+        .trim()
+        .split("\n");
       await page.goto(url);
       await l("form input").fill(code.split("：")[1]);
       await l("form button").click();
+    }
+    async function restart() {
+      await page.goto("about:blank");
+      const exit = once(child, "exit");
+      child.kill();
+      await exit;
+      await pair();
+    }
+    try {
+      await pair();
       await page.getByTitle("添加项目", { exact: true }).click();
       await l(".projectForm input").fill(cwd);
       await l(".projectForm button.solid").click();
@@ -57,7 +71,7 @@ export async function localBrowser(run, prepare) {
       await l(".projectForm").waitFor({ state: "detached" });
 
       const click = (title) => page.getByTitle(title, { exact: true }).click();
-      await run({ cwd, page, l, click });
+      await run({ cwd, page, l, click, restart, home });
     } catch (e) {
       console.log((await l("body").innerText()).slice(-350));
       throw e;
