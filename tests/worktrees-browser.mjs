@@ -34,7 +34,11 @@ await localBrowser(async ({ cwd, page, click, l }) => {
     await switcher();
     await panel.getByLabel("基线分支").selectOption("refs/heads/main");
     await panel.getByLabel("新分支名").fill(name);
-    await panel.getByLabel(/初始化命令/).fill(command);
+    if (command)
+      await panel
+        .getByLabel(/从开发环境填入/)
+        .selectOption({ label: "check-dir" });
+    assert.equal(await panel.getByLabel(/^初始化命令/).inputValue(), command);
     await act("预览创建");
     await panel.getByText("创建独立工作树").waitFor();
     const path = await panel.locator("code").innerText();
@@ -45,6 +49,21 @@ await localBrowser(async ({ cwd, page, click, l }) => {
     return path;
   }
   const log = cwd + "/../tty-dir";
+  const settings = async () => {
+    await page.getByRole("button", { name: /设置/ }).click();
+    await page.getByText("开发环境", { exact: true }).click();
+  };
+  const button = (name) =>
+    l(".defaultsPanel").getByRole("button", { name, exact: true }).click();
+  await settings();
+  await button("新建环境");
+  await page.getByLabel("环境名称").fill("check-dir");
+  await page.getByLabel("环境命令").fill("pwd > " + log);
+  await button("预览保存");
+  await button("确认保存");
+  await l(".defaultsPanel article").waitFor();
+  assert(!existsSync(log));
+  await click("关闭");
   const a = await create("feature/a", "pwd > " + log);
   for (let i = 0; i < 60 && !existsSync(log); i++) await delay(100);
   assert.equal(readFileSync(log, "utf8").trim(), a);
@@ -75,6 +94,20 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   await switcher();
   await row("feature/b").getByText("新对话").click();
   assert.equal(await box.inputValue(), "worktree draft");
+  await settings();
+  await button("在当前目录运行");
+  await l(".defaultsPanel").getByText(b, { exact: true }).waitFor();
+  assert.equal(readFileSync(log, "utf8").trim(), a);
+  await button("确认执行");
+  await l(".defaultsPanel").waitFor({ state: "detached" });
+  for (let i = 0; i < 60 && readFileSync(log, "utf8").trim() !== b; i++)
+    await delay(100);
+  assert.equal(readFileSync(log, "utf8").trim(), b);
+  await settings();
+  await button("删除");
+  await button("确认删除");
+  await l(".defaultsPanel article").waitFor({ state: "detached" });
+  await click("关闭");
   console.log(
     "Worktree: two linked checkouts, real PTY init, removal guards, branch retention and draft isolation passed",
   );
