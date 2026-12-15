@@ -3,13 +3,13 @@
 import http.client
 import json
 import os
-from pathlib import Path
 import runpy
 import shutil
 import socket
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 Local = runpy.run_path(str(ROOT / "deploy/desktop.py"))["Local"]
@@ -43,6 +43,76 @@ class Desktop(unittest.TestCase):
         if self.local.child and self.local.child.poll() is None:
             self.local.child.terminate()
             self.assertEqual(self.local.child.wait(timeout=40), 0)
+
+    def test_window(self):
+        import time
+
+        display = self.root / "runtime"
+        display.mkdir(mode=0o700)
+        os.environ.update(
+            XDG_RUNTIME_DIR=str(display), GDK_BACKEND="broadway", BROADWAY_DISPLAY=":77"
+        )
+        server = subprocess.Popen(
+            ["broadwayd", "-u", str(display / "gui"), ":77"], stdout=subprocess.DEVNULL
+        )
+
+        def shutdown():
+            server.terminate()
+            server.wait(timeout=4)
+
+        self.addCleanup(shutdown)
+        for _ in range(100):
+            if (display / "gui").exists():
+                break
+            time.sleep(0.02)
+        import gi
+
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import GLib, Gtk
+
+        opened = []
+        window = runpy.run_path(str(ROOT / "deploy/desktop.py"))["window"](
+            self.local, opened.append
+        )
+        self.addCleanup(window.destroy)
+
+        def walk(widget):
+            yield widget
+            if isinstance(widget, Gtk.Container):
+                for child in widget.get_children():
+                    yield from walk(child)
+
+        widgets = list(walk(window))
+        controls = {b.get_label(): b for b in widgets if isinstance(b, Gtk.Button)}
+        field = next(e for e in widgets if isinstance(e, Gtk.Entry))
+
+        def click(name):
+            controls[name].clicked()
+            deadline = time.monotonic() + 35
+            while not controls["打开工作区"].is_sensitive():
+                self.assertLess(time.monotonic(), deadline)
+                GLib.MainContext.default().iteration(False)
+                time.sleep(0.01)
+
+        click("安装菜单入口")
+        self.assertTrue(self.local.desktop.exists())
+        click("本机诊断")
+        self.assertTrue(
+            any(
+                isinstance(x, Gtk.Label) and "Codex CLI " in x.get_text()
+                for x in widgets
+            )
+        )
+        click("打开工作区")
+        self.assertEqual(opened, ["http://127.0.0.1:" + os.environ["PORT"]])
+        first = field.get_text()
+        self.assertEqual(len(first), 43)
+        click("重新获取配对码")
+        self.assertTrue(len(field.get_text()) == 43 and first != field.get_text())
+        self.assertEqual(len(opened), 1)
+        click("移除菜单入口")
+        self.assertFalse(self.local.desktop.exists())
+        self.assertFalse(field.get_text())
 
     def test_service(self):
         local = self.local
