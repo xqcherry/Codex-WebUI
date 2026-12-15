@@ -1,3 +1,4 @@
+import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
@@ -2219,6 +2220,13 @@ function App({
             </button>
           </form>
         )}
+        {modal === "Hooks 与扩展" && (
+          <Extensions
+            key={cwd}
+            cwd={registered ? cwd : undefined}
+            back={() => M("设置")}
+          />
+        )}
         {modal === "项目与全局指令" && (
           <Instructions
             key={cwd}
@@ -2461,6 +2469,7 @@ function App({
             <button onClick={() => M("项目与全局指令")}>
               AGENTS.md 指令{instructions.dirty && <small>草稿</small>}
             </button>
+            <button onClick={() => M("Hooks 与扩展")}>Hooks 与扩展</button>
             <strong id="settings-1" tabIndex={-1}>
               外观与通知
             </strong>

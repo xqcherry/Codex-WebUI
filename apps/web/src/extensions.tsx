@@ -1,0 +1,148 @@
+import { useState, useEffect } from "react";
+import { post } from "./api";
+
+type Entry = {
+  kind: "hook" | "plugin";
+  label: string;
+  detail: string;
+  source: string;
+  managed: boolean;
+  id: string;
+  enabled: boolean;
+  trust?: string;
+};
+type Plan = { item: Entry; key: string; expected: string; path: string };
+const trust: Record<string, string> = {
+  trusted: "已信任",
+  untrusted: "未信任",
+  modified: "内容已变更",
+  managed: "受管理",
+};
+export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
+  const [data, set] = useState<{ entries: Entry[]; errors: string[] }>(),
+    [error, warn] = useState(""),
+    [message, notify] = useState(""),
+    [revision, refresh] = useState(0),
+    [plan, preview] = useState<Plan>(),
+    [busy, wait] = useState(false);
+  useEffect(() => {
+    const c = new AbortController();
+    post("extensions", { cwd, op: "read" }, c.signal)
+      .then((r) => {
+        if (!c.signal.aborted) set(r);
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) warn(e.message);
+      });
+    return () => c.abort();
+  }, [cwd, revision]);
+  function reload() {
+    set(undefined);
+    warn("");
+    refresh((n) => n + 1);
+  }
+  async function submit(item: Entry) {
+    if (busy) return;
+    wait(true);
+    warn("");
+    notify("");
+    try {
+      const result = await post("extensions", {
+        op: "toggle",
+        cwd,
+        id: item.id,
+        enabled: !item.enabled,
+        expected: plan?.expected,
+      });
+      if (!plan) {
+        preview({ ...result, item });
+        return;
+      }
+      preview(undefined);
+      notify(item.label + " · 已回读确认，请在新会话中使用。");
+      reload();
+    } catch (e) {
+      warn((e as Error).message);
+      preview(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="defaultsPanel">
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {plan ? (
+        <>
+          <strong>
+            {plan.item.label} · {plan.item.detail}
+          </strong>
+          <code>{plan.key}</code>
+          <p>
+            更新用户配置 {plan.path}。启停操作不改变信任状态，也不会执行 Hook。
+          </p>
+          <button
+            className="solid"
+            disabled={busy}
+            onClick={() => submit(plan.item)}
+          >
+            确认{plan.item.enabled ? "停用" : "启用"}
+          </button>
+          <button disabled={busy} onClick={() => preview(undefined)}>
+            返回列表
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            Hooks · {cwd || "全局"}。扩展仅列出本机已安装项。启用不等于已授权。
+          </p>
+          {data?.errors.map((e) => (
+            <small key={e}>{e}</small>
+          ))}
+          {data
+            ? (["hook", "plugin"] as const).map((kind) => {
+                const items = data.entries.filter((i) => i.kind === kind);
+                return (
+                  <section key={kind}>
+                    <strong>
+                      {kind === "hook" ? "Hooks" : "已安装扩展"} ·{" "}
+                      {items.length}
+                    </strong>
+                    {items.map((item) => (
+                      <article key={item.id}>
+                        <p>
+                          {item.label} · {item.detail} · {item.source}
+                        </p>
+                        <small>
+                          {item.enabled ? "已启用" : "已停用"}{" "}
+                          {item.trust && (trust[item.trust] || "未知信任状态")}
+                        </small>
+                        {item.managed ? (
+                          <small> · 由来源管理</small>
+                        ) : (
+                          <button disabled={busy} onClick={() => submit(item)}>
+                            {item.enabled ? "停用" : "启用"}
+                          </button>
+                        )}
+                      </article>
+                    ))}
+                  </section>
+                );
+              })
+            : !error && <small>正在读取本机扩展…</small>}
+          <button
+            disabled={busy}
+            onClick={() => {
+              notify("");
+              reload();
+            }}
+          >
+            刷新扩展
+          </button>
+          <button onClick={back}>返回设置</button>
+        </>
+      )}
+    </section>
+  );
+}
