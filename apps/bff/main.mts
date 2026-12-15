@@ -1,3 +1,4 @@
+import { manageSkills, skillRequest } from "./skill-manager.mts";
 import { defaults, defaultsRequest } from "./defaults.mts";
 import { login } from "./login.mts";
 import { catalog } from "./models.mts";
@@ -242,6 +243,9 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   );
   app.post("/api/v1/git/commit", async (r) =>
     gitWrite(commitRequest.parse(r.body), commit),
+  );
+  app.post("/api/v1/skills", async (r) =>
+    manageSkills(native, skillRequest.parse(r.body)),
   );
   app.post("/api/v1/defaults", async (r) => {
     const a = defaultsRequest.parse(r.body);

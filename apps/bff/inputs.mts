@@ -75,10 +75,17 @@ export function decodeFiles(files: z.infer<typeof attachments>): UserInput[] {
   });
 }
 type Native = Awaited<ReturnType<typeof connectNative>>;
-export async function skills(native: Native, cwd: string) {
-  const { data } = await native.call("skills/list", { cwds: [cwd] });
+export async function skillCatalog(
+  native: Native,
+  cwd: string,
+  forceReload = false,
+) {
+  const { data } = await native.call("skills/list", {
+    cwds: [cwd],
+    ...(forceReload ? { forceReload: true } : {}),
+  });
   const row = data.find((entry: any) => entry.cwd === cwd);
-  return z
+  const items = z
     .array(
       z.object({
         enabled: z.boolean(),
@@ -89,8 +96,11 @@ export async function skills(native: Native, cwd: string) {
       }),
     )
     .parse(row?.skills ?? [])
-    .filter((s) => s.enabled)
     .map((s) => ({ ...s, id: hash(JSON.stringify([cwd, s.path, s.name])) }));
+  return { items, errors: row?.errors?.length ?? 0 };
+}
+export async function skills(native: Native, cwd: string) {
+  return (await skillCatalog(native, cwd)).items.filter((s) => s.enabled);
 }
 export async function skillInput(
   native: Native,

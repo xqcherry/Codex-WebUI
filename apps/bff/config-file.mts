@@ -205,6 +205,16 @@ export async function configFile(cwd?: string) {
     original,
     previous,
     commit,
+    async checkpoint() {
+      if (cwd) throw new Problem("此操作只适用于用户配置");
+      if ((await read(path)) !== original) throw changed();
+      const dest = join(home, ".skills-config.bak");
+      await write(
+        dest,
+        JSON.stringify({ before: original }),
+        await read(dest, 8 * limit),
+      );
+    },
     version: hash(JSON.stringify([path, original, saved])),
   };
 }

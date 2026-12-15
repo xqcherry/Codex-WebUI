@@ -36,7 +36,7 @@ export const fileRequest = z.strictObject({
   mode: z.enum(["list", "preview"]),
 });
 const limit = 1024 * 1024;
-async function withHandle<T>(
+export async function withHandle<T>(
   cwd: string,
   path: string,
   mode: "preview" | "list",
