@@ -1,4 +1,35 @@
 export const english: Readonly<Record<string, string>> = {
+  生成项目指令: "Generate project instructions",
+  预览项目指令: "Preview project instructions",
+  "正在检查项目指令…": "Checking project instructions…",
+  "这是原生轮次生成的草稿。确认后仅新建 AGENTS.md，不覆盖现有文件。":
+    "This draft came from a native turn. Confirm to create AGENTS.md without replacing an existing file.",
+  "创建 AGENTS.md": "Create AGENTS.md",
+  "已创建 AGENTS.md": "AGENTS.md created",
+  "在同项目的新只读对话中生成 AGENTS.md 草稿，不发送原对话的草稿或附件。":
+    "Draft AGENTS.md in a new read-only conversation for this project. Existing drafts and attachments are not sent.",
+  "项目已有 AGENTS.md，未修改原文件":
+    "The project already has AGENTS.md. The existing file was not changed.",
+  "项目已有 AGENTS.override.md，生成不会修改它。":
+    "The project has AGENTS.override.md. Generation will not change it.",
+  核对生成回执: "Check generation receipt",
+  "生成结果待核对，未重复提交。":
+    "The generation result is uncertain. No duplicate request was sent.",
+  启动只读生成: "Draft in a read-only session",
+  查看项目指令: "View project instructions",
+  生成回执待核对: "Verify the generation receipt.",
+  生成项目指令时不能追加指导:
+    "Wait for the project instructions draft to finish before sending guidance.",
+  项目指令生成必须在独立只读对话启动:
+    "Project instructions generation must start in a separate read-only conversation.",
+  "CLI 未确认项目指令生成的只读隔离":
+    "The CLI did not confirm read-only isolation for the instructions draft.",
+  请选择当前项目未归档的生成对话:
+    "Select an unarchived draft conversation from the current project.",
+  "最近轮次没有已完成的 AGENTS.md 草稿":
+    "The latest turn does not contain a completed AGENTS.md draft.",
+  "生成稿或目标已变化，请重新预览":
+    "The draft or target changed. Preview it again.",
   预设: "Presets",
   预设槽位: "Preset slot",
   预设名称: "Preset label",

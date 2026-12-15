@@ -1,5 +1,5 @@
 import { constants as fs } from "node:fs";
-import { open, mkdir, rename, unlink, realpath } from "node:fs/promises";
+import { link, open, mkdir, rename, unlink, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
@@ -37,7 +37,12 @@ async function read(path: string, max = limit) {
     await fd.close();
   }
 }
-async function write(path: string, body: string | null, prior: string | null) {
+async function write(
+  path: string,
+  body: string | null,
+  prior: string | null,
+  createOnly = false,
+) {
   if (body === null) {
     if ((await read(path, 8 * limit)) !== prior) throw changed();
     await unlink(path);
@@ -49,7 +54,13 @@ async function write(path: string, body: string | null, prior: string | null) {
     await fd.writeFile(body);
     await fd.sync();
     if ((await read(path, 8 * limit)) !== prior) throw changed();
-    await rename(temp, path);
+    if (createOnly) {
+      // A concurrent creator wins even if it appears after the version check.
+      await link(temp, path).catch((error) => {
+        if (error.code === "EEXIST") throw changed();
+        throw error;
+      });
+    } else await rename(temp, path);
   } finally {
     await fd.close();
     await unlink(temp).catch(() => {});
@@ -215,6 +226,20 @@ export async function configFile(
     original,
     previous,
     commit,
+    async createGuide(next: string) {
+      if (!cwd || filename !== "AGENTS.md" || original !== null)
+        throw changed();
+      const handle = await directory();
+      if (!handle) throw changed();
+      try {
+        const target = file(handle.fd);
+        await write(target, next, null, true);
+        await handle.sync();
+        if ((await read(target)) !== next) throw changed();
+      } finally {
+        await handle.close();
+      }
+    },
     async checkpoint() {
       if (cwd) throw new Problem("此操作只适用于用户配置");
       if ((await read(path)) !== original) throw changed();

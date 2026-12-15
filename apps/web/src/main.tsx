@@ -149,6 +149,8 @@ import { CopyButton } from "./code";
 import { useReferences, pathReference } from "./references";
 import { exactCommand, useSlash, type AppCommand } from "./slash";
 import { Presets } from "./presets";
+import { InitGuide } from "./init-guide";
+import { guideTurn } from "../../../packages/protocol/src/init-guide.mts";
 import {
   parsePermissionPreset,
   type PermissionPreset,
@@ -1483,6 +1485,66 @@ export default function App({
     M("子代理");
   }
   const planTurn = history.turns?.at(-1);
+  const mayStartGuide = registered && connected && !account.loginRequired;
+  const mayPreviewGuide =
+    !!id &&
+    registered &&
+    connected &&
+    !run &&
+    !external &&
+    !busy &&
+    !current?.archived &&
+    planTurn?.status === "completed" &&
+    Array.isArray(planTurn.items) &&
+    guideTurn(planTurn.items);
+  const [guidePending, setGuidePending] = useState<
+    Record<string, { key: string } | { unconfirmed: true; threadId?: string }>
+  >({});
+  const pendingGuide = guidePending[cwd];
+  async function startGuide(reconcile = false) {
+    if (
+      !mayStartGuide ||
+      busy ||
+      writing.current ||
+      (reconcile ? !pendingGuide || !("key" in pendingGuide) : !!pendingGuide)
+    )
+      return;
+    const at = view.current;
+    writing.current = true;
+    U(true);
+    E("");
+    const remember = (result?: typeof pendingGuide) =>
+      setGuidePending((old) => {
+        const next = { ...old };
+        if (result) next[cwd] = result;
+        else delete next[cwd];
+        return next;
+      });
+    try {
+      const out =
+        reconcile && pendingGuide && "key" in pendingGuide
+          ? await lookupReceipt(pendingGuide.key)
+          : await writeAction({
+              op: "init",
+              cwd,
+              model: model || undefined,
+              effort: effort || undefined,
+            });
+      if (out.unconfirmed)
+        remember({ unconfirmed: true, threadId: out.threadId });
+      else remember();
+      if (out.failure || !out.threadId)
+        throw Error(out.failure || "生成回执待核对");
+      if (view.current === at) select(cwd, out.threadId);
+      reload();
+    } catch (e) {
+      if (e instanceof ReceiptUnknown) remember({ key: e.key });
+      if (view.current === at) fail(e as Error);
+    } finally {
+      writing.current = false;
+      U(false);
+    }
+  }
   const canApprovePlan =
     !!id &&
     !!status.planApproval &&
@@ -1814,6 +1876,7 @@ export default function App({
     (run && !run.turnId && tr("正在启动下一轮")) ||
     (run?.reviewing && tr("请等待审查完成")) ||
     (run?.compacting && tr("请等待压缩完成")) ||
+    (run?.initializing && tr("生成项目指令时不能追加指导")) ||
     (external && tr("当前只读，请核对线程状态")) ||
     (account.loginRequired && tr("请先登录 Codex 并刷新")) ||
     (!connected && tr("等待本机连接，请检查连接状态")) ||
@@ -1918,6 +1981,15 @@ export default function App({
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
     { name: "presets", label: tr("预设"), run: () => M("预设") },
+    {
+      name: "init",
+      label: tr("生成项目指令"),
+      run: () => {
+        E("");
+        if (registered) M("生成项目指令");
+        else E("请先确认项目目录");
+      },
+    },
     { name: "copy", label: tr("复制到剪贴板"), run: openCopyResponse },
     { name: "agents", label: tr("任务中心"), run: () => M("任务中心") },
     {
@@ -3029,6 +3101,17 @@ export default function App({
           </div>
         </div>
         <div className="column compose">
+          {mayPreviewGuide && (
+            <button
+              className="turn-control"
+              onClick={() => {
+                E("");
+                M("预览项目指令");
+              }}
+            >
+              {tr("预览项目指令")}
+            </button>
+          )}
           {canApprovePlan && !planReceipt && uncertainPlan?.source !== id && (
             <button
               className="turn-control"
@@ -3702,6 +3785,27 @@ export default function App({
         {modal === "实验选项" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
+        {(modal === "生成项目指令" || modal === "预览项目指令") && (
+          <InitGuide
+            key={modal + key}
+            cwd={cwd}
+            threadId={modal === "预览项目指令" ? id : undefined}
+            busy={busy}
+            canStart={mayStartGuide}
+            receipt={!!pendingGuide && "key" in pendingGuide}
+            uncertainty={
+              pendingGuide && "unconfirmed" in pendingGuide
+                ? pendingGuide
+                : undefined
+            }
+            start={startGuide}
+            openThread={(threadId) => select(cwd, threadId)}
+            openInstructions={() => {
+              E("");
+              M("项目与全局指令");
+            }}
+          />
+        )}
         {modal === "MCP 服务配置" && renderSettingPage(modal, backToSettings)}
         {modal === "复制到剪贴板" && <CopyResponse text={copySource} />}
         {modal === "预设" && (

@@ -4,6 +4,8 @@ import {
   preparePlan,
 } from "./approved-plan.mts";
 import { inventory, inventoryRequest } from "./mcp-inventory.mts";
+import { newGuideTarget } from "./init-guide.mts";
+import { initGuidePrompt } from "../../packages/protocol/src/init-guide.mts";
 import {
   configStatus,
   observedTurn,
@@ -87,6 +89,7 @@ type Run = {
   serviceTier?: "priority" | "default";
   compacting?: boolean;
   reviewing?: boolean;
+  initializing?: boolean;
   goalActive?: boolean;
   subagentRoot?: string;
   approvedPlanSource?: string;
@@ -312,7 +315,7 @@ export function chat(
       });
     const item = run.items.find((i) => i.id === p.itemId);
     const params = kind === "file" ? { ...p, changes: item?.changes ?? [] } : p;
-    if (!reviewable(kind, params)) {
+    if (run.initializing || !reviewable(kind, params)) {
       send({ id, result: decision(kind, params, false) });
       emit("refused", { threadId: run.threadId });
       return;
@@ -715,6 +718,7 @@ export function chat(
       "send",
       "goal",
       "implementPlan",
+      "init",
       "compact",
       "review",
       "enqueue",
@@ -748,6 +752,26 @@ export function chat(
     const compacting = a.op === "compact";
     const reviewing = a.op === "review";
     const implementingPlan = a.op === "implementPlan";
+    const initializing = a.op === "init";
+    if (
+      initializing &&
+      (bind ||
+        a.threadId ||
+        a.retry ||
+        a.queuedSubmissionId ||
+        a.text ||
+        a.files ||
+        a.skill ||
+        a.mode ||
+        a.readOnly !== undefined ||
+        a.subagentRoot ||
+        a.goal ||
+        a.reviewTarget ||
+        a.permission ||
+        a.serviceTier ||
+        a.turnId)
+    )
+      throw new Problem("项目指令生成必须在独立只读对话启动");
     if (
       implementingPlan !== !!a.approvedPlan ||
       (implementingPlan &&
@@ -957,7 +981,11 @@ export function chat(
       }
     }
     const input: UserInput[] = [
-      { type: "text", text: a.text ?? "", text_elements: [] },
+      {
+        type: "text",
+        text: initializing ? initGuidePrompt : (a.text ?? ""),
+        text_elements: [],
+      },
     ];
     if (a.op === "send" || a.op === "steer" || a.op === "enqueue") {
       const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
@@ -976,6 +1004,7 @@ export function chat(
         !run?.turnId ||
         run.compacting ||
         run.reviewing ||
+        run.initializing ||
         run.turnId !== a.turnId ||
         runs.get(run.threadId) !== run ||
         !a.text
@@ -996,6 +1025,8 @@ export function chat(
       return { threadId: run.threadId };
     }
     if (a.op === "interrupt" || a.op === "steer") {
+      if (run?.initializing && a.op === "steer")
+        throw new Problem("生成项目指令时不能追加指导");
       if (run?.reviewing && a.op === "steer")
         throw new Problem("请等待审查完成");
       if (run?.compacting && a.op === "steer")
@@ -1089,6 +1120,7 @@ export function chat(
       a.op !== "send" &&
       !activatingGoal &&
       !implementingPlan &&
+      !initializing &&
       a.op !== "fork"
     ) {
       if (!t) throw new Problem("缺少线程");
@@ -1102,11 +1134,19 @@ export function chat(
     if (
       continuing || compacting || a.op === "fork"
         ? !t
-        : !reviewing && !activatingGoal && !implementingPlan && !a.text
+        : !reviewing &&
+          !activatingGoal &&
+          !implementingPlan &&
+          !initializing &&
+          !a.text
     )
       throw new Problem("缺少线程或内容");
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
+    if (initializing) {
+      await newGuideTarget(cwd);
+      await checkModel(native, a.model, a.effort, false, cwd);
+    }
     let approvedMarkdown: string | undefined;
     if (a.approvedPlan) {
       const source = a.approvedPlan.threadId;
@@ -1220,10 +1260,10 @@ export function chat(
           ...(activatingGoal && a.effort
             ? { config: { model_reasoning_effort: a.effort } }
             : {}),
-          ...(a.readOnly || reviewing || subagent
+          ...(a.readOnly || reviewing || subagent || initializing
             ? { sandbox: "read-only" }
             : {}),
-          ...(subagent ? { approvalPolicy: "never" } : {}),
+          ...(subagent || initializing ? { approvalPolicy: "never" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
           ...(fork || !t ? NATIVE_CREATION : {}),
@@ -1339,6 +1379,15 @@ export function chat(
         throw new Problem("CLI 未确认只读沙箱，已停止发送");
       }
       if (
+        initializing &&
+        (state.sandbox?.type !== "readOnly" ||
+          state.sandbox?.networkAccess !== false ||
+          state.approvalPolicy !== "never")
+      ) {
+        void release(threadId);
+        throw new Problem("CLI 未确认项目指令生成的只读隔离");
+      }
+      if (
         activatingGoal &&
         ((a.model && state.model !== a.model) ||
           (a.effort && state.reasoningEffort !== a.effort))
@@ -1385,6 +1434,7 @@ export function chat(
       items: [],
       compacting,
       reviewing,
+      initializing,
       goalActive: activatingGoal,
       subagentRoot: a.subagentRoot,
       approvedPlanSource: a.approvedPlan?.threadId,
@@ -1392,11 +1442,13 @@ export function chat(
       mode,
       effort,
       model,
-      title: implementingPlan
-        ? "实施已批准的计划"
-        : reviewing
-          ? "代码审查"
-          : t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
+      title: initializing
+        ? "生成项目指令"
+        : implementingPlan
+          ? "实施已批准的计划"
+          : reviewing
+            ? "代码审查"
+            : t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox,
       policy,
       serviceTier,
@@ -1496,6 +1548,7 @@ export function chat(
         await authorized(cwd);
         input[0] = { type: "text", text: prompt, text_elements: [] };
       }
+      if (initializing) await newGuideTarget(cwd);
       const result = continuing
         ? await call("thread/queue/start", {
             threadId,
@@ -1505,7 +1558,7 @@ export function chat(
             clientUserMessageId: a.key,
             threadId,
             input,
-            ...(subagent
+            ...(subagent || initializing
               ? {
                   sandboxPolicy: { type: "readOnly", networkAccess: false },
                   approvalPolicy: "never",
@@ -1539,7 +1592,14 @@ export function chat(
         e instanceof NativeRejection &&
         generation === native.state().generation
       ) {
-        if (t || bind || reviewing || activatingGoal || implementingPlan) {
+        if (
+          t ||
+          bind ||
+          reviewing ||
+          activatingGoal ||
+          implementingPlan ||
+          initializing
+        ) {
           void release(threadId);
           return { threadId, rejected: true, failure: e.message };
         } else {
@@ -1563,12 +1623,17 @@ export function chat(
           return { threadId, retry, failure: e.message };
         }
       }
-      if (implementingPlan && generation === native.state().generation)
+      if (
+        (implementingPlan || initializing) &&
+        generation === native.state().generation
+      )
         void release(threadId);
       return {
         threadId,
         unconfirmed:
-          implementingPlan && e instanceof NativeTimeout ? true : undefined,
+          (implementingPlan || initializing) && e instanceof NativeTimeout
+            ? true
+            : undefined,
         failure: e instanceof Problem ? e.message : "发送结果未知，请核对历史",
       };
     }
@@ -1604,9 +1669,16 @@ export function chat(
         // the same outcome for subsequent read-only receipt checks.
         if (
           error instanceof NativeTimeout &&
-          (a.op === "send" || a.op === "steer" || a.op === "enqueue")
+          (a.op === "send" ||
+            a.op === "steer" ||
+            a.op === "enqueue" ||
+            a.op === "init")
         )
-          return { threadId: a.threadId, failure: error.message };
+          return {
+            threadId: a.threadId,
+            failure: error.message,
+            unconfirmed: a.op === "init" || undefined,
+          };
         throw error;
       })
       .finally(() => busy.delete(k));

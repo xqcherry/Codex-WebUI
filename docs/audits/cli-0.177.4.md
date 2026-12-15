@@ -31,7 +31,7 @@
 | `/hooks` | 部分实现 | /hooks、设置 → Hooks 与扩展；tests/extensions-browser.mjs | 原生 hooks/list 与详情可读，尚无完整信任/禁用工作流 |
 | `/ide` | 未实现 | 文件及选区可从 WebUI 发送 | 没有 IDE 会话和打开文件上下文桥接 |
 | `/import` | 未实现 | 历史浏览不等同于导入 | externalAgentConfig 原生通道尚未接入 |
-| `/init` | 部分实现 | 设置编辑 AGENTS.md；tests/instructions-browser.mjs | 手工编辑真实文件，不等同于一键生成 |
+| `/init` | 已验证 | /init、草稿预览、项目指令；tests/init-guide-browser.mjs、tests/instructions-browser.mjs | 原生 CLI 启动独立只读生成；复核原生历史后仅创建缺失的 AGENTS.md，已有文件在启动前跳过，预览后并发创建也不覆盖 |
 | `/keymap` | 部分实现 | WebUI 快捷键；tests/shortcuts-browser.mjs | Web 快捷键与 TUI 键表分开；两者动作范围不同 |
 | `/logout` | 部分实现 | 设置支持认证流程；tests/login-browser.mjs | WebUI 锁定不等于 account/logout；暂无同名命令 |
 | `/mcp` | 已验证 | /mcp、/mcp verbose、配置入口；tests/mcp-browser.mjs | 原生服务摘要与完整工具/资源/模板目录；当前授权会话和 CLI 全局显式区分。不调用工具或读取资源内容，不展示原始资源 URI 或配置端点 |

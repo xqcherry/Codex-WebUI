@@ -3179,3 +3179,5 @@ article.service-row {
 
 .permission-preset-details dd { margin: 2px 0 8px; }
 .permission-preset-details code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.init-guide-preview { max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
