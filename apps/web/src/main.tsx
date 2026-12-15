@@ -9,11 +9,7 @@ import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
 import { Login } from "./login";
 import { Worktrees } from "./worktrees";
-import {
-  ModelControl,
-  useModelDefaults,
-  type Model,
-} from "./models";
+import { ModelControl, useModelDefaults, type Model } from "./models";
 import {
   TurnControl,
   TurnSettings,

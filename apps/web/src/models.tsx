@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { post } from "./api";
-import { Check, Image, Type, ChevronDown } from "lucide-react";
+import { Check, Zap, ChevronRight, ChevronDown } from "lucide-react";
 
 export type Model = {
   model: string;
@@ -42,11 +42,12 @@ type Selection = {
 const effortLabels: Record<string, string> = {
   none: "无",
   minimal: "极低",
-  low: "低",
+  low: "轻度",
   medium: "中",
   high: "高",
   xhigh: "极高",
   max: "最高",
+  ultra: "超高",
 };
 const labelEffort = (effort?: string) =>
   effort ? (effortLabels[effort] ?? effort) : "默认";
@@ -102,7 +103,7 @@ export function ModelControl({
       const minY = (viewport?.offsetTop ?? 0) + 8;
       const maxY = minY + (viewport?.height ?? innerHeight) - 16;
       const minX = (viewport?.offsetLeft ?? 0) + 8;
-      const width = Math.min(360, (viewport?.width ?? innerWidth) - 16);
+      const width = Math.min(266, (viewport?.width ?? innerWidth) - 16);
       const maxX = minX + (viewport?.width ?? innerWidth) - 16;
       const above = rect.top - minY - 6;
       const below = maxY - rect.bottom - 6;
@@ -116,7 +117,9 @@ export function ModelControl({
       popup.dataset.positioned = "true";
     };
     place();
-    popup.querySelector("input")?.focus({ preventScroll: true });
+    popup
+      .querySelector<HTMLElement>("input, .model-name")
+      ?.focus({ preventScroll: true });
     const resize = new ResizeObserver(place);
     resize.observe(popup);
     resize.observe(button);
@@ -217,6 +220,84 @@ function ModelPicker({
     (!model || model === defaults?.model ? defaults?.effort : undefined) ||
     available?.defaultEffort;
   const index = Math.max(0, entries.indexOf(effectiveEffort ?? ""));
+  const [listing, list] = useState(Boolean(query));
+  const search = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    (listing ? search.current : heading.current)?.focus({
+      preventScroll: true,
+    });
+  }, [listing]);
+  function choose(next: string) {
+    if (next !== model || !next) apply(next, "");
+    setQuery("");
+    list(false);
+  }
+  if (!listing)
+    return (
+      <section className="model-picker model-effort">
+        <button
+          ref={heading}
+          className="model-name"
+          aria-label="选择模型"
+          onClick={() => list(true)}
+        >
+          <Zap />
+          <strong>
+            {available?.label || model || defaults?.model || "选择模型"}
+          </strong>
+          <span>{labelEffort(effectiveEffort)}</span>
+          <ChevronRight />
+        </button>
+        {entries.length === 1 && (
+          <button
+            className="single-effort"
+            aria-pressed={entries[0] === effort}
+            disabled={disabled}
+            onClick={() => apply(model, entries[0])}
+          >
+            推理强度 · {labelEffort(entries[0])}
+          </button>
+        )}
+        {entries.length > 1 && (
+          <div className="effort-rail">
+            <div className="effort-points">
+              <div
+                style={{
+                  width: `calc(13px + (100% - 26px) * ${index / (entries.length - 1)})`,
+                }}
+              />
+              {entries.map((v, n) => (
+                <i key={v} data-filled={n <= index} />
+              ))}
+            </div>
+            <input
+              type="range"
+              aria-label="推理强度"
+              aria-valuetext={labelEffort(effectiveEffort)}
+              min={0}
+              max={entries.length - 1}
+              step={1}
+              value={index}
+              disabled={disabled}
+              onChange={(e) =>
+                apply(model, entries[e.currentTarget.valueAsNumber])
+              }
+            />
+          </div>
+        )}
+        {effort && (
+          <button
+            className="reset-effort"
+            disabled={disabled}
+            onClick={() => apply(model, "")}
+          >
+            恢复默认
+          </button>
+        )}
+        {disabled && <p role="status">任务结束后可更改</p>}
+      </section>
+    );
   const normalized = query.trim().toLowerCase();
   const options = models.filter((m) =>
     [m.label, m.model, m.description]
@@ -227,9 +308,10 @@ function ModelPicker({
   return (
     <section className="model-picker">
       <input
+        ref={search}
         aria-label="搜索模型"
         type="search"
-        placeholder="搜索模型"
+        placeholder="选择模型"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
@@ -266,9 +348,12 @@ function ModelPicker({
             type="button"
             disabled={disabled}
             aria-pressed={!model}
-            onClick={() => apply("", "")}
+            onClick={() => choose("")}
           >
-            使用 CLI 默认配置{!model && <Check />}
+            <div>
+              默认<small>推荐模型集</small>
+            </div>
+            {!model && <Check />}
           </button>
         )}
         {options.map((m) => (
@@ -280,11 +365,10 @@ function ModelPicker({
             aria-label={m.label}
             title={m.description || m.model}
             onClick={() => {
-              if (m.model !== model) apply(m.model, "");
+              choose(m.model);
             }}
           >
-            {m.images ? <Image /> : <Type />}
-            <b>{m.label}</b>
+            <span>{m.label}</span>
             {m.model === model && <Check />}
           </button>
         ))}
@@ -292,55 +376,6 @@ function ModelPicker({
           <p>{models.length ? "没有匹配的模型" : "暂时无法读取模型目录"}</p>
         )}
       </div>
-      {entries.length > 0 && (
-        <div className="model-effort">
-          <div className="model-effort-heading">
-            <strong>推理强度</strong>
-            <span>{labelEffort(effectiveEffort)}</span>
-            {effort && (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => apply(model, "")}
-              >
-                恢复默认
-              </button>
-            )}
-          </div>
-          {entries.length > 1 && (
-            <input
-              aria-label="推理强度"
-              aria-valuetext={
-                entries.includes(effectiveEffort ?? "")
-                  ? labelEffort(effectiveEffort)
-                  : "默认"
-              }
-              type="range"
-              min={0}
-              max={entries.length - 1}
-              step={1}
-              value={index}
-              disabled={disabled}
-              onChange={(e) =>
-                apply(model, entries[e.currentTarget.valueAsNumber])
-              }
-            />
-          )}
-          <div className="model-effort-marks">
-            {entries.map((v) => (
-              <button
-                key={v}
-                type="button"
-                disabled={disabled}
-                aria-pressed={v === effectiveEffort}
-                onClick={() => apply(model, v)}
-              >
-                {labelEffort(v)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       {disabled && <p role="status">任务执行结束后可更改。</p>}
     </section>
   );

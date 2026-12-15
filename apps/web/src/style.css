@@ -515,14 +515,14 @@ h1 {
   position: fixed;
   inset: auto;
   margin: 0;
-  padding: 10px;
+  padding: 5px;
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--bg);
   color: var(--fg);
-  box-shadow: 0 8px 32px #0003;
+  box-shadow: 0 6px 22px #0002;
 }
 .model-popover:not([data-positioned]) {
   visibility: hidden;
@@ -535,34 +535,126 @@ h1 {
 .model-popover .models button[aria-pressed] {
   padding-inline: 8px;
 }
-.model-effort {
-  margin-top: 8px;
-  padding: 10px 4px 0;
-  border-top: 1px solid var(--line);
+.single-effort {
+  margin: auto;
+  background: var(--side);
 }
-.model-effort-heading,
-.model-effort-marks {
+.model-picker input[type="search"] {
+  border: 0;
+  background: none;
+  font-size: var(--nav-size);
+  padding: 4px 8px;
+  margin: 0;
+  width: 100%;
+}
+.model-picker .models button[aria-pressed] {
+  padding: 5px 8px;
+  color: var(--fg);
+  background: none;
+  border-radius: 15px;
+}
+.model-picker .models button:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.model-picker .models {
+  scrollbar-color: var(--muted) transparent;
+}
+.model-effort {
+  padding: 3px 6px 7px;
+}
+.model-name {
+  width: 100%;
+  gap: 4px;
+  justify-content: center;
+  padding: 6px 2px;
+  margin-bottom: 9px;
+}
+.model-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.model-name svg,
+.model-name span {
+  color: var(--muted);
+  flex: none;
+}
+.model-name svg:first-child {
+  margin-right: auto;
+}
+.model-name svg:last-child {
+  margin-right: auto;
+  width: 12px;
+}
+.effort-rail {
+  position: relative;
+  height: 26px;
+  isolation: isolate;
+  --blue: #0789fa;
+}
+.effort-points {
+  background: var(--hover);
+  position: absolute;
+  inset: 1px 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 14px;
+  overflow: hidden;
 }
-.model-effort-heading > span {
-  margin-inline-start: auto;
-  color: var(--muted);
+.effort-points div {
+  background: var(--blue);
+  height: 100%;
+  position: absolute;
+  left: 0;
+  max-width: 100%;
+}
+.effort-points i {
+  position: relative;
+  width: 4px;
+  height: 4px;
+  border-radius: 100%;
+  background: var(--muted);
+  opacity: 0.45;
+}
+.effort-points [data-filled="true"] {
+  background: white;
 }
 .model-effort input[type="range"] {
+  appearance: none;
+  position: relative;
   width: 100%;
-  margin-block: 8px 0;
+  height: 100%;
   padding: 0;
-  accent-color: var(--accent);
+  border: none;
+  background: none;
+  cursor: pointer;
+  margin: 0;
 }
-.model-effort-marks {
-  justify-content: space-between;
-  flex-wrap: wrap;
+.effort-rail input::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  background: white;
+  border: 1px solid #0001;
+  box-shadow: 0 1px 4px #0003;
+  border-radius: 100%;
 }
-.model-effort-marks button[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--tint);
+.effort-rail input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  background: white;
+  border: 1px solid #0001;
+  box-shadow: 0 1px 4px #0003;
+  border-radius: 100%;
+}
+.reset-effort {
+  margin: 6px auto 0;
+  font-size: var(--caption);
+  color: var(--muted);
+  padding: 0 6px;
 }
 .models button > div {
   min-width: 0;
@@ -1654,7 +1746,7 @@ textarea {
   }
 }
 .model-picker .models {
-  max-height: calc(var(--visible-height) * 0.36);
+  max-height: min(300px, calc(var(--visible-height) * 0.42));
   overflow: auto;
 }
 .models button,
@@ -2737,6 +2829,10 @@ article.service-row {
 .service-toggle[aria-pressed="true"] {
   background: #1684eb;
   justify-content: flex-end;
+}
+.model-picker input[type="search"]:focus {
+  outline: none;
+  box-shadow: none;
 }
 .service-actions {
   display: flex;

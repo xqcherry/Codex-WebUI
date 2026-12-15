@@ -151,17 +151,20 @@ stream_max_retries = 0
     await page.getByText("确认并添加").click();
     await l(".projectForm").waitFor({ state: "detached" });
     await l(".model-control").click();
-    const candidate = (await (await catalog).json()).find((m) =>
-      m.efforts.includes("low"),
+    await l(".model-name").click();
+    const candidate = (await (await catalog).json()).find(
+      (m) => m.efforts.includes("low") && m.efforts.length > 1,
     );
     assert(candidate);
     const modelId = candidate.model;
     await l(".models")
       .getByRole("button", { name: candidate.label, exact: true })
       .click();
-    await l(".model-effort-marks")
-      .getByRole("button", { name: "低", exact: true })
-      .click();
+    const slider = page.getByRole("slider", { name: "推理强度" });
+    await slider.press("End");
+    await slider.press("Home");
+    for (let i = 0; i < candidate.efforts.indexOf("low"); i++)
+      await slider.press("ArrowRight");
     await page.keyboard.press("Escape");
     await box.fill("/plan");
     await box.press("Enter");

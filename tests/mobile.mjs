@@ -279,28 +279,23 @@ try {
   await text("引用路径").tap();
   assert.match(await box.inputValue(), /@app\.ts /);
   await page.keyboard.press("Control+Shift+m");
+  await page.locator(".model-name").tap();
   await page.getByLabel("搜索模型").fill("multi");
   await page.locator(".models").getByText("多模态模型", { exact: true }).tap();
-  await page
-    .locator(".model-effort-marks")
-    .getByText("高", { exact: true })
-    .tap();
+  const slider = page.getByRole("slider", { name: "推理强度" });
+  const track = await slider.boundingBox();
+  await slider.tap({ position: { x: track.width - 10, y: track.height / 2 } });
   await page.keyboard.press("Escape");
   const model = page.locator(".model-control");
   assert.equal(await model.locator("span").innerText(), "多模态模型");
   assert.equal(await model.locator("small").innerText(), "高");
   await model.tap();
+  await page.locator(".model-name").tap();
   await page.locator(".models").getByText("文本模型", { exact: true }).tap();
-  assert.equal(
-    await page.locator(".model-effort-marks").getByText("高").count(),
-    0,
-  );
-  await page
-    .locator(".model-effort-marks")
-    .getByText("低", { exact: true })
-    .tap();
+  assert.equal(await slider.count(), 0);
+  await page.getByRole("button", { name: "推理强度 · 轻度" }).tap();
   await page.keyboard.press("Escape");
-  assert.equal(await model.locator("small").innerText(), "低");
+  assert.equal(await model.locator("small").innerText(), "轻度");
   await title("Skills 与 MCP").tap();
   await text("已就绪").waitFor();
   await page.getByLabel("搜索技能与服务").fill("说明");

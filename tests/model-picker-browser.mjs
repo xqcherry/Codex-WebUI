@@ -63,6 +63,13 @@ try {
         return;
       }
       assert((await popover.boundingBox()).y < (await capsule.boundingBox()).y);
+      assert.equal(await popover.locator(".models").count(), 0);
+      if (process.env.PICKER_SHOTS)
+        await popover.screenshot({ path: "/tmp/cw-rail.png" });
+      await popover.getByRole("button", { name: "选择模型" }).click();
+      await popover.getByText("推荐模型集").waitFor();
+      if (process.env.PICKER_SHOTS)
+        await popover.screenshot({ path: "/tmp/cw-list.png" });
       await popover
         .getByLabel("搜索模型", { exact: true })
         .fill(candidate.model);
