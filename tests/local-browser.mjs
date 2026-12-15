@@ -59,7 +59,8 @@ export async function localBrowser(run, prepare) {
       await page.goto("about:blank");
       const exit = once(child, "exit");
       child.kill();
-      await exit;
+      const [code, signal] = await exit;
+      if (code !== 0) throw Error("BFF shutdown: " + (signal ?? code));
       await pair();
     }
     try {

@@ -327,7 +327,17 @@ async function shutdown(signal: string) {
   launcher.close();
   await tasks?.drain(signal === "SIGINT");
   active?.stop();
-  await app.close();
+  // A browser may retain a speculative or long-lived socket while navigating away.
+  // Drain tasks and stop the native writer before bounding HTTP teardown.
+  const sockets = setTimeout(
+    () => app.server.closeAllConnections(),
+    4000,
+  ).unref();
+  try {
+    await app.close();
+  } finally {
+    clearTimeout(sockets);
+  }
 }
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
