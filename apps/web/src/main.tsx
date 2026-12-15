@@ -52,6 +52,7 @@ import {
   Archive,
   ArrowUp,
   ChevronDown,
+  ChevronRight,
   Folder,
   FolderPlus,
   Monitor,
@@ -906,6 +907,18 @@ function App({
   const waiting = requests.map((q) => q.params.threadId);
   const running = Object.keys(runs);
   const ended = new Map(finished.map((t) => [t.threadId, outcome(t.status)]));
+  // Activities may arrive before the next paginated thread listing.
+  const projectActivity = new Map<string, string>();
+  for (const task of finished) projectActivity.set(task.cwd, "未读");
+  for (const task of Object.values(runs))
+    projectActivity.set(task.cwd, "执行中");
+  for (const { params } of requests) {
+    const path =
+      runs[params.threadId]?.cwd ??
+      params.cwd ??
+      list.find((t) => t.id === params.threadId)?.cwd;
+    if (path) projectActivity.set(path, "待处理");
+  }
   const groups = useMemo(() => {
     const map = new Map<string, Thread[]>();
     const starred = new Set(stars);
@@ -1178,6 +1191,7 @@ function App({
                       )
                     }
                   >
+                    <ChevronRight className="disclosure" aria-hidden="true" />
                     {projects.find((p) => p.cwd === path)?.pinned ? (
                       <Pin />
                     ) : (
@@ -1192,6 +1206,12 @@ function App({
                         ? " · " + path.split("/").at(-2)
                         : ""}
                     </span>
+                    {!expandedPaths.includes(path) &&
+                      projectActivity.has(path) && (
+                        <small className="project-activity">
+                          {projectActivity.get(path)}
+                        </small>
+                      )}
                   </button>
                   <button title="新建项目对话" onClick={() => select(path)}>
                     <SquarePen />

@@ -15,7 +15,16 @@ try {
   await page.goto(appUrl);
   await page.locator("form input").fill("fixture");
   await page.locator("form button").click();
-  await page.locator(".folder button[aria-expanded]").click();
+  const group = page.locator(".folder button[aria-expanded]");
+  const activity = group.locator(".project-activity");
+  await group.waitFor();
+  await page.getByText("Local", { exact: true }).waitFor();
+  emit("run", { threadId: "background", turnId: "other", cwd, items: [] });
+  await activity.getByText("执行中", { exact: true }).waitFor();
+  emit("done", { threadId: "background", cwd, status: "completed" });
+  await activity.getByText("未读", { exact: true }).waitFor();
+  assert.equal(await group.getAttribute("aria-expanded"), "false");
+  await group.click();
   await page.locator("nav .thread").first().click();
   await page.locator("article").waitFor();
   await title("变更").click();
@@ -52,6 +61,7 @@ try {
   await title("展开侧栏").press("Enter");
   assert(await focused(title("收起侧栏")));
   await title("变更").click();
+  await group.click();
   emit("request", {
     kind: "command",
     key: "approval",
@@ -59,6 +69,8 @@ try {
   });
   const approve = page.getByRole("button", { name: "仅允许一次" });
   await approve.waitFor();
+  assert.equal(await activity.innerText(), "待处理");
+  assert.equal(await group.getAttribute("aria-expanded"), "false");
   await resize(390);
   await approve.click({ trial: true });
   await title("发送").click({ trial: true });

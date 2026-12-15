@@ -178,13 +178,26 @@ nav,
 nav section {
   margin-bottom: 10px;
 }
+.folder .disclosure {
+  width: 13px;
+  color: var(--muted);
+}
+.folder [aria-expanded="true"] .disclosure {
+  transform: rotate(90deg);
+}
+.project-activity {
+  color: var(--accent);
+  font-weight: 550;
+}
 .folder button:first-child {
+  gap: 6px;
+  padding-left: 2px;
   flex: 1;
   font-weight: 500;
 }
 .thread {
   width: 100%;
-  padding: 6px 8px 6px 32px;
+  padding: 6px 8px 6px 44px;
 }
 .folder button:last-child,
 .thread small {
