@@ -1,3 +1,5 @@
+import { connect } from "node:net";
+import { once } from "node:events";
 import { localBrowser } from "./local-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, glob } from "node:fs/promises";
@@ -52,7 +54,11 @@ try {
       await create("periodic", true);
       await button("暂停计划");
       await panel.getByText("periodic · 已暂停").waitFor();
+      const idle = connect(Number(new URL(page.url()).port), "127.0.0.1");
+      await once(idle, "connect");
+      idle.on("error", () => {});
       await restart();
+      idle.destroy();
       await open();
       await button("恢复计划");
       await button("确认恢复");
@@ -85,8 +91,44 @@ try {
         .filter({ hasText: "Automation response 1" })
         .first()
         .waitFor();
+      const box = page.getByLabel("消息", { exact: true });
+      await box.fill("parent draft");
+      const popup = page.waitForEvent("popup");
+      await click("对话操作");
+      await page.getByRole("menuitem", { name: "在独立窗口打开" }).click();
+      const other = await popup;
+      other.setDefaultTimeout(10000);
+      await other
+        .locator(".scroll article")
+        .filter({ hasText: "Automation response 1" })
+        .first()
+        .waitFor();
+      assert.equal(await other.evaluate(() => window.opener === null), true);
+      assert.equal(new URL(other.url()).search, "");
+      const childBox = other.getByLabel("消息", { exact: true });
+      assert.equal(await childBox.inputValue(), "");
+      await other.getByTitle("对话操作", { exact: true }).click();
+      await other.getByRole("menuitem", { name: "收藏对话" }).click();
+      await l(".favorites .thread").first().waitFor();
+      await childBox.fill("window followup");
+      await childBox.press("Enter");
+      await l(".scroll article")
+        .filter({ hasText: "Automation response 2" })
+        .first()
+        .waitFor();
+      assert.equal(await box.inputValue(), "parent draft");
+      await other.close();
+      await page.bringToFront();
+      await page.keyboard.press("Control+k");
+      const finder = page.getByRole("dialog", { name: "搜索" });
+      await finder.getByLabel("搜索对话与命令").fill("one-shot");
+      await finder
+        .getByText(/inspect one-shot/)
+        .first()
+        .waitFor();
+      await page.keyboard.press("Escape");
       await page.waitForTimeout(1400);
-      assert.equal(requests.length, 1);
+      assert.equal(requests.length, 2);
       const data = JSON.parse(
         await readFile(join(home, "webui/automations.json"), "utf8"),
       );
