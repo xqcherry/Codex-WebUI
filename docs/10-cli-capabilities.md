@@ -26,7 +26,9 @@
 
 仅 0.177.4 在 initialize 声明 experimentalApi，核对 collaborationMode/list 同时返回 plan、default 后开放切换。turn/start.collaborationMode.settings 传入模型、强度和 null developer_instructions，明确切回 default；其他版本保持稳定协议。
 
-`/plan <提示语>` 可直接提交原生 Plan 回合，保留多行提示和附件，拒绝后保留原草稿；不带参数仍切换模式。原生 `thread/prepareApprovedPlan` 的新会话实施接入另行验收。只读选项在 thread/start 或 thread/resume 请求 read-only，并在发起轮次前核对沙箱。当时只实现只读覆盖；当前权限选项以本页后面的 Permissions 接入记录为准。
+`/plan <提示语>` 可直接提交原生 Plan 回合，保留多行提示和附件，拒绝后保留原草稿；不带参数仍切换模式。只读选项在 thread/start 或 thread/resume 请求 read-only，并在发起轮次前核对沙箱。当时只实现只读覆盖；当前权限选项以本页后面的 Permissions 接入记录为准。
+
+确认「在新会话实施计划」时，服务从原生历史重新读取最新已完成的计划，拒绝已变化的预览。确认后调用 `thread/prepareApprovedPlan`，用 CLI 返回的首轮提示在同项目新会话的默认协作模式启动；原始聊天上下文和草稿不随计划转移，不继承单次完全访问确认。隔离验证见 `node tests/plan-approval-browser.mjs`。
 
 `node tests/modes.mjs` 使用隔离配置、真实浏览器和 CLI、本地回环模型，核对两轮原生 turn_context（模式、模型、强度、只读沙箱）及模型请求内文件路径和技能正文。非云端推理效果测试。
 

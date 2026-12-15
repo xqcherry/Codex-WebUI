@@ -1,3 +1,4 @@
+import { PlanApproval } from "./plan-approval";
 import { SessionStatusPanel } from "./session-status";
 import { SubagentPanel } from "./subagents";
 import { BackgroundTerminalsPanel } from "./background-terminals";
@@ -1427,6 +1428,107 @@ export default function App({
     chooseChild(childId);
     M("子代理");
   }
+  const planTurn = history.turns?.at(-1);
+  const canApprovePlan =
+    !!id &&
+    !!status.planApproval &&
+    registered &&
+    connected &&
+    !run &&
+    !external &&
+    !busy &&
+    !unknown &&
+    !account.loginRequired &&
+    !current?.archived &&
+    planTurn?.status === "completed" &&
+    planTurn.items.some((item: any) => item.type === "plan");
+  const [planReceipt, rememberPlanReceipt] = useState<{
+    key: string;
+    source: string;
+    cwd: string;
+    readOnly: boolean;
+  }>();
+  const [uncertainPlan, markUncertainPlan] = useState<{
+    source: string;
+    cwd: string;
+    threadId?: string;
+  }>();
+  async function implementPlan(expected: string) {
+    if (
+      !canApprovePlan ||
+      writing.current ||
+      planReceipt ||
+      uncertainPlan?.source === id
+    )
+      return;
+    const at = view.current;
+    const readOnly =
+      options.readOnly || options.permission?.kind === "readOnly";
+    writing.current = true;
+    U(true);
+    E("");
+    try {
+      const out = await writeAction({
+        op: "implementPlan",
+        cwd,
+        readOnly,
+        approvedPlan: { threadId: id, expected },
+      });
+      if (out.unconfirmed)
+        markUncertainPlan({ source: id, cwd, threadId: out.threadId });
+      if (out.failure || !out.threadId)
+        throw Error(out.failure || "计划实施回执待核对");
+      if (at === view.current) {
+        if (readOnly)
+          setModes((old) => ({
+            ...old,
+            [out.threadId]: { mode: "default", readOnly },
+          }));
+        select(cwd, out.threadId);
+      }
+      reload();
+    } catch (e) {
+      if (e instanceof ReceiptUnknown)
+        rememberPlanReceipt({ key: e.key, source: id, cwd, readOnly });
+      if (at === view.current) fail(e as Error);
+    } finally {
+      writing.current = false;
+      U(false);
+    }
+  }
+  async function reconcilePlan() {
+    if (!planReceipt || writing.current) return;
+    const at = view.current;
+    writing.current = true;
+    U(true);
+    E("");
+    try {
+      const out = await lookupReceipt(planReceipt.key);
+      rememberPlanReceipt(undefined);
+      if (out.unconfirmed)
+        markUncertainPlan({
+          source: planReceipt.source,
+          cwd: planReceipt.cwd,
+          threadId: out.threadId,
+        });
+      if (out.failure || !out.threadId)
+        throw Error(out.failure || "计划实施回执待核对");
+      if (at === view.current) {
+        if (planReceipt.readOnly)
+          setModes((old) => ({
+            ...old,
+            [out.threadId]: { mode: "default", readOnly: true },
+          }));
+        select(planReceipt.cwd, out.threadId);
+      }
+      reload();
+    } catch (e) {
+      if (at === view.current) fail(e as Error);
+    } finally {
+      writing.current = false;
+      U(false);
+    }
+  }
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
@@ -2705,6 +2807,40 @@ export default function App({
           </div>
         </div>
         <div className="column compose">
+          {canApprovePlan && !planReceipt && uncertainPlan?.source !== id && (
+            <button
+              className="turn-control"
+              onClick={() => {
+                E("");
+                M("实施已批准的计划");
+              }}
+            >
+              {tr("在新会话实施计划")}
+            </button>
+          )}
+          {uncertainPlan?.source === id && (
+            <div className="receipt">
+              <small>{tr("计划实施结果待核对，未重复提交。")}</small>
+              {uncertainPlan.threadId && (
+                <button
+                  onClick={() =>
+                    select(uncertainPlan.cwd, uncertainPlan.threadId)
+                  }
+                >
+                  {tr("查看可能已启动的会话")}
+                </button>
+              )}
+            </div>
+          )}
+          {planReceipt?.source === id && (
+            <button
+              className="turn-control"
+              disabled={busy || !connected}
+              onClick={reconcilePlan}
+            >
+              {tr("核对计划实施回执")}
+            </button>
+          )}
           {goalState.goal && (
             <GoalBadge goal={goalState.goal} open={() => openGoal()} />
           )}
@@ -3486,6 +3622,20 @@ export default function App({
             start={(text, target) =>
               void action("review", text, undefined, target)
             }
+          />
+        )}
+        {modal === "实施已批准的计划" && id && (
+          <PlanApproval
+            key={key}
+            cwd={cwd}
+            threadId={id}
+            busy={
+              busy ||
+              !canApprovePlan ||
+              !!planReceipt ||
+              uncertainPlan?.source === id
+            }
+            approve={implementPlan}
           />
         )}
         {modal === "压缩上下文" && (

@@ -769,6 +769,32 @@ export const english: Readonly<Record<string, string>> = {
   会话: "Session",
   空闲: "Idle",
   打开设置: "Open settings",
+  "当前 CLI 不支持在新会话实施计划":
+    "This CLI does not support implementing a plan in a new conversation.",
+  请在计划所属的项目中实施:
+    "Start implementation in the project this plan belongs to.",
+  最新轮次尚未提供已完成的计划:
+    "The latest turn does not contain a completed plan.",
+  "CLI 未返回计划实施的首轮提示":
+    "The CLI did not return an implementation prompt.",
+  请等计划轮次结束后再确认:
+    "Wait for the planning turn to finish before confirming.",
+  计划实施必须在同项目的新会话启动:
+    "Plan implementation must start in a new conversation in the same project.",
+  原对话或已批准计划仍在运行:
+    "The original conversation or an implementation of its approved plan is still running.",
+  "计划已变化，请重新预览": "The plan changed. Preview it again.",
+  实施已批准的计划: "Implement approved plan",
+  在新会话实施计划: "Implement in a new conversation",
+  核对计划实施回执: "Check implementation receipt",
+  计划实施回执待核对: "The implementation receipt needs verification.",
+  确认并开始实施: "Confirm and start implementation",
+  "正在读取已完成的计划…": "Loading the completed plan\u2026",
+  "计划将交给同项目的新会话，在默认模式下开始实施。原对话和草稿不会改变。":
+    "Start implementation in Default mode in a new conversation in this project. The original conversation and draft stay unchanged.",
+  "计划实施结果待核对，未重复提交。":
+    "Implementation has not been confirmed and was not sent again.",
+  查看可能已启动的会话: "Check the conversation that may have started",
   计划提示语: "Planning prompt",
   请求审批: "Ask for approval",
   自动判断审批: "Approve for me",

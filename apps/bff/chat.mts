@@ -1,4 +1,9 @@
 import {
+  approvedPlanRequest,
+  lookupPlan,
+  preparePlan,
+} from "./approved-plan.mts";
+import {
   configStatus,
   observedTurn,
   turnDetails,
@@ -82,6 +87,7 @@ type Run = {
   reviewing?: boolean;
   goalActive?: boolean;
   subagentRoot?: string;
+  approvedPlanSource?: string;
   queued?: number;
   issue?: NetworkIssue & { retry: boolean };
 };
@@ -511,6 +517,14 @@ export function chat(
     emit("run", run);
   });
   const id = z.string().uuid();
+  app.post("/api/v1/approved-plan", async (r) => {
+    const { threadId, cwd } = z
+      .strictObject({ threadId: id, cwd: z.string().max(4096) })
+      .parse(r.body);
+    if (runs.has(threadId) || busy.has(threadId))
+      throw new Problem("请等计划轮次结束后再确认");
+    return lookupPlan(native, visible, threadId, cwd);
+  });
   app.post("/api/v1/session-status", async (r) => {
     const query = z
       .strictObject({
@@ -647,6 +661,7 @@ export function chat(
   });
   const schema = z.strictObject({
     goal: goalOperation.optional(),
+    approvedPlan: approvedPlanRequest.optional(),
     reviewTarget: reviewSelection.optional(),
     queuedSubmissionId: z.string().min(1).max(256).optional(),
     retry: z.string().max(64).optional(),
@@ -659,6 +674,7 @@ export function chat(
     op: z.enum([
       "send",
       "goal",
+      "implementPlan",
       "compact",
       "review",
       "enqueue",
@@ -691,6 +707,28 @@ export function chat(
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
     const reviewing = a.op === "review";
+    const implementingPlan = a.op === "implementPlan";
+    if (
+      implementingPlan !== !!a.approvedPlan ||
+      (implementingPlan &&
+        (bind ||
+          a.threadId ||
+          a.retry ||
+          a.queuedSubmissionId ||
+          a.text ||
+          a.files ||
+          a.skill ||
+          a.mode ||
+          a.model ||
+          a.effort ||
+          a.subagentRoot ||
+          a.goal ||
+          a.reviewTarget ||
+          a.permission ||
+          a.serviceTier))
+    )
+      throw new Problem("计划实施必须在同项目的新会话启动");
+
     if (a.reviewTarget && (!reviewing || a.text))
       throw new Problem("审查目标与操作不匹配");
     if (
@@ -761,6 +799,7 @@ export function chat(
     if (
       (a.mode ||
         (a.readOnly !== undefined &&
+          !implementingPlan &&
           !compacting &&
           !continuing &&
           !activatingGoal)) &&
@@ -1009,6 +1048,7 @@ export function chat(
       !compacting &&
       a.op !== "send" &&
       !activatingGoal &&
+      !implementingPlan &&
       a.op !== "fork"
     ) {
       if (!t) throw new Problem("缺少线程");
@@ -1022,11 +1062,24 @@ export function chat(
     if (
       continuing || compacting || a.op === "fork"
         ? !t
-        : !reviewing && !activatingGoal && !a.text
+        : !reviewing && !activatingGoal && !implementingPlan && !a.text
     )
       throw new Problem("缺少线程或内容");
     if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
+    let approvedMarkdown: string | undefined;
+    if (a.approvedPlan) {
+      const source = a.approvedPlan.threadId;
+      if (
+        runs.has(source) ||
+        [...runs.values()].some((run) => run.approvedPlanSource === source)
+      )
+        throw new Problem("原对话或已批准计划仍在运行");
+      const confirmed = await lookupPlan(native, visible, source, cwd);
+      if (confirmed.expected !== a.approvedPlan.expected)
+        throw new Problem("计划已变化，请重新预览");
+      approvedMarkdown = confirmed.markdown;
+    }
     const target = reviewing
       ? await reviewTarget(cwd, a.reviewTarget, a.text)
       : undefined;
@@ -1099,7 +1152,7 @@ export function chat(
         !reviewing &&
         !compacting &&
         !fork &&
-        (a.op === "send" || continuing || activatingGoal) &&
+        (a.op === "send" || continuing || activatingGoal || implementingPlan) &&
         native.state().permissionProfiles
       ) {
         const { config } = await call("config/read", {
@@ -1294,13 +1347,16 @@ export function chat(
       reviewing,
       goalActive: activatingGoal,
       subagentRoot: a.subagentRoot,
+      approvedPlanSource: a.approvedPlan?.threadId,
       queued: remaining,
       mode,
       effort,
       model,
-      title: reviewing
-        ? "代码审查"
-        : t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
+      title: implementingPlan
+        ? "实施已批准的计划"
+        : reviewing
+          ? "代码审查"
+          : t?.name || t?.preview || a.text?.split("\n")[0].slice(0, 100),
       sandbox,
       policy,
       serviceTier,
@@ -1385,6 +1441,21 @@ export function chat(
         if (runs.get(threadId) === next) emit("run", next);
         return { threadId };
       }
+      if (approvedMarkdown !== undefined && a.approvedPlan) {
+        const confirmed = await lookupPlan(
+          native,
+          visible,
+          a.approvedPlan.threadId,
+          cwd,
+        );
+        if (confirmed.expected !== a.approvedPlan.expected)
+          throw new Problem("计划已变化，请重新预览");
+        const prompt = await preparePlan(native, threadId, approvedMarkdown);
+        if (draining || generation !== native.state().generation)
+          throw new Problem("服务正在切换，请检查线程状态");
+        await authorized(cwd);
+        input[0] = { type: "text", text: prompt, text_elements: [] };
+      }
       const result = continuing
         ? await call("thread/queue/start", {
             threadId,
@@ -1428,7 +1499,7 @@ export function chat(
         e instanceof NativeRejection &&
         generation === native.state().generation
       ) {
-        if (t || bind || reviewing || activatingGoal) {
+        if (t || bind || reviewing || activatingGoal || implementingPlan) {
           void release(threadId);
           return { threadId, rejected: true, failure: e.message };
         } else {
@@ -1452,8 +1523,12 @@ export function chat(
           return { threadId, retry, failure: e.message };
         }
       }
+      if (implementingPlan && generation === native.state().generation)
+        void release(threadId);
       return {
         threadId,
+        unconfirmed:
+          implementingPlan && e instanceof NativeTimeout ? true : undefined,
         failure: e instanceof Problem ? e.message : "发送结果未知，请核对历史",
       };
     }
@@ -1479,7 +1554,7 @@ export function chat(
         throw new Problem("请求键冲突");
       return old.result;
     }
-    const k = a.threadId || a.key;
+    const k = a.threadId || a.approvedPlan?.threadId || a.key;
     if (busy.has(k)) throw new Problem("当前操作尚未完成");
     busy.add(k);
     const owner = session(r);

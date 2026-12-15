@@ -225,6 +225,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
             backgroundTerminals: ["list", "terminate", "clean"].every((op) =>
               names.has("thread/backgroundTerminals/" + op),
             ),
+            planApproval: names.has("thread/prepareApprovedPlan"),
             subagents:
               !!list.properties?.parentThreadId &&
               names.has("thread/settings/update"),
@@ -235,6 +236,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       version,
       backgroundTerminals: !!experimental && experimental.backgroundTerminals,
       subagents: !!experimental && experimental.subagents,
+      planApproval: !!experimental && experimental.planApproval,
       ...stable,
     };
   } catch (error) {

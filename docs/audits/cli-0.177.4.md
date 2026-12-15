@@ -10,7 +10,7 @@
 
 | CLI 命令 | 状态 | WebUI 入口或证据 | 原生接口 / 剩余差距 |
 | --- | --- | --- | --- |
-| `/agents` | 部分实现 | 侧栏、任务动态、独立工作树 | 缺少原生命令中心的服务器与会话切换视图 |
+| `/agents` | 部分实现 | 侧栏、任务动态、独立工作树 | 隔离 TUI 确认原生命令中心按项目分组，提供 All / Needs you / Working / Ready / Inactive 筛选、任务详情、打开和新建；WebUI 尚无这个跨会话视图，多服务器行为未验证 |
 | `/approve` | 未实现 | 现有按钮只处理正在等待的审批 | thread/approveGuardianDeniedAction 是另一个操作，不能用一次批准冒充 |
 | `/archive` | 已验证 | /archive、会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive |
 | `/cd` | 部分实现 | 授权项目切换及新会话 | 不会迁移当前线程；原生支持后续轮次更新目录，需保持目录授权与线程归属 |
@@ -41,7 +41,7 @@
 | `/new` | 已验证 | /new、快捷键、项目新对话；tests/modes.mjs | 新对话保持项目授权 |
 | `/permissions` | 已验证 | /permissions、输入区、默认权限设置；tests/modes.mjs、tests/defaults-browser.mjs | 原生 profile/审批者回读；WebUI 完全访问逐对话确认 |
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
-| `/plan` | 部分实现 | /plan、模式面板；tests/modes.mjs | 原生计划/切回和 /plan <提示语> 一次提交已验证；确认计划后新会话实施仍待接入 |
+| `/plan` | 已验证 | /plan、模式面板、计划确认；tests/modes.mjs、tests/plan-command-browser.mjs、tests/plan-approval-browser.mjs | 支持切换、内联提交和附件；确认后由原生协议在同项目新会话实施，不复制原会话历史 |
 | `/plugins` | 部分实现 | /plugins、Hooks 与扩展；tests/extensions-browser.mjs | 已安装清单和本地启停，缺商城搜索、安装/卸载及分享 |
 | `/presets` | 部分实现 | 提示词模板和输入历史 | 尚未核对原生命令预设的创建、参数与互通 |
 | `/ps` | 部分实现 | /ps、会话菜单；tests/background-terminals-browser.mjs | 原生清单已接；只显示当前回合已收到的输出，清单协议本身不返回历史输出 |
@@ -82,7 +82,7 @@
 | 全量旗标 | 原始清单按项保留成熟度和实测开关值：82 stable、7 experimental、105 under development、4 deprecated、51 removed。引擎级、已移除、内部协议与平台旗标不对应通用浏览器开关。面向用户的 beta 选项已按原生目录接入与验证保存；其余旗标不出现在实验面板。 |
 | 状态与交接 | 普通回合、审批、停止、恢复、会话分支已验；/status 已聚合本次服务观测的配置与用量；供应商向导、跨客户端命令中心仍待独立验证。 |
 
-会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，会话状态与 Plan 内联提交已接入，下一批推进确认计划后新会话实施；数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
+会话和设置快捷入口已补首批。Fast、Review 目标与实验功能视图已接入，原生子代理导航已接入，会话状态、Plan 内联提交与确认后新会话实施已接入；接下来核对其余交互缺口，数据删除、外部上传/导入与远控单独验收，不因标明协议方法就算交付。
 
 
 后台终端输出验证（0.177.4）：隔离的实际 `exec_command` 后台进程仍在运行时，`thread/backgroundTerminals/list` 仅返回命令和进程元数据；`thread/turns/list` 与按它的 itemId 调用 `thread/items/read` 均未返回该进程的输出。后台输出仍缺少可复用的原生读取接口，不把新建独立 PTY 或让模型再调用命令当作读取现有输出。

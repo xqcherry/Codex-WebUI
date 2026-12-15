@@ -1,0 +1,76 @@
+import { z } from "zod";
+import { Problem, type connectNative } from "./native.mts";
+import { authorized } from "./projects.mts";
+import { hash } from "./runtime.mts";
+import type { Summary } from "../../packages/protocol/src/local-threads.mts";
+
+export const approvedPlanRequest = z.strictObject({
+  threadId: z.string().uuid(),
+  expected: z.string().length(64),
+});
+const item = z.object({
+  id: z.string().max(256),
+  type: z.literal("plan"),
+  text: z.string().trim().min(1).max(120000),
+});
+const turn = z.object({
+  id: z.string().uuid(),
+  status: z.literal("completed"),
+  items: z.array(z.unknown()),
+});
+const prompt = z.string().trim().min(1).max(120000);
+
+export async function lookupPlan(
+  native: Awaited<ReturnType<typeof connectNative>>,
+  visible: (id: string) => Promise<Summary>,
+  threadId: string,
+  cwd: string,
+) {
+  const state = native.state();
+  if (!state.planApproval || !state.planMode)
+    throw new Problem("当前 CLI 不支持在新会话实施计划");
+  const source = await visible(threadId);
+  if (source.archived || source.cwd !== cwd)
+    throw new Problem("请在计划所属的项目中实施");
+  await authorized(source.cwd);
+  const { data } = await native.call("thread/turns/list", {
+    threadId,
+    sortDirection: "desc",
+    itemsView: "full",
+    limit: 1,
+  });
+  const latest = turn.safeParse(data?.[0]);
+  if (!latest.success) throw new Problem("最新轮次尚未提供已完成的计划");
+  const chosen = latest.data.items.findLast(
+    (value: any) => value?.type === "plan",
+  );
+  const plan = item.safeParse(chosen);
+  if (!plan.success) throw new Problem("最新轮次尚未提供已完成的计划");
+  return {
+    markdown: plan.data.text,
+    expected: hash(
+      JSON.stringify([
+        state.generation,
+        source.cwd,
+        source.id,
+        latest.data.id,
+        plan.data.id,
+        plan.data.text,
+      ]),
+    ),
+  };
+}
+
+export async function preparePlan(
+  native: Awaited<ReturnType<typeof connectNative>>,
+  threadId: string,
+  markdown: string,
+) {
+  const response = await native.call("thread/prepareApprovedPlan", {
+    threadId,
+    markdown,
+  });
+  const result = prompt.safeParse(response?.prompt);
+  if (!result.success) throw new Problem("CLI 未返回计划实施的首轮提示");
+  return result.data;
+}
