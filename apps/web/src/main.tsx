@@ -1,3 +1,4 @@
+import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
 import { Login } from "./login";
@@ -2213,6 +2214,16 @@ function App({
             </button>
           </form>
         )}
+        {modal === "MCP 服务配置" && (
+          <McpSettings
+            key={cwd}
+            cwd={registered ? cwd : undefined}
+            back={() => M("设置")}
+          />
+        )}
+        {modal === "Skills 与 MCP" && (
+          <button onClick={() => M("MCP 服务配置")}>MCP 服务配置</button>
+        )}
         {modal === "管理本地技能" && (
           <SkillManager key={cwd} cwd={cwd} back={() => M("设置")} />
         )}
@@ -2433,6 +2444,7 @@ function App({
             >
               管理本地技能{!registered && <small>请先添加项目</small>}
             </button>
+            <button onClick={() => M("MCP 服务配置")}>MCP 服务配置</button>
             <strong id="settings-1" tabIndex={-1}>
               外观与通知
             </strong>

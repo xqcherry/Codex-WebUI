@@ -2114,3 +2114,14 @@ dialog [id^="settings-"] {
   max-height: 40vh;
   overflow: auto;
 }
+.mcpForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.mcpForm input {
+  min-width: 0;
+  width: 100%;
+}
