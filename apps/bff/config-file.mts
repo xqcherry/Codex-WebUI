@@ -67,12 +67,13 @@ export function documentOf(body: string | null) {
 // nested table or comment must not change the parsed document.
 export function replaceFields(
   body: string | null,
-  edits: Record<string, string>,
+  edits: Record<string, string | null>,
 ) {
   let text = body ?? "";
   const expected = documentOf(body);
   for (const [key, value] of Object.entries(edits)) {
     if (!/^[a-z_]+$/.test(key)) throw new Problem("配置项无效");
+    if (value === null && !Object.hasOwn(expected, key)) continue;
     const literal =
       key === "approval_policy" && value === "deny-requests"
         ? "{ granular = { sandbox_approval = false, rules = false, skill_approval = false, request_permissions = false, mcp_elicitations = false } }"
@@ -88,11 +89,14 @@ export function replaceFields(
           ")[ \\t]*=[ \\t]*)(?:\"[^\"\\\\\\r\\n]*\"|'[^'\\r\\n]*')([ \\t]*(?:#[^\\r\\n]*)?\\r?)$",
         "m",
       );
-      text = text.replace(line, (_, start, end) => start + literal + end);
+      text = text.replace(line, (_, start, end: string) =>
+        value === null ? end.trimStart() : start + literal + end,
+      );
     } else
       text =
         key + " = " + literal + (text.includes("\r\n") ? "\r\n" : "\n") + text;
-    expected[key] = documentOf(key + " = " + literal)[key];
+    if (value === null) delete expected[key];
+    else expected[key] = documentOf(key + " = " + literal)[key];
   }
   if (
     Buffer.byteLength(text) > limit ||

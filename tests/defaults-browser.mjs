@@ -17,7 +17,7 @@ await localBrowser(async ({ page, cwd, l }) => {
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   const field = (name) =>
-    page.getByRole("button", { name: "默认" + name, exact: true });
+    page.getByRole("button", { name: "默认 " + name, exact: true });
   const panel = l(".defaultsPanel");
   const open = async () => {
     await page.getByRole("button", { name: /设置/ }).first().click();
@@ -27,7 +27,7 @@ await localBrowser(async ({ page, cwd, l }) => {
   await open();
   await field("模型").click();
   const firstModel = page
-    .getByRole("listbox", { name: "默认模型", exact: true })
+    .getByRole("listbox", { name: "默认 模型", exact: true })
     .getByRole("option")
     .nth(1);
   const model = await firstModel.getAttribute("data-choice-value");
@@ -64,6 +64,36 @@ await localBrowser(async ({ page, cwd, l }) => {
   await button("确认保存");
   await panel.getByText(/已变化/).waitFor();
   assert.equal(await readFile(path, "utf8"), raw + "# external edit\n");
+  const named =
+    'default_permissions = ":workspace"\n' +
+    raw +
+    '\n[permissions.fixture]\nextends = ":read-only"\ndescription = "Fixture profile"\n';
+  await writeFile(path, named);
+  await page.keyboard.press("Escape");
+  await open();
+  await pickChoice(page, field("权限配置"), { key: "set:fixture" });
+  await pickChoice(page, field("审批者"), { key: "set:auto_review" });
+  await button("预览更改");
+  await panel.getByText("确认默认设置").waitFor();
+  assert.equal(await readFile(path, "utf8"), named);
+  await button("确认保存");
+  await panel.getByText("生效：fixture", { exact: true }).waitFor();
+  await panel.getByText("生效：自动判断审批", { exact: true }).waitFor();
+  await button("当前项目");
+  await pickChoice(page, field("权限配置"), { key: "set::read-only" });
+  await pickChoice(page, field("审批者"), { key: "set:user" });
+  await button("预览更改");
+  await button("确认保存");
+  await panel.getByText("生效：人工审批", { exact: true }).waitFor();
+  await pickChoice(page, field("权限配置"), { key: "clear" });
+  await pickChoice(page, field("审批者"), { key: "clear" });
+  await button("预览更改");
+  await button("确认保存");
+  await panel.getByText("生效：fixture", { exact: true }).waitFor();
+  await panel.getByText("生效：自动判断审批", { exact: true }).waitFor();
+  console.log(
+    "Chromium named defaults: global profile, project override and clearing to inherited values OK",
+  );
   console.log(
     "Chromium scoped defaults: save, reopen, project restrictions, restore, stale rejection OK",
   );

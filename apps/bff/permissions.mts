@@ -3,6 +3,12 @@ import { Problem, type connectNative } from "./native.mts";
 
 type NativeCall = Awaited<ReturnType<typeof connectNative>>["call"];
 
+export const permissionReviewers = ["user", "auto_review"] as const;
+export const configuredReviewer = z.enum([
+  ...permissionReviewers,
+  "guardian_subagent",
+]);
+
 const profileId = z.string().min(1).max(256);
 export const permissionChoice = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("inherit") }),
@@ -29,7 +35,7 @@ const catalog = z.object({
   nextCursor: z.null(),
 });
 
-export async function permissionProfiles(call: NativeCall, cwd: string) {
+export async function permissionProfiles(call: NativeCall, cwd?: string) {
   const result = catalog.safeParse(
     await call("permissionProfile/list", { cwd }),
   );

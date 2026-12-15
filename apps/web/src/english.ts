@@ -571,8 +571,14 @@ export const english: Readonly<Record<string, string>> = {
   审查要求: "Review instructions",
   "退出 Plan 模式": "Exit Plan mode",
   "进入 Plan 模式": "Enter Plan mode",
-  生效权限配置: "Effective permission profile",
-  生效审批者: "Effective approval reviewer",
+  权限配置: "Permission profile",
+  审批者: "Approval reviewer",
+  人工审批: "Manual approval",
+  清除此层覆盖: "Clear override in this layer",
+  "权限默认值会写入所选配置层，也会影响之后由其他 CLI 客户端启动的会话。":
+    "Permission defaults are saved to this configuration layer and also affect future sessions started by other CLI clients.",
+  "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求。":
+    "Denying additional approvals blocks sandbox escapes, rule extensions, skill approvals, and MCP interaction requests.",
   "CLI 默认配置为完全访问，请显式确认完全访问":
     "The CLI defaults to Full Access. Explicitly confirm Full Access to use it here.",
   "CLI 未确认默认权限配置":

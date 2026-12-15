@@ -11,6 +11,7 @@ import { hash } from "./runtime.mts";
 import { Problem, type connectNative } from "./native.mts";
 import { approvalName } from "./review.mts";
 import { checkModel } from "./models.mts";
+import { permissionProfiles, permissionReviewers } from "./permissions.mts";
 
 type Native = Awaited<ReturnType<typeof connectNative>>;
 const fields = z.strictObject({
@@ -18,6 +19,8 @@ const fields = z.strictObject({
   model_reasoning_effort: z.string().min(1).max(32).optional(),
   approval_policy: z.literal("deny-requests").optional(),
   sandbox_mode: z.literal("read-only").optional(),
+  default_permissions: z.string().min(1).max(256).nullable().optional(),
+  approvals_reviewer: z.enum(permissionReviewers).nullable().optional(),
 });
 const cwd = z.string().min(1).optional(),
   token = z.string().length(64);
@@ -46,6 +49,7 @@ type Layer = {
     profile?: string;
   };
   disabledReason?: string;
+  config?: Record<string, unknown>;
   version: string;
 };
 const denied = {
@@ -63,6 +67,8 @@ function summary(config: Record<string, unknown>) {
     model: text(config.model),
     model_reasoning_effort: text(config.model_reasoning_effort),
     sandbox_mode: text(config.sandbox_mode),
+    default_permissions: text(config.default_permissions),
+    approvals_reviewer: text(config.approvals_reviewer),
     approval_policy: isDeepStrictEqual(
       structuredClone(config.approval_policy),
       denied,
@@ -79,7 +85,14 @@ function restorable(
   const now = documentOf(original),
     old = documentOf(previous);
   // Never restore weaker permissions or unrelated settings through the model endpoint.
-  const keep: Record<string, string> = {};
+  const keep: Record<string, string | null> = {};
+  for (const key of ["default_permissions", "approvals_reviewer"]) {
+    if (!isDeepStrictEqual(now[key], old[key])) {
+      if (typeof now[key] === "string") keep[key] = now[key];
+      else if (!Object.hasOwn(now, key)) keep[key] = null;
+      else return;
+    }
+  }
   for (const [key, value] of [
     ["sandbox_mode", "read-only"],
     ["approval_policy", "deny-requests"],
@@ -119,17 +132,9 @@ export async function defaults(native: Native, a: Request) {
     );
     return {
       effective: summary(config),
-      profileId:
-        typeof config.default_permissions === "string"
-          ? config.default_permissions
-          : "",
-      reviewer:
-        typeof config.approvals_reviewer === "string"
-          ? config.approvals_reviewer
-          : "",
       enabled: !!layer && !layer.disabledReason,
       disabled: !!layer?.disabledReason,
-      profile: !!config.default_permissions,
+      local: summary(layer?.config ?? {}),
       versions: layers?.map((l: Layer) => l.version),
     };
   };
@@ -138,9 +143,31 @@ export async function defaults(native: Native, a: Request) {
   const allowed = (list: unknown, value: string) =>
     list == null || (Array.isArray(list) && list.includes(value));
   const current = state.effective;
+  const namedSupported = !!native.state().permissionProfiles;
+  const profiles = namedSupported
+    ? (await permissionProfiles(native.call, cwd)).map((p) => ({
+        ...p,
+        allowed:
+          p.allowed &&
+          (!requirements?.defaultPermissions ||
+            p.id === requirements.defaultPermissions),
+      }))
+    : [];
+  const reviewers = namedSupported
+    ? permissionReviewers.filter((v) =>
+        allowed(requirements?.allowedApprovalsReviewers, v),
+      )
+    : [];
+  const layer = summary(documentOf(file.original));
   const can = {
+    named: namedSupported,
+    clearProfile:
+      namedSupported &&
+      !!layer.default_permissions &&
+      !requirements?.defaultPermissions,
+    clearReviewer: namedSupported && !!layer.approvals_reviewer,
     sandbox:
-      !state.profile &&
+      !current.default_permissions &&
       !requirements?.defaultPermissions &&
       current.sandbox_mode !== "read-only" &&
       allowed(requirements?.allowedSandboxModes, "read-only"),
@@ -152,18 +179,25 @@ export async function defaults(native: Native, a: Request) {
         )),
   };
   const version = hash(
-    JSON.stringify([file.version, state, can, native.state().generation]),
+    JSON.stringify([
+      file.version,
+      state,
+      can,
+      profiles,
+      reviewers,
+      native.state().generation,
+    ]),
   );
   const restore = restorable(file.original, file.previous);
   const view = {
     path: file.path,
     version,
     current,
-    profileId: state.profileId,
-    reviewer: state.reviewer,
+    profiles,
+    reviewers,
     can,
     disabled: state.disabled,
-    layer: summary(documentOf(file.original)),
+    layer,
     restore: restore !== undefined,
   };
   if (a.op === "read") return view;
@@ -179,7 +213,18 @@ export async function defaults(native: Native, a: Request) {
     if (!Object.keys(patch).length) throw new Problem("请先选择设置");
     if (
       (patch.sandbox_mode && !can.sandbox) ||
-      (patch.approval_policy && !can.approval)
+      (patch.approval_policy && !can.approval) ||
+      (patch.default_permissions !== undefined &&
+        (patch.default_permissions === null
+          ? !can.clearProfile
+          : !profiles.some(
+              (p) => p.id === patch.default_permissions && p.allowed,
+            ))) ||
+      (patch.approvals_reviewer !== undefined &&
+        (patch.approvals_reviewer === null
+          ? !can.clearReviewer
+          : !reviewers.includes(patch.approvals_reviewer))) ||
+      (patch.sandbox_mode && patch.default_permissions !== undefined)
     )
       throw new Problem("当前原生权限策略不允许此变更");
     if (patch.model || patch.model_reasoning_effort) {
@@ -194,7 +239,7 @@ export async function defaults(native: Native, a: Request) {
         cwd,
       );
     }
-    next = replaceFields(file.original, patch as Record<string, string>);
+    next = replaceFields(file.original, patch);
   }
   if (next === file.original) throw new Problem("配置没有变化");
   const target = summary(documentOf(next));
@@ -216,9 +261,16 @@ export async function defaults(native: Native, a: Request) {
       const after = await load();
       if (after.disabled || (next !== null && !after.enabled))
         throw new Error();
-      for (const { key, value } of changes)
-        if (value && after.effective[key as keyof typeof target] !== value)
+      for (const { key, value } of changes) {
+        const field = key as keyof typeof target;
+        if (value && after.effective[field] !== value) throw new Error();
+        if (
+          !value &&
+          (field === "default_permissions" || field === "approvals_reviewer") &&
+          after.local[field]
+        )
           throw new Error();
+      }
     });
     return { saved: true };
   });

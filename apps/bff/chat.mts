@@ -1,5 +1,6 @@
 import {
   nativePermission,
+  configuredReviewer,
   permissionChoice,
   permissionProfiles,
   type PermissionChoice,
@@ -763,12 +764,34 @@ export function chat(
       const selected = a.permission
         ? await nativePermission(call, cwd, a.permission)
         : undefined;
+      let reviewerChoice = selected?.approvalsReviewer ?? "user";
+      if (
+        !selected &&
+        !bind &&
+        !reviewing &&
+        !compacting &&
+        !fork &&
+        (a.op === "send" || continuing) &&
+        native.state().permissionProfiles
+      ) {
+        const { config } = await call("config/read", {
+          cwd,
+          includeLayers: false,
+        });
+        if (config?.approvals_reviewer != null) {
+          const parsed = configuredReviewer.safeParse(
+            config.approvals_reviewer,
+          );
+          if (!parsed.success) throw new Problem("CLI 未确认默认权限配置");
+          reviewerChoice = parsed.data;
+        }
+      }
       if (generation !== native.state().generation || draining)
         throw new Problem("服务正在切换，请检查线程状态");
       const state = await call(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
-          ...(selected ?? { approvalsReviewer: "user" }),
+          ...(selected ?? { approvalsReviewer: reviewerChoice }),
           ...(a.readOnly || reviewing ? { sandbox: "read-only" } : {}),
           ...(t ? { threadId: t.id } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
@@ -790,7 +813,7 @@ export function chat(
         emit("refresh", threadId);
         return { threadId };
       }
-      if (state.approvalsReviewer !== (selected?.approvalsReviewer ?? "user")) {
+      if (state.approvalsReviewer !== reviewerChoice) {
         void release(threadId);
         throw new Problem("CLI 未确认所选审批者，已停止发送");
       }

@@ -7,7 +7,7 @@
 | 创建、恢复、追问 | 新会话 → thread/start 或 thread/resume → turn/start | 0.177.4 实测首轮、追问和刷新重开后续聊通过 |
 | 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享浮层；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
 | 状态、变更 | /status 与 /diff 打开真实状态或工作区视图 | 已接通设置与本轮变更面板 |
-| 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions 已接本机四种交互预设及受允许的自定义 profile；默认设置可回读原生配置、命名 profile 默认写入仍待补齐 |
+| 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions 已接本机四种交互预设及受允许的自定义 profile；默认设置可编辑命名 profile 和审批者 |
 | Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | **未实现**；隔离 CLI 已验证 RPC 和通知，不代表 WebUI 已接入或目标已执行 |
 | 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |
 | Skills、MCP、附件 | 命令、补全及设置共用目录和能力查询 | 已接入 @ 路径、$ 技能及 /skills 参数；本机 CLI 请求已核验路径、技能正文。已接入项目目录安装、原生技能启停、HTTP MCP 配置、显式握手和可展开工具清单 |
@@ -39,5 +39,5 @@
 ### Permissions 交互接入
 
 - `/permissions` 与输入区共用选择器。点击应用只更改当前对话的发轮权限；选「沿用 CLI」可恢复项目默认。切换时读回原生 profile、审批策略和审批者，显示在运行状态中。自定义名称、说明及是否可选由 CLI 返回，不从浏览器接收任意权限参数。
-- 设置页可查看全局/项目实际默认 profile 和审批者，现有只读/拒绝额外授权保存不变；命名 profile、审批者的持久化编辑不算已实现。
+- 设置页可预览、保存并回读全局/项目默认 profile 和审批者，也可清除本层覆盖以继承，现有只读/拒绝额外授权保存不变。默认审阅者用于后续 WebUI 交互轮次；完全访问仍须在 WebUI 对话显式确认。
 - 交互选择不写配置文件，刷新或重开页面后不自动重复使用已确认的放宽选项。独立审查、自动化沿用各自只读路径。

@@ -9,19 +9,27 @@ const labels = {
   model_reasoning_effort: "推理强度",
   approval_policy: "审批策略",
   sandbox_mode: "沙箱",
+  default_permissions: "权限配置",
+  approvals_reviewer: "审批者",
 };
 type Key = keyof typeof labels;
 type Values = Record<Key, string>;
 type View = {
   current: Values;
-  profileId?: string;
-  reviewer?: string;
+  profiles: { id: string; description: string | null; allowed: boolean }[];
+  reviewers: string[];
   layer: Values;
   path: string;
   version: string;
   restore: boolean;
   disabled: boolean;
-  can: { approval: boolean; sandbox: boolean };
+  can: {
+    approval: boolean;
+    sandbox: boolean;
+    named: boolean;
+    clearProfile: boolean;
+    clearReviewer: boolean;
+  };
 };
 type Plan = {
   expected: string;
@@ -38,6 +46,17 @@ function display(s: string) {
       return "工作区可写";
     case "on-request":
       return "按需审批";
+    case ":read-only":
+      return "仅限只读";
+    case ":workspace":
+      return "工作区可写";
+    case ":danger-full-access":
+      return "完全访问";
+    case "user":
+      return "人工审批";
+    case "auto_review":
+    case "guardian_subagent":
+      return "自动判断审批";
     case "never":
       return "不发起审批";
     case "granular":
@@ -81,7 +100,7 @@ export function DefaultsPanel({
 function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
   const { t: tr } = useLocale();
   const [view, show] = useState<View>(),
-    [patch, edit] = useState<Partial<Values>>({}),
+    [patch, edit] = useState<Partial<Record<Key, string | null>>>({}),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [plan, preview] = useState<Plan>(),
@@ -142,6 +161,9 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
     model_reasoning_effort: model?.efforts ?? [],
     sandbox_mode: view?.can.sandbox ? ["read-only"] : [],
     approval_policy: view?.can.approval ? ["deny-requests"] : [],
+    default_permissions:
+      view?.profiles.filter((p) => p.allowed).map((p) => p.id) ?? [],
+    approvals_reviewer: view?.reviewers ?? [],
   };
   return (
     <>
@@ -170,6 +192,16 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                   "写入前将备份当前文件，生效核对失败会自动回退。仅影响后续新会话，恢复模型不会放宽权限。",
                 )}
               </p>
+              {plan.changes.some(
+                ({ key }) =>
+                  key === "default_permissions" || key === "approvals_reviewer",
+              ) && (
+                <p>
+                  {tr(
+                    "权限默认值会写入所选配置层，也会影响之后由其他 CLI 客户端启动的会话。",
+                  )}
+                </p>
+              )}
               <button
                 disabled={busy}
                 className="solid"
@@ -188,46 +220,89 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                   "默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先。",
                 )}
               </p>
-              {view.profileId && (
-                <p>
-                  {tr("生效权限配置")}：<code>{view.profileId}</code>
-                </p>
-              )}
-              {view.reviewer && (
-                <p>
-                  {tr("生效审批者")}：<code>{view.reviewer}</code>
-                </p>
-              )}
-              {(Object.keys(options) as Key[]).map((key) => (
-                <div className="choice-field" key={key}>
-                  <span>{tr(labels[key])}</span>
-                  <small>
-                    {tr("生效：")}
-                    {tr(display(view.current[key]))}
-                  </small>
-                  <ChoiceMenu
-                    label={tr("默认") + " " + tr(labels[key])}
-                    disabled={view.disabled || busy || !options[key].length}
-                    value={patch[key] || ""}
-                    change={(value) => {
-                      const next = { ...patch };
-                      if (value) next[key] = value;
-                      else delete next[key];
-                      if (key === "model") delete next.model_reasoning_effort;
-                      edit(next);
-                      notify("");
-                      warn("");
-                    }}
-                    choices={[
-                      ["", tr("保持原值 · ") + tr(display(view.layer[key]))],
-                      ...options[key].map((v) => [v, tr(display(v))] as const),
-                    ]}
-                  />
-                </div>
-              ))}
+              {(Object.keys(options) as Key[])
+                .filter(
+                  (k) =>
+                    view.can.named ||
+                    (k !== "default_permissions" && k !== "approvals_reviewer"),
+                )
+                .map((key) => {
+                  const canClear =
+                    (key === "default_permissions" && view.can.clearProfile) ||
+                    (key === "approvals_reviewer" && view.can.clearReviewer);
+                  const named =
+                    key === "default_permissions" ||
+                    key === "approvals_reviewer";
+                  const choiceKey = (value: string) =>
+                    named ? "set:" + value : value;
+                  return (
+                    <div className="choice-field" key={key}>
+                      <span>{tr(labels[key])}</span>
+                      <small>
+                        {tr("生效：")}
+                        {tr(display(view.current[key]))}
+                      </small>
+                      <ChoiceMenu
+                        label={tr("默认") + " " + tr(labels[key])}
+                        disabled={
+                          view.disabled ||
+                          busy ||
+                          (!canClear && !options[key].length)
+                        }
+                        value={
+                          patch[key] === null
+                            ? "clear"
+                            : patch[key]
+                              ? choiceKey(patch[key])
+                              : ""
+                        }
+                        change={(value) => {
+                          const next = { ...patch };
+                          if (named && value === "clear") next[key] = null;
+                          else if (value)
+                            next[key] = named ? value.slice(4) : value;
+                          else delete next[key];
+                          if (key === "default_permissions" && value)
+                            delete next.sandbox_mode;
+                          if (key === "sandbox_mode" && value)
+                            delete next.default_permissions;
+                          if (key === "model")
+                            delete next.model_reasoning_effort;
+                          edit(next);
+                          notify("");
+                          warn("");
+                        }}
+                        choices={[
+                          [
+                            "",
+                            tr("保持原值 · ") + tr(display(view.layer[key])),
+                          ],
+                          ...(canClear
+                            ? ([["clear", tr("清除此层覆盖")]] as [
+                                string,
+                                string,
+                              ][])
+                            : []),
+                          ...options[key].map((v) => {
+                            const description =
+                              key === "default_permissions"
+                                ? view.profiles.find((p) => p.id === v)
+                                    ?.description
+                                : null;
+                            return [
+                              choiceKey(v),
+                              tr(display(v)) +
+                                (description ? " · " + description : ""),
+                            ] as const;
+                          }),
+                        ]}
+                      />
+                    </div>
+                  );
+                })}
               <small>
                 {tr(
-                  "只允许收紧权限。拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求。",
+                  "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求。",
                 )}
               </small>
               <button

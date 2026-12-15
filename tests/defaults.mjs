@@ -104,4 +104,77 @@ test("native CLI: global and project defaults, stale preview, inherited settings
   await symlink(home, join(untrusted, ".codex"));
   await assert.rejects(read(untrusted), /链接/);
   assert.equal(await readFile(path, "utf8"), raw);
+  const named =
+    'default_permissions = ":workspace" # original default\n' +
+    raw +
+    '\n[permissions.fixture]\nextends = ":read-only"\ndescription = "Fixture profile"\n';
+  await writeFile(path, named);
+  assert((await read()).profiles.some((p) => p.id === "fixture" && p.allowed));
+  await assert.rejects(
+    preview(undefined, { default_permissions: "not-a-profile" }),
+    /不允许/,
+  );
+  const saveNamed = await preview(undefined, {
+    default_permissions: "fixture",
+    approvals_reviewer: "auto_review",
+  });
+  assert.equal(await readFile(path, "utf8"), named);
+  await saveNamed();
+  assert.equal((await read()).current.default_permissions, "fixture");
+  assert.equal((await read()).current.approvals_reviewer, "auto_review");
+  const native = await n.call("thread/start", { ephemeral: true, cwd: home });
+  assert.equal(native.activePermissionProfile.id, "fixture");
+  assert.equal(native.sandbox.type, "readOnly");
+  assert.equal(native.approvalsReviewer, "auto_review");
+
+  await (
+    await preview(cwd, {
+      default_permissions: ":workspace",
+      approvals_reviewer: "user",
+    })
+  )();
+  const overridden = await n.call("thread/start", { ephemeral: true, cwd });
+  assert.equal(overridden.activePermissionProfile.id, ":workspace");
+  assert.equal(overridden.approvalsReviewer, "user");
+  await (
+    await preview(cwd, { default_permissions: null, approvals_reviewer: null })
+  )();
+  const inherited = await read(cwd);
+  assert.equal(inherited.layer.default_permissions, "");
+  assert.equal(inherited.layer.approvals_reviewer, "");
+  assert.equal(inherited.current.default_permissions, "fixture");
+  assert.equal(inherited.current.approvals_reviewer, "auto_review");
+  // Exercise the real file transaction when native readback contradicts the preview.
+  const original = await readFile(path, "utf8");
+  const set = {
+    op: "save",
+    version: (await read()).version,
+    patch: { default_permissions: ":workspace" },
+  };
+  const { expected } = await post(set);
+  let checked = false;
+  const contradictory = {
+    ...n,
+    async call(method, params) {
+      const actual = await n.call(method, params);
+      if (
+        method === "config/read" &&
+        actual.config.default_permissions === ":workspace"
+      ) {
+        checked = true;
+        return {
+          ...actual,
+          config: { ...actual.config, default_permissions: "fixture" },
+        };
+      }
+      return actual;
+    },
+  };
+  await assert.rejects(
+    defaults(contradictory, defaultsRequest.parse({ ...set, expected })),
+    /已恢复原件/,
+  );
+  assert(checked);
+  assert.equal(await readFile(path, "utf8"), original);
+  assert.match(await readFile(path, "utf8"), /# original default/);
 });

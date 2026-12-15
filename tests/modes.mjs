@@ -583,6 +583,28 @@ stream_max_retries = 0
     console.log(
       "native custom, full, manual and auto permissions on same thread; cancellation and unchanged config OK",
     );
+    await writeFile(
+      join(home, "config.toml"),
+      unchangedConfig
+        .replace(
+          'default_permissions = ":workspace"',
+          'default_permissions = "fixture"',
+        )
+        .replace(
+          'approval_policy = "on-request"',
+          'approval_policy = "on-request"\napprovals_reviewer = "auto_review"',
+        ),
+    );
+    await page.keyboard.press("Control+Shift+o");
+    await permissionTurn(
+      "new conversation configured defaults",
+      "fixture",
+      "on-request",
+      "自动判断审批",
+    );
+    console.log(
+      "new WebUI conversation inherited saved custom permissions and default reviewer OK",
+    );
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);
     throw e;
