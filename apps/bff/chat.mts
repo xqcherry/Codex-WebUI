@@ -5,6 +5,7 @@ import {
 } from "./approved-plan.mts";
 import { inventory, inventoryRequest } from "./mcp-inventory.mts";
 import { newGuideTarget } from "./init-guide.mts";
+import { nativeRecap, recapRequest } from "./recap.mts";
 import { initGuidePrompt } from "../../packages/protocol/src/init-guide.mts";
 import {
   configStatus,
@@ -188,6 +189,35 @@ export function chat(
   const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
+  const recaps = new Map<string, AbortController>();
+  const atCapacity = () => runs.size + recaps.size >= 3;
+  app.post("/api/v1/recap", async (r, reply) => {
+    const query = recapRequest.parse(r.body);
+    if (draining || !native.state().online)
+      throw new Problem("本机服务暂停接收任务");
+    const source = await visible(query.threadId);
+    if (source.cwd !== query.cwd) throw new Problem("线程目录不符");
+    if (busy.has(source.id) || runs.has(source.id))
+      throw new Problem("请等当前轮次结束后再生成摘要");
+    if (atCapacity()) throw new Problem("最多同时运行三个任务");
+    const controller = new AbortController();
+    const close = () => {
+      if (!reply.raw.writableEnded) controller.abort();
+    };
+    reply.raw.once("close", close);
+    if (reply.raw.destroyed) close();
+    recaps.set(source.id, controller);
+    busy.add(source.id);
+    try {
+      return await nativeRecap(native, source, query, controller.signal);
+    } catch (error) {
+      if (!reply.raw.destroyed) throw error;
+    } finally {
+      reply.raw.off("close", close);
+      recaps.delete(source.id);
+      busy.delete(source.id);
+    }
+  });
   const agents = subagents(app, native, visible, (threadId, rootId) => {
     const run = runs.get(threadId);
     return run?.subagentRoot === rootId ? run.turnId : undefined;
@@ -1141,7 +1171,7 @@ export function chat(
           !a.text
     )
       throw new Problem("缺少线程或内容");
-    if (runs.size >= 3) throw new Problem("最多同时运行三个任务");
+    if (atCapacity()) throw new Problem("最多同时运行三个任务");
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
     if (initializing) {
       await newGuideTarget(cwd);
@@ -1405,11 +1435,7 @@ export function chat(
       }
       policy = name;
     }
-    if (
-      generation !== native.state().generation ||
-      draining ||
-      runs.size >= 3
-    ) {
+    if (generation !== native.state().generation || draining || atCapacity()) {
       if (!pending && generation === native.state().generation)
         void release(threadId);
       throw new Problem("服务正在切换或并发已满，请核对线程状态");
@@ -1462,7 +1488,7 @@ export function chat(
         if (
           draining ||
           generation !== native.state().generation ||
-          runs.size >= 3
+          atCapacity()
         )
           throw new Problem("执行环境已变化");
       } catch (e) {
@@ -1485,11 +1511,7 @@ export function chat(
         throw e;
       }
     }
-    if (
-      generation !== native.state().generation ||
-      draining ||
-      runs.size >= 3
-    ) {
+    if (generation !== native.state().generation || draining || atCapacity()) {
       if (!pending && generation === native.state().generation)
         void release(threadId);
       throw new Problem("服务正在切换或并发已满，请核对线程状态");
@@ -1744,6 +1766,8 @@ export function chat(
     },
     async drain(interactive: boolean) {
       draining = true;
+      for (const current of recaps.values())
+        current.abort(new Problem("本机服务切换，请重新生成摘要"));
       console.log(
         "停止接收任务，运行中：" + runs.size + "，待处理：" + requests.size,
       );

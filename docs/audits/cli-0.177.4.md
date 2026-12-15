@@ -48,7 +48,7 @@
 | `/pwd` | 已验证 | /pwd、/cwd、会话项目路径；tests/modes.mjs | 从已选线程或项目读取，不发模型请求 |
 | `/raw` | 不适用 | Web 已分块显示消息，独立 PTY 另行渲染 | 仅 TUI 原始滚屏，不对应原生聊天数据切换 |
 | `/rc` | 未实现 | WebUI 自有配对/连接 | 未接入原生远控命令，两个配对系统不是同一协议 |
-| `/recap` | 未实现 | 支持压缩，但不等同于不改历史的摘要 | 单独核对原生摘要执行 |
+| `/recap` | 已验证 | /recap、摘要卡片；tests/recap-browser.mjs | 隔离 TUI 核对结构化摘要与下一步；WebUI 使用原生临时只读轮次，支持重试和取消，不写入或压缩源历史 |
 | `/rename` | 已验证 | /rename、会话菜单重命名；tests/modes.mjs | thread/name/set |
 | `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs | thread/list、thread/read、thread/resume |
 | `/review` | 已验证 | /review 与 Git 侧栏；tests/review-browser.mjs | 四类目标走 review/start；校验基准引用、当前 HEAD 和提交对象，独立只读审查 |

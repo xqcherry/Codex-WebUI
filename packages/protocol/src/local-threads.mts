@@ -46,10 +46,10 @@ function taskStatus(status: unknown): TaskStatus {
 
 /** For post-start/resume checks. An unhydrated history row is never execution evidence.
  * cwd is the already-authorized, canonical project directory, not browser input. */
-export function localRuntime(value: unknown, id: string, cwd: string): boolean {
+export function localRuntime(value: unknown, id: string, cwd: string, ephemeral = false): boolean {
   if (!object(value) || !validId(id) || value.id !== id || value.cwd !== cwd ||
       !isAbsolute(cwd) || resolve(cwd) !== cwd || value.attachedToThreadId !== null ||
-      value.parentThreadId !== null || value.ephemeral !== false) return false
+      value.parentThreadId !== null || value.ephemeral !== ephemeral) return false
   const envs = value.environments
   if (!Array.isArray(envs) || envs.length !== 1) return false
   const env: unknown = envs[0]

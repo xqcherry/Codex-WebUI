@@ -3181,3 +3181,5 @@ article.service-row {
 .permission-preset-details code { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .init-guide-preview { max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.recap-result { white-space: pre-wrap; overflow-wrap: anywhere; }

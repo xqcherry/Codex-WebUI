@@ -1,4 +1,28 @@
 export const english: Readonly<Record<string, string>> = {
+  会话摘要: "Conversation recap",
+  建议下一步: "Suggested next action",
+  "摘要在原生临时会话中生成，不压缩、不更改原对话。":
+    "The recap runs in a temporary CLI session without compacting or changing the original.",
+  "摘要基于有界的最近正文，较早内容未纳入。":
+    "This recap uses a bounded excerpt and omits older messages.",
+  "正在生成会话摘要…": "Generating conversation recap…",
+  重新生成摘要: "Generate recap again",
+  请等当前轮次结束后再生成摘要:
+    "Wait for the current turn to finish before generating a recap.",
+  此会话尚无可摘要的正文: "This conversation has no messages to recap.",
+  "CLI 未返回可用于摘要的会话历史":
+    "The CLI did not return valid history for the recap.",
+  "CLI 未生成有效的会话摘要": "The CLI did not produce a valid recap.",
+  "CLI 未确认摘要临时会话的只读隔离":
+    "The CLI did not confirm read-only isolation for the temporary recap session.",
+  "CLI 摘要轮次已变化": "The CLI recap turn changed.",
+  "本机服务切换，请重新生成摘要":
+    "The local service changed. Generate the recap again.",
+  "生成摘要超时，请稍后重试": "Recap generation timed out. Try again later.",
+  "CLI 未返回可核对的项目配置":
+    "The CLI did not return verifiable project settings.",
+  "当前 MCP 配置无法为摘要安全停用":
+    "The current MCP settings could not be isolated for the recap.",
   切换工作目录: "Change working directory",
   目标目录: "Target directory",
   请输入有效的目标目录: "Enter a valid target directory.",

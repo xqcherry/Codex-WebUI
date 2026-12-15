@@ -17,6 +17,7 @@ import { Automations } from "./automations";
 import { CliVersion } from "./cli-version";
 import { Extensions } from "./extensions";
 import { Instructions, useInstructions } from "./instructions";
+import { Recap } from "./recap";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
@@ -1484,6 +1485,14 @@ export default function App({
     !unknown;
   const canExportThread =
     !!id && connected && !!history.turns && !run && !inProgress;
+  const canRecap =
+    !!id &&
+    registered &&
+    connected &&
+    !run &&
+    !external &&
+    !busy &&
+    !account.loginRequired;
   const sessionCommands = {
     rename: () => M("重命名"),
     fork: () => action("fork"),
@@ -2157,6 +2166,15 @@ export default function App({
       label: tr("导出 Markdown"),
       available: canExportThread,
       run: sessionCommands.export,
+    },
+    {
+      name: "recap",
+      label: tr("会话摘要"),
+      available: canRecap,
+      run: () => {
+        E("");
+        M("会话摘要");
+      },
     },
     {
       name: "pwd",
@@ -3791,6 +3809,16 @@ export default function App({
             activeTurnId={run?.turnId}
             revision={refresh}
             settings={() => M("设置")}
+          />
+        )}
+        {modal === "会话摘要" && id && (
+          <Recap
+            key={key}
+            cwd={cwd}
+            threadId={id}
+            model={model || undefined}
+            effort={effort || undefined}
+            close={() => M("")}
           />
         )}
         {modal === "子代理" && id && (
