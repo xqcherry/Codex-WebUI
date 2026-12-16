@@ -804,6 +804,15 @@ h1 {
   overflow: hidden;
   white-space: nowrap;
 }
+.finder[data-layout="dense"] > .finderThread {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: baseline;
+  column-gap: var(--gap);
+}
+.finder[data-layout="dense"] > .finderThread > small {
+  text-align: end;
+}
 .finder footer {
   padding: 6px 0;
   border-bottom: 1px solid var(--line);

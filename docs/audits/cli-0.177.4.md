@@ -16,7 +16,7 @@
 | `/cd` | 已验证 | /cd、项目选择器；tests/cd-browser.mjs | 隔离 TUI 实测切目录（含同目录）后下一轮属于新线程。WebUI 对绝对、相对与 ~/ 路径按授权切换，未授权须确认；不带参数打开项目选择器而不是默认授权整个主目录 |
 | `/clear` | 已验证 | /clear、新对话；tests/modes.mjs | 保留旧会话，不清除浏览器历史 |
 | `/compact` | 已验证 | /compact 和会话菜单；tests/modes.mjs | thread/compact/start |
-| `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs、tests/reasoning-summary-browser.mjs | 加入原生 `model_reasoning_summary` 用户默认、授权项目实际值和移除覆盖；隔离真实 CLI 验证新对话请求。未覆盖完整原生终端配置面板 |
+| `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs、tests/reasoning-summary-browser.mjs | 加入原生 `model_reasoning_summary` 用户默认、授权项目实际值和移除覆盖；隔离真实 CLI 验证新对话请求。外观可设置原生 `tui.session_picker_view`，紧凑、宽松和恢复默认会影响网页实际搜索／恢复列表；仍未覆盖完整原生终端配置面板 |
 | `/copy` | 已验证 | /copy、消息/代码块复制；tests/copy-options.mjs、tests/copy-browser.mjs | 隔离 TUI 和真实浏览器核对完整回复、围栏代码块及外层引文的顺序和剪贴板文本；空对话、跨会话隔离、无需模型回合 |
 | `/daemon` | 部分实现 | 本机服务诊断与应用启动器 | 管理的是 WebUI 服务，不是原生 daemon 各项操作 |
 | `/delete` | 已验证 | /delete、会话菜单；tests/thread-delete-browser.mjs | thread/delete；预览已保存旁问和子代理，确认后核对原生清单和历史文件消失。独立分支依赖、活跃任务或过期确认阻止提交 |
@@ -50,7 +50,7 @@
 | `/rc` | 未实现 | WebUI 自有配对/连接 | 未接入原生远控命令，两个配对系统不是同一协议 |
 | `/recap` | 已验证 | /recap、摘要卡片；tests/recap-browser.mjs | 隔离 TUI 核对结构化摘要与下一步；WebUI 使用原生临时只读轮次，支持重试和取消，不写入或压缩源历史 |
 | `/rename` | 已验证 | /rename、会话菜单重命名；tests/modes.mjs | thread/name/set |
-| `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs | thread/list、thread/read、thread/resume |
+| `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs、tests/session-picker-browser.mjs | thread/list、thread/read、thread/resume；按 CLI 布局显示，保留键盘搜索与打开，不启动新轮次 |
 | `/review` | 已验证 | /review 与 Git 侧栏；tests/review-browser.mjs | 四类目标走 review/start；校验基准引用、当前 HEAD 和提交对象，独立只读审查 |
 | `/side`、`/btw` | 已验证 | 临时旁问、已保存旁问；tests/side-browser.mjs、tests/saved-side-browser.mjs | 原生临时或附属 thread/fork 与上下文边界。已保存旁问按主线程列出，重启后独立续聊，可单独确认删除。WebUI 旁问保持只读，不写入主历史 |
 | `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs | 本地使用已验证，未对照全部原生发现来源 |

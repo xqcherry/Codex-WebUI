@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { matchCommands, type AppCommand } from "./slash";
 import { ChoiceMenu } from "./select";
 import { post } from "./api";
+import { usePickerLayout } from "./session-picker";
 import { Search, Command } from "lucide-react";
 type Hit = {
   updatedAt: string;
@@ -29,6 +30,7 @@ export function Finder({
   starred,
   running,
   waiting,
+  cliLayout,
 }: {
   initialQuery?: string;
   paths: string[];
@@ -39,8 +41,10 @@ export function Finder({
   starred: string[];
   running: string[];
   waiting: string[];
+  cliLayout: boolean;
 }) {
   const { t: tr } = useLocale();
+  const layout = usePickerLayout(cliLayout);
   const [query, Q] = useState(initialQuery),
     [cwd, D] = useState(""),
     [archive, A] = useState(archived),
@@ -109,6 +113,7 @@ export function Finder({
   return (
     <div
       className="finder"
+      data-layout={layout}
       onKeyDown={(e) => {
         if (
           e.nativeEvent.isComposing ||
@@ -219,14 +224,21 @@ export function Finder({
       {!commandMode && (
         <>
           {visible.map((t) => (
-            <button data-result key={t.id} onClick={() => choose(t.cwd, t.id)}>
+            <button
+              data-result
+              className="finderThread"
+              key={t.id}
+              title={[t.name, t.preview, t.cwd].filter(Boolean).join("\n")}
+              onClick={() => choose(t.cwd, t.id)}
+            >
               <span>
                 <Highlight
                   value={t.name || t.preview || "新对话"}
                   query={query}
                 />
               </span>
-              {query.trim() &&
+              {layout === "comfortable" &&
+                query.trim() &&
                 t.name &&
                 t.preview
                   ?.toLowerCase()

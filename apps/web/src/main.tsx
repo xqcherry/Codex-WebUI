@@ -77,6 +77,7 @@ import {
 import { AddProject, displayPath, Quota, type Project } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
+import { SessionPickerSettings } from "./session-picker";
 import { DesktopSettings, notify, useDesktop } from "./desktop";
 import { SyntaxTheme } from "./syntax-theme-context";
 import { SyntaxThemePicker, useSyntaxTheme } from "./syntax-theme";
@@ -2724,6 +2725,8 @@ export default function App({
         return <WarningsPanel startupFault={status.startupFault} back={back} />;
       case "CLI 快捷键":
         return <KeymapPanel key={status.generation} back={back} />;
+      case "会话列表布局":
+        return <SessionPickerSettings key={status.generation} back={back} />;
       case "推理摘要设置":
         return <ReasoningSummaryPanel key={String(scope) + status.generation} cwd={scope} back={back} />;
       case "Vim 输入模式":
@@ -2850,6 +2853,15 @@ export default function App({
                   label={tr("语法主题")}
                   description={tr("预览并保存 CLI 代码配色")}
                   action={() => open("语法主题")}
+                />
+              </SettingsSection>
+            )}
+            {titleAvailable && (
+              <SettingsSection title={tr("会话列表布局")}>
+                <SettingLink
+                  label={tr("会话列表布局")}
+                  description={tr("设置搜索和恢复对话时的结果密度")}
+                  action={() => open("会话列表布局")}
                 />
               </SettingsSection>
             )}
@@ -4491,6 +4503,7 @@ export default function App({
             running={running}
             waiting={waiting}
             initialQuery={commandQuery}
+            cliLayout={titleAvailable}
             commands={actions.filter((c) => c.name !== "resume")}
             archived={archive}
           />
