@@ -5,9 +5,19 @@ export async function checkLayout(page, modal, surface, labels) {
   await modal.evaluate((el) =>
     Promise.all(el.getAnimations().map((a) => a.finished)),
   );
+  // The visualViewport resize event can arrive after setViewportSize resolves.
+  const resize = async (size) => {
+    await page.setViewportSize(size);
+    await page.waitForFunction(
+      (height) =>
+        document.documentElement.style.getPropertyValue("--visible-height") ===
+        height + "px",
+      size.height,
+    );
+  };
   const original = page.viewportSize();
   for (const width of [1280, 390, 320]) {
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
+    await resize({ width, height: width === 320 ? 568 : 800 });
     await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
     await page.evaluate(() => document.fonts.ready);
     const bounds = () =>
@@ -50,6 +60,6 @@ export async function checkLayout(page, modal, surface, labels) {
         });
     }
   }
-  await page.setViewportSize(original);
+  await resize(original);
   await page.emulateMedia({ colorScheme: "light" });
 }
