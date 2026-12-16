@@ -18,22 +18,22 @@ await localBrowser(async ({ page, cwd, l, click }) => {
   assert.equal(await l(".skillManager pre").innerText(), md);
   const file = join(cwd, "../.codex/skills/check-local/SKILL.md");
   await assert.rejects(readFile(file));
-  await button("确认安装");
+  await button("确认 安装");
   await button("停用");
-  await button("确认停用");
+  await button("确认 停用");
   await l(".skillManager article").filter({ hasText: "已停用" }).waitFor();
   await click("关闭");
   await click("Skills 与 MCP");
   await button("管理本地技能");
   await button("启用");
-  await button("确认启用");
+  await button("确认 启用");
   await l(".skillManager article")
     .filter({ hasText: "check-local" })
     .getByText("停用", { exact: true })
     .waitFor();
   await click("关闭");
   await click("Skills 与 MCP");
-  await page.getByText("check-local · user", { exact: true }).first().waitFor();
+  await page.getByText("check-local · 用户技能", { exact: true }).first().waitFor();
   assert.equal(await readFile(file, "utf8"), md);
   console.log(
     "Chromium local Skill installation, disable, reopen, re-enable, composer discovery OK",

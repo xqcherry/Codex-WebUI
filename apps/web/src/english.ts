@@ -1,4 +1,13 @@
 export const english: Readonly<Record<string, string>> = {
+  "技能来源筛选": "Filter by skill origin",
+  "全部技能来源": "All skill origins",
+  "插件技能": "Plugin skill",
+  "项目技能": "Project skill",
+  "用户技能": "User skill",
+  "系统技能": "System skill",
+  "管理员技能": "Administrator skill",
+  "未知技能来源": "Unknown skill origin",
+  "由插件管理": "Managed by the plugin",
   "永久删除任务对话": "Permanently delete task conversation",
   "请先保存或移走关联会话的未发送草稿。": "Save or move unsent drafts from the related conversations first.",
   "对话排序": "Session sort order",

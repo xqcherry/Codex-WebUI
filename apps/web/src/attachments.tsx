@@ -2,7 +2,15 @@ import { useLocale } from "./i18n";
 import { useState, useRef, useEffect } from "react";
 import { Paperclip, X, Sparkles } from "lucide-react";
 import { post } from "./api";
-type Skill = { id: string; name: string; description: string; scope: string };
+import { skillOrigin, skillSearchText } from "./skill-origin";
+
+type Skill = {
+  id: string;
+  name: string;
+  description: string;
+  scope: string;
+  pluginId?: string | null;
+};
 export type Extras = { files?: File[]; skill?: Skill };
 export async function encodeFiles(files: File[] = []) {
   for (const file of files) {
@@ -126,6 +134,7 @@ export function Chips({
       {extras.skill && (
         <button
           disabled={busy}
+          title={skillOrigin(extras.skill, tr)}
           onClick={() => update({ ...extras, skill: undefined })}
         >
           {extras.skill.name}
@@ -209,7 +218,7 @@ export function Integrations({
     );
   const term = query.trim().toLowerCase();
   const matches = data.skills.filter((s) =>
-    (s.name + " " + s.description + " " + s.scope).toLowerCase().includes(term),
+    skillSearchText(s, tr).includes(term),
   );
   const servers = data.servers.filter((s) =>
     s.name.toLowerCase().includes(term),
@@ -248,7 +257,7 @@ export function Integrations({
       {matches.map((s) => (
         <button key={s.id} className="skill" onClick={() => select(s)}>
           <b>
-            {s.name} · {s.scope}
+            {s.name} · {skillOrigin(s, tr)}
           </b>
           {s.description}
         </button>

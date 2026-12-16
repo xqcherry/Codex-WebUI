@@ -126,6 +126,10 @@ export async function readSkillBundle(
   };
 }
 
+function localSkillMutable(skill: { scope: string; pluginId?: string | null }) {
+  return !skill.pluginId && (skill.scope === "repo" || skill.scope === "user");
+}
+
 export async function manageSkills(
   native: Native,
   a: z.infer<typeof skillRequest>,
@@ -138,14 +142,14 @@ export async function manageSkills(
       errors,
       items: items.map(({ path, ...s }) => ({
         ...s,
-        mutable: ["repo", "user"].includes(s.scope),
+        mutable: localSkillMutable(s),
       })),
     };
   if (a.op === "toggle") {
     const skill = items.find((s) => s.id === a.id);
     if (
       !skill ||
-      !["repo", "user"].includes(skill.scope) ||
+      !localSkillMutable(skill) ||
       skill.enabled === a.enabled
     )
       throw new Problem("技能状态已变化或受管理，请刷新");

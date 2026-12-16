@@ -1,11 +1,14 @@
 import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { post } from "./api";
+import { ChoiceMenu } from "./select";
+import { skillOrigin, skillScope, skillSearchText } from "./skill-origin";
 type Item = {
   id: string;
   name: string;
   description: string;
   scope: string;
+  pluginId?: string | null;
   enabled: boolean;
   mutable: boolean;
 };
@@ -27,6 +30,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
     [plan, preview] = useState<Plan>(),
     [source, edit] = useState(""),
     [term, search] = useState(""),
+    [origin, chooseOrigin] = useState("all"),
     [error, warn] = useState(""),
     [message, notify] = useState(""),
     [revision, refresh] = useState(0);
@@ -75,6 +79,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
       if (request.op === "install") {
         edit("");
         search(plan.name);
+        chooseOrigin("user");
       }
       preview(undefined);
       reload();
@@ -86,8 +91,10 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
     }
   }
   const query = term.trim().toLowerCase();
-  const skills = data?.items.filter((s) =>
-    (s.name + " " + s.description).toLowerCase().includes(query),
+  const skills = data?.items.filter(
+    (s) =>
+      (origin === "all" || skillScope(s) === origin) &&
+      skillSearchText(s, tr).includes(query),
   );
   return (
     <section className="skillManager">
@@ -141,6 +148,20 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               value={term}
               onChange={(e) => search(e.target.value)}
             />
+            <ChoiceMenu
+              value={origin}
+              label={tr("技能来源筛选")}
+              choices={[
+                ["all", tr("全部技能来源")],
+                ["repo", tr("项目技能")],
+                ["user", tr("用户技能")],
+                ["plugin", tr("插件技能")],
+                ["system", tr("系统技能")],
+                ["admin", tr("管理员技能")],
+                ["unknown", tr("未知技能来源")],
+              ]}
+              change={chooseOrigin}
+            />
             <button onClick={reload} disabled={busy}>
               {tr("重新扫描")}
             </button>
@@ -176,7 +197,8 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
                     <strong>{s.name}</strong>
                     {s.description && <p>{s.description}</p>}
                     <small>
-                      {s.scope} · {s.enabled ? tr("已启用") : tr("已停用")}
+                      {skillOrigin(s, tr)} ·{" "}
+                      {s.enabled ? tr("已启用") : tr("已停用")}
                     </small>
                   </div>
                   {s.mutable ? (
@@ -193,13 +215,15 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
                       {s.enabled ? tr("停用") : tr("启用")}
                     </button>
                   ) : (
-                    <small>{tr("由系统管理")}</small>
+                    <small>
+                      {tr(s.pluginId ? "由插件管理" : "由系统管理")}
+                    </small>
                   )}
                 </article>
               ))}
               {!skills?.length && (
                 <p>
-                  {query
+                  {query || origin !== "all"
                     ? tr("没有匹配的技能。")
                     : tr("当前目录没有已发现的技能。")}
                 </p>

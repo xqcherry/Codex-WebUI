@@ -93,6 +93,7 @@ export async function skillCatalog(
         path: z.string(),
         description: z.string(),
         scope: z.string(),
+        pluginId: z.string().nullish(),
       }),
     )
     .parse(row?.skills ?? [])

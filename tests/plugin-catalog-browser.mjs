@@ -3,6 +3,7 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { localBrowser } from "./local-browser.mjs";
+import { pickChoice } from "./choice-menu.mjs";
 
 const initial = '# Keep this unrelated setting\nmodel = "offline"\n';
 const identity = "trial@user-market";
@@ -121,6 +122,96 @@ await localBrowser(
     assert(!Object.hasOwn(parse(after).plugins, "another@user-market"));
     assert(after.includes("# External revision"));
     await restart();
+    await l("nav .folder")
+      .filter({ has: page.getByTitle("~/project", { exact: true }) })
+      .getByTitle("新建项目对话")
+      .click();
+    const command = async (text) => {
+      await box.fill(text);
+      await box.press("Enter");
+    };
+    const integrations = page.getByRole("dialog", {
+      name: "Skills 与 MCP",
+      exact: true,
+    });
+    const skill = integrations
+      .locator("button.skill")
+      .filter({ hasText: "trial:test-starter" });
+    const manager = l(".skillManager");
+    const managerButton = (name) =>
+      manager.getByRole("button", { name, exact: true });
+    const firstSkillList = page.waitForResponse(
+      (r) =>
+        r.ok() &&
+        r.url().endsWith("/api/v1/skills") &&
+        r.request().postDataJSON()?.op === "list",
+    );
+    await command("/skills");
+    await integrations.waitFor();
+    await skill
+      .getByText("trial:test-starter · 插件技能 · " + identity, { exact: true })
+      .waitFor();
+    await integrations
+      .getByRole("button", { name: "管理本地技能", exact: true })
+      .click();
+    const discovery = await firstSkillList;
+    const { items } = await discovery.json();
+    const owned = items.find((item) => item.name === "trial:test-starter");
+    const personal = items.find((item) => item.name === "test-starter");
+    assert(owned && personal);
+    assert.equal(owned.pluginId, identity);
+    assert.equal(owned.mutable, false);
+    assert.equal(personal.mutable, true);
+    assert.equal(Object.hasOwn(owned, "path"), false);
+    const headerSet = Object.fromEntries(
+      Object.entries(await discovery.request().allHeaders()).filter(([name]) =>
+        name.startsWith("x-"),
+      ),
+    );
+    const disallowed = await page.evaluate(
+      async ({ headers, cwd, id }) => {
+        const response = await fetch("/api/v1/skills", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "toggle", cwd, id, enabled: false }),
+        });
+        return response.status;
+      },
+      { headers: headerSet, cwd, id: owned.id },
+    );
+    assert.equal(disallowed, 409);
+    const origin = managerButton("技能来源筛选");
+    await pickChoice(page, origin, { key: "plugin" });
+    const articles = manager.locator("article");
+    assert.equal(await articles.count(), 1);
+    await articles.getByText("由插件管理", { exact: true }).waitFor();
+    assert.equal(
+      await articles.getByRole("button", { name: "停用" }).count(),
+      0,
+    );
+    await pickChoice(page, origin, { key: "user" });
+    await articles.getByText("test-starter", { exact: true }).waitFor();
+    assert.equal(
+      await articles.getByText("trial:test-starter", { exact: true }).count(),
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await command("/skills " + identity);
+    await skill.click();
+    const chip = l(".chips").getByRole("button", {
+      name: "trial:test-starter",
+      exact: true,
+    });
+    assert.match(await chip.getAttribute("title"), /trial@user-market/);
+    await chip.click();
+    await box.fill("$trial");
+    const option = page
+      .getByRole("option")
+      .filter({ hasText: /trial:test-starter/ });
+    await option.getByText("插件技能 · " + identity, { exact: true }).waitFor();
+    await box.press("Enter");
+    await chip.waitFor();
+    await chip.click();
     await open();
     await panel.getByLabel("仅显示已安装插件").check();
     await panel.getByText("已安装", { exact: true }).waitFor();
@@ -137,6 +228,15 @@ await localBrowser(
       .filter({ hasText: "trial · user-market" })
       .getByText("未安装", { exact: true })
       .waitFor();
+    await page.keyboard.press("Escape");
+    await command("/skills");
+    await integrations
+      .getByText("test-starter · 用户技能", { exact: true })
+      .waitFor();
+    assert.equal(await skill.count(), 0);
+    console.log(
+      "Native skill origins: plugin metadata and standalone toggle guard, scope filters, both selection routes, uninstall refresh and personal skill preserved OK",
+    );
     console.log(
       "Native plugin marketplace: scoped listing/search/details, invalid API path, cancel/stale, install, restart and uninstall readback OK",
     );
@@ -144,6 +244,12 @@ await localBrowser(
   async ({ root, home, cwd }) => {
     await seedMarket(root, "user-market", ["trial", "another"]);
     await seedMarket(cwd, "project-only", ["not-global"]);
+    const skill = join(home, "skills", "test-starter");
+    await mkdir(skill, { recursive: true });
+    await writeFile(
+      join(skill, "SKILL.md"),
+      "---\nname: test-starter\ndescription: An independent personal skill\n---\nFixture only.\n",
+    );
     await writeFile(join(home, "config.toml"), initial, { mode: 0o600 });
   },
 );

@@ -176,10 +176,11 @@ export function chat(
       for (const [name, status] of statuses.get(threadId) ?? [])
         mcp.set(name, status);
     return {
-      skills: local.map(({ name, description, scope, id }) => ({
+      skills: local.map(({ name, description, scope, pluginId, id }) => ({
         name,
         description,
         scope,
+        pluginId,
         id,
       })),
       servers: Array.from(mcp, ([name, status]) => ({ name, status })),

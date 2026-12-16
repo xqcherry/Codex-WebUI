@@ -9,6 +9,8 @@ import { File, Folder, Sparkles } from "lucide-react";
 import { post } from "./api";
 import type { Extras } from "./attachments";
 
+import { skillOrigin, skillSearchText } from "./skill-origin";
+
 type Skill = NonNullable<Extras["skill"]>;
 type Entry = { name: string; dir?: boolean; skill?: Skill };
 type Token = {
@@ -110,7 +112,12 @@ export function useReferences(
   const query = value.slice(prefix.length).toLowerCase();
   const rows =
     data?.entries
-      .filter((e) => e.name.toLowerCase().includes(query))
+      .filter((e) =>
+        (e.skill
+          ? skillSearchText(e.skill, tr)
+          : e.name.toLowerCase()
+        ).includes(query),
+      )
       .slice(0, 50) ?? [];
   const active = rows[index];
   const selected = active ? "ref-" + index : undefined;
@@ -179,8 +186,11 @@ export function useReferences(
               {entry.skill ? <Sparkles /> : entry.dir ? <Folder /> : <File />}
               <span>{entry.name}</span>
               <small>
-                {entry.skill?.scope ??
-                  (entry.dir ? tr("目录 · Tab 展开") : tr("文件"))}
+                {entry.skill
+                  ? skillOrigin(entry.skill, tr)
+                  : entry.dir
+                    ? tr("目录 · Tab 展开")
+                    : tr("文件")}
               </small>
             </button>
           ))}

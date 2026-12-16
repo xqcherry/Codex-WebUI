@@ -53,7 +53,7 @@
 | `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs、tests/session-picker-browser.mjs | thread/list、thread/read、thread/resume；按 CLI 布局显示，原生按更新／创建时间分页并保留 Web 最近打开顺序，游标与排序绑定；保留键盘搜索与打开，不启动新轮次 |
 | `/review` | 已验证 | /review 与 Git 侧栏；tests/review-browser.mjs | 四类目标走 review/start；校验基准引用、当前 HEAD 和提交对象，独立只读审查 |
 | `/side`、`/btw` | 已验证 | 临时旁问、已保存旁问；tests/side-browser.mjs、tests/saved-side-browser.mjs | 原生临时或附属 thread/fork 与上下文边界。已保存旁问按主线程列出，重启后独立续聊，可单独确认删除。WebUI 旁问保持只读，不写入主历史 |
-| `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs | 本地使用已验证，未对照全部原生发现来源 |
+| `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs、tests/plugin-catalog-browser.mjs | 原生 skills/list 的来源和 pluginId 保留在管理、对话选择及补全；插件技能由插件管理，禁止直接改写该技能启停。已验证本机用户技能及插件技能卸载回读；外部来源发现仍待逐项核对 |
 | `/status` | 已验证 | /status 会话面板；tests/session-status-browser.mjs | 区分当前轮次、服务已观测的上一轮、CLI 默认配置；重启后对未观测的历史值标明未知，不回读原始 rollout |
 | `/statusline` | 已验证 | /statusline、设置 → 通知与桌面 → CLI 状态栏；tests/status-line-browser.mjs | 与 CLI 共用 `tui.status_line` 和 `tui.status_line_use_colors`；从真实 Git、会话和 CLI 用量显示已知值。支持字段参数、`--clear`、`--colors`、`--no-colors` 的标签内覆盖。保留未获原生数据的字段但不显示，例如 PR、企业计费和 Daybreak |
 | `/stop` | 已验证 | /stop、/ps 面板；tests/background-terminals-browser.mjs | 原生单项或批量终止，限制在当前线程；不关闭独立 PTY |
