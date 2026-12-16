@@ -151,6 +151,8 @@ import {
   Minimize2,
   Pencil,
   GitFork,
+  GitBranch,
+  Zap,
   Trash2,
   MessageSquare,
   Star,
@@ -1976,11 +1978,12 @@ export default function App({
     registered ? cwd : undefined,
     status.generation,
   );
+  const [branchRevision, refreshBranch] = useState(0);
   const windowTitle = useWindowTitle(
     titleAvailable,
     registered ? cwd : undefined,
     status.generation,
-    refresh,
+    refresh + branchRevision,
     requests.length + finished.length,
     {
       "app-name": "Codex",
@@ -3830,6 +3833,37 @@ export default function App({
                   {tr("登录 Codex · 历史仍可查看")}
                 </button>
               )}
+              <footer className="project-context">
+                <button
+                  title={displayPath(cwd, profile.homeDirectory) || undefined}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    if (cwd && !registered) return project(cwd);
+                    if (paths.length) M("选择项目");
+                    else add();
+                  }}
+                >
+                  <Folder />
+                  <span>
+                    {!registered && cwd ? tr("确认项目 · ") : ""}
+                    {projectNames.get(cwd) || base(cwd) || tr("选择项目")}
+                  </span>
+                  <ChevronDown />
+                </button>
+                {registered && windowTitle.live["git-branch"] && (
+                  <button title={tr("查看工作区 Git 变更")} onClick={() => {
+                    if (narrow) S(false);
+                    setFocus(false);
+                    setTab("Git");
+                    T(true);
+                  }}>
+                    <GitBranch />
+                    <span>{windowTitle.live["git-branch"]}</span>
+                    <ChevronDown />
+                  </button>
+                )}
+                {id && <Usage usage={run?.usage ?? history.usage} />}
+              </footer>
               <div
                 className="editor"
                 onDragOver={(e) => {
@@ -3952,9 +3986,7 @@ export default function App({
                     disabled={!!run || busy}
                     apply={updateModel}
                   />
-                  {(supportsFast ||
-                    options.serviceTier ||
-                    currentTier === "priority") &&
+                  {(run?.serviceTier ?? currentTier) === "priority" &&
                     status.serviceTiers && (
                       <button
                         className="turn-control"
@@ -3964,11 +3996,7 @@ export default function App({
                         disabled={!canChangeSpeed}
                         onClick={() => openSpeed(false)}
                       >
-                        {tr(
-                          (run?.serviceTier ?? currentTier) === "priority"
-                            ? "快速"
-                            : "标准",
-                        )}
+                        <Zap aria-hidden="true" />
                       </button>
                     )}
                   {run &&
@@ -4013,29 +4041,10 @@ export default function App({
                   </button>
                 </footer>
               </div>
-              <footer className={id ? undefined : "project-context"}>
-                <button
-                  title={displayPath(cwd, profile.homeDirectory) || undefined}
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    if (cwd && !registered) return project(cwd);
-                    if (id) M("设置");
-                    else if (paths.length) M("选择项目");
-                    else add();
-                  }}
-                >
-                  <Folder />
-                  <span>
-                    {!registered && cwd ? tr("确认项目 · ") : ""}
-                    {projectNames.get(cwd) || base(cwd) || tr("选择项目")}
-                  </span>
-                  <ChevronDown />
-                </button>
-                {id && <Usage usage={run?.usage ?? history.usage} />}
-              </footer>
+
             </>
           )}
-          {titleAvailable && statusLine.effective && (
+          {titleAvailable && (statusLine.state?.configured || statusLine.temporary?.fields) && statusLine.effective && (
             <StatusLine
               fields={statusLine.effective}
               values={statusLine.live}
@@ -4103,6 +4112,7 @@ export default function App({
               ) ? (
                 tab === "Git" ? (
                   <Git
+                    branchChanged={() => refreshBranch(n => n + 1)}
                     key={cwd}
                     cwd={cwd}
                     insert={current?.archived || busy ? undefined : reference}
@@ -4614,6 +4624,19 @@ export default function App({
         {modal === "快捷键" && <Shortcuts {...bindings} />}
         {modal === "选择项目" && (
           <div className="project-picker">
+            {registered && (
+              <div className="bar project-actions">
+                <button onClick={() => {
+                  M("");
+                  setLinkedProject("");
+                  setTab("文件");
+                  if (narrow) S(false);
+                  setFocus(false);
+                  T(true);
+                }}><Folder />{tr("打开文件夹")}</button>
+                <CopyButton text={cwd} label="复制路径" />
+              </div>
+            )}
             {(
               [
                 [tr("已有项目"), true],
@@ -4714,10 +4737,9 @@ export default function App({
                 {tr("快速")}
               </button>
             </div>
-            {speedModel?.fastTier?.description && (
-              <p>{speedModel.fastTier.description}</p>
+            {tierDraft === "priority" && (
+              <p>{speedModel?.fastTier?.description || tr("快速模式会增加用量")}</p>
             )}
-            {tierDraft === "priority" && <p>{tr("快速档位可能增加用量。")}</p>}
             <button
               className="solid"
               disabled={

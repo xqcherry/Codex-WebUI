@@ -1,4 +1,7 @@
 export const english: Readonly<Record<string, string>> = {
+  打开文件夹: "Open folder",
+  复制路径: "Copy path",
+  快速模式会增加用量: "Fast increases usage",
   "技能来源筛选": "Filter by skill origin",
   "全部技能来源": "All skill origins",
   "插件技能": "Plugin skill",

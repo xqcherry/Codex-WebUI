@@ -124,7 +124,7 @@ async function surfaceSettings(
       result: {
         fields,
         locked,
-        ...(status ? { colors, colorsLocked, hostname: hostname() } : {}),
+        ...(status ? { configured: raw !== null, colors, colorsLocked, hostname: hostname() } : {}),
         version: hash(
           JSON.stringify([
             generation,

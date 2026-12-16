@@ -69,19 +69,27 @@ try {
         assert.equal(calls[n].service_tier ?? null, result);
       }
       async function chooseSpeed(label) {
-        await trigger.click();
+        if (await trigger.isVisible()) await trigger.click();
+        else {
+          await box.fill("/fast");
+          await box.press("Enter");
+        }
         await modal.getByRole("button", { name: label, exact: true }).click();
         await modal.getByRole("button", { name: "应用到当前对话" }).click();
       }
-      await trigger.waitFor();
+      await box.waitFor();
+      assert.equal(await trigger.count(), 0);
       await box.fill("/fast");
       await box.press("Enter");
-      await modal
-        .getByText("快速档位可能增加用量。", { exact: true })
-        .waitFor();
+      await modal.locator("p").nth(1).waitFor();
+      await modal.getByRole("button", { name: "标准", exact: true }).click();
+      assert.equal(await modal.locator("p").count(), 1);
+      await modal.getByRole("button", { name: "快速", exact: true }).click();
       await modal.getByRole("button", { name: "应用到当前对话" }).click();
+      await trigger.waitFor();
       await send("turn with fast", "priority");
       await chooseSpeed("标准");
+      assert.equal(await trigger.count(), 0);
       await send("turn with standard", null);
       await chooseSpeed("快速");
       const catalog = l(".editor .model-control");
@@ -111,7 +119,8 @@ try {
       assert.equal(await readFile(config, "utf8"), original);
 
       // Persist via the same explicit preview/confirm path as other defaults.
-      await trigger.click();
+      await box.fill("/fast");
+      await box.press("Enter");
       await modal
         .getByRole("button", { name: "设置 CLI 默认档位", exact: true })
         .click();

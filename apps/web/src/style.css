@@ -2456,16 +2456,23 @@ form details {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.welcome .project-context {
-  margin: 0 6px;
-  border-radius: 0 0 14px 14px;
-  padding: 0 4px 2px;
-  background: var(--side);
+.compose > .project-context {
+  padding: 0 4px 6px;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-start;
 }
-.welcome .project-context button {
-  max-width: 100%;
+.project-context button {
+  min-width: 0;
   color: var(--muted);
 }
+.project-context button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.project-context button svg { flex-shrink: 0; }
+.project-actions button.copy { width: auto; }
 @media (min-width: 760px) {
   .editor .model-control {
     margin-left: auto;

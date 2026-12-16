@@ -111,7 +111,7 @@ function Patch({
     </section>
   );
 }
-export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
+export function Git({ cwd, insert, branchChanged }: { cwd: string; insert?: Reference; branchChanged: () => void }) {
   const { t: tr } = useLocale();
   const [last, record] = useState("");
   const [query, search] = useState("");
@@ -172,7 +172,7 @@ export function Git({ cwd, insert }: { cwd: string; insert?: Reference }) {
         </div>
       )}
       <RemoteSync cwd={cwd} refresh={() => reload((n) => n + 1)} />
-      <BranchPanel cwd={cwd} refresh={() => reload((n) => n + 1)} />
+      <BranchPanel cwd={cwd} refresh={() => {reload((n) => n + 1); branchChanged();}} />
       <Workflow cwd={cwd} refresh={() => reload((n) => n + 1)} />
       {last && (
         <p role="status">

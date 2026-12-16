@@ -20,6 +20,7 @@ type Config = {
   locked: boolean;
   colors?: boolean;
   colorsLocked?: boolean;
+  configured?: boolean;
   hostname?: string;
 };
 type Override = { fields?: string[]; colors?: boolean };
@@ -145,12 +146,13 @@ export function useWindowTitle(
     primary?: string;
     secondary?: string;
   }>();
-  const branchWanted = requested.includes("git-branch");
+  const branchInLayout = requested.includes("git-branch");
   const limitsWanted = requested.some(
     (key) => key === "five-hour-limit" || key === "weekly-limit",
   );
   useEffect(() => {
-    if (!cwd || !branchWanted || !enabled) return;
+    // The project switcher also shows the branch outside customized layouts.
+    if (!cwd || !enabled) return;
     const controller = new AbortController();
     post("title-branch", { cwd }, controller.signal).then(
       ({ branch }) => {
@@ -161,7 +163,7 @@ export function useWindowTitle(
       },
     );
     return () => controller.abort();
-  }, [cwd, branchWanted, enabled, activity]);
+  }, [cwd, branchInLayout, enabled, activity]);
   useEffect(() => {
     if (!limitsWanted || !enabled) return;
     const controller = new AbortController();
