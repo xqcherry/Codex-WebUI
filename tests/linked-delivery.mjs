@@ -4,7 +4,7 @@ import { pickChoice } from "./choice-menu.mjs";
 import { localBrowser } from "./local-browser.mjs";
 import { execFileSync } from "node:child_process";
 import { writeFile, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
 
@@ -118,7 +118,7 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
   await button("Git");
   await l("[data-panel=right]").getByTitle("value.ts", { exact: true }).click();
   await l(".patch .plus").filter({ hasText: "42" }).first().waitFor();
-  await button("暂存整个文件");
+  await button(/^暂存\s*整个文件$/);
   await button("准备提交");
   await page.getByLabel("作者姓名").fill("Test");
   await page.getByLabel("作者邮箱").fill("test@example.invalid");
@@ -128,8 +128,8 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
   await page.getByText(/^已提交 [0-9a-f]+$/).waitFor();
   await button("推送");
   await page.getByLabel("远端分支").fill("delivery");
-  await button("确认推送");
-  await page.getByText(/推送完成 · origin\/delivery/).waitFor();
+  await button(/^确认\s*推送$/);
+  await page.getByText(/推送\s*完成 · origin\/delivery/).waitFor();
   assert.equal(
     git("--git-dir=" + bare, "rev-parse", "delivery"),
     git("rev-parse", "feature/b"),
@@ -151,7 +151,11 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
 
 export async function verifyReopen({ page, cwd, click, l }) {
   await l("nav .folder")
-    .filter({ has: page.getByTitle("~/project", { exact: true }) })
+    .filter({
+      has: page.getByTitle("~/" + relative(process.env.HOME, cwd), {
+        exact: true,
+      }),
+    })
     .getByTitle("新建项目对话")
     .click();
   await click("工作树与环境");
