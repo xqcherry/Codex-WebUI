@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("TEST_APP_ROOT", Path(__file__).resolve().parents[1]))
 LEGACY = os.environ.get("OLD_DIST")
+UPGRADE_BASE = os.environ.get("UPGRADE_BASE")
 CHROMIUM = os.environ.get("CHROMIUM")
 DELIVERY = os.environ.get("DESKTOP_DELIVERY") == "1"
 Local = runpy.run_path(str(ROOT / "deploy/desktop.py"))["Local"]
@@ -291,7 +292,11 @@ class Desktop(unittest.TestCase):
         prefs.mkdir(mode=0o700)
         local.replace_entry(prefs / "preferences.json", b'{"theme":"dark"}')
         local.replace_entry(prefs / "unknown.json", b"private")
-        other = self.other_release()
+        other = Path(UPGRADE_BASE).resolve(strict=True) if UPGRADE_BASE else self.other_release()
+        if UPGRADE_BASE:
+            other_meta = json.loads((other / "package.json").read_text())
+            new_meta = json.loads((ROOT / "package.json").read_text())
+            self.assertNotEqual(other_meta["version"], new_meta["version"])
         local.switch(other)
         self.assertEqual(local.autostart(), "enabled")
         self.assertEqual(local.desktop.read_bytes(), local.desktop_entry(other))

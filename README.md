@@ -22,6 +22,7 @@ The interface defaults to English. Switch between English and Simplified Chinese
 ## What you can do
 
 - **Work with Codex:** start or resume conversations, review plans, respond to approval requests, and export conversations as Markdown.
+- **Goals and permissions:** use `/goal` to manage a conversation goal and `/permissions` to choose a preset supported by the installed CLI or restore your project defaults.
 - **Develop side by side:** create Git worktrees, run interactive terminals, and edit project files without leaving the browser.
 - **Review and ship:** inspect diffs, stage whole files or individual hunks, commit, and push.
 - **Automate recurring tasks:** schedule work and review results in the inbox while the local service is running.

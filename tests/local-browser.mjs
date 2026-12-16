@@ -7,9 +7,16 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { codexLauncher } from "../apps/bff/compat.mts";
+// The browser runner and Playwright stay in the source tree; both app
+// entrypoints start inside the selected package (with its own dependencies).
+const appRoot = process.env.TEST_APP_ROOT
+  ? resolve(process.env.TEST_APP_ROOT)
+  : fileURLToPath(new URL("..", import.meta.url));
+
 export async function localBrowser(
   run,
   prepare,
@@ -47,11 +54,12 @@ export async function localBrowser(
       execFileSync(
         process.execPath,
         ["apps/bff/open.mts", rotate ? "--rotate" : "--link"],
-        { env, encoding: "utf8" },
+        { cwd: appRoot, env, encoding: "utf8" },
       ).trim();
     let origin;
     async function pair() {
       child = spawn(process.execPath, ["apps/bff/main.mts"], {
+        cwd: appRoot,
         env,
         stdio: ["ignore", "pipe", "inherit"],
       });
