@@ -1935,6 +1935,31 @@ textarea {
   white-space: normal;
   color: var(--muted);
 }
+.speed-settings [role="group"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--side);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 2px;
+}
+.speed-settings button { justify-content: center; gap: 4px; }
+.speed-settings [role="group"] > button { padding-inline: 3px; }
+.speed-settings [aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 1px 4px #0002;
+}
+/* Size the row to the longest localized hint, including wrapped lines. */
+.speed-hint {
+  display: grid;
+  text-align: center;
+  margin: 12px 0 20px;
+  align-items: center;
+}
+.speed-hint span { grid-area: 1 / 1; overflow-wrap: anywhere; }
+.speed-hint [aria-hidden="true"] { visibility: hidden; }
+.speed-settings > button:last-child { margin: 6px auto 0; color: var(--muted); }
 .turn-settings .solid {
   width: 100%;
 }

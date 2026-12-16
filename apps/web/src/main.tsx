@@ -1956,10 +1956,23 @@ export default function App({
   const bindings = useBindings();
   const searchKey = bindings.keys.resume;
   const speedModel = effectiveModel(models, model, defaults);
-  const currentTier =
-    (options.serviceTier === "inherit" ? undefined : options.serviceTier) ??
+  const inheritedTier =
     defaults?.serviceTier ??
     (speedModel?.defaultServiceTier === "priority" ? "priority" : "default");
+  const currentTier =
+    (options.serviceTier === "inherit" ? undefined : options.serviceTier) ?? inheritedTier;
+  const fastDescription = speedModel?.fastTier?.description?.trim();
+  const tierHints = {
+    inherit: tr("使用 CLI 默认设置") + " · " + tr(inheritedTier === "priority" ? "快速" : "标准"),
+    default: tr("标准速度，常规用量"),
+    priority: fastDescription === "2x speed, increased usage"
+      ? tr("2 倍速度，用量增加")
+      : fastDescription === "1.5x speed, increased usage"
+        ? tr("1.5 倍速度，用量增加")
+        : fastDescription === "1.5x speed"
+          ? tr("1.5 倍速度")
+          : fastDescription || tr("快速模式会增加用量"),
+  };
   const titleAvailable = connected && status.version === "0.177.4";
   const syntaxTheme = useSyntaxTheme(titleAvailable, status.generation);
   const titleUsage = run?.usage ?? history.usage;
@@ -4721,32 +4734,26 @@ export default function App({
           </section>
         )}
         {modal === "服务档位" && (
-          <section className="turn-settings">
+          <section className="turn-settings speed-settings">
             <p>{speedModel?.label}</p>
             <div role="group" aria-label={tr("服务档位")}>
-              <button
-                aria-pressed={tierDraft === "inherit"}
-                onClick={() => setTierDraft("inherit")}
-              >
-                {tr("沿用 CLI")}
-              </button>
-              <button
-                aria-pressed={tierDraft === "default"}
-                onClick={() => setTierDraft("default")}
-              >
-                {tr("标准")}
-              </button>
-              <button
-                disabled={!supportsFast}
-                aria-pressed={tierDraft === "priority"}
-                onClick={() => setTierDraft("priority")}
-              >
-                {tr("快速")}
-              </button>
+              {(["inherit", "default", "priority"] as const).map(tier => (
+                <button
+                  key={tier}
+                  disabled={tier === "priority" && !supportsFast}
+                  aria-pressed={tierDraft === tier}
+                  onClick={() => setTierDraft(tier)}
+                >
+                  {tier === "priority" && <Zap aria-hidden="true" />}
+                  {tr(tier === "inherit" ? "沿用 CLI" : tier === "default" ? "标准" : "快速")}
+                </button>
+              ))}
             </div>
-            {tierDraft === "priority" && (
-              <p>{speedModel?.fastTier?.description || tr("快速模式会增加用量")}</p>
-            )}
+            <p className="speed-hint" aria-live="polite" aria-atomic="true">
+              {Object.entries(tierHints).map(([tier, text]) => (
+                <span key={tier} aria-hidden={tier !== tierDraft}>{text}</span>
+              ))}
+            </p>
             <button
               className="solid"
               disabled={

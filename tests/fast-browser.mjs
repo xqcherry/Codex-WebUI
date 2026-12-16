@@ -81,9 +81,16 @@ try {
       assert.equal(await trigger.count(), 0);
       await box.fill("/fast");
       await box.press("Enter");
-      await modal.locator("p").nth(1).waitFor();
+      const hint = modal.locator('.speed-hint span:visible');
+      await hint.waitFor();
+      await modal.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      const frame = await modal.boundingBox();
       await modal.getByRole("button", { name: "标准", exact: true }).click();
-      assert.equal(await modal.locator("p").count(), 1);
+      assert.equal(await hint.innerText(), "标准速度，常规用量");
+      assert.deepEqual(await modal.boundingBox(), frame);
+      await modal.getByRole("button", {name: "沿用 CLI"}).click();
+      assert.equal(await hint.innerText(), "使用 CLI 默认设置 · 标准");
+      assert.deepEqual(await modal.boundingBox(), frame);
       await modal.getByRole("button", { name: "快速", exact: true }).click();
       await modal.getByRole("button", { name: "应用到当前对话" }).click();
       await trigger.waitFor();
