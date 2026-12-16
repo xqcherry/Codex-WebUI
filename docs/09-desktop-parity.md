@@ -1,6 +1,6 @@
 # 09 · Codex Desktop 对照表
 
-**本次发布范围：** 仅开放[手动验收清单](11-command-acceptance.md)第一、二组（01～16）。第三组起（17～57）的命令和对应入口暂时隐藏，保留实现及历史记录，后续逐项实测再开放。
+**本次发布范围：** 仅开放手动验收清单第一、二组（01～16）。第三组起（17～57）的命令和对应入口暂时隐藏，保留实现及历史记录，后续逐项实测再开放。
 
 [官方功能](https://developers.openai.com/codex/app/features/) · [快捷键](https://developers.openai.com/codex/app/commands/) · [Worktree](https://developers.openai.com/codex/app/worktrees/)
 
