@@ -35,6 +35,19 @@ node tests/load/audit-hour.mjs --delivery soak.log
 长测可由独立用户单元托管。核对其终态（正常退出、状态码 0）、日志中完整的 13 次采样及审计结果；仅有部分采样或尚未退出时仍为待验。不要拼接多个运行的日志，也不沿用旧版本的结果。
 
 
+### 已安装候选包：真实模型网页验收
+
+用独立测试登录，不复制日常账号的凭据、配置或历史。将 `APP_ROOT` 和 `CHROMIUM` 分别设为已安装候选目录和 Chromium 可执行文件的绝对路径。只有获准消耗测试账号额度后才执行 `webui-run`：
+
+```sh
+python3 -B tests/m0/live.py prepare
+python3 -B tests/m0/live.py webui-login
+python3 -B tests/m0/live.py webui-check --app-root "$APP_ROOT" --chromium "$CHROMIUM"
+python3 -B tests/m0/live.py webui-run --app-root "$APP_ROOT" --chromium "$CHROMIUM" --log "$PWD/online-acceptance.log"
+```
+
+`webui-check` 只校验安装包和专用登录；退出码 3 表示尚未登录，不发送请求。实际运行检查原生配置选中的默认 OpenAI 提供商和只读权限，不自动批准、重试或覆盖之前的验收日志。浏览器发送随机回显、刷新打开同一会话、追问上一回复并再次刷新；首轮和追问都要在原生历史中完成，最后两条回复仍可读。保留专用验收历史和私有日志作证；回环夹具结果不计为在线验收。
+
 ### GitHub 自动发包
 
 维护者提交版本变更（`package.json`）后，推送与版本完全匹配的 `vX.Y.Z` 标签。普通分支推送不发包。GitHub Actions 在 Linux x64 构建并审计发行包；成功后单独的发布任务自动创建 GitHub Release，附上压缩包、SHA-256 与固定名称的 `install-codex-webui.sh`。构建任务只有读权限；仅发布任务有写权限。已存在的 Release 不覆盖；重新发包请使用新版本号。

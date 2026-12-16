@@ -26,11 +26,31 @@ export async function localBrowser(
   const root = await mkdtemp(join(tmpdir(), "webui-browser-"));
   const cwd = join(root, "project"),
     home = join(root, ".codex");
-  let child, browser;
   try {
     await mkdir(cwd);
     await mkdir(home, { mode: 0o700 });
     await prepare?.({ root, home, cwd });
+    return await browserInProfile(
+      { root, home, cwd },
+      run,
+      pageOptions,
+      language,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// Never removes or provisions a caller-owned profile. The real-provider
+// entrypoint validates and provisions its dedicated profile independently.
+export async function browserInProfile(
+  { root, home, cwd, quiet = false },
+  run,
+  pageOptions,
+  language = "zh-CN",
+) {
+  let child, browser;
+  try {
     const reserved = createServer().listen(0, "127.0.0.1");
     await once(reserved, "listening");
     const env = {
@@ -61,7 +81,7 @@ export async function localBrowser(
       child = spawn(process.execPath, ["apps/bff/main.mts"], {
         cwd: appRoot,
         env,
-        stdio: ["ignore", "pipe", "inherit"],
+        stdio: ["ignore", "pipe", quiet ? "ignore" : "inherit"],
       });
       await once(child.stdout, "data", { signal: AbortSignal.timeout(12000) });
       const url = origin || link();
@@ -95,7 +115,7 @@ export async function localBrowser(
       const click = (title) => page.getByTitle(title, { exact: true }).click();
       await run({ cwd, page, l, click, restart, home, link });
     } catch (e) {
-      console.log((await l("body").innerText()).slice(-350));
+      if (!quiet) console.log((await l("body").innerText()).slice(-350));
       throw e;
     }
   } finally {
@@ -104,6 +124,5 @@ export async function localBrowser(
       child.kill();
       await once(child, "exit");
     }
-    await rm(root, { recursive: true, force: true });
   }
 }
