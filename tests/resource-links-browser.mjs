@@ -75,9 +75,22 @@ try {
       await tokens.first().waitFor();
       for (const colorScheme of ["dark", "light"]) {
         await page.emulateMedia({ colorScheme });
+        const style = (locator) =>
+          locator.evaluate((el) => {
+            const { fontWeight, color, backgroundColor } = getComputedStyle(el);
+            return { fontWeight, color, backgroundColor };
+          });
+        const plain = await style(inline);
+        const file = await style(link("script.txt:2").locator("code"));
+        for (const item of [plain, file]) {
+          assert.equal(item.fontWeight, "400");
+          assert.notEqual(item.backgroundColor, "rgba(0, 0, 0, 0)");
+        }
+        assert.notEqual(plain.color, file.color);
+        assert.notEqual(plain.backgroundColor, file.backgroundColor);
         assert(
-          await inline.evaluate(
-            (el) => Number(getComputedStyle(el).fontWeight) >= 600,
+          await tokens.evaluateAll((els) =>
+            els.every((el) => getComputedStyle(el).fontWeight === "400"),
           ),
         );
         assert(
@@ -87,6 +100,15 @@ try {
           ),
         );
       }
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"]);
+      await answer.getByTitle("复制代码").click();
+      await page.waitForFunction(async () =>
+        (await navigator.clipboard.readText()).includes(
+          "const sum = (n: number) => n + 2;",
+        ),
+      );
       await link("script.txt:2").click();
       await panel
         .locator('[data-linked-line="2"]')
@@ -104,6 +126,15 @@ try {
       assert.match(
         await panel.locator(".preview pre").innerText(),
         /\n\s*"value": 7/,
+      );
+      assert(
+        await panel
+          .locator(".preview pre, .preview pre span")
+          .evaluateAll(
+            (els) =>
+              els.length > 0 &&
+              els.every((el) => getComputedStyle(el).fontWeight === "400"),
+          ),
       );
       const tabs = panel.locator(".file-tabs");
       const top = await page.locator(".scroll").evaluate((el) => el.scrollTop);

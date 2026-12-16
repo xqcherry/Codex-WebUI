@@ -2,13 +2,32 @@ import { useLocale } from "./i18n";
 import { Activity, Change } from "./activity";
 import { Code, CopyButton } from "./code";
 export { Diff } from "./code";
-import Markdown, { defaultUrlTransform } from "react-markdown";
+import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import { ResourceAnchor } from "./resource-view";
 import { classifyLink, inlineFiles } from "./resource-link";
 import gfm from "remark-gfm";
 import { memo, useId, useState } from "react";
 
 import { post } from "./api";
+const messageComponents: Components = {
+  a: ResourceAnchor,
+  img: () => null,
+  pre: ({ node, children }) => {
+    const code = node?.children[0];
+    if (code?.type !== "element" || code.children[0]?.type !== "text")
+      return <pre>{children}</pre>;
+    return (
+      <Code
+        language={String(code.properties.className ?? "").replace(
+          /^language-/,
+          "",
+        )}
+        text={code.children[0].value.replace(/\n$/, "")}
+      />
+    );
+  },
+};
+
 export const Item = memo(function Item({
   item: i,
   pending,
@@ -56,24 +75,7 @@ export const Item = memo(function Item({
               ? url
               : defaultUrlTransform(url)
           }
-          components={{
-            a: ResourceAnchor,
-            img: () => null,
-            pre: ({ node, children }) => {
-              const code = node?.children[0];
-              if (code?.type !== "element" || code.children[0]?.type !== "text")
-                return <pre>{children}</pre>;
-              return (
-                <Code
-                  language={String(code.properties.className ?? "").replace(
-                    /^language-/,
-                    "",
-                  )}
-                  text={code.children[0].value.replace(/\n$/, "")}
-                />
-              );
-            },
-          }}
+          components={messageComponents}
         >
           {i.text}
         </Markdown>

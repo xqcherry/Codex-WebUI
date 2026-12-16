@@ -28,6 +28,7 @@ const api = {
   account: {},
   list: { items: threads },
 };
+let completedCode;
 let repeat = false;
 let events;
 const reconnects = [];
@@ -70,6 +71,10 @@ app.post("/api/v1/:name", async (req, res) => {
   if (name === "action") writes++;
   if (name !== "history") return api[name] ?? {};
   const thread = threads.find((t) => t.id === req.body.threadId);
+  if (completedCode && thread.id === "2") {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return { thread, turns: [completedCode], nextCursor: null };
+  }
   if (req.body.cursor === "older")
     return {
       thread,
@@ -677,6 +682,54 @@ try {
       .evaluate((e) => e.scrollWidth <= e.clientWidth),
   );
   await page.locator("dialog button[title=关闭]").click();
+  // Record every paint, including the gap before the completed turn is read.
+  const live = { threadId: "2", turnId: "code-stream" };
+  const message = {
+    id: "stream-code", type: "agentMessage",
+    text: "```js\nconst stable",
+  };
+  emit("run", { ...live, cwd, items: [message] });
+  const row = '[data-row="code-stream:stream-code"]';
+  const block = page.locator(row + " .source pre").first();
+  await block.locator("span").first().waitFor();
+  const original = await block.elementHandle();
+  const frames = await page.evaluateHandle((selector) => {
+    const state = { count: 0, failures: [], stopped: false };
+    const sample = () => {
+      const rows = document.querySelectorAll(selector);
+      const token = rows[0]?.querySelector(".code-line span");
+      return rows.length === 1 && token && getComputedStyle(token).color;
+    };
+    const color = sample();
+    function check() {
+      if (state.stopped) return;
+      state.count++;
+      if (!color || sample() !== color) state.failures.push(state.count);
+      requestAnimationFrame(check);
+    }
+    check();
+    return state;
+  }, row);
+  for (const delta of [" = ", "1;\n", "const b = 2;\n", "```\n", "正文\n\n", "```js\nlet c = 3;\n```"]) {
+    message.text += delta;
+    emit("delta", { ...live, itemId: message.id, k: "text", delta });
+    await page.waitForTimeout(180);
+  }
+  await page.locator(row + " .source").nth(1).locator("pre span").first().waitFor();
+  assert(await original.evaluate((el) => el.isConnected));
+  assert.equal(await block.locator(".code-line").first().textContent(), "const stable = 1;");
+  completedCode = { id: live.turnId, status: "completed", items: [message] };
+  emit("done", { threadId: live.threadId, cwd, status: "completed" });
+  await page.locator(".live-row" + row).waitFor({ state: "detached" });
+  await block.locator("span").first().waitFor();
+  assert.equal(await page.locator(row + " .source").count(), 2);
+  const result = await frames.evaluate((state) => {
+    state.stopped = true;
+    return state;
+  });
+  assert(result.count > 5);
+  assert.deepEqual(result.failures, []);
+  console.log("Stable streamed code and delayed history handoff:", result.count, "frames OK");
   assert.equal(writes, 0);
   assert.deepEqual(errors, []);
   console.log(

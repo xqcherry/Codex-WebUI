@@ -446,6 +446,16 @@ export default function App({
   const [paging, setPaging] = useState(false);
   const [recentHistory] = useState(() => new RecentHistory());
   const [previewPage, preview] = useState<ReturnType<RecentHistory["read"]>>();
+  // Keep only the visible turn mounted until its history replacement is ready.
+  // This is display-only: completion still unlocks the composer immediately.
+  type VisibleRun = { threadId: string; turnId: string; items: Turn["items"] };
+  const displayedRun = useRef<VisibleRun | undefined>(undefined);
+  const [endingTurn, setEndingTurn] = useState<VisibleRun>();
+  useLayoutEffect(() => {
+    displayedRun.current = run;
+    if (endingTurn && (run || !connected || endingTurn.threadId !== id)) setEndingTurn(undefined);
+  }, [run, connected, id, endingTurn]);
+  const displayed = run ?? (endingTurn?.threadId === id ? endingTurn : undefined);
   const visibleTurns =
     history.turns ??
     (connected && !run && !historyFailed ? previewPage?.turns : undefined);
@@ -837,6 +847,9 @@ export default function App({
       }
       if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
       if (type === "done") {
+        const visible = displayedRun.current;
+        if (visible && visible.threadId === p.threadId && p.status === "completed")
+          setEndingTurn(visible);
         setFinished((old) =>
           [...old.filter((t) => t.threadId !== p.threadId), p].slice(-50),
         );
@@ -871,6 +884,11 @@ export default function App({
         if (!follow.current) anchor.current = captureAnchor(scroll.current);
         latest.current = next;
         H(next);
+        setEndingTurn((previous) =>
+          previous && next.turns.some((turn) =>
+            turn.id === previous.turnId && turn.status !== "inProgress"
+          ) ? undefined : previous
+        );
         markFailed(false);
       })
       .catch((e) => {
@@ -3583,7 +3601,7 @@ export default function App({
                       openProxy={openProxy}
                       key={id}
                       turns={visibleTurns}
-                      active={run?.turnId}
+                      active={displayed?.turnId}
                       scroll={scroll}
                       follow={follow}
                       reading={reading}
@@ -3591,14 +3609,14 @@ export default function App({
                       snapshot={snapshot}
                       seek={seek}
                     />
-                    {run &&
-                      grouped(run.items, (i) => pendingItems.has(i.id)).map(
+                    {displayed &&
+                      grouped(displayed.items, (i) => pendingItems.has(i.id)).map(
                         (i) => (
                           <div
                             key={i.id}
-                            data-row={run.turnId + ":" + i.id}
+                            data-row={displayed.turnId + ":" + i.id}
                             className={
-                              seek?.key === run.turnId + ":" + i.id
+                              seek?.key === displayed.turnId + ":" + i.id
                                 ? "live-row located"
                                 : "live-row"
                             }

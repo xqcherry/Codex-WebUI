@@ -1,5 +1,5 @@
 import { useLocale } from "./i18n";
-import { useContext, useState, useEffect, useMemo, useRef } from "react";
+import { memo, useContext, useState, useEffect, useMemo, useRef } from "react";
 import { SyntaxTheme } from "./syntax-theme-context";
 import {
   Check,
@@ -47,7 +47,46 @@ export function CopyButton({
     </button>
   );
 }
-export function Code({
+type Highlighted = {
+  text: string;
+  language: string;
+  paletteId?: string;
+  rows: NonNullable<Awaited<ReturnType<typeof highlight>>>;
+};
+
+// Shared across the live → history handoff and virtualized row remounts.
+// Keep only bounded, in-memory snapshots; never use tokens for changed text.
+const snapshots: Highlighted[] = [];
+function remember(result: Highlighted) {
+  snapshots.unshift(result);
+  let chars = 0;
+  const end = snapshots.findIndex(
+    (entry, index) => index >= 64 || (chars += entry.text.length) > 400_000,
+  );
+  if (end !== -1) snapshots.length = end;
+}
+
+// An unfinished final line can grow between passes. Paint its unchanged
+// prefix with the existing tokens and the new suffix as plain text.
+function reusePrefix(previous: string, text: string) {
+  if (previous === text) return { count: Infinity, suffix: "" };
+  let count = 0;
+  let i = 0;
+  while (i < previous.length && previous[i] === text[i]) {
+    if (previous[i++] === "\n") count++;
+  }
+  if (i === previous.length && i && previous[i - 1] !== "\n") {
+    const end = text.indexOf("\n", i);
+    return {
+      count: count + 1,
+      suffix: text.slice(i, end < 0 ? undefined : end),
+    };
+  }
+  if (i === text.length && previous[i] === "\n") count++;
+  return { count, suffix: "" };
+}
+
+export const Code = memo(function Code({
   text,
   language,
   focusLines,
@@ -69,18 +108,30 @@ export function Code({
     [text],
   );
   const canNumber = lines.length > 0 && lines.length <= 5000;
-  const [collapsed, fold] = useState(false),
-    [highlighted, update] = useState<{
-      text: string;
-      language: string;
-      rows: Awaited<ReturnType<typeof highlight>>;
-      paletteId?: string;
-    }>();
-  // Effects run after paint. Never render the previous chunk's tokens for new code.
-  const tokens =
-    highlighted?.text === text && highlighted.language === language && highlighted.paletteId === paletteId
-      ? highlighted.rows
-      : undefined;
+  const [collapsed, fold] = useState(false);
+  const enabled = !collapsed && canNumber && !!language && text.length <= 80000;
+  const [last, update] = useState<Highlighted>();
+  const nextStart = useRef(0);
+  const snapshot = useMemo(() => {
+    if (!enabled) return;
+    const compatible = (entry: Highlighted) =>
+      entry.language === language && entry.paletteId === paletteId;
+    const exact = snapshots.find(
+      (entry) => compatible(entry) && entry.text === text,
+    );
+    if (exact) return exact;
+    if (last && compatible(last)) return last;
+    // A final delta can arrive immediately before the history remount.
+    return snapshots.find(
+      (entry) => compatible(entry) && text.startsWith(entry.text),
+    );
+  }, [enabled, language, paletteId, text, last]);
+  const { count: keep, suffix } = useMemo(
+    () =>
+      snapshot ? reusePrefix(snapshot.text, text) : { count: 0, suffix: "" },
+    [snapshot, text],
+  );
+  const complete = snapshot?.text === text;
   useEffect(() => {
     if (!focusLines) return;
     if (collapsed) return;
@@ -96,32 +147,44 @@ export function Code({
       : undefined;
   }
   useEffect(() => {
+    if (!enabled || complete) return;
     let active = true;
-    update(undefined);
-    if (collapsed || !canNumber || !language || text.length > 80000) return;
+    // Rate-limit starts, not arrivals: continuous deltas must not starve highlighting.
     const timer = setTimeout(
-      () =>
-        import("./highlight")
-          .then((m) => m.highlight(text, language.toLowerCase(), syntax))
-          .then((rows) => {
-            if (active && rows) update({ text, language, rows, paletteId });
-          })
-          .catch(() => {}),
-      120,
+      async () => {
+        nextStart.current = performance.now() + 80;
+        try {
+          const { highlight } = await import("./highlight");
+          if (!active) return;
+          const rows = await highlight(text, language.toLowerCase(), syntax);
+          if (!active || !rows) return;
+          const result = { text, language, rows, paletteId };
+          remember(result);
+          update(result);
+        } catch {
+          // Text remains visible even if the language module fails to load.
+        }
+      },
+      Math.max(0, nextStart.current - performance.now()),
     );
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [text, language, collapsed, canNumber, paletteId, syntax]);
-  const background = syntax?.name === null
-    ? "light-dark(" + syntax.light.bg + "," + syntax.dark.bg + ")"
-    : syntax?.palette.bg ?? undefined;
-  const foreground = syntax?.name === null
-    ? "light-dark(" + syntax.light.fg + "," + syntax.dark.fg + ")"
-    : syntax?.palette.fg ?? undefined;
+  }, [enabled, complete, text, language, paletteId, syntax]);
+  const background =
+    syntax?.name === null
+      ? "light-dark(" + syntax.light.bg + "," + syntax.dark.bg + ")"
+      : (syntax?.palette.bg ?? undefined);
+  const foreground =
+    syntax?.name === null
+      ? "light-dark(" + syntax.light.fg + "," + syntax.dark.fg + ")"
+      : (syntax?.palette.fg ?? undefined);
   return (
-    <div className="source" data-syntax-theme={syntax?.name ?? (syntax ? "adaptive" : undefined)}>
+    <div
+      className="source"
+      data-syntax-theme={syntax?.name ?? (syntax ? "adaptive" : undefined)}
+    >
       <div>
         <small>{language || tr("文本")}</small>
         {!collapsed && (
@@ -151,7 +214,12 @@ export function Code({
       </div>
       <pre
         ref={pre}
-        style={{ counterReset: "line " + (firstLine - 1), backgroundColor: background, color: foreground, ...(syntax ? { filter: "none" } : {}) }}
+        style={{
+          counterReset: "line " + (firstLine - 1),
+          backgroundColor: background,
+          color: foreground,
+          ...(syntax ? { filter: "none" } : {}),
+        }}
         hidden={collapsed}
         className={
           (wrapped ? "wrapped " : "") +
@@ -159,51 +227,66 @@ export function Code({
         }
       >
         {!collapsed &&
-          (tokens
-            ? tokens.map((line, i) => (
-                <div key={i} className="code-line" data-linked-line={marker(i)}>
-                  {line.length
-                    ? line.map((t, j) => (
-                        <span
-                          key={j}
-                          style={{
-                            color: t.htmlStyle?.["--shiki-dark"]
-                              ? "light-dark(" +
-                                t.htmlStyle.color +
-                                "," +
-                                t.htmlStyle["--shiki-dark"] +
-                                ")"
-                              : t.color,
-                            ...(syntax && t.fontStyle !== undefined && t.fontStyle >= 0
-                              ? {
-                                  fontStyle: t.fontStyle & 1 ? "italic" : undefined,
-                                  fontWeight: t.fontStyle & 2 ? "bold" : undefined,
-                                  textDecoration: t.fontStyle & 4 ? "underline" : undefined,
-                                }
-                              : {}),
-                          }}
-                        >
-                          {t.content}
-                        </span>
-                      ))
-                    : " "}
-                </div>
+          (canNumber
+            ? lines.map((line, i) => (
+                <CodeLine
+                  key={i}
+                  text={line}
+                  marker={marker(i)}
+                  suffix={i === keep - 1 ? suffix : ""}
+                  tokens={i < keep ? snapshot?.rows[i] : undefined}
+                  syntax={!!syntax}
+                />
               ))
-            : canNumber
-              ? lines.map((line, i) => (
-                  <div
-                    key={i}
-                    className="code-line"
-                    data-linked-line={marker(i)}
-                  >
-                    {line || " "}
-                  </div>
-                ))
-              : text)}
+            : text)}
       </pre>
     </div>
   );
-}
+});
+
+const CodeLine = memo(function CodeLine({
+  text,
+  marker,
+  suffix,
+  tokens,
+  syntax,
+}: {
+  text: string;
+  marker?: number;
+  suffix: string;
+  tokens?: Highlighted["rows"][number];
+  syntax: boolean;
+}) {
+  return (
+    <div className="code-line" data-linked-line={marker}>
+      {tokens?.length
+        ? tokens.map((t, j) => (
+            <span
+              key={j}
+              style={{
+                color: t.htmlStyle?.["--shiki-dark"]
+                  ? "light-dark(" +
+                    t.htmlStyle.color +
+                    "," +
+                    t.htmlStyle["--shiki-dark"] +
+                    ")"
+                  : t.color,
+                ...(syntax && t.fontStyle !== undefined && t.fontStyle >= 0
+                  ? {
+                      fontStyle: t.fontStyle & 1 ? "italic" : undefined,
+                      textDecoration: t.fontStyle & 4 ? "underline" : undefined,
+                    }
+                  : {}),
+              }}
+            >
+              {t.content}
+            </span>
+          ))
+        : text || " "}
+      {tokens?.length ? suffix : null}
+    </div>
+  );
+});
 
 function parsePatch(text: string, split: boolean) {
   let old = 1,

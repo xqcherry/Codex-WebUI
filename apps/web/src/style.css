@@ -3196,7 +3196,7 @@ article.service-row {
 .scroll :is(pre, code),
 .source pre {
   font:
-    550 14px/1.6 ui-monospace,
+    400 14px/1.6 ui-monospace,
     "Cascadia Code",
     "Liberation Mono",
     monospace;
@@ -3210,7 +3210,6 @@ article.service-row {
 .scroll article :not(pre) > code {
   color: light-dark(#633794, #dbbbff);
   background: light-dark(#f3eff9, #352944);
-  font-weight: 600;
   padding: 0.12em 0.36em;
   overflow-wrap: anywhere;
 }
