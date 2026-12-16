@@ -78,7 +78,17 @@ try {
         await input.fill("/goal" + (value ? " " + value : ""));
         await input.press("Enter");
       };
-      const badge = l(".goal-badge");
+      const badge = l("main > header + .goal-badge");
+      const panel = l(".goal-dialog");
+      const button = (name) => panel.getByRole("button", { name, exact: true });
+      const editor = panel.getByLabel("目标内容", { exact: true });
+      const writes = [];
+      page.on("request", (request) => {
+        if (request.url().endsWith("/api/v1/action")) {
+          const { goal } = request.postDataJSON();
+          if (goal) writes.push(goal);
+        }
+      });
       await command("校验原生目标");
       await badge.filter({ hasText: "目标进行中" }).waitFor();
       await l(".execution").waitFor();
@@ -86,6 +96,10 @@ try {
         await page.getByText("/goal 校验原生目标", { exact: true }).count(),
         0,
       );
+      await badge.click();
+      await button("暂停目标").waitFor();
+      assert.equal(await button("恢复目标").count(), 0);
+      await page.keyboard.press("Escape");
       await command("pause");
       await badge.filter({ hasText: "目标已暂停" }).waitFor();
       first.resolve();
@@ -95,9 +109,7 @@ try {
       await page
         .getByLabel("目标内容", { exact: true })
         .fill("改为验证原生自动续跑");
-      await page
-        .getByLabel("目标令牌预算（选填）", { exact: true })
-        .fill("2000");
+      assert.equal(await panel.getByRole("spinbutton").count(), 0);
       await page.getByRole("button", { name: "保存目标", exact: true }).click();
       await badge.filter({ hasText: "改为验证原生自动续跑" }).waitFor();
       const openHistory = async () => {
@@ -108,10 +120,27 @@ try {
       await openHistory();
       await badge.filter({ hasText: "目标已暂停" }).waitFor();
       await badge.click();
-      await page
-        .getByText(/2000|2,000/)
-        .first()
-        .waitFor();
+      await panel.getByText("改为验证原生自动续跑", { exact: true }).waitFor();
+      const geometry = () =>
+        panel.evaluate((dialog) =>
+          [dialog, dialog.querySelector(".goal-actions")].map((el) =>
+            el.getBoundingClientRect().toJSON(),
+          ),
+        );
+      await panel.evaluate((el) =>
+        Promise.all(el.getAnimations().map((a) => a.finished)),
+      );
+      const before = await geometry();
+      await button("编辑目标").click();
+      await editor.fill("测试长文本".repeat(800));
+      assert.deepEqual(await geometry(), before);
+      await button("取消").click();
+      await panel.getByText("改为验证原生自动续跑", { exact: true }).waitFor();
+      await button("清除目标").click();
+      await button("确认清除目标").waitFor();
+      assert.deepEqual(await geometry(), before);
+      await button("取消").click();
+      await button("恢复目标").waitFor();
       await page.keyboard.press("Escape");
       await command("resume");
       await badge
@@ -135,7 +164,8 @@ try {
         ),
       );
       await badge.click();
-      await page.getByText(/目标令牌用量 [1-9]/).waitFor();
+      await panel.getByText(/运行时长/).waitFor();
+      assert.equal(await button("恢复目标").count(), 0);
       await page.keyboard.press("Escape");
       await command("clear");
       await page
@@ -145,9 +175,27 @@ try {
       await page.reload();
       await openHistory();
       await command("");
-      await page.getByLabel("目标内容", { exact: true }).waitFor();
+      await editor.waitFor();
+      await page.setViewportSize({ width: 320, height: 640 });
+      const body = panel.locator(".goal-body");
+      assert.equal(
+        await body.evaluate((el) => el.scrollWidth === el.clientWidth),
+        true,
+      );
+      assert.equal(await button("启动目标").isDisabled(), true);
+      assert.equal(
+        await editor.evaluate((el) => document.activeElement === el),
+        true,
+      );
+      assert.deepEqual(writes, [
+        { kind: "start", objective: "校验原生目标" },
+        { kind: "pause" },
+        { kind: "edit", objective: "改为验证原生自动续跑" },
+        { kind: "resume" },
+        { kind: "clear" },
+      ]);
       console.log(
-        "Native goal: slash create, pause, edit budget, reload, resume, autonomous turns, complete and clear OK",
+        "Native goal: slash create, pause, edit, stable layout, reload, resume, autonomous turns, complete and clear OK",
       );
     },
     async ({ home }) => {

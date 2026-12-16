@@ -2,33 +2,29 @@ import { z } from "zod";
 import { Problem, type connectNative } from "./native.mts";
 
 const objective = z.string().trim().min(1).max(4000);
-const tokenBudget = z
-  .number()
-  .int()
-  .positive()
-  .max(Number.MAX_SAFE_INTEGER)
-  .nullable();
 export const goalOperation = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("start"), objective, tokenBudget }),
+  z.strictObject({ kind: z.literal("start"), objective }),
   z.strictObject({ kind: z.literal("resume") }),
   z.strictObject({ kind: z.literal("pause") }),
   z.strictObject({ kind: z.literal("clear") }),
-  z.strictObject({ kind: z.literal("edit"), objective, tokenBudget }),
+  z.strictObject({ kind: z.literal("edit"), objective }),
 ]);
 type Call = Awaited<ReturnType<typeof connectNative>>["call"];
 const goalData = z.object({
   threadId: z.string().uuid(),
   objective: z.string(),
-  status: z.enum([
-    "active",
-    "paused",
-    "blocked",
-    "usageLimited",
-    "budgetLimited",
-    "complete",
-  ]),
-  tokenBudget,
-  tokensUsed: z.number().int().nonnegative(),
+  status: z
+    .enum([
+      "active",
+      "paused",
+      "blocked",
+      "usageLimited",
+      "budgetLimited",
+      "complete",
+    ])
+    .transform((status) =>
+      status === "budgetLimited" ? ("usageLimited" as const) : status,
+    ),
   timeUsedSeconds: z.number().int().nonnegative(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),

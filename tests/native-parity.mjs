@@ -106,9 +106,8 @@ description = "Verification profile"
     const { goal } = await set({
       objective: "Verify native goal persistence",
       status: "paused",
-      tokenBudget: 2000,
     });
-    assert.equal(goal.tokenBudget, 2000);
+    assert.equal(goal.objective, "Verify native goal persistence");
     await set({ objective: "Verify native goal update" });
     assert.equal((await get()).goal.objective, "Verify native goal update");
     assert.equal((await set({ status: "active" })).goal.status, "active");

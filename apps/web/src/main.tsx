@@ -141,6 +141,7 @@ import {
   Gauge,
   Archive,
   ArrowUp,
+  ArrowDown,
   ChevronDown,
   ChevronRight,
   Folder,
@@ -2404,7 +2405,6 @@ export default function App({
           void applyGoal({
             kind: "start",
             objective: argument,
-            tokenBudget: null,
           });
         else openGoal(["pause", "resume"].includes(argument) ? "" : argument);
       },
@@ -3489,6 +3489,9 @@ export default function App({
             <PanelRight />
           </button>
         </header>
+        {goalState.goal && (
+          <GoalBadge goal={goalState.goal} open={() => openGoal()} />
+        )}
         {error && (
           <div className="error" role="alert">
             {tr(error)}
@@ -3630,6 +3633,29 @@ export default function App({
               )}
             </div>
           </div>
+          {id && (
+            <button
+              className="latest"
+              data-visible={jump}
+              inert={!jump}
+              title={tr("跳至最新")}
+              aria-label={unread ? tr("跳至最新") + " · " + tr("未读") + " " + unread : tr("跳至最新")}
+              onClick={() => {
+                follow.current = true;
+                reading.current = undefined;
+                setSeek(undefined);
+                showJump(false);
+                count(0);
+                if (scroll.current)
+                  scroll.current.scrollTop = scroll.current.scrollHeight;
+              }}
+            >
+              <ArrowDown aria-hidden="true" />
+              {unread > 0 && (
+                <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
+              )}
+            </button>
+          )}
         </div>
         <div className="column compose">
           {mayPreviewGuide && (
@@ -3675,27 +3701,6 @@ export default function App({
               onClick={reconcilePlan}
             >
               {tr("核对计划实施回执")}
-            </button>
-          )}
-          {goalState.goal && (
-            <GoalBadge goal={goalState.goal} open={() => openGoal()} />
-          )}
-          {jump && id && (
-            <button
-              className="latest"
-              onClick={() => {
-                follow.current = true;
-                reading.current = undefined;
-                setSeek(undefined);
-                showJump(false);
-                count(0);
-                if (scroll.current)
-                  scroll.current.scrollTop = scroll.current.scrollHeight;
-              }}
-            >
-              <ChevronDown />
-              {tr("跳至最新")}
-              {unread > 0 ? " · " + unread : ""}
             </button>
           )}
           {!connected && (
@@ -4190,6 +4195,7 @@ export default function App({
               ? "agent-tasks-dialog"
               : modal === "模式与权限" && !run
                 ? "turn-dialog"
+                : modal === "目标" ? "goal-dialog"
                 : modal === "会话状态" ? "status-dialog" : undefined
         }
         ref={dialog}
@@ -4198,7 +4204,7 @@ export default function App({
           dismissModal();
         }}
       >
-        {modal !== "会话状态" && <div className="bar">
+        {modal !== "会话状态" && modal !== "目标" && <div className="bar">
           <b data-dialog-title tabIndex={-1}>{tr(modal)}</b>
           <button title={tr("关闭")} onClick={dismissModal}>
             <X />
@@ -4777,7 +4783,7 @@ export default function App({
             key={key + goalArgument}
             value={goalState}
             initial={goalArgument}
-            hasThread={!!id}
+            close={dismissModal}
             canWrite={canWriteGoal}
             canActivate={canActivateGoal}
             running={!!run}

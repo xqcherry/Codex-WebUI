@@ -1015,10 +1015,7 @@ export function chat(
                 ...(goal.kind === "pause"
                   ? { status: "paused" }
                   : goal.kind === "edit"
-                    ? {
-                        objective: goal.objective,
-                        tokenBudget: goal.tokenBudget,
-                      }
+                    ? { objective: goal.objective }
                     : {}),
               })
             ).goal,
@@ -1565,9 +1562,7 @@ export function chat(
           threadId,
           origin: "user",
           status: "active",
-          ...(goal.kind === "start"
-            ? { objective: goal.objective, tokenBudget: goal.tokenBudget }
-            : {}),
+          ...(goal.kind === "start" ? { objective: goal.objective } : {}),
         });
         parseGoal(result?.goal, threadId);
         if (runs.get(threadId) === next) {

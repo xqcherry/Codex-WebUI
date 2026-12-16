@@ -20,7 +20,8 @@ const threads = ["阅读体验", "代码示例"].map((name, i) => ({
 }));
 const api = {
   session: { page: "test", factor: "test" },
-  status: { profile: { username: "demo" } },
+  status: { profile: { username: "demo" }, goals: true },
+  goal: { goal: null },
   preferences: { theme: "system", left: 264, right: 400 },
   projects: [{ cwd, available: true }],
   models: [],
@@ -53,7 +54,7 @@ app.post("/api/v1/:name", async (req, res) => {
           type: "sync",
           payload: {
             token: "test",
-            state: { online: true, generation: 1 },
+            state: { online: true, generation: 1, goals: true },
             runs: [],
             requests: [],
           },
@@ -112,6 +113,7 @@ app.post("/api/v1/:name", async (req, res) => {
         ];
   return {
     thread,
+    usage: { last: { totalTokens: 1000 }, modelContextWindow: 100000 },
     nextCursor: "older",
     turns: [{ id: "t", status: "completed", items }],
   };
@@ -156,9 +158,26 @@ try {
   await box.press("Home");
   await box.press("ArrowRight");
   await box.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  const latest = page.locator(".latest");
+  const editor = page.locator(".editor");
+  const initialEditor = await editor.boundingBox();
   await page.locator(".scroll").evaluate((el) => (el.scrollTop = 2400));
   await page.locator(".latest").waitFor();
   await page.waitForTimeout(200);
+  assert.deepEqual(await editor.boundingBox(), initialEditor);
+  const initialJump = await latest.boundingBox();
+  const usage = page.locator(".usage");
+  const panel = page.locator(".usage-popover");
+  const contextRects = () => page.locator(".project-context > button, .editor, .latest")
+    .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  const geometry = await contextRects();
+  assert.equal(await usage.innerText(), "1%");
+  await usage.click();
+  await panel.waitFor();
+  assert.deepEqual(await contextRects(), geometry);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({state:"hidden"});
+  assert.deepEqual(await contextRects(), geometry);
   const offset = () => page.locator(".scroll").evaluate((el) => el.scrollTop);
   const before = await offset();
   await rows.last().click();
@@ -181,6 +200,7 @@ try {
         payload: {
           threadId: "1",
           turnId: "live",
+          usage: { last: { totalTokens: 100000 }, modelContextWindow: 100000 },
           cwd,
           items: [
             {
@@ -214,7 +234,59 @@ try {
     .getByText("开始输出", { exact: true })
     .waitFor({ state: "attached" });
   assert.ok(Math.abs((await offset()) - after) < 3);
-  await page.locator(".latest").click();
+  await latest.locator("span").waitFor();
+  await usage.getByText("100%", {exact:true}).waitFor();
+  assert.equal(await usage.getAttribute("data-tone"),"critical");
+  assert.deepEqual(await contextRects(),geometry);
+  await usage.click();
+  await panel.waitFor();
+  await page.locator("header strong").click();
+  await panel.waitFor({state:"hidden"});
+  assert.deepEqual(await contextRects(),geometry);
+  console.log("Context popover: stable controls at 1% and 100%, Escape and outside click OK");
+  const jump = await latest.boundingBox();
+  const composer = await editor.boundingBox();
+  assert.equal(jump.width, 36);
+  assert.deepEqual(jump, initialJump);
+  const viewport = await page.locator(".chat-viewport").boundingBox();
+  assert.equal(jump.x + jump.width / 2, viewport.x + viewport.width / 2);
+  assert.equal(jump.y + jump.height, viewport.y + viewport.height - 16);
+  for (const status of [
+    "active",
+    "paused",
+    "blocked",
+    "usageLimited",
+    "complete",
+    null,
+  ]) {
+    api.goal.goal = status
+      ? {
+          threadId: "1",
+          status,
+          objective: "长目标内容".repeat(100),
+          timeUsedSeconds: 12,
+        }
+      : null;
+    emit("goal", { threadId: "1" });
+    if (status) {
+      await page
+        .locator('main > header + .goal-badge [data-status="' + status + '"]')
+        .waitFor();
+      assert.equal(
+        (await page.locator(".goal-badge").boundingBox()).height,
+        38,
+      );
+    } else await page.locator(".goal-badge").waitFor({ state: "detached" });
+    assert.deepEqual(await latest.boundingBox(), jump);
+    assert.deepEqual(await editor.boundingBox(), composer);
+    assert.ok(Math.abs((await offset()) - after) < 3);
+  }
+  await latest.click();
+  await latest.waitFor({ state: "hidden" });
+  assert.deepEqual(await editor.boundingBox(), composer);
+  console.log(
+    "Goal changes and unread badge keep jump and editor positions stable",
+  );
   await page.getByText("历史消息 10000", { exact: true }).waitFor();
   console.log("10000 rows, reading position, jump, draft and caret OK");
   await page.keyboard.press("Control+f");
