@@ -1,4 +1,6 @@
 export const english: Readonly<Record<string, string>> = {
+  "永久删除任务对话": "Permanently delete task conversation",
+  "请先保存或移走关联会话的未发送草稿。": "Save or move unsent drafts from the related conversations first.",
   "对话排序": "Session sort order",
   "按更新时间排序": "Most recently updated",
   "按创建时间排序": "Most recently created",

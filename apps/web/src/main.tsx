@@ -484,6 +484,11 @@ export default function App({
       extraMap[k]?.files?.length ||
       extraMap[k]?.skill
     );
+  const hasDeletionDraft = (threadId: string) =>
+    hasDraft(threadId) ||
+    [sideDrafts[threadId], sideDrafts["saved:" + threadId]].some(
+      (draft) => draft?.text || draft?.files?.length,
+    );
   useLayoutEffect(() => {
     const input = editor.current;
     if (!input) return;
@@ -4230,7 +4235,8 @@ export default function App({
                 key={id}
                 id={id}
                 close={() => M("")}
-                hasDraft={!!(text.trim() || extras.files?.length || extras.skill)}
+                hasDraft={hasDeletionDraft(id)}
+                memberHasDraft={hasDeletionDraft}
                 deleted={() => {
                   if (view.current === at) {
                     select(cwd);
@@ -4578,6 +4584,9 @@ export default function App({
             history={() => M("搜索")}
             transaction={taskTransaction}
             track={trackTaskTransaction}
+            deleteAvailable={!!status.threadDeletion}
+            hasDraft={hasDeletionDraft}
+            deleted={reload}
           />
         )}
         {modal === "任务动态" && (

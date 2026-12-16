@@ -201,6 +201,8 @@ try {
       await btn("发送旁问", side).click();
       await answer(question, side).waitFor();
       await btn("停止旁问", side).waitFor({ state: "hidden" });
+      const sideBox = side.getByLabel("旁问消息", { exact: true });
+      await sideBox.fill("keep this unsent related draft");
       await btn("返回主对话", side).last().click();
       await answer(primary).waitFor();
       await message.fill("/delete");
@@ -213,6 +215,21 @@ try {
         [[childId, "side"]],
       );
       await dialog.getByText(/已保存旁问/).waitFor();
+      await dialog
+        .getByText("请先保存或移走关联会话的未发送草稿。", { exact: true })
+        .waitFor();
+      assert(await btn("确认永久删除", dialog).isDisabled());
+      await btn("取消", dialog).click();
+      await command("side", "临时旁问");
+      await btn("已保存旁问", side).click();
+      await side.locator(".saved-side-item").click();
+      assert.equal(
+        await sideBox.inputValue(),
+        "keep this unsent related draft",
+      );
+      await sideBox.fill("");
+      await btn("返回主对话", side).last().click();
+      assert.equal((await preview()).status(), 200);
       assert.deepEqual(
         (await remove()).sort(),
         [info.threadId, childId].sort(),
@@ -245,7 +262,7 @@ try {
       await openRow(controlTitle);
       await answer(control).waitFor();
       console.log(
-        "CLI thread/delete: cancel + stale confirmation retained history, independent fork blocked, fork saved side and archived descendant deletion verified, unrelated history preserved",
+        "CLI thread/delete: cancel + stale confirmation retained history, independent fork blocked, fork, saved-side draft guard and archived descendant deletion verified, unrelated history preserved",
       );
     },
     async ({ home }) => {

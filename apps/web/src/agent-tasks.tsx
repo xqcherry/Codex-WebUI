@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { lookupReceipt, post, ReceiptUnknown, writeAction } from "./api";
 import { displayPath, type Project } from "./dialogs";
 import { useLocale } from "./i18n";
+import { ThreadDelete } from "./thread-delete";
 import type {
   TaskStatus,
   TaskSummary,
@@ -41,6 +42,9 @@ export function AgentTasks({
   history,
   transaction,
   track,
+  deleteAvailable,
+  hasDraft,
+  deleted,
 }: {
   cwd: string;
   projects: Project[];
@@ -60,6 +64,9 @@ export function AgentTasks({
   history: () => void;
   transaction: TaskTransaction;
   track: (transaction: TaskTransaction) => void;
+  deleteAvailable: boolean;
+  hasDraft: (threadId: string) => boolean;
+  deleted: () => void;
 }) {
   const { t: tr, locale } = useLocale();
   const [page, setPage] = useState<Page>();
@@ -73,6 +80,8 @@ export function AgentTasks({
   const { busy: writing, receipt } = transaction;
   const [actionError, setActionError] = useState("");
   const [edit, setEdit] = useState<Edit>();
+  const [deleteTarget, setDeleteTarget] = useState<string>();
+  const [deleteDone, setDeleteDone] = useState(false);
   const [renamed, setRenamed] = useState(false);
   const [forked, setForked] = useState<TaskTarget>();
   const inFlight = useRef(false);
@@ -231,6 +240,27 @@ export function AgentTasks({
   const filterLabel = (key: (typeof filters)[number]) =>
     key === "all" ? tr("全部任务") : tr(statuses[key]);
   const groupedByPath = group === "project" || group === "directory";
+  if (deleteTarget)
+    return (
+      <section className="agent-tasks" aria-label={tr("永久删除任务对话")}>
+        <h3>{tr("永久删除任务对话")}</h3>
+        <ThreadDelete
+          key={deleteTarget}
+          id={deleteTarget}
+          hasDraft={hasDraft(deleteTarget)}
+          memberHasDraft={hasDraft}
+          close={() => setDeleteTarget(undefined)}
+          deleted={() => {
+            setPage(undefined);
+            setDeleteTarget(undefined);
+            setPreferred("");
+            setDeleteDone(true);
+            reread((n) => n + 1);
+            deleted();
+          }}
+        />
+      </section>
+    );
   return (
     <section className="agent-tasks">
       <div className="agent-task-controls">
@@ -287,6 +317,7 @@ export function AgentTasks({
       {error && <p role="alert">{tr(error)}</p>}
       {actionError && <p role="alert">{tr(actionError)}</p>}
       {renamed && <p role="status">{tr("任务已重命名")}</p>}
+      {deleteDone && <p role="status">{tr("对话已永久删除")}</p>}
       {forked && (
         <div className="agent-task-controls" role="status">
           <span>{tr("会话分支已创建")}</span>
@@ -441,6 +472,21 @@ export function AgentTasks({
                     >
                       {tr("归档")}
                     </button>
+                    {deleteAvailable && (
+                      <button
+                        disabled={!editable}
+                        onClick={() => {
+                          setEdit(undefined);
+                          setActionError("");
+                          setRenamed(false);
+                          setForked(undefined);
+                          setDeleteDone(false);
+                          setDeleteTarget(target.threadId);
+                        }}
+                      >
+                        {tr("永久删除任务对话")}
+                      </button>
+                    )}
                   </>
                 )
               )}

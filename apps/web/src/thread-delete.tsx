@@ -14,11 +14,13 @@ type Preview = {
 export function ThreadDelete({
   id,
   hasDraft,
+  memberHasDraft,
   close,
   deleted,
 }: {
   id: string;
   hasDraft: boolean;
+  memberHasDraft?: (id: string) => boolean;
   close: () => void;
   deleted: () => void;
 }) {
@@ -45,8 +47,18 @@ export function ThreadDelete({
     );
     return () => controller.abort();
   }, [id, refresh]);
+  const draftInMember = !!preview?.members.some((member) =>
+    memberHasDraft?.(member.id),
+  );
   async function remove() {
-    if (!preview || preview.threadId !== id || hasDraft || busy) return;
+    if (
+      !preview ||
+      preview.threadId !== id ||
+      hasDraft ||
+      draftInMember ||
+      busy
+    )
+      return;
     waiting(true);
     try {
       const result = await post("thread-delete", {
@@ -86,6 +98,9 @@ export function ThreadDelete({
               ))}
             </ul>
           )}
+          {draftInMember && (
+            <p role="status">{tr("请先保存或移走关联会话的未发送草稿。")}</p>
+          )}
           {hasDraft && (
             <p role="status">{tr("请先保存或移走这条会话的未发送草稿。")}</p>
           )}
@@ -100,7 +115,7 @@ export function ThreadDelete({
         {preview ? (
           <button
             className="deleteThreadButton"
-            disabled={busy || hasDraft}
+            disabled={busy || hasDraft || draftInMember}
             onClick={() => void remove()}
           >
             {tr(busy ? "正在核对删除结果…" : "确认永久删除")}

@@ -329,6 +329,9 @@ try {
       await panel.waitFor();
       await close();
       assert.equal(await box.inputValue(), "keep this branch draft");
+      const branchTitle = "Delete only the selected task branch";
+      await send("/rename " + branchTitle);
+      await page.getByText(branchTitle, { exact: true }).first().waitFor();
 
       // After restarting the Web service, both records come from native
       // history, not temporary task-center state.
@@ -347,13 +350,71 @@ try {
         ),
       );
       assert(items.some((item) => item.id === branchId && item.cwd === cwd));
+      const removing = panel.getByRole("region", { name: "永久删除任务对话" });
+      const openDelete = () => button(taskDetails, "永久删除任务对话").click();
+      const confirmDelete = button(removing, "确认永久删除");
+      const deletedCall = (op) =>
+        page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/api/v1/thread-delete") &&
+            r.request().postDataJSON()?.op === op,
+        );
+      await byTask(branchTitle).click();
+      await button(taskDetails, "打开对话").click();
+      await box.fill("do not delete this branch draft");
+      await openAgents();
+      await byTask(branchTitle).click();
+      const checked = deletedCall("preview");
+      await openDelete();
+      assert.equal((await (await checked).json()).threadId, branchId);
+      await removing
+        .getByText("请先保存或移走这条会话的未发送草稿。", { exact: true })
+        .waitFor();
+      assert(await confirmDelete.isDisabled());
+      await button(removing, "取消").click();
+      await close();
+      assert.equal(await box.inputValue(), "do not delete this branch draft");
+      await box.fill("");
+
+      await openAgents();
+      await byTask(reloadTitle).click();
+      await button(taskDetails, "打开对话").click();
+      await box.fill("keep the independent source draft");
+      await openAgents();
+      await byTask(branchTitle).click();
+      await openDelete();
+      await confirmDelete.waitFor();
+      await button(removing, "取消").click();
+      await byTask(branchTitle).waitFor();
+      await openDelete();
+      const removed = deletedCall("apply");
+      await confirmDelete.click();
+      const deleted = await removed;
+      assert.equal(deleted.status(), 200, await deleted.text());
+      assert.deepEqual((await deleted.json()).deleted, [branchId]);
+      await panel
+        .getByRole("status")
+        .filter({ hasText: "对话已永久删除" })
+        .waitFor();
+      await byTask(branchTitle).waitFor({ state: "hidden" });
+      await byTask(reloadTitle).waitFor();
+      await close();
+      assert.equal(await box.inputValue(), "keep the independent source draft");
+      await restart();
+      const postDelete = page.waitForResponse(
+        (r) => r.ok() && r.url().endsWith("/api/v1/agent-tasks"),
+      );
+      await openAgents();
+      const remaining = (await (await postDelete).json()).items;
+      assert(remaining.some((item) => item.id === source.threadId));
+      assert(!remaining.some((item) => item.id === branchId));
       assert.equal(
         requests.length,
         4,
         "management actions must not start inference",
       );
       console.log(
-        "CLI /agents: cross-project task list, native working and input request, grouping/search, open/new, exact-turn stop, archive, project isolation, native rename/fork, recovery after a lost receipt and worktree preview OK",
+        "CLI /agents: cross-project task list, native working and input request, grouping/search, open/new, exact-turn stop, archive, project isolation, native rename/fork, lost receipt recovery, worktree preview and draft-aware native task deletion OK",
       );
     },
     async ({ root, home, cwd }) => {

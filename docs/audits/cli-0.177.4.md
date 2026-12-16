@@ -10,7 +10,7 @@
 
 | CLI 命令 | 状态 | WebUI 入口或证据 | 原生接口 / 剩余差距 |
 | --- | --- | --- | --- |
-| `/agents` | 部分实现 | /agents、侧栏任务中心；tests/agent-tasks-browser.mjs 与 tests/m0/storage.py | 本机跨项目搜索、四类分组、筛选、详情、打开、恢复历史入口、新建、停止 WebUI 发起的轮次、归档已接入。任务详情新增原生重命名、从末尾创建会话分支及所选项目工作树入口；丢失回执只查询、不重发。多服务器、原生隐藏、删除和固定直达动作仍待验收 |
+| `/agents` | 部分实现 | /agents、侧栏任务中心；tests/agent-tasks-browser.mjs 与 tests/m0/storage.py | 本机跨项目搜索、四类分组、筛选、详情、打开、恢复历史入口、新建、停止 WebUI 发起的轮次、归档已接入。任务详情新增原生重命名、从末尾创建会话分支及所选项目工作树入口；丢失回执只查询、不重发。可预览并确认原生删除选中会话，保护该会话与关联会话的草稿；不切换其他当前会话。多服务器、原生隐藏和固定直达动作仍待验收 |
 | `/approve` | 未实现 | 现有按钮只处理正在等待的审批 | thread/approveGuardianDeniedAction 是另一个操作，不能用一次批准冒充 |
 | `/archive` | 已验证 | /archive、会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive |
 | `/cd` | 已验证 | /cd、项目选择器；tests/cd-browser.mjs | 隔离 TUI 实测切目录（含同目录）后下一轮属于新线程。WebUI 对绝对、相对与 ~/ 路径按授权切换，未授权须确认；不带参数打开项目选择器而不是默认授权整个主目录 |
@@ -19,7 +19,7 @@
 | `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs、tests/reasoning-summary-browser.mjs | 加入原生 `model_reasoning_summary` 用户默认、授权项目实际值和移除覆盖；隔离真实 CLI 验证新对话请求。外观可设置原生 `tui.session_picker_view`，紧凑、宽松和恢复默认会影响网页实际搜索／恢复列表；仍未覆盖完整原生终端配置面板 |
 | `/copy` | 已验证 | /copy、消息/代码块复制；tests/copy-options.mjs、tests/copy-browser.mjs | 隔离 TUI 和真实浏览器核对完整回复、围栏代码块及外层引文的顺序和剪贴板文本；空对话、跨会话隔离、无需模型回合 |
 | `/daemon` | 部分实现 | 本机服务诊断与应用启动器 | 管理的是 WebUI 服务，不是原生 daemon 各项操作 |
-| `/delete` | 已验证 | /delete、会话菜单；tests/thread-delete-browser.mjs | thread/delete；预览已保存旁问和子代理，确认后核对原生清单和历史文件消失。独立分支依赖、活跃任务或过期确认阻止提交 |
+| `/delete` | 已验证 | /delete、会话菜单、/agents 任务详情；tests/thread-delete-browser.mjs、tests/agent-tasks-browser.mjs | thread/delete；预览已保存旁问和子代理，确认后核对原生清单和历史文件消失。独立分支依赖、活跃任务、过期确认或当前标签的目标及关联草稿阻止提交 |
 | `/diff` | 已验证 | /diff、变更面板；tests/git-browser.mjs | 追加显示 Git 及轮次变更入口，具体展示不同 |
 | `/exit` | 不适用 | 浏览器/窗口关闭与服务退出分离 | 不能把关闭标签页等同于终止本机服务 |
 | `/experimental` | 已验证 | /experimental、设置 → 技能与扩展；tests/experimental-browser.mjs | 原生 beta 目录、全局配置预览保存与回读；不热重载或启用内部旗标 |
