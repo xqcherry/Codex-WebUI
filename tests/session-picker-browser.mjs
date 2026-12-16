@@ -3,6 +3,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { parse } from "smol-toml";
 import { localBrowser } from "./local-browser.mjs";
 import { pickChoice } from "./choice-menu.mjs";
@@ -159,6 +160,85 @@ try {
       assert.equal((await read()).tui.vim_mode_default, false);
       assert.match(await readFile(config, "utf8"), /# outside edit/);
       assert.equal(calls, 1);
+      await close();
+
+      // Two native sessions, then update the older one after the newer session.
+      await l("nav .folder")
+        .filter({ has: page.getByTitle("~/project", { exact: true }) })
+        .getByTitle("新建项目对话")
+        .click();
+      const secondTitle = "Picker fixture second session";
+      await command(secondTitle);
+      await l(".scroll article").getByText(reply, { exact: true }).waitFor();
+      await l(".execution").waitFor({ state: "hidden" });
+      await delay(1100); // Native update timestamps have whole-second precision.
+      await command("/resume");
+      await row.click();
+      await command("Follow up in the older session");
+      await l(".scroll article")
+        .getByText(reply, { exact: true })
+        .nth(1)
+        .waitFor();
+      await l(".execution").waitFor({ state: "hidden" });
+      assert.equal(calls, 3);
+      const firstResult = l(".finderThread").first();
+      const list = (sortKey) =>
+        page.waitForResponse(
+          (res) =>
+            res.url().endsWith("/api/v1/list") &&
+            res.request().postDataJSON()?.sortKey === sortKey,
+        );
+      const order = async (request, first) => {
+        const response = await request;
+        assert.equal(response.status(), 200);
+        const { items } = await response.json();
+        assert.equal(items.length, 2);
+        assert.equal(items[0].preview, first);
+        await firstResult.filter({ hasText: first }).waitFor();
+      };
+      const updated = list("updated_at");
+      await command("/resume");
+      await order(updated, title);
+      const sort = btn("对话排序");
+      const created = list("created_at");
+      await pickChoice(page, sort, { key: "created_at" });
+      await order(created, secondTitle);
+      const again = list("updated_at");
+      await pickChoice(page, sort, { key: "updated_at" });
+      await order(again, title);
+      const beforeRecent = list("created_at");
+      await pickChoice(page, sort, { key: "created_at" });
+      await order(beforeRecent, secondTitle);
+      const recent = list("updated_at");
+      await pickChoice(page, btn("状态筛选"), { key: "recent" });
+      await order(recent, title);
+      assert(await sort.isDisabled());
+      await pickChoice(page, btn("状态筛选"), { key: "all" });
+      await firstResult.filter({ hasText: secondTitle }).waitFor();
+
+      // Send one expired cursor to the real BFF, then recover via the UI.
+      await page.route(
+        "**/api/v1/list",
+        (route) => {
+          const params = route.request().postDataJSON();
+          return route.continue({
+            postData: JSON.stringify({ ...params, cursor: "expired-fixture" }),
+          });
+        },
+        { times: 1 },
+      );
+      await search.fill("Picker fixture");
+      await page
+        .getByRole("alert")
+        .filter({ hasText: "对话列表已变化，请重新搜索" })
+        .waitFor();
+      const recovered = list("created_at");
+      await btn("重新搜索对话").click();
+      await order(recovered, secondTitle);
+      assert.equal(calls, 3, "sorting must not trigger a model turn");
+      console.log(
+        "Native session sort: creation vs updated time after an older thread is updated, recent-open order, stale cursor recovery and no new turn OK",
+      );
       console.log(
         "Native session picker: default, stale save, comfortable, keyboard resume without new turn, restart, external dense and inherited reset OK",
       );

@@ -3,6 +3,8 @@ import { lstat, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { importedRoot, verifyOrigin, type Metadata, type Origin } from './origin.mts'
 
+export type SessionSortKey = 'updated_at' | 'created_at'
+
 /** Only the dedicated local, verified stdio connection may implement this port.
  * Missing thread => null; transport failure => throw, never an empty result. */
 export interface NativeReads {
@@ -10,7 +12,7 @@ export interface NativeReads {
   attestImport?(id: string, cwd: string): Promise<boolean>
   list(params: {
     sourceKinds: ['cli', 'vscode']; modelProviders: []; currentAccountOnly: false
-    archived: boolean; sortKey: 'updated_at'; sortDirection: 'desc'
+    archived: boolean; sortKey: SessionSortKey; sortDirection: 'desc'
     limit: number; cursor: string | null
   }): Promise<{data: unknown[]; nextCursor: string | null}>
 }
@@ -91,7 +93,7 @@ async function detail(home: string, id: string, t: unknown): Promise<Detail | nu
     taskStatus: taskStatus(t.status)}
 }
 
-type Filter = { archived?: boolean; query?: string; cwd?: string; limit?: number; cursor?: string }
+type Filter = { archived?: boolean; query?: string; cwd?: string; limit?: number; cursor?: string; sortKey?: SessionSortKey }
 type Position = { key: string; next: string; expires: number }
 
 export class InvalidCursor extends Error {}
@@ -130,11 +132,11 @@ export async function localThreads(expectedHome: string, initializedHome: string
   }
 
   const summary = ({taskStatus: _, ...row}: TaskSummary): Summary => row
-  async function page({archived = false, query = '', cwd, limit = 25, cursor}: Filter = {},
+  async function page({archived = false, query = '', cwd, limit = 25, cursor, sortKey = 'updated_at'}: Filter = {},
     scope?: ReadonlySet<string>) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('limit')
     const needle = query.trim().normalize().toLowerCase()
-    const key = JSON.stringify([archived, needle, cwd, limit, 'updated_at', 'desc',
+    const key = JSON.stringify([archived, needle, cwd, limit, sortKey, 'desc',
       scope && [...scope].sort()])
     const position = cursor === undefined ? undefined : positions.get(cursor)
     if (cursor !== undefined && (!position || position.key !== key || position.expires <= Date.now()))
@@ -145,7 +147,7 @@ export async function localThreads(expectedHome: string, initializedHome: string
     for (let batch = 0; batch < 8 && items.length < limit; batch++) {
       const n = limit - items.length
       const result = await rpc.list({archived, limit: n, cursor: after, sourceKinds: ['cli','vscode'],
-        currentAccountOnly: false, modelProviders: [], sortKey: 'updated_at', sortDirection: 'desc'})
+        currentAccountOnly: false, modelProviders: [], sortKey, sortDirection: 'desc'})
       if (!Array.isArray(result.data) || result.data.length > n ||
           (result.nextCursor !== null && (typeof result.nextCursor !== 'string' ||
            !result.nextCursor || after === result.nextCursor))) throw new Error('Invalid native page')

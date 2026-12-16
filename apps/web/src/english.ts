@@ -1,4 +1,10 @@
 export const english: Readonly<Record<string, string>> = {
+  "对话排序": "Session sort order",
+  "按更新时间排序": "Most recently updated",
+  "按创建时间排序": "Most recently created",
+  "按最近打开排序": "Most recently opened",
+  "对话列表已变化，请重新搜索": "The session list changed. Search again.",
+  "重新搜索对话": "Search conversations again",
   "会话列表布局": "Session picker layout",
   "设置搜索和恢复对话时的结果密度": "Set the density of search and resume results",
   "此设置与 Codex CLI 共用，应用于网页的对话搜索和恢复列表。": "This setting is shared with the Codex CLI and applies to WebUI session search and resume results.",

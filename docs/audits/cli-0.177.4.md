@@ -50,7 +50,7 @@
 | `/rc` | 未实现 | WebUI 自有配对/连接 | 未接入原生远控命令，两个配对系统不是同一协议 |
 | `/recap` | 已验证 | /recap、摘要卡片；tests/recap-browser.mjs | 隔离 TUI 核对结构化摘要与下一步；WebUI 使用原生临时只读轮次，支持重试和取消，不写入或压缩源历史 |
 | `/rename` | 已验证 | /rename、会话菜单重命名；tests/modes.mjs | thread/name/set |
-| `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs、tests/session-picker-browser.mjs | thread/list、thread/read、thread/resume；按 CLI 布局显示，保留键盘搜索与打开，不启动新轮次 |
+| `/resume` | 已验证 | /resume、搜索及恢复；tests/modes.mjs、tests/session-picker-browser.mjs | thread/list、thread/read、thread/resume；按 CLI 布局显示，原生按更新／创建时间分页并保留 Web 最近打开顺序，游标与排序绑定；保留键盘搜索与打开，不启动新轮次 |
 | `/review` | 已验证 | /review 与 Git 侧栏；tests/review-browser.mjs | 四类目标走 review/start；校验基准引用、当前 HEAD 和提交对象，独立只读审查 |
 | `/side`、`/btw` | 已验证 | 临时旁问、已保存旁问；tests/side-browser.mjs、tests/saved-side-browser.mjs | 原生临时或附属 thread/fork 与上下文边界。已保存旁问按主线程列出，重启后独立续聊，可单独确认删除。WebUI 旁问保持只读，不写入主历史 |
 | `/skills` | 部分实现 | /skills、$ 补全、设置管理；tests/skills-browser.mjs | 本地使用已验证，未对照全部原生发现来源 |

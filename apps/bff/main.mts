@@ -156,16 +156,20 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   };
   app.post("/api/v1/list", async (r) => {
     if (!native.state().online) throw new Problem("本机服务正在恢复");
-    return (await browserIndex(session(r))).page(
-      z
-        .strictObject({
-          cwd: cwd.optional(),
-          query: z.string().max(512).optional(),
-          archived: z.boolean().optional(),
-          cursor: z.string().optional(),
-        })
-        .parse(r.body),
-    );
+    const params = z.strictObject({
+      cwd: cwd.optional(),
+      query: z.string().max(512).optional(),
+      archived: z.boolean().optional(),
+      cursor: z.string().optional(),
+      sortKey: z.enum(["updated_at", "created_at"]).optional(),
+    }).parse(r.body);
+    try {
+      return await (await browserIndex(session(r))).page(params);
+    } catch (e) {
+      if (e instanceof InvalidCursor)
+        throw new Problem("对话列表已变化，请重新搜索");
+      throw e;
+    }
   });
   app.post("/api/v1/agent-tasks", async (r) => {
     const params = z

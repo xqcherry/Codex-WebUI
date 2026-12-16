@@ -55,6 +55,11 @@ export function Finder({
     [error, E] = useState("");
   const [days, setDays] = useState(0);
   const [scope, setScope] = useState("all");
+  const [sortKey, setSort] = useState<"updated_at" | "created_at">(
+    "updated_at",
+  );
+  const sort = scope === "recent" ? "updated_at" : sortKey;
+  const [retry, retrySearch] = useState(0);
   const groups: Record<string, string[]> = {
     recent,
     starred,
@@ -88,7 +93,13 @@ export function Finder({
         try {
           const page = await post(
             "list",
-            { query, cwd: cwd || undefined, archived: archive, cursor },
+            {
+              query,
+              cwd: cwd || undefined,
+              archived: archive,
+              sortKey: sort,
+              cursor,
+            },
             ctrl.signal,
           );
           if (ctrl.signal.aborted) return;
@@ -109,7 +120,7 @@ export function Finder({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [query, cwd, archive, cursor, commandMode]);
+  }, [query, cwd, archive, cursor, commandMode, sort, retry]);
   return (
     <div
       className="finder"
@@ -189,7 +200,32 @@ export function Finder({
               ["recent", tr("最近打开")],
               ["starred", tr("已收藏")],
             ]}
-            change={setScope}
+            change={(value) => {
+              if ((scope === "recent") !== (value === "recent")) C(undefined);
+              setScope(value);
+            }}
+          />
+          <ChoiceMenu
+            label={tr("对话排序")}
+            value={scope === "recent" ? "recent" : sortKey}
+            disabled={scope === "recent"}
+            choices={
+              scope === "recent"
+                ? [["recent", tr("按最近打开排序")]]
+                : [
+                    ["updated_at", tr("按更新时间排序")],
+                    ["created_at", tr("按创建时间排序")],
+                  ]
+            }
+            change={(value) => {
+              if (
+                (value === "updated_at" || value === "created_at") &&
+                value !== sortKey
+              ) {
+                C(undefined);
+                setSort(value);
+              }
+            }}
           />
           <button
             aria-pressed={archive}
@@ -253,7 +289,17 @@ export function Finder({
             </button>
           ))}
           {error ? (
-            <div role="alert">{tr(error)}</div>
+            <>
+              <div role="alert">{tr(error)}</div>
+              <button
+                onClick={() => {
+                  C(undefined);
+                  retrySearch((revision) => revision + 1);
+                }}
+              >
+                {tr("重新搜索对话")}
+              </button>
+            </>
           ) : busy ? (
             <small role="status">{tr("搜索中…")}</small>
           ) : next ? (
