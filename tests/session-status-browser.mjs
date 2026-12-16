@@ -1,3 +1,4 @@
+import { checkLayout } from "./command-layout.mjs";
 // Real isolated app-server; loopback model holds one turn and reports known usage.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -117,6 +118,40 @@ try {
       assert.equal(await field("累计输入").innerText(), "160");
       assert.equal(await field("累计输出").innerText(), "40");
       assert.equal(requests, 1);
+
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"]);
+      const copied = async (name) => {
+        await button(name).click();
+        await button(name).getByText("已复制").waitFor();
+        return page.evaluate(() => navigator.clipboard.readText());
+      };
+      assert.match(await copied("复制会话状态"), /累计令牌: 200/);
+      await button("会话").click();
+      for (const key of ["目录", "会话 ID", "轮次 ID"])
+        assert.equal(await copied("复制" + key), await field(key).innerText());
+
+      const refresh = button("重新读取");
+      await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/api/v1/session-status")),
+        page.waitForResponse((r) => r.url().endsWith("/api/v1/limits")),
+        refresh.click(),
+      ]);
+      await modal.locator('[aria-busy="false"]:enabled').waitFor();
+      assert.equal(await button("刷新额度").count(), 0);
+      await button("概览").click();
+      await checkLayout(page, modal, "status", ["概览", "配置", "会话"]);
+      await page.route("**/api/v1/session-status", (route) => route.abort(), {
+        times: 1,
+      });
+      await refresh.click();
+      await modal.getByRole("alert").waitFor();
+      await refresh.click();
+      await modal.getByRole("alert").waitFor({ state: "hidden" });
+      await button("打开设置").click();
+      await page.getByRole("dialog", { name: "设置", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
 
       async function reopen() {
         await page.getByText("project", { exact: true }).first().click();

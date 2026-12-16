@@ -1,3 +1,4 @@
+import { checkLayout } from "./command-layout.mjs";
 // Real installed CLI and browser. The loopback model only records wire tiers.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -75,20 +76,37 @@ try {
           await box.press("Enter");
         }
         await modal.getByRole("button", { name: label, exact: true }).click();
+        if (label === "沿用 CLI")
+          assert.equal(await hint.innerText(), "使用 CLI 默认设置 · 快速");
         await modal.getByRole("button", { name: "应用到当前对话" }).click();
       }
       await box.waitFor();
       assert.equal(await trigger.count(), 0);
       await box.fill("/fast");
       await box.press("Enter");
-      const hint = modal.locator('.speed-hint span:visible');
+      const nativeHint = supported.service_tiers.find(
+        (t) => t.id === "priority",
+      ).description;
+      const translated = {
+        "2x speed, increased usage": "2 倍速度，用量增加",
+        "1.5x speed, increased usage": "1.5 倍速度，用量增加",
+        "1.5x speed": "1.5 倍速度",
+      };
+      const hint = modal.locator(".speed-hint span:visible");
       await hint.waitFor();
-      await modal.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      assert.equal(
+        await hint.innerText(),
+        translated[nativeHint] || nativeHint || "快速模式会增加用量",
+      );
+      await modal.evaluate((el) =>
+        Promise.all(el.getAnimations().map((a) => a.finished)),
+      );
+      await checkLayout(page, modal, "fast", ["快速", "标准", "沿用 CLI"]);
       const frame = await modal.boundingBox();
       await modal.getByRole("button", { name: "标准", exact: true }).click();
       assert.equal(await hint.innerText(), "标准速度，常规用量");
       assert.deepEqual(await modal.boundingBox(), frame);
-      await modal.getByRole("button", {name: "沿用 CLI"}).click();
+      await modal.getByRole("button", { name: "沿用 CLI" }).click();
       assert.equal(await hint.innerText(), "使用 CLI 默认设置 · 标准");
       assert.deepEqual(await modal.boundingBox(), frame);
       await modal.getByRole("button", { name: "快速", exact: true }).click();
@@ -156,6 +174,38 @@ try {
       await send("existing conversation inherits fast", "priority");
       await page.keyboard.press("Control+Shift+o");
       await send("new conversation inherits fast", "priority");
+      await page.evaluate(() => localStorage.setItem("webui-language", "en"));
+      await page.reload();
+      await l(".project-context button").first().click();
+      await l(".project-picker")
+        .getByRole("button", { name: "project", exact: true })
+        .click();
+      const en = page.getByLabel("Message", { exact: true });
+      const dialog = l("dialog[open]");
+      await en.fill("/fast");
+      await l("#slash-fast").waitFor();
+      await en.press("Enter");
+      await dialog
+        .getByRole("button", { name: "Standard", exact: true })
+        .waitFor();
+      await checkLayout(page, dialog, "fast-en", [
+        "Fast",
+        "Use CLI settings",
+        "Standard",
+      ]);
+      assert.equal(
+        await dialog.locator(".speed-hint span:visible").innerText(),
+        "Standard speed, regular usage",
+      );
+      await page.keyboard.press("Escape");
+      await en.fill("/status");
+      await en.press("Enter");
+      await dialog.locator(".status-summary").waitFor();
+      await checkLayout(page, dialog, "status-en", [
+        "Overview",
+        "Configuration",
+        "Session",
+      ]);
       console.log(
         "Fast: per-conversation switch, unsupported model rejection, global default, project override and clear, native request tiers OK",
       );
