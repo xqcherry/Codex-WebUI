@@ -56,7 +56,7 @@ await localBrowser(
     await openCatalog();
     const listed = page.waitForResponse((r) => r.ok() && matches(r, "read"));
     await openSources();
-    await sources.getByText("没有显式登记的本机市场来源").waitFor();
+    await sources.getByText("没有显式登记的市场来源").waitFor();
     const firstHeaders = Object.fromEntries(
       Object.entries(await (await listed).request().allHeaders()).filter(
         ([key]) => key.startsWith("x-"),

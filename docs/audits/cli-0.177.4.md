@@ -42,7 +42,7 @@
 | `/permissions` | 已验证 | /permissions、输入区、默认权限设置；tests/modes.mjs、tests/defaults-browser.mjs | 原生 profile、审批者及 granular 策略回读；WebUI 权限命令预设仍需逐对话确认 |
 | `/pets` | 未实现 | 无客户端展示 | 没有验证与原生宠物选取、隐藏及自定义互通 |
 | `/plan` | 已验证 | /plan、模式面板、计划确认；tests/modes.mjs、tests/plan-command-browser.mjs、tests/plan-approval-browser.mjs | 支持切换、内联提交和附件；确认后由原生协议在同项目新会话实施，不复制原会话历史 |
-| `/plugins` | 部分实现 | /plugins 插件市场、Hooks 与扩展、用户插件迁移；tests/plugin-catalog-browser.mjs、tests/extensions-browser.mjs、tests/plugin-import-browser.mjs | CLI 已配置的用户级本机市场可搜索、预览、安装和卸载，写入后核对用户配置及原生清单；保留本地启停和迁移入口。新增已授权、CLI 受信项目的本机市场浏览和项目配置启停／恢复继承（tests/project-plugin-catalog-browser.mjs）；支持登记和移除用户级本机市场来源，移除前检查引用（tests/marketplace-sources-browser.mjs）；Git 市场源、在线目录、应用连接和分享仍待独立对照 |
+| `/plugins` | 部分实现 | /plugins 插件市场、Hooks 与扩展、用户插件迁移；tests/plugin-catalog-browser.mjs、tests/extensions-browser.mjs、tests/plugin-import-browser.mjs | CLI 已配置的用户级本机市场可搜索、预览、安装和卸载，写入后核对用户配置及原生清单；保留本地启停和迁移入口。新增已授权、CLI 受信项目的本机市场浏览和项目配置启停／恢复继承（tests/project-plugin-catalog-browser.mjs）；支持登记和移除用户级本机市场来源，移除前检查引用（tests/marketplace-sources-browser.mjs）；已接通 HTTP(S) Git 来源及 GitHub 简写，单独指定 ref 和稀疏路径，确认后由 CLI 登记、更新选定市场或移除，仅移除本机副本（tests/git-marketplace-browser.mjs）；SSH 来源、在线目录、应用连接和分享仍待独立对照 |
 | `/presets` | 部分实现 | /presets、侧栏；tests/presets-browser.mjs、tests/layout-presets-browser.mjs、tests/layout-presets-tui.mjs | 原生 `tui.presets.0–9` 用户槽位增删改、数字调用和互通已验；提示词与已支持的 WebUI 斜杠命令分别进入既有链路，保留草稿。已支持从当前模型、推理强度、档位与权限设置生成；权限预设经确认后回读完整策略。可从实际标题和状态栏生成原生布局预设，支持空布局及主题色，调用只改变当前标签；其他尚无 WebUI 入口的命令仍待接入 |
 | `/ps` | 部分实现 | /ps、会话菜单；tests/background-terminals-browser.mjs | 原生清单已接；只显示当前回合已收到的输出，清单协议本身不返回历史输出 |
 | `/pwd` | 已验证 | /pwd、/cwd、会话项目路径；tests/modes.mjs | 从已选线程或项目读取，不发模型请求 |
