@@ -50,14 +50,14 @@ function Gate() {
       retry(paired);
       fail(
         paired
-          ? "工作区暂不可用，请重试。"
+          ? "工作区暂不可用，请重试"
           : data?.restore && error instanceof AccessDenied
             ? ""
             : signal.aborted || error instanceof TypeError
-              ? "连接失败，请检查本机服务。"
+              ? "连接失败，请检查本机服务"
               : error instanceof Error
                 ? error.message
-                : "连接失败，请重新登录。",
+                : "连接失败，请重新登录",
       );
     } finally {
       if (request.current === controller) {
@@ -133,7 +133,7 @@ function Gate() {
           <Monitor />
           <h2>{tr("本机诊断")}</h2>
           <p>{tr(ready.startupFault)}</p>
-          <p>{tr("请修复后重新启动服务。未开放历史、文件或执行接口。")}</p>
+          <p>{tr("请修复后重新启动服务。未开放历史、文件或执行接口")}</p>
           <details>
             <summary>{tr("网络与代理")}</summary>
             <NetworkSettings />
@@ -152,7 +152,7 @@ function Gate() {
     return (
       <div className="gate">
         <div role="alert">
-          {tr("工作区加载失败，请检查本机连接。")}{" "}
+          {tr("工作区加载失败，请检查本机连接")}{" "}
           <button onClick={() => location.reload()}>{tr("重新加载")}</button>
         </div>
       </div>
@@ -174,7 +174,7 @@ function Gate() {
         onSubmit={(e) => {
           e.preventDefault();
           const code = String(new FormData(e.currentTarget).get("code")).trim();
-          if (!code) return fail("请输入访问密钥。");
+          if (!code) return fail("请输入访问密钥");
           void login({ code });
         }}
       >

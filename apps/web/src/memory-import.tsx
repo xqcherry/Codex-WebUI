@@ -55,7 +55,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
     <section className="defaultsPanel project-import">
       <p>
         {tr(
-          "从 Claude Code 迁移当前项目的记忆。只迁移 Markdown 资源，不导入历史会话。",
+          "从 Claude Code 迁移当前项目的记忆。只迁移 Markdown 资源，不导入历史会话",
         )}
       </p>
       <code>{cwd}</code>
@@ -65,11 +65,11 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
         </button>
       )}
       {!plan && data?.incomplete && (
-        <p role="status">{tr("部分来源未通过校验，未列入可迁移清单。")}</p>
+        <p role="status">{tr("部分来源未通过校验，未列入可迁移清单")}</p>
       )}
       {!plan && data?.rows.length === 0 && (
         <p role="status">
-          {tr("未找到能确认归属当前项目的 Claude Code 记忆。")}
+          {tr("未找到能确认归属当前项目的 Claude Code 记忆")}
         </p>
       )}
       {!plan &&
@@ -105,7 +105,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
           {plan.replacing && (
             <p>
               {tr(
-                "将备份并替换之前从此来源导入的项目记忆副本，不会更改其他项目的记忆。",
+                "将备份并替换之前从此来源导入的项目记忆副本，不会更改其他项目的记忆",
               )}
             </p>
           )}
@@ -116,7 +116,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
           )}
           <p>
             {tr(
-              "本次临时启用 CLI 迁移功能，不启动模型或更改记忆设置。资源会进入原生整合队列。",
+              "本次临时启用 CLI 迁移功能，不启动模型或更改记忆设置。资源会进入原生整合队列",
             )}
           </p>
           <div className="session-status-actions">
@@ -135,7 +135,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
       )}
       {outcome && (
         <p role="status">
-          {tr("CLI 已确认项目记忆资源已导入。")} · <code>{outcome.key}</code> ·{" "}
+          {tr("CLI 已确认项目记忆资源已导入")} · <code>{outcome.key}</code> ·{" "}
           {outcome.count}
           {outcome.backup && (
             <>

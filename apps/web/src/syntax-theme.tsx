@@ -132,7 +132,7 @@ export function SyntaxThemePicker({
         </button>
       )}
       <p>
-        {t("只改变代码语法配色，不切换应用深浅色。确认后与 CLI 共用设置。")}
+        {t("只改变代码语法配色，不切换应用深浅色。确认后与 CLI 共用设置")}
       </p>
       {state && (
         <>
@@ -141,7 +141,7 @@ export function SyntaxThemePicker({
             <strong>{state.configured ?? t("自动选择")}</strong>
           </p>
           {state.configured && !state.current.name && (
-            <p role="status">{t("已保存的主题不可用，正在使用自动配色。")}</p>
+            <p role="status">{t("已保存的主题不可用，正在使用自动配色")}</p>
           )}
           <input
             type="search"

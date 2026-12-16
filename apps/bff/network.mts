@@ -79,14 +79,14 @@ export async function networkSettings() {
       return exclusiveConfig(async () => {
         if (action.op === "save") await data.update(() => action.config);
         if (!native)
-          return view("配置已保存。请从启动器重启服务以重新连接 Codex。");
+          return view("配置已保存。请从启动器重启服务以重新连接 Codex");
         if (data.locked && action.op === "apply")
           throw new Problem("代理配置格式异常，原文件已保留");
         const state = native.state();
         const next = data.get();
         if (state.online && sameProxy(next, native.proxyMode())) return view();
         if (!idle() || (!state.online && state.attempt !== -1))
-          return view("配置已保存。请等待任务、审批或重连结束，再点击应用。");
+          return view("配置已保存。请等待任务、审批或重连结束，再点击应用");
         try {
           if (state.online) {
             const loaded = await native.call(
@@ -99,11 +99,11 @@ export async function networkSettings() {
               loaded.nextCursor !== null ||
               loaded.data.length > 100
             )
-              return view("配置已保存。尚未确认原生线程全部空闲，请稍后应用。");
+              return view("配置已保存。尚未确认原生线程全部空闲，请稍后应用");
             for (const id of loaded.data) {
               if (!z.string().uuid().safeParse(id).success)
                 return view(
-                  "配置已保存。尚未确认原生线程全部空闲，请稍后应用。",
+                  "配置已保存。尚未确认原生线程全部空闲，请稍后应用",
                 );
               const { thread } = await native.call(
                 "thread/read",
@@ -115,7 +115,7 @@ export async function networkSettings() {
                 thread?.id !== id ||
                 !["idle", "notLoaded", "systemError"].includes(status)
               )
-                return view("配置已保存。请等待原生任务结束，再点击应用。");
+                return view("配置已保存。请等待原生任务结束，再点击应用");
               // A failed turn can leave the thread in systemError even after
               // its writer stopped. Confirm the latest turn is terminal.
               if (status !== "idle") {
@@ -135,17 +135,17 @@ export async function networkSettings() {
                       data[0]?.status,
                     ))
                 )
-                  return view("配置已保存。尚未确认原生轮次结束，请稍后应用。");
+                  return view("配置已保存。尚未确认原生轮次结束，请稍后应用");
               }
             }
           }
           if (!idle() || native.state().generation !== state.generation)
-            return view("配置已保存。连接状态已变化，请稍后应用。");
+            return view("配置已保存。连接状态已变化，请稍后应用");
           await native.applyProxy(next);
         } catch {
-          return view("配置已保存，尚未应用。请等待当前请求结束后重试。");
+          return view("配置已保存，尚未应用。请等待当前请求结束后重试");
         }
-        return view("正在重连 Codex 后台。连接就绪后可发送消息验证。");
+        return view("正在重连 Codex 后台。连接就绪后可发送消息验证");
       });
     },
   };

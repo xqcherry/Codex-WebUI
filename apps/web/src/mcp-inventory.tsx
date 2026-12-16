@@ -129,7 +129,7 @@ export function McpInventory({
       {busy && <p role="status">{tr("正在读取 MCP 服务清单")}</p>}
       {error && <p role="alert">{tr(error)}</p>}
       {page && !page.items.length && !page.nextCursor && (
-        <p role="status">{tr("没有已发现的 MCP 服务。")}</p>
+        <p role="status">{tr("没有已发现的 MCP 服务")}</p>
       )}
       {page?.items.map((service, i) => (
         <article key={i} className="mcp-inventory-service">
@@ -141,7 +141,7 @@ export function McpInventory({
               {list("资源", service.resources)}
               {list("资源模板", service.templates)}
               {service.truncated && (
-                <p>{tr("该服务的详情列表仅显示前 500 项。")}</p>
+                <p>{tr("该服务的详情列表仅显示前 500 项")}</p>
               )}
             </>
           )}

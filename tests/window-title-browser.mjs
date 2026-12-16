@@ -147,7 +147,7 @@ try {
       await page.keyboard.press("Escape");
 
       await page.reload();
-      const project = page.getByRole("button", {
+      const project = l("aside").getByRole("button", {
         name: "project",
         exact: true,
       });
@@ -158,6 +158,25 @@ try {
         .click();
       await page.waitForFunction(() =>
         document.title.startsWith("title-fixture-branch | Codex | project | "),
+      );
+      await l(".scroll")
+        .getByText("Answer: " + primary, { exact: true })
+        .waitFor();
+      const count = seq;
+      await msg.fill("/new");
+      await msg.press("Enter");
+      await l(".welcome .editor").waitFor();
+      assert.equal(seq, count);
+      await msg.fill("New conversation");
+      await msg.press("Enter");
+      await l(".scroll")
+        .getByText("Answer: New conversation", { exact: true })
+        .waitFor();
+      assert.equal(
+        await l(".scroll")
+          .getByText("Answer: " + primary, { exact: true })
+          .count(),
+        0,
       );
       console.log(
         "CLI /title: aliases, Git branch preview, ordered native config, temporary and clear, renamed thread display, stale save, and reload OK",

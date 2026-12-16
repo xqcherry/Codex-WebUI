@@ -172,7 +172,7 @@ try {
       await open();
       await remove.click();
       await preview
-        .getByText("删除此市场的本机副本和用户配置，不会更改 Git 仓库。")
+        .getByText("删除此市场的本机副本和用户配置，不会更改 Git 仓库")
         .waitFor();
       await button("确认移除来源").click();
       await notice("CLI 已确认移除市场来源");

@@ -403,7 +403,7 @@ function ModelPicker({
           </p>
         )}
       </div>
-      {disabled && <p role="status">{tr("任务执行结束后可更改。")}</p>}
+      {disabled && <p role="status">{tr("任务执行结束后可更改")}</p>}
     </section>
   );
 }

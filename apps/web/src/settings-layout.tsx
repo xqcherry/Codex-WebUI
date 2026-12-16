@@ -228,7 +228,7 @@ export function AuthorizedProjects({
         </button>
       </div>
       {!projects.length && (
-        <p>{tr("添加项目后，可以在这里固定、排序或移除授权。")}</p>
+        <p>{tr("添加项目后，可以在这里固定、排序或移除授权")}</p>
       )}
       <ul className="settings-projects">
         {ordered.map((p, index) => {

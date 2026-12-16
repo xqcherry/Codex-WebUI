@@ -78,7 +78,7 @@ try {
       }
       await status();
       await modal
-        .getByText("本次服务尚未观测到该会话的轮次。", { exact: true })
+        .getByText("本次服务尚未观测到该会话的轮次", { exact: true })
         .waitFor();
       await button("配置").click();
       const draftData = await modal.locator("dl").innerText();
@@ -132,7 +132,7 @@ try {
       await restart();
       await reopen();
       await modal
-        .getByText("本次服务尚未观测到该会话的轮次。", { exact: true })
+        .getByText("本次服务尚未观测到该会话的轮次", { exact: true })
         .waitFor();
       assert.equal(await field("累计令牌").count(), 0);
       assert.equal(requests, 1);

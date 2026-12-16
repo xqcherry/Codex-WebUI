@@ -269,7 +269,7 @@ export function VimSettingsPanel({
     <section className="defaultsPanel">
       <button onClick={back}>{t("返回设置")}</button>
       <p>
-        {t("默认设置供新标签和 CLI 会话使用。输入 /vim 可临时切换当前标签。")}
+        {t("默认设置供新标签和 CLI 会话使用。输入 /vim 可临时切换当前标签")}
       </p>
       {preference.config && (
         <>

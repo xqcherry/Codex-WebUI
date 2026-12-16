@@ -148,8 +148,8 @@ export function ProjectImport({
       <p>
         {tr(
           user
-            ? "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项。"
-            : "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。",
+            ? "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项"
+            : "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件",
         )}
       </p>
       <p>
@@ -187,8 +187,8 @@ export function ProjectImport({
         <p role="status">
           {tr(
             user
-              ? "用户目录没有可识别的迁移来源。"
-              : "当前项目没有可识别的迁移来源。",
+              ? "用户目录没有可识别的迁移来源"
+              : "当前项目没有可识别的迁移来源",
           )}
         </p>
       )}
@@ -262,7 +262,7 @@ export function ProjectImport({
               {row.markdown !== undefined && <pre>{row.markdown}</pre>}
               {row.hook && (
                 <>
-                  <p>{tr("导入不会信任或运行 Hook。")}</p>
+                  <p>{tr("导入不会信任或运行 Hook")}</p>
                   <ul>
                     {row.hook.map(({ matcher, count }, index) => (
                       <li key={index}>
@@ -306,9 +306,9 @@ export function ProjectImport({
                       ? row.service.origin
                       : tr("本地进程")}
                   </p>
-                  <p>{tr("迁移后默认停用；可在 MCP 设置中单独启用。")}</p>
+                  <p>{tr("迁移后默认停用；可在 MCP 设置中单独启用")}</p>
                   {row.service.credentials && (
-                    <p>{tr("认证和环境变量值已隐藏。")}</p>
+                    <p>{tr("认证和环境变量值已隐藏")}</p>
                   )}
                 </>
               )}
@@ -355,7 +355,7 @@ export function ProjectImport({
             <>
               <p>
                 {tr(
-                  "已验证导入的 Hook 仍未信任。在 Hooks 页面核对命令后，可单独授予信任。",
+                  "已验证导入的 Hook 仍未信任。在 Hooks 页面核对命令后，可单独授予信任",
                 )}
               </p>
               <button onClick={openHooks}>{tr("打开 Hooks 与扩展")}</button>

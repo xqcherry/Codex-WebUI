@@ -68,7 +68,7 @@ export function NetworkSettings({
       },
       () => {
         if (!stop.signal.aborted)
-          setError("读取代理设置失败，请重新打开设置。");
+          setError("读取代理设置失败，请重新打开设置");
       },
     );
     return () => stop.abort();
@@ -111,7 +111,7 @@ export function NetworkSettings({
       setAddress(view.config.mode === "manual" ? view.config.address : "");
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "更新失败，请重新读取代理设置。",
+        e instanceof Error ? e.message : "更新失败，请重新读取代理设置",
       );
     } finally {
       setBusy(false);
@@ -134,7 +134,7 @@ export function NetworkSettings({
       {state?.notice && <p role="status">{tr(state.notice)}</p>}
       {error && <p role="alert">{tr(error)}</p>}
       {state?.locked && (
-        <p role="alert">{tr("代理配置格式或权限异常，原文件已保留。")}</p>
+        <p role="alert">{tr("代理配置格式或权限异常，原文件已保留")}</p>
       )}
       <fieldset disabled={!state || busy || state.locked}>
         <legend>{tr("代理模式")}</legend>

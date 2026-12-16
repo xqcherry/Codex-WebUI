@@ -801,7 +801,7 @@ export default function App({
           generation !== p.state.generation &&
           p.state.handoffGeneration !== p.state.generation
         )
-          E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发。");
+          E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发");
         generation = p.state.generation;
         if (type === "sync")
           R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
@@ -1195,7 +1195,7 @@ export default function App({
       const out = await lookupReceipt(unknown.receipt.key);
       if (settle(out, unknown.receipt.sent, at)) {
         reload();
-        if (at === view.current) E("已确认原请求成功，未重复发送。");
+        if (at === view.current) E("已确认原请求成功，未重复发送");
       }
     } catch (e) {
       if (at === view.current) fail(e as Error);
@@ -1266,8 +1266,8 @@ export default function App({
       if (op === "handoff") {
         reportHandoff(
           out.released
-            ? "Web 已释放写入，可在终端恢复对话。"
-            : "此 Web 实例未加载该对话，请在终端检查。",
+            ? "Web 已释放写入，可在终端恢复对话"
+            : "此 Web 实例未加载该对话，请在终端检查",
         );
         return;
       }
@@ -2826,7 +2826,7 @@ export default function App({
                 apply={updateModel}
               />
               {!models.length && (
-                <p>{tr("模型目录暂不可用。发送时将沿用 CLI 配置。")}</p>
+                <p>{tr("模型目录暂不可用。发送时将沿用 CLI 配置")}</p>
               )}
               {titleAvailable && (
                 <SettingLink
@@ -3069,7 +3069,7 @@ export default function App({
               {profile.widePermissions && (
                 <p className="warning" role="status">
                   {tr(
-                    "请核对目录权限：CODEX_HOME 允许组或其他用户的部分访问。应用未改动原目录权限。",
+                    "请核对目录权限：CODEX_HOME 允许组或其他用户的部分访问。应用未改动原目录权限",
                   )}
                 </p>
               )}
@@ -3289,7 +3289,7 @@ export default function App({
               </div>
             ) : !paths.length && !cursor ? (
               <div className="nav-state">
-                <span>{tr("添加项目后，可以在这里查看和继续对话。")}</span>
+                <span>{tr("添加项目后，可以在这里查看和继续对话")}</span>
                 <button onClick={add}>
                   <FolderPlus />
                   {tr("选择本机目录")}
@@ -3648,7 +3648,7 @@ export default function App({
           )}
           {uncertainPlan?.source === id && (
             <div className="receipt">
-              <small>{tr("计划实施结果待核对，未重复提交。")}</small>
+              <small>{tr("计划实施结果待核对，未重复提交")}</small>
               {uncertainPlan.threadId && (
                 <button
                   onClick={() =>
@@ -4158,8 +4158,8 @@ export default function App({
                 </strong>
                 <span>
                   {id || run
-                    ? tr("这里仅显示本轮任务产生的变更。")
-                    : tr("开始任务或打开已有对话后，可在这里查看本轮修改。")}
+                    ? tr("这里仅显示本轮任务产生的变更")
+                    : tr("开始任务或打开已有对话后，可在这里查看本轮修改")}
                 </span>
                 {registered && (
                   <button onClick={() => setTab("Git")}>
@@ -4272,7 +4272,7 @@ export default function App({
             ) : (
               <p>
                 {tr(
-                  "若终端提示此对话仍被占用，可释放 Web 的空闲写入。所有标签页会短暂重连，草稿保留。运行中或有待审批、待重试消息时不会释放。",
+                  "若终端提示此对话仍被占用，可释放 Web 的空闲写入。所有标签页会短暂重连，草稿保留。运行中或有待审批、待重试消息时不会释放",
                 )}
               </p>
             )}
@@ -4708,7 +4708,7 @@ export default function App({
             <b>{title}</b>
             <p>
               {tr(
-                "请求本机 Codex 压缩当前对话的上下文。此操作会调用模型，不会发送输入框里的草稿。",
+                "请求本机 Codex 压缩当前对话的上下文。此操作会调用模型，不会发送输入框里的草稿",
               )}
             </p>
             <button

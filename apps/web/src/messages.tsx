@@ -171,7 +171,7 @@ export function Request({ req, cwd, title, fail }: any) {
                     · {e.path.path}
                   </div>
                 ))}
-                <p>{tr("授权会影响本轮内后续操作，轮次结束即失效。")}</p>
+                <p>{tr("授权会影响本轮内后续操作，轮次结束即失效")}</p>
               </div>
             )}
             {p.command && <pre>{p.command}</pre>}

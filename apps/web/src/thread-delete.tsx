@@ -85,7 +85,7 @@ export function ThreadDelete({
           {preview.archived && <p>{tr("已归档")}</p>}
           <p>
             {tr(
-              "永久删除以下会话及其原生历史。此操作不可撤销，不会改动项目文件。",
+              "永久删除以下会话及其原生历史。此操作不可撤销，不会改动项目文件",
             )}
           </p>
           {preview.members.length > 0 && (
@@ -99,10 +99,10 @@ export function ThreadDelete({
             </ul>
           )}
           {draftInMember && (
-            <p role="status">{tr("请先保存或移走关联会话的未发送草稿。")}</p>
+            <p role="status">{tr("请先保存或移走关联会话的未发送草稿")}</p>
           )}
           {hasDraft && (
-            <p role="status">{tr("请先保存或移走这条会话的未发送草稿。")}</p>
+            <p role="status">{tr("请先保存或移走这条会话的未发送草稿")}</p>
           )}
         </>
       )}

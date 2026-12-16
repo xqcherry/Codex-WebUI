@@ -79,7 +79,7 @@ export function ReasoningSummaryPanel({
       <button onClick={back}>{t("返回设置")}</button>
       <p>
         {t(
-          "此设置供新对话使用，不会修改已开始的运行。实际是否返回摘要由模型决定。",
+          "此设置供新对话使用，不会修改已开始的运行。实际是否返回摘要由模型决定",
         )}
       </p>
       {result && (

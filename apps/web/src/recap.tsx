@@ -36,7 +36,7 @@ export function Recap({
 
   return (
     <section className="defaultsPanel recap-panel">
-      <p>{tr("摘要在原生临时会话中生成，不压缩、不更改原对话。")}</p>
+      <p>{tr("摘要在原生临时会话中生成，不压缩、不更改原对话")}</p>
       {error && (
         <>
           <p role="alert">{tr(error)}</p>
@@ -62,7 +62,7 @@ export function Recap({
             </>
           )}
           {data.truncated && (
-            <small>{tr("摘要基于有界的最近正文，较早内容未纳入。")}</small>
+            <small>{tr("摘要基于有界的最近正文，较早内容未纳入")}</small>
           )}
           <CopyButton
             text={[data.summary, data.next_action].filter(Boolean).join("\n\n")}

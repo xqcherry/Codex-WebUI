@@ -244,7 +244,7 @@ export function SessionStatusPanel({
           {tr("会话")}
         </button>
       </div>
-      {!connected && <p role="status">{tr("当前未连接 CLI。")}</p>}
+      {!connected && <p role="status">{tr("当前未连接 CLI")}</p>}
       {error && <p role="alert">{tr(error)}</p>}
       {!value && !error && connected && (
         <p role="status">{tr("正在读取会话状态…")}</p>
@@ -254,7 +254,7 @@ export function SessionStatusPanel({
           {tab === "overview" && (
             <>
               <strong>
-                {actual ? label : tr("本次服务尚未观测到该会话的轮次。")}
+                {actual ? label : tr("本次服务尚未观测到该会话的轮次")}
               </strong>
               {actual ? (
                 <Details rows={settingsRows(actual, true).slice(0, 4)} />
@@ -268,7 +268,7 @@ export function SessionStatusPanel({
               {actual?.tokens ? (
                 <Usage usage={actual.tokens} />
               ) : (
-                <small>{tr("CLI 尚未报告此轮次的令牌用量。")}</small>
+                <small>{tr("CLI 尚未报告此轮次的令牌用量")}</small>
               )}
               <strong>{tr("使用额度")}</strong>
               <Quota />
@@ -280,13 +280,13 @@ export function SessionStatusPanel({
               {actual ? (
                 <Details rows={detail} />
               ) : (
-                <small>{tr("本次服务尚未观测到该会话的轮次。")}</small>
+                <small>{tr("本次服务尚未观测到该会话的轮次")}</small>
               )}
               <strong>{defaultsLabel}</strong>
               <Details rows={defaults} />
               <small>
                 {tr(
-                  "项目默认值不是历史轮次的实际配置。命名权限配置可细化沙箱摘要。",
+                  "项目默认值不是历史轮次的实际配置。命名权限配置可细化沙箱摘要",
                 )}
               </small>
             </>

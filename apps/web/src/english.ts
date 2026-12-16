@@ -19,39 +19,39 @@ export const english: Readonly<Record<string, string>> = {
   "未知技能来源": "Unknown skill origin",
   "由插件管理": "Managed by the plugin",
   "永久删除任务对话": "Permanently delete task conversation",
-  "请先保存或移走关联会话的未发送草稿。": "Save or move unsent drafts from the related conversations first.",
+  "请先保存或移走关联会话的未发送草稿": "Save or move unsent drafts from the related conversations first",
   "对话排序": "Session sort order",
   "按更新时间排序": "Most recently updated",
   "按创建时间排序": "Most recently created",
   "按最近打开排序": "Most recently opened",
-  "对话列表已变化，请重新搜索": "The session list changed. Search again.",
+  "对话列表已变化，请重新搜索": "The session list changed. Search again",
   "重新搜索对话": "Search conversations again",
   "会话列表布局": "Session picker layout",
   "设置搜索和恢复对话时的结果密度": "Set the density of search and resume results",
-  "此设置与 Codex CLI 共用，应用于网页的对话搜索和恢复列表。": "This setting is shared with the Codex CLI and applies to WebUI session search and resume results.",
+  "此设置与 Codex CLI 共用，应用于网页的对话搜索和恢复列表": "This setting is shared with the Codex CLI and applies to WebUI session search and resume results",
   "恢复 CLI 默认布局": "Use the CLI default layout",
   "紧凑布局": "Dense",
   "宽松布局": "Comfortable",
   "保存会话布局": "Save session picker layout",
   "会话布局已保存并核对": "Session picker layout saved and verified",
   "重新读取会话布局": "Reload session picker layout",
-  "会话布局配置已变化，请重新读取": "The session picker configuration changed. Reload it.",
-  "会话布局由其他配置层控制": "The session picker layout is controlled by another configuration layer.",
-  "当前 CLI 未验证会话布局设置": "Session picker settings have not been verified for this CLI version.",
-  "CLI 未公开兼容的会话布局设置": "The CLI did not return compatible session picker settings.",
-  "请刷新后核对 CLI 会话布局设置": "Reload to verify the CLI session picker layout.",
-  "可登记主目录内的本机市场或 Git 市场。插件安装规则由 CLI 处理。": "Register a local marketplace inside your home folder or a Git marketplace. The CLI applies its plugin installation rules.",
-  "请输入不含凭据的 HTTP(S) Git 地址或 GitHub owner/repo": "Enter a credential-free HTTP(S) Git URL or GitHub owner/repo.",
-  "CLI 未完成 Git 市场更新": "The CLI did not complete the Git marketplace update.",
+  "会话布局配置已变化，请重新读取": "The session picker configuration changed. Reload it",
+  "会话布局由其他配置层控制": "The session picker layout is controlled by another configuration layer",
+  "当前 CLI 未验证会话布局设置": "Session picker settings have not been verified for this CLI version",
+  "CLI 未公开兼容的会话布局设置": "The CLI did not return compatible session picker settings",
+  "请刷新后核对 CLI 会话布局设置": "Reload to verify the CLI session picker layout",
+  "可登记主目录内的本机市场或 Git 市场。插件安装规则由 CLI 处理": "Register a local marketplace inside your home folder or a Git marketplace. The CLI applies its plugin installation rules",
+  "请输入不含凭据的 HTTP(S) Git 地址或 GitHub owner/repo": "Enter a credential-free HTTP(S) Git URL or GitHub owner/repo",
+  "CLI 未完成 Git 市场更新": "The CLI did not complete the Git marketplace update",
   "CLI 已确认更新 Git 市场": "CLI verified the Git marketplace update",
   "Git 市场已是最新版本": "The Git marketplace is already up to date",
   "Git 市场来源": "Git marketplace source",
   "Git 引用": "Git ref",
   "默认分支": "Default branch",
   "稀疏检出目录": "Sparse checkout paths",
-  "确认后 CLI 将联系仓库并读取市场名称；预览不会访问仓库。": "After confirmation, the CLI contacts the repository and reads the marketplace name. Preview does not contact the repository.",
-  "确认后 CLI 将检查并更新此市场的本机副本。": "The CLI will check for and apply updates to this marketplace's local copy.",
-  "删除此市场的本机副本和用户配置，不会更改 Git 仓库。": "Remove the local marketplace copy and user configuration without changing the Git repository.",
+  "确认后 CLI 将联系仓库并读取市场名称；预览不会访问仓库": "After confirmation, the CLI contacts the repository and reads the marketplace name. Preview does not contact the repository",
+  "确认后 CLI 将检查并更新此市场的本机副本": "The CLI will check for and apply updates to this marketplace's local copy",
+  "删除此市场的本机副本和用户配置，不会更改 Git 仓库": "Remove the local marketplace copy and user configuration without changing the Git repository",
   "确认更新 Git 市场": "Confirm Git marketplace update",
   "添加 Git 市场": "Add Git marketplace",
   "Git 仓库地址": "Git repository URL",
@@ -59,57 +59,57 @@ export const english: Readonly<Record<string, string>> = {
   "预览登记 Git 来源": "Preview Git source registration",
   "预览更新 Git 市场": "Preview Git marketplace update",
   "没有显式登记的市场来源": "No explicitly registered marketplace sources",
-  "请选择主目录内含本机插件清单的市场目录": "Choose a marketplace directory within your home folder containing a local plugin catalog.",
-  "本机市场清单无效，或包含非本机插件来源": "The marketplace manifest is invalid or lists non-local plugins.",
-  "市场包含重复插件或目录外、链接、权限异常的插件来源": "The marketplace contains duplicate plugins or sources with invalid paths or permissions.",
-  "请先卸载或清理引用此来源的用户插件": "Uninstall or clear user plugins that reference this source first.",
-  "已有同名市场或此来源已登记": "This marketplace name or source is already registered.",
-  "市场来源或配置已变化，请重新预览": "The marketplace source or configuration changed. Preview it again.",
-  "CLI 未完成市场来源变更": "The CLI did not change the marketplace source.",
-  "请等任务和待处理请求结束后再更改市场来源": "Wait for tasks and pending requests to finish before changing marketplace sources.",
+  "请选择主目录内含本机插件清单的市场目录": "Choose a marketplace directory within your home folder containing a local plugin catalog",
+  "本机市场清单无效，或包含非本机插件来源": "The marketplace manifest is invalid or lists non-local plugins",
+  "市场包含重复插件或目录外、链接、权限异常的插件来源": "The marketplace contains duplicate plugins or sources with invalid paths or permissions",
+  "请先卸载或清理引用此来源的用户插件": "Uninstall or clear user plugins that reference this source first",
+  "已有同名市场或此来源已登记": "This marketplace name or source is already registered",
+  "市场来源或配置已变化，请重新预览": "The marketplace source or configuration changed. Preview it again",
+  "CLI 未完成市场来源变更": "The CLI did not change the marketplace source",
+  "请等任务和待处理请求结束后再更改市场来源": "Wait for tasks and pending requests to finish before changing marketplace sources",
   "正在更改插件市场来源": "Changing a plugin marketplace source",
   "管理市场来源": "Manage marketplace sources",
   "返回插件市场": "Back to plugin marketplace",
   "CLI 已确认登记市场来源": "CLI verified marketplace registration",
   "CLI 已确认移除市场来源": "CLI verified marketplace removal",
   "市场来源预览": "Marketplace source preview",
-  "确认后，CLI 会把此目录登记为用户级市场。": "The CLI will register this directory as a user marketplace.",
-  "只从用户配置移除此市场来源，不会删除原文件夹。": "Remove this source from the user configuration without deleting the original folder.",
+  "确认后，CLI 会把此目录登记为用户级市场": "The CLI will register this directory as a user marketplace",
+  "只从用户配置移除此市场来源，不会删除原文件夹": "Remove this source from the user configuration without deleting the original folder",
   "确认登记来源": "Confirm source registration",
   "确认移除来源": "Confirm source removal",
   "选择市场目录": "Choose marketplace directory",
   "刷新市场来源": "Refresh marketplace sources",
   "预览登记来源": "Preview source registration",
   "预览移除来源": "Preview source removal",
-  "该市场来源由其他配置层控制": "This marketplace source is controlled by another configuration layer.",
+  "该市场来源由其他配置层控制": "This marketplace source is controlled by another configuration layer",
   "正在读取市场来源…": "Loading marketplace sources\u2026",
   "仅显示项目已启用插件": "Show only enabled project plugins",
-  "CLI 尚未信任此项目，项目插件设置未开放": "The CLI has not marked this project as trusted. Project plugin settings are not available.",
-  "此项目的插件字段格式不支持无损更新": "This project plugin setting cannot be updated without changing other TOML content.",
+  "CLI 尚未信任此项目，项目插件设置未开放": "The CLI has not marked this project as trusted. Project plugin settings are not available",
+  "此项目的插件字段格式不支持无损更新": "This project plugin setting cannot be updated without changing other TOML content",
   "正在更改项目插件": "Changing a project plugin",
   "插件市场范围": "Plugin marketplace scope",
   "当前项目市场": "Current project marketplace",
   "用户插件市场": "User plugin marketplace",
-  "当前项目市场仅修改此项目的插件配置，不会安装用户级插件。": "Project marketplace changes only affect this project's plugin configuration. They do not install a user plugin.",
+  "当前项目市场仅修改此项目的插件配置，不会安装用户级插件": "Project marketplace changes only affect this project's plugin configuration. They do not install a user plugin",
   "CLI 已核对项目插件状态": "CLI verified the project plugin setting",
   "当前项目的显式设置": "Explicit project setting",
   "无项目覆盖": "No project override",
   "为项目启用": "Enable for this project",
   "为项目停用": "Disable for this project",
   "清除项目覆盖": "Clear project override",
-  "仅修改当前项目配置；CLI 可能更新本机插件缓存。": "Only the current project configuration is changed. The CLI may update the local plugin cache.",
+  "仅修改当前项目配置；CLI 可能更新本机插件缓存": "Only the current project configuration is changed. The CLI may update the local plugin cache",
   "确认项目插件变更": "Confirm project plugin change",
   "插件市场": "Plugin marketplace",
   "浏览、安装及卸载本机市场插件": "Browse, install, and uninstall local marketplace plugins",
-  "浏览 CLI 已配置的用户级本机插件市场。安装与卸载会影响此用户的所有项目。": "Browse local user marketplaces already configured in the CLI. Install and uninstall apply across this user's projects.",
+  "浏览 CLI 已配置的用户级本机插件市场。安装与卸载会影响此用户的所有项目": "Browse local user marketplaces already configured in the CLI. Install and uninstall apply across this user's projects",
   "部分本机插件市场加载失败": "Some local plugin marketplaces did not load",
   "CLI 已确认插件安装并启用": "CLI verified that the plugin is installed and enabled",
   "CLI 已确认插件卸载": "CLI verified that the plugin was uninstalled",
   "需要连接的应用": "Apps that require a connection",
   "Hook 事件": "Hook events",
   "未安装": "Not installed",
-  "确认后由 CLI 安装并启用；新对话可能加载该插件的技能、服务及 Hook。": "The CLI installs and enables this plugin. New chats may load its skills, services, and hooks.",
-  "确认后由 CLI 卸载用户级插件，不会删除市场来源。": "The CLI uninstalls this user plugin without removing the marketplace.",
+  "确认后由 CLI 安装并启用；新对话可能加载该插件的技能、服务及 Hook": "The CLI installs and enables this plugin. New chats may load its skills, services, and hooks",
+  "确认后由 CLI 卸载用户级插件，不会删除市场来源": "The CLI uninstalls this user plugin without removing the marketplace",
   "确认安装插件": "Confirm plugin installation",
   "确认卸载插件": "Confirm plugin removal",
   "预览插件安装": "Preview plugin installation",
@@ -123,10 +123,10 @@ export const english: Readonly<Record<string, string>> = {
   "查看插件": "View plugin",
   "没有匹配的本机插件": "No matching local plugins",
   "正在读取插件市场…": "Loading plugin marketplace\u2026",
-  "插件目录或配置已变化，请重新查看插件详情": "The plugin catalog or configuration changed. Review the plugin details again.",
-  "插件操作结果待核对，请刷新已安装状态；重连前不会重复提交": "Plugin operation result is unconfirmed. Refresh installed status. Writes are on hold until reconnection.",
+  "插件目录或配置已变化，请重新查看插件详情": "The plugin catalog or configuration changed. Review the plugin details again",
+  "插件操作结果待核对，请刷新已安装状态；重连前不会重复提交": "Plugin operation result is unconfirmed. Refresh installed status. Writes are on hold until reconnection",
   "当前 CLI 未验证插件市场功能": "The plugin marketplace has not been verified for this CLI version",
-  "CLI 未完成插件操作，请核对插件来源和安装状态": "The CLI did not complete the operation. Check the plugin source and installation status.",
+  "CLI 未完成插件操作，请核对插件来源和安装状态": "The CLI did not complete the operation. Check the plugin source and installation status",
   "请等任务和待处理请求结束后再更改插件": "Wait for tasks and pending requests to finish before changing plugins",
   "正在更改用户级插件": "Changing a user plugin",
   "请刷新后核对新分支": "Refresh to verify the new branch",
@@ -137,13 +137,13 @@ export const english: Readonly<Record<string, string>> = {
   "重命名任务": "Rename task",
   "创建会话分支": "Create conversation branch",
   "任务新标题": "New task title",
-  "从这个任务的最新对话创建独立分支，不发送消息。": "Create an independent branch from this task’s latest conversation without sending a message.",
+  "从这个任务的最新对话创建独立分支，不发送消息": "Create an independent branch from this task’s latest conversation without sending a message",
   "确认重命名": "Confirm rename",
   "确认创建分支": "Confirm branch creation",
   "任务工作树": "Task worktrees",
   "推理摘要设置": "Reasoning summary",
   "设置新对话请求的推理摘要样式": "Set the reasoning summary style requested for new chats",
-  "此设置供新对话使用，不会修改已开始的运行。实际是否返回摘要由模型决定。": "This applies to new chats, not runs already started. The model determines whether a summary is returned.",
+  "此设置供新对话使用，不会修改已开始的运行。实际是否返回摘要由模型决定": "This applies to new chats, not runs already started. The model determines whether a summary is returned",
   "沿用模型默认": "Use model default",
   "简洁": "Concise",
   "详细": "Detailed",
@@ -156,21 +156,21 @@ export const english: Readonly<Record<string, string>> = {
   "保存推理摘要设置": "Save reasoning summary setting",
   "推理摘要设置已保存并核对": "Reasoning summary setting saved and verified",
   "重新读取推理摘要设置": "Reload reasoning summary setting",
-  "推理摘要配置已变化，请重新读取": "Reasoning summary configuration changed. Reload before saving.",
+  "推理摘要配置已变化，请重新读取": "Reasoning summary configuration changed. Reload before saving",
   "CLI 未返回兼容的推理摘要配置": "The CLI did not return a compatible reasoning summary configuration",
   "当前 CLI 未验证推理摘要设置": "This CLI version has not been verified for reasoning summary settings",
   "请刷新后核对 CLI 推理摘要设置": "Reload to verify the CLI reasoning summary setting",
   "CLI 快捷键": "CLI keymap",
   "设置终端按键，不影响浏览器快捷键":
     "Configure terminal keys independently of browser shortcuts",
-  "在这里修改新开的 CLI 终端会话。浏览器快捷键和当前会话不会改变。":
-    "Changes apply to new CLI terminal sessions. Browser shortcuts and running sessions do not change.",
+  "在这里修改新开的 CLI 终端会话。浏览器快捷键和当前会话不会改变":
+    "Changes apply to new CLI terminal sessions. Browser shortcuts and running sessions do not change",
   快捷键场景: "Keymap context",
   快捷键动作: "Keymap action",
   继承全局或内置快捷键: "Inherits global or built-in bindings",
   "按键绑定（每行一种）": "Key bindings (one per line)",
-  "如 ctrl-a、shift-enter 或 ctrl-x ctrl-s；空白输入不会取消绑定。":
-    "Examples: ctrl-a, shift-enter, or ctrl-x ctrl-s. An empty field does not unbind the action.",
+  "如 ctrl-a、shift-enter 或 ctrl-x ctrl-s；空白输入不会取消绑定":
+    "Examples: ctrl-a, shift-enter, or ctrl-x ctrl-s. An empty field does not unbind the action",
   保存绑定: "Save bindings",
   取消绑定: "Unbind",
   已取消绑定: "Unbound",
@@ -180,11 +180,11 @@ export const english: Readonly<Record<string, string>> = {
   "CLI 快捷键已保存并核对": "CLI bindings saved and verified",
   "重新读取 CLI 快捷键": "Reload CLI keymap",
   "CLI 快捷键已变化，请重新读取":
-    "The CLI keymap changed. Reload before saving.",
+    "The CLI keymap changed. Reload before saving",
   "CLI 未公开兼容的快捷键配置":
     "The CLI did not expose compatible keymap settings",
   "CLI 快捷键校验未完成，配置未更改":
-    "CLI keymap validation did not finish. Configuration was not changed.",
+    "CLI keymap validation did not finish. Configuration was not changed",
   "当前 CLI 未验证快捷键设置":
     "This CLI version is not verified for keymap settings",
   "CLI 快捷键动作无效": "Invalid CLI keymap action",
@@ -200,13 +200,13 @@ export const english: Readonly<Record<string, string>> = {
   "替换": "Replace",
   "Vim 草稿搜索": "Vim draft search",
   "草稿中没有匹配内容": "No matches in the draft",
-  "默认设置供新标签和 CLI 会话使用。输入 /vim 可临时切换当前标签。": "The default applies to new tabs and CLI sessions. Use /vim to toggle Vim for this tab.",
+  "默认设置供新标签和 CLI 会话使用。输入 /vim 可临时切换当前标签": "The default applies to new tabs and CLI sessions. Use /vim to toggle Vim for this tab",
   "默认启用 Vim 模式": "Enable Vim mode by default",
   "保存 Vim 默认设置": "Save Vim default",
   "正在读取 Vim 默认设置…": "Loading Vim default…",
   "刷新 Vim 默认设置": "Reload Vim default",
   "Vim 默认设置已保存并核对": "Vim default saved and verified",
-  "Vim 默认设置已变化，请重新读取": "The Vim default changed. Reload before saving.",
+  "Vim 默认设置已变化，请重新读取": "The Vim default changed. Reload before saving",
   "当前 CLI 未验证 Vim 默认设置": "This CLI version is not verified for the Vim default",
   "CLI 未公开兼容的 Vim 默认设置": "The CLI did not expose a compatible Vim default",
   "Vim 默认设置受管理员配置覆盖": "The Vim default is overridden by administrator configuration",
@@ -229,8 +229,8 @@ export const english: Readonly<Record<string, string>> = {
   "刷新警告": "Reload warnings",
   "显示已隐藏": "Show hidden warnings",
   "最新启动诊断": "Latest startup diagnostic",
-  "暂无法核对当前会话，仅显示可核对的警告。": "The current conversation could not be verified. Showing only verified warnings.",
-  "旧警告已按保留上限淘汰。": "Older warnings were dropped at the retention limit.",
+  "暂无法核对当前会话，仅显示可核对的警告": "The current conversation could not be verified. Showing only verified warnings",
+  "旧警告已按保留上限淘汰": "Older warnings were dropped at the retention limit",
   "正在读取 CLI 警告…": "Loading CLI warnings…",
   "原生 CLI 警告": "Native CLI warnings",
   "复制警告": "Copy warning",
@@ -241,11 +241,11 @@ export const english: Readonly<Record<string, string>> = {
   "MCP 服务启动失败": "MCP server failed to start",
   "语法主题": "Syntax theme",
   "预览并保存 CLI 代码配色": "Preview and save CLI syntax colors",
-  "只改变代码语法配色，不切换应用深浅色。确认后与 CLI 共用设置。": "Only code syntax colors change. The application appearance stays the same. Saved settings are shared with the CLI.",
+  "只改变代码语法配色，不切换应用深浅色。确认后与 CLI 共用设置": "Only code syntax colors change. The application appearance stays the same. Saved settings are shared with the CLI",
   "自动选择": "Automatic",
   预览自动配色: "Preview automatic syntax colors",
   "已保存的语法主题": "Saved syntax theme",
-  "已保存的主题不可用，正在使用自动配色。": "The saved theme is unavailable. Using automatic syntax colors.",
+  "已保存的主题不可用，正在使用自动配色": "The saved theme is unavailable. Using automatic syntax colors",
   "搜索语法主题": "Search syntax themes",
   "选择语法主题": "Choose syntax theme",
   "语法主题受管理员配置覆盖": "Syntax theme is overridden by administrator configuration",
@@ -253,7 +253,7 @@ export const english: Readonly<Record<string, string>> = {
   "正在读取语法主题…": "Loading syntax themes…",
   "刷新语法主题": "Reload syntax themes",
   "语法主题已保存并核对": "Syntax theme saved and verified",
-  "语法主题已变化，请重新读取": "Syntax themes changed. Reload to continue.",
+  "语法主题已变化，请重新读取": "Syntax themes changed. Reload to continue",
   "当前 CLI 未验证语法主题": "This CLI version is not verified for syntax themes",
   "CLI 未公开兼容的语法主题配置": "The CLI did not expose compatible syntax theme settings",
   "语法主题不存在或已失效": "The syntax theme does not exist or is no longer available",
@@ -262,26 +262,26 @@ export const english: Readonly<Record<string, string>> = {
   从当前状态栏生成: "Capture current status line",
   当前窗口标题: "Current window title",
   当前状态栏: "Current status line",
-  "当前布局含未识别的字段，已保留原布局。":
-    "This layout contains unrecognized fields. The existing layout was kept.",
+  "当前布局含未识别的字段，已保留原布局":
+    "This layout contains unrecognized fields. The existing layout was kept",
   "CLI 状态栏": "CLI status line",
   "状态栏字段或选项": "Status-line fields or options",
   "状态栏字段或参数无效": "Invalid status-line field or option",
   "选择并排列输入区底部的状态字段": "Choose and reorder status fields below the composer",
   "状态栏预览": "Status-line preview",
-  "选择并排列输入区底部的字段。保存后与 CLI 共用状态栏设置。": "Choose and reorder fields below the composer. Saved status-line settings are shared with the CLI.",
-  "当前标签正在使用临时状态栏设置。": "This tab is using a temporary status-line layout.",
+  "选择并排列输入区底部的字段。保存后与 CLI 共用状态栏设置": "Choose and reorder fields below the composer. Saved status-line settings are shared with the CLI",
+  "当前标签正在使用临时状态栏设置": "This tab is using a temporary status-line layout",
   "使用已保存的状态栏设置": "Use saved status-line settings",
   "已选状态栏字段": "Selected status-line fields",
   "添加状态栏字段": "Add status-line field",
   "使用主题颜色": "Use theme colors",
-  "暂不可用的字段会保留在设置中，状态栏中暂不显示。": "Unavailable fields are kept in settings but omitted from the status line.",
+  "暂不可用的字段会保留在设置中，状态栏中暂不显示": "Unavailable fields are kept in settings but omitted from the status line",
   "状态栏配置受项目或管理员设置覆盖": "Status-line settings are overridden by project or administrator settings",
   "保存状态栏": "Save status line",
   "正在读取状态栏配置…": "Loading status-line settings…",
   "刷新状态栏配置": "Reload status-line settings",
   "状态栏已保存并核对": "Status-line settings saved and verified",
-  "状态栏配置已变化，请刷新后重新保存": "Status-line settings changed. Reload before saving.",
+  "状态栏配置已变化，请刷新后重新保存": "Status-line settings changed. Reload before saving",
   "当前 CLI 未验证状态栏配置": "This CLI version is not verified for status-line settings",
   "CLI 未公开兼容的状态栏配置": "The CLI did not expose compatible status-line settings",
   "请刷新后核对 CLI 状态栏配置": "Reload to verify CLI status-line settings",
@@ -314,62 +314,62 @@ export const english: Readonly<Record<string, string>> = {
   "标题字段或 --clear": "Title fields or --clear",
   "标题字段无效": "Invalid title fields",
   "选择并排列浏览器标签和独立窗口标题中的字段": "Choose and reorder fields in the browser tab and standalone window title",
-  "设置浏览器标签和独立窗口的标题，不改变会话名称。保存后与 CLI 共用设置。": "Configure the browser tab and standalone window title without renaming the conversation. Saved settings are shared with the CLI.",
-  "当前标签正在使用临时标题设置。": "This tab is using a temporary title layout.",
+  "设置浏览器标签和独立窗口的标题，不改变会话名称。保存后与 CLI 共用设置": "Configure the browser tab and standalone window title without renaming the conversation. Saved settings are shared with the CLI",
+  "当前标签正在使用临时标题设置": "This tab is using a temporary title layout",
   "使用已保存的标题设置": "Use saved title settings",
   "标题预览": "Title preview",
   "已选标题字段": "Selected title fields",
   "添加标题字段": "Add title field",
   "选择字段": "Select a field",
-  "暂不可用的字段会保留在设置中，标题中暂不显示。": "Unavailable fields are kept in settings but omitted from the title.",
+  "暂不可用的字段会保留在设置中，标题中暂不显示": "Unavailable fields are kept in settings but omitted from the title",
   "标题配置受项目或管理员设置覆盖": "Title settings are overridden by project or administrator settings",
   "恢复默认字段": "Restore default fields",
   "保存标题字段": "Save title fields",
   "正在读取标题配置…": "Loading title settings…",
   "刷新标题配置": "Reload title settings",
   "标题字段已保存并核对": "Title settings saved and verified",
-  "标题配置已变化，请刷新后重新保存": "Title settings changed. Reload before saving.",
+  "标题配置已变化，请刷新后重新保存": "Title settings changed. Reload before saving",
   "当前 CLI 未验证标题配置": "This CLI version is not verified for title settings",
   "CLI 未公开兼容的标题配置": "The CLI did not expose compatible title settings",
   "请刷新后核对 CLI 标题配置": "Reload to verify the CLI title settings",
   "本机记忆": "Local memories",
   "设置记忆的使用、生成或清空": "Manage memory use, generation, and reset",
-  "这些设置影响使用此本机 Codex 配置的会话，不会删除聊天历史。": "These settings apply to conversations that use this local Codex configuration and do not delete chat history.",
-  "CLI 尚未启用本机记忆。启用后对新会话生效。": "Local memories are off. Enabling them applies to new conversations.",
+  "这些设置影响使用此本机 Codex 配置的会话，不会删除聊天历史": "These settings apply to conversations that use this local Codex configuration and do not delete chat history",
+  "CLI 尚未启用本机记忆。启用后对新会话生效": "Local memories are off. Enabling them applies to new conversations",
   "启用本机记忆": "Enable local memories",
   "确认启用本机记忆": "Confirm enabling local memories",
   "使用记忆": "Use memories",
-  "从下一次新建会话起使用已有记忆。": "Use existing memories starting with the next new conversation.",
+  "从下一次新建会话起使用已有记忆": "Use existing memories starting with the next new conversation",
   "生成记忆": "Generate memories",
-  "影响当前和后续会话。": "Applies to this conversation and future conversations.",
-  "影响后续会话，不更改已有会话。": "Applies to future conversations without changing existing conversations.",
+  "影响当前和后续会话": "Applies to this conversation and future conversations",
+  "影响后续会话，不更改已有会话": "Applies to future conversations without changing existing conversations",
   "保存记忆设置": "Save memory settings",
   "清空本机记忆": "Reset local memories",
   "确认清空本机记忆": "Confirm reset of local memories",
   "本机记忆已清空": "Local memories reset",
   "记忆设置已保存": "Memory settings saved",
   "默认设置已保存，但 CLI 未确认更新当前会话": "Defaults saved, but the CLI did not confirm the update to this conversation",
-  "部分记忆设置受项目或管理员配置覆盖。": "Some memory settings are overridden by project or administrator configuration.",
-  "将清空此 Codex 配置下所有项目的本机记忆文件和摘要（包括已导入的记忆），保留聊天历史。此操作不可撤销。": "Clear local memory files and summaries for all projects using this Codex configuration, including imported memories. Chat history is preserved. This cannot be undone.",
-  "将为此本机 Codex 配置启用记忆，新会话会使用 CLI 的记忆设置。": "Enable memories for this local Codex configuration. New conversations follow the CLI memory settings.",
+  "部分记忆设置受项目或管理员配置覆盖": "Some memory settings are overridden by project or administrator configuration",
+  "将清空此 Codex 配置下所有项目的本机记忆文件和摘要（包括已导入的记忆），保留聊天历史。此操作不可撤销": "Clear local memory files and summaries for all projects using this Codex configuration, including imported memories. Chat history is preserved. This cannot be undone",
+  "将为此本机 Codex 配置启用记忆，新会话会使用 CLI 的记忆设置": "Enable memories for this local Codex configuration. New conversations follow the CLI memory settings",
   "刷新记忆设置": "Reload memory settings",
   "正在读取记忆设置…": "Loading memory settings…",
-  "记忆设置已变化，请刷新后重新确认": "Memory settings changed. Reload before confirming.",
-  "清空结果尚未核对，请刷新后检查": "Reset could not be verified. Reload to check.",
+  "记忆设置已变化，请刷新后重新确认": "Memory settings changed. Reload before confirming",
+  "清空结果尚未核对，请刷新后检查": "Reset could not be verified. Reload to check",
   "本机记忆目录路径或权限异常": "Unexpected local memory directory path or permissions",
   "当前 CLI 未验证本机记忆协议": "This CLI version is not verified for local memories",
   "CLI 未公开本机用户配置版本": "The CLI did not disclose the local user configuration version",
   "记忆设置受项目或管理员配置覆盖": "Memory settings are overridden by project or administrator configuration",
   "请先结束当前会话的运行再更改记忆": "Wait for the current conversation to finish before changing memories",
-  "CLI 写入已返回，请刷新后核对记忆设置": "The CLI returned from writing. Reload to verify memory settings.",
+  "CLI 写入已返回，请刷新后核对记忆设置": "The CLI returned from writing. Reload to verify memory settings",
   "请等任务和待处理请求结束后再更改记忆": "Wait for tasks and pending requests to finish before changing memories",
   "正在更改本机记忆": "Updating local memories",
   永久删除对话: "Delete conversation permanently",
   对话已永久删除: "Conversation permanently deleted",
-  "永久删除以下会话及其原生历史。此操作不可撤销，不会改动项目文件。":
-    "Permanently delete this conversation and the listed history. This cannot be undone and will not change project files.",
-  "请先保存或移走这条会话的未发送草稿。":
-    "Save or move this conversation's unsent draft first.",
+  "永久删除以下会话及其原生历史。此操作不可撤销，不会改动项目文件":
+    "Permanently delete this conversation and the listed history. This cannot be undone and will not change project files",
+  "请先保存或移走这条会话的未发送草稿":
+    "Save or move this conversation's unsent draft first",
   "正在核对删除范围…": "Checking deletion scope…",
   "正在核对删除结果…": "Verifying deletion…",
   确认永久删除: "Confirm permanent deletion",
@@ -378,41 +378,41 @@ export const english: Readonly<Record<string, string>> = {
     "Wait for tasks and pending requests to finish before permanently deleting the conversation",
   正在永久删除对话: "Permanently deleting conversation",
   "对话或关联会话已变化，请重新预览删除":
-    "The conversation or a related session changed. Preview deletion again.",
+    "The conversation or a related session changed. Preview deletion again",
   "CLI 未确认对话关系，已保留会话":
-    "The CLI could not verify conversation relationships. Conversations were kept.",
+    "The CLI could not verify conversation relationships. Conversations were kept",
   "CLI 尚未确认永久删除，请刷新核对会话":
-    "Permanent deletion has not been verified. Refresh to check the conversation.",
+    "Permanent deletion has not been verified. Refresh to check the conversation",
   请先停止对话及其关联任务:
     "Stop this conversation and its related tasks first",
   "仍有独立分支依赖此对话，请先处理分支或改用归档":
-    "Independent forks still depend on this conversation. Handle those forks first or archive the conversation instead.",
+    "Independent forks still depend on this conversation. Handle those forks first or archive the conversation instead",
   "当前 CLI 未验证永久删除":
     "Permanent deletion is not verified for this CLI version",
   历史会话迁移: "Conversation migration",
   "导入当前项目的 Claude Code 或 Cursor 历史并续聊":
     "Import this project's Claude Code or Cursor history and continue the conversation",
-  "迁移属于当前项目的 Claude Code 或 Cursor 历史。预览显示会话标题和文件；完整对话在确认导入后打开。":
-    "Import this project's Claude Code or Cursor history. Preview the title and file; open the full conversation after importing.",
+  "迁移属于当前项目的 Claude Code 或 Cursor 历史。预览显示会话标题和文件；完整对话在确认导入后打开":
+    "Import this project's Claude Code or Cursor history. Preview the title and file; open the full conversation after importing",
   无标题会话: "Untitled conversation",
   扫描历史会话: "Scan conversation history",
   "扫描范围：最近会话数": "Scan scope: most recent conversations",
   "最长时间范围（天）": "Maximum age (days)",
-  "部分会话来源未通过校验。":
-    "Some conversation sources could not be verified.",
+  "部分会话来源未通过校验":
+    "Some conversation sources could not be verified",
   同步到已有会话: "Sync to an existing conversation",
   导入为新会话: "Import as a new conversation",
-  "当前项目没有待导入的历史会话。":
-    "This project has no conversations waiting to be imported.",
+  "当前项目没有待导入的历史会话":
+    "This project has no conversations waiting to be imported",
   最近导入的会话: "Recently imported conversations",
   历史会话迁移预览: "Conversation migration preview",
-  "原生 CLI 会跳过已导入的相同内容。更新源会话时，只合并原生 CLI 能确认的新记录。":
-    "The CLI skips identical content. When a source changes, only new records verified by the CLI are appended.",
+  "原生 CLI 会跳过已导入的相同内容。更新源会话时，只合并原生 CLI 能确认的新记录":
+    "The CLI skips identical content. When a source changes, only new records verified by the CLI are appended",
   确认迁移会话: "Confirm conversation migration",
   "会话来源或项目配置已变化，请重新扫描和预览":
-    "The conversation source or project settings changed. Scan and preview again.",
+    "The conversation source or project settings changed. Scan and preview again",
   "原生会话迁移结果待核对，请刷新迁移记录":
-    "Conversation migration is not yet confirmed. Refresh import history.",
+    "Conversation migration is not yet confirmed. Refresh import history",
   "CLI 未返回可核对的会话清单":
     "The CLI did not return a verifiable conversation list",
   "会话来源文件超过 32 MiB 或为空":
@@ -429,32 +429,32 @@ export const english: Readonly<Record<string, string>> = {
   项目记忆迁移: "Project memory migration",
   "从 Claude Code 导入此项目的记忆资源":
     "Import this project's memory resources from Claude Code",
-  "从 Claude Code 迁移当前项目的记忆。只迁移 Markdown 资源，不导入历史会话。":
-    "Import project memory from Claude Code. Only Markdown resources are migrated, not conversation history.",
+  "从 Claude Code 迁移当前项目的记忆。只迁移 Markdown 资源，不导入历史会话":
+    "Import project memory from Claude Code. Only Markdown resources are migrated, not conversation history",
   扫描项目记忆: "Scan project memory",
-  "部分来源未通过校验，未列入可迁移清单。":
-    "Some sources could not be verified and were excluded from the list.",
-  "未找到能确认归属当前项目的 Claude Code 记忆。":
-    "No Claude Code memory could be associated with this project.",
+  "部分来源未通过校验，未列入可迁移清单":
+    "Some sources could not be verified and were excluded from the list",
+  "未找到能确认归属当前项目的 Claude Code 记忆":
+    "No Claude Code memory could be associated with this project",
   文件数: "Files",
   预览记忆迁移: "Preview memory migration",
   记忆迁移预览: "Memory migration preview",
   匹配项目: "Matched project",
-  "将备份并替换之前从此来源导入的项目记忆副本，不会更改其他项目的记忆。":
-    "The previous copy from this source will be backed up and replaced. Other projects' memory will not change.",
+  "将备份并替换之前从此来源导入的项目记忆副本，不会更改其他项目的记忆":
+    "The previous copy from this source will be backed up and replaced. Other projects' memory will not change",
   新版副本不再包含: "The updated copy no longer includes",
-  "本次临时启用 CLI 迁移功能，不启动模型或更改记忆设置。资源会进入原生整合队列。":
-    "This import temporarily enables the CLI migration feature without starting a model or changing memory settings. Resources are queued for native consolidation.",
+  "本次临时启用 CLI 迁移功能，不启动模型或更改记忆设置。资源会进入原生整合队列":
+    "This import temporarily enables the CLI migration feature without starting a model or changing memory settings. Resources are queued for native consolidation",
   确认迁移记忆: "Confirm memory migration",
-  "CLI 已确认项目记忆资源已导入。":
-    "The CLI verified that project memory resources were imported.",
+  "CLI 已确认项目记忆资源已导入":
+    "The CLI verified that project memory resources were imported",
   原副本备份: "Previous copy backup",
   "记忆来源或目标已变化，请重新扫描和预览":
-    "Memory source or destination changed. Scan and preview again.",
+    "Memory source or destination changed. Scan and preview again",
   "原生 CLI 未确认当前项目的记忆资源":
     "The CLI did not verify memory resources for this project",
   "原生记忆迁移结果待核对，请刷新迁移清单":
-    "Native memory migration is not yet confirmed. Refresh the import list.",
+    "Native memory migration is not yet confirmed. Refresh the import list",
   记忆来源或目标超出读取上限:
     "The memory source or destination exceeds the read limit",
   "现有记忆资源不属于此项目，已保留目标":
@@ -476,8 +476,8 @@ export const english: Readonly<Record<string, string>> = {
     "The CLI did not confirm the current user's migration items",
   "从 Claude Code 或 Cursor 导入用户级指令、能力文件和配置":
     "Import user instructions, capabilities, and configuration from Claude Code or Cursor",
-  "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项。":
-    "Migrate instructions, skills, commands, subagents, settings, MCP, and hooks. Only selected files without an existing destination and missing settings are added.",
+  "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项":
+    "Migrate instructions, skills, commands, subagents, settings, MCP, and hooks. Only selected files without an existing destination and missing settings are added",
   "用户 Hook": "User hook",
   "用户 Hooks 清单未通过迁移校验": "User hooks failed migration validation",
   "CLI 未确认可迁移的用户 Hooks":
@@ -485,12 +485,12 @@ export const english: Readonly<Record<string, string>> = {
   "用户配置仍有历史 Hook 信任记录，请先撤销再导入":
     "Remove the previous user hook trust record before importing",
   "Hook 回读失败且目标已变化，请检查用户 Hook 文件":
-    "Hook verification failed and the destination changed. Check the user hook files.",
+    "Hook verification failed and the destination changed. Check the user hook files",
   "请等任务和待处理请求结束后再更改用户 Hook 信任":
     "Wait for tasks and pending requests to finish before changing trust for a user hook",
   "正在更改用户 Hook 信任": "Changing user hook trust",
-  "这是用户级 Hook，信任更改适用于使用此配置的所有项目。":
-    "This is a user hook. Trust changes apply to every project using this configuration.",
+  "这是用户级 Hook，信任更改适用于使用此配置的所有项目":
+    "This is a user hook. Trust changes apply to every project using this configuration",
   用户迁移路径或权限异常:
     "The user migration path or permissions are unexpected",
   用户指令或能力文件未通过迁移校验:
@@ -499,8 +499,8 @@ export const english: Readonly<Record<string, string>> = {
     "User settings or MCP servers failed migration validation",
   无法安全创建技能目录:
     "The skill directory could not be created without replacing existing files",
-  "用户目录没有可识别的迁移来源。":
-    "No recognized import source was found in the home directory.",
+  "用户目录没有可识别的迁移来源":
+    "No recognized import source was found in the home directory",
   "当前 CLI 不支持用户设置迁移":
     "This CLI does not support user settings migration",
   用户配置来源的路径或权限异常:
@@ -514,72 +514,72 @@ export const english: Readonly<Record<string, string>> = {
   用户插件迁移: "User plugin migration",
   "从 Claude Code 或 Cursor 安装用户级插件":
     "Install user plugins from Claude Code or Cursor",
-  "从用户目录发现插件。此操作安装到当前 Codex 用户，不读取项目插件配置。":
-    "Find plugins in your home directory. Installation applies to your Codex user, not to the current project.",
+  "从用户目录发现插件。此操作安装到当前 Codex 用户，不读取项目插件配置":
+    "Find plugins in your home directory. Installation applies to your Codex user, not to the current project",
   扫描用户插件: "Scan user plugins",
-  "没有可迁移的用户插件。": "No user plugins are available to migrate.",
+  "没有可迁移的用户插件": "No user plugins are available to migrate",
   插件安装预览: "Plugin installation preview",
   安装到: "Install into",
-  "CLI 将从此市场安装并启用所选插件，可能需要联网，也会影响其他项目。":
-    "The CLI will install and enable this plugin from its marketplace. This may require a network connection and also affects other projects.",
+  "CLI 将从此市场安装并启用所选插件，可能需要联网，也会影响其他项目":
+    "The CLI will install and enable this plugin from its marketplace. This may require a network connection and also affects other projects",
   确认安装并启用: "Confirm installation and enable",
   "正在等待本机 CLI…": "Waiting for the local CLI…",
-  "CLI 已确认安装并启用。":
-    "The CLI verified the plugin is installed and enabled.",
+  "CLI 已确认安装并启用":
+    "The CLI verified the plugin is installed and enabled",
   查看已安装扩展: "View installed extensions",
   "CLI 未返回可核对的用户级插件清单":
     "The CLI did not return a verifiable user plugin list",
   "插件来源或用户配置已变化，请重新扫描和预览":
-    "Plugin source or user configuration changed. Scan and preview again.",
+    "Plugin source or user configuration changed. Scan and preview again",
   "插件迁移结果待核对，请先刷新已安装扩展":
-    "Plugin migration is not yet confirmed. Check installed extensions first.",
+    "Plugin migration is not yet confirmed. Check installed extensions first",
   "CLI 未完成插件安装，请核对市场来源和已安装清单":
-    "The CLI did not finish installation. Check the marketplace source and installed extensions.",
+    "The CLI did not finish installation. Check the marketplace source and installed extensions",
   "当前 CLI 不支持用户级插件迁移":
     "This CLI does not support user plugin migration",
   请等任务和待处理请求结束后再迁移插件:
     "Wait for tasks and pending requests to finish before migrating plugins",
   正在迁移用户级插件: "User plugin migration is in progress",
-  "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件。":
-    "Preview the CLI migration before writing to the current project. Existing settings and files are preserved.",
+  "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件":
+    "Preview the CLI migration before writing to the current project. Existing settings and files are preserved",
   值已隐藏: "Value hidden",
   保留已有配置项: "Keep existing settings",
-  "迁移后默认停用；可在 MCP 设置中单独启用。":
-    "Imported disabled. Enable it separately in MCP settings.",
-  "认证和环境变量值已隐藏。":
-    "Authentication and environment values are hidden.",
+  "迁移后默认停用；可在 MCP 设置中单独启用":
+    "Imported disabled. Enable it separately in MCP settings",
+  "认证和环境变量值已隐藏":
+    "Authentication and environment values are hidden",
   "项目设置或 MCP 清单未通过校验，其他项目迁移仍可继续":
-    "Project settings or MCP entries did not pass validation. Other migration items are still available.",
+    "Project settings or MCP entries did not pass validation. Other migration items are still available",
   "目标 TOML 格式无法无损追加，已保留原配置":
-    "The target TOML could not be extended without changing existing content.",
-  请选择当前配置层中的服务: "Select a server in this configuration layer.",
+    "The target TOML could not be extended without changing existing content",
+  请选择当前配置层中的服务: "Select a server in this configuration layer",
   项目命令: "Project command",
   子代理配置: "Subagent configuration",
   "当前原生 CLI 不支持转换此项":
-    "The installed CLI does not support converting this item.",
+    "The installed CLI does not support converting this item",
   生成配置的沙箱: "Sandbox in the generated configuration",
   未显式设置: "Not set explicitly",
   项目命令或子代理来源目录层级过深:
-    "A command or agent source directory is nested too deeply.",
+    "A command or agent source directory is nested too deeply",
   "项目命令和子代理来源超过 128 项":
-    "There are more than 128 command and agent source entries.",
+    "There are more than 128 command and agent source entries",
   子代理目标目录路径或权限异常:
-    "The destination agent directory has an unsupported path or permissions.",
+    "The destination agent directory has an unsupported path or permissions",
   "所选迁移项包含同一目标，请只保留其中一项":
-    "Select only one migration item per destination.",
+    "Select only one migration item per destination",
   项目迁移: "Project migration",
   项目设置: "Project settings",
   本地进程: "Local process",
   "MCP 服务": "MCP server",
   项目指令: "Project instructions",
   "从 Claude Code 或 Cursor 导入项目内容":
-    "Import project assets from Claude Code or Cursor.",
-  "从当前项目迁移指令、技能、命令和子代理配置。先预览 CLI 转换结果，再确认写入；已有目标保持不变。":
-    "Import project instructions, skills, commands, or agent definitions. Review the CLI conversion before writing. Existing targets are preserved.",
+    "Import project assets from Claude Code or Cursor",
+  "从当前项目迁移指令、技能、命令和子代理配置。先预览 CLI 转换结果，再确认写入；已有目标保持不变":
+    "Import project instructions, skills, commands, or agent definitions. Review the CLI conversion before writing. Existing targets are preserved",
   迁移来源: "Migration source",
   扫描迁移项: "Scan for items",
-  "当前项目没有可识别的迁移来源。":
-    "No compatible migration sources were found in this project.",
+  "当前项目没有可识别的迁移来源":
+    "No compatible migration sources were found in this project",
   "选择迁移项（每次最多 8 项）": "Choose up to 8 items",
   "已有目标，保留原件": "Target exists; keep the original",
   预览所选迁移项: "Preview selected items",
@@ -589,166 +589,166 @@ export const english: Readonly<Record<string, string>> = {
   确认迁移所选项: "Confirm selected migration",
   迁移结果: "Migration results",
   已迁移: "Imported",
-  迁移文件写入失败: "Could not write the migrated file.",
+  迁移文件写入失败: "Could not write the migrated file",
   "正在核对迁移项…": "Checking migration items…",
-  "当前 CLI 不支持项目迁移": "This CLI does not support project migration.",
+  "当前 CLI 不支持项目迁移": "This CLI does not support project migration",
   "已有迁移正在处理，请稍后再试":
-    "A migration is already being processed. Try again shortly.",
+    "A migration is already being processed. Try again shortly",
   请等项目任务结束后再应用迁移:
-    "Wait for project tasks to finish before applying the migration.",
+    "Wait for project tasks to finish before applying the migration",
   "隔离 CLI 未确认迁移结果，未写入项目":
-    "The isolated CLI did not confirm the conversion. No project files were written.",
+    "The isolated CLI did not confirm the conversion. No project files were written",
   "迁移来源或目标已变化，请重新扫描和预览":
-    "The source or destination changed. Scan and preview again.",
-  "迁移指令文件超过 1 MiB": "The source instructions exceed 1 MiB.",
-  "迁移指令须为 UTF-8 文本": "Source instructions must be UTF-8 text.",
+    "The source or destination changed. Scan and preview again",
+  "迁移指令文件超过 1 MiB": "The source instructions exceed 1 MiB",
+  "迁移指令须为 UTF-8 文本": "Source instructions must be UTF-8 text",
   "来源技能目录超过 128 项":
-    "The source skills directory contains more than 128 entries.",
+    "The source skills directory contains more than 128 entries",
   "CLI 未确认当前项目的迁移清单":
-    "The CLI did not confirm this project's migration list.",
-  迁移项重复: "Duplicate migration items.",
-  "单次迁移技能合计上限为 32 MiB": "The selected skills exceed 32 MiB.",
-  "CLI 未生成有效的迁移文件": "The CLI did not produce valid migration output.",
+    "The CLI did not confirm this project's migration list",
+  迁移项重复: "Duplicate migration items",
+  "单次迁移技能合计上限为 32 MiB": "The selected skills exceed 32 MiB",
+  "CLI 未生成有效的迁移文件": "The CLI did not produce valid migration output",
   无法安全创建项目技能目录:
-    "Could not create the project skill directory without replacing an existing target.",
+    "Could not create the project skill directory without replacing an existing target",
   旁问: "Side chat",
   已保存旁问: "Saved side chats",
   新建已保存旁问: "New saved side chat",
   "正在创建附属旁问…": "Creating attached side chat…",
   "正在读取附属旁问…": "Loading attached side chats…",
-  "此对话没有已保存旁问。": "This conversation has no saved side chats.",
+  "此对话没有已保存旁问": "This conversation has no saved side chats",
   未提问的旁问: "Untitled side chat",
   返回旁问列表: "Back to side chat list",
-  "此旁问保存在主对话下，可刷新后继续。消息不写入主对话。":
-    "This side chat is saved under the main conversation and can be resumed after a refresh. Its messages do not enter the main conversation.",
+  "此旁问保存在主对话下，可刷新后继续。消息不写入主对话":
+    "This side chat is saved under the main conversation and can be resumed after a refresh. Its messages do not enter the main conversation",
   加载更早旁问消息: "Load earlier side-chat messages",
   删除已保存旁问: "Delete saved side chat",
-  "永久删除此旁问，不影响主对话。":
-    "Permanently delete this side chat without changing the main conversation.",
+  "永久删除此旁问，不影响主对话":
+    "Permanently delete this side chat without changing the main conversation",
   确认删除旁问: "Confirm side-chat deletion",
   此主对话不支持保存附属旁问:
-    "This main conversation does not support saved side chats.",
+    "This main conversation does not support saved side chats",
   "旁问连接已变化，请重新打开":
-    "The side-chat connection changed. Open it again.",
+    "The side-chat connection changed. Open it again",
   此附属旁问不属于当前主对话或尚未初始化:
-    "This saved side chat is not attached to the current conversation or is not initialized.",
-  旁问由其他配对会话运行: "Another paired session is running this side chat.",
+    "This saved side chat is not attached to the current conversation or is not initialized",
+  旁问由其他配对会话运行: "Another paired session is running this side chat",
   "CLI 尚未确认删除附属旁问":
-    "The CLI did not confirm deletion of the saved side chat.",
-  "CLI 未返回有效的旁问历史": "The CLI did not return valid side-chat history.",
+    "The CLI did not confirm deletion of the saved side chat",
+  "CLI 未返回有效的旁问历史": "The CLI did not return valid side-chat history",
   "CLI 未返回有效的附属旁问清单":
-    "The CLI did not return a valid saved side-chat list.",
+    "The CLI did not return a valid saved side-chat list",
   临时旁问: "Temporary side chat",
-  "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话。":
-    "A temporary read-only side chat uses the main conversation as context without taking over or writing to it.",
+  "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话":
+    "A temporary read-only side chat uses the main conversation as context without taking over or writing to it",
   返回主对话: "Back to main conversation",
   停止旁问: "Stop side chat",
   结束临时旁问: "End temporary side chat",
-  "结束后会清空此处的旁问和草稿。":
-    "Ending this side chat clears its messages and draft.",
+  "结束后会清空此处的旁问和草稿":
+    "Ending this side chat clears its messages and draft",
   确认结束旁问: "Confirm end side chat",
   旁问消息: "Side message",
   发送旁问: "Send to side chat",
-  请先处理现有旁问草稿: "Finish the existing side-chat draft first.",
+  请先处理现有旁问草稿: "Finish the existing side-chat draft first",
   "正在启动旁问…": "Starting side chat…",
   "正在回答旁问…": "Answering in side chat…",
-  旁问未完成: "Side question did not complete.",
-  旁问已停止: "Side question stopped.",
+  旁问未完成: "Side question did not complete",
+  旁问已停止: "Side question stopped",
   审查期间不能从此对话开始旁问:
-    "Side chats are not available during this review.",
+    "Side chats are not available during this review",
   "旁问正在启动，请稍后再停止":
-    "Wait for the side chat to start before stopping it.",
-  旁问原对话不可用: "The main conversation for this side chat is unavailable.",
-  "当前 CLI 不支持临时旁问": "This CLI does not support temporary side chats.",
-  请先停止正在运行的旁问: "Stop the running side question first.",
-  "旁问仍在处理，请稍后": "The side chat is still working. Try again shortly.",
+    "Wait for the side chat to start before stopping it",
+  旁问原对话不可用: "The main conversation for this side chat is unavailable",
+  "当前 CLI 不支持临时旁问": "This CLI does not support temporary side chats",
+  请先停止正在运行的旁问: "Stop the running side question first",
+  "旁问仍在处理，请稍后": "The side chat is still working. Try again shortly",
   "此旁问已达轮次上限，请结束后重新开始":
-    "This side chat reached its turn limit. End it before starting another.",
+    "This side chat reached its turn limit. End it before starting another",
   "临时旁问过多，请先结束不用的旁问":
-    "Too many temporary side chats. End an unused one first.",
+    "Too many temporary side chats. End an unused one first",
   "临时旁问已断开，请重新打开":
-    "The temporary side chat disconnected. Open it again.",
+    "The temporary side chat disconnected. Open it again",
   "CLI 未确认旁问的原生分支":
-    "The CLI did not confirm the native side-chat fork.",
+    "The CLI did not confirm the native side-chat fork",
   "CLI 未确认旁问的只读环境或模型":
-    "The CLI did not confirm the side chat's read-only environment or model.",
-  原生旁问轮次已变化: "The native side-chat turn changed.",
+    "The CLI did not confirm the side chat's read-only environment or model",
+  原生旁问轮次已变化: "The native side-chat turn changed",
   "退出 Codex 账号": "Sign out of Codex",
   "退出本机 CLI 登录，不锁定 WebUI":
-    "Sign out of the local CLI without locking the Web UI.",
+    "Sign out of the local CLI without locking the Web UI",
   "确认退出 Codex 账号": "Confirm Codex sign-out",
   "正在退出 Codex 账号": "Signing out of Codex…",
-  "已退出本机 Codex 账号，WebUI 仍保持配对。":
-    "Signed out of the local Codex account. The Web UI is still paired.",
-  "此操作会退出本机 Codex CLI 保存的登录，其他共用这些凭据的客户端可能需要重新登录。WebUI 配对、项目、对话和草稿不受影响。":
-    "This signs out the logins saved by the local Codex CLI. Other clients sharing those credentials may need to sign in again. Web UI pairing, projects, conversations, and drafts are unchanged.",
+  "已退出本机 Codex 账号，WebUI 仍保持配对":
+    "Signed out of the local Codex account. The Web UI is still paired",
+  "此操作会退出本机 Codex CLI 保存的登录，其他共用这些凭据的客户端可能需要重新登录。WebUI 配对、项目、对话和草稿不受影响":
+    "This signs out the logins saved by the local Codex CLI. Other clients sharing those credentials may need to sign in again. Web UI pairing, projects, conversations, and drafts are unchanged",
   "当前没有可退出的 Codex 登录":
-    "There is no available Codex login to sign out of.",
-  请先结束当前账号操作: "Finish the current account operation first.",
+    "There is no available Codex login to sign out of",
+  请先结束当前账号操作: "Finish the current account operation first",
   "请等任务和待处理请求结束后再退出 Codex 账号":
-    "Wait for active tasks and pending requests before signing out of Codex.",
+    "Wait for active tasks and pending requests before signing out of Codex",
   "CLI 未确认已退出账号，请刷新账号状态":
-    "The CLI did not confirm sign-out. Refresh the account status.",
+    "The CLI did not confirm sign-out. Refresh the account status",
   会话摘要: "Conversation recap",
   建议下一步: "Suggested next action",
-  "摘要在原生临时会话中生成，不压缩、不更改原对话。":
-    "The recap runs in a temporary CLI session without compacting or changing the original.",
-  "摘要基于有界的最近正文，较早内容未纳入。":
-    "This recap uses a bounded excerpt and omits older messages.",
+  "摘要在原生临时会话中生成，不压缩、不更改原对话":
+    "The recap runs in a temporary CLI session without compacting or changing the original",
+  "摘要基于有界的最近正文，较早内容未纳入":
+    "This recap uses a bounded excerpt and omits older messages",
   "正在生成会话摘要…": "Generating conversation recap…",
   重新生成摘要: "Generate recap again",
   请等当前轮次结束后再生成摘要:
-    "Wait for the current turn to finish before generating a recap.",
-  此会话尚无可摘要的正文: "This conversation has no messages to recap.",
+    "Wait for the current turn to finish before generating a recap",
+  此会话尚无可摘要的正文: "This conversation has no messages to recap",
   "CLI 未返回可用于摘要的会话历史":
-    "The CLI did not return valid history for the recap.",
-  "CLI 未生成有效的会话摘要": "The CLI did not produce a valid recap.",
+    "The CLI did not return valid history for the recap",
+  "CLI 未生成有效的会话摘要": "The CLI did not produce a valid recap",
   "CLI 未确认摘要临时会话的只读隔离":
-    "The CLI did not confirm read-only isolation for the temporary recap session.",
-  "CLI 摘要轮次已变化": "The CLI recap turn changed.",
+    "The CLI did not confirm read-only isolation for the temporary recap session",
+  "CLI 摘要轮次已变化": "The CLI recap turn changed",
   "本机服务切换，请重新生成摘要":
-    "The local service changed. Generate the recap again.",
-  "生成摘要超时，请稍后重试": "Recap generation timed out. Try again later.",
+    "The local service changed. Generate the recap again",
+  "生成摘要超时，请稍后重试": "Recap generation timed out. Try again later",
   "CLI 未返回可核对的项目配置":
-    "The CLI did not return verifiable project settings.",
+    "The CLI did not return verifiable project settings",
   "当前 MCP 配置无法为摘要安全停用":
-    "The current MCP settings could not be isolated for the recap.",
+    "The current MCP settings could not be isolated for the recap",
   切换工作目录: "Change working directory",
   目标目录: "Target directory",
-  请输入有效的目标目录: "Enter a valid target directory.",
+  请输入有效的目标目录: "Enter a valid target directory",
   相对路径需要已授权的当前项目:
-    "Relative paths require an authorized current project.",
+    "Relative paths require an authorized current project",
   生成项目指令: "Generate project instructions",
   预览项目指令: "Preview project instructions",
   "正在检查项目指令…": "Checking project instructions…",
-  "这是原生轮次生成的草稿。确认后仅新建 AGENTS.md，不覆盖现有文件。":
-    "This draft came from a native turn. Confirm to create AGENTS.md without replacing an existing file.",
+  "这是原生轮次生成的草稿。确认后仅新建 AGENTS.md，不覆盖现有文件":
+    "This draft came from a native turn. Confirm to create AGENTS.md without replacing an existing file",
   "创建 AGENTS.md": "Create AGENTS.md",
   "已创建 AGENTS.md": "AGENTS.md created",
-  "在同项目的新只读对话中生成 AGENTS.md 草稿，不发送原对话的草稿或附件。":
-    "Draft AGENTS.md in a new read-only conversation for this project. Existing drafts and attachments are not sent.",
+  "在同项目的新只读对话中生成 AGENTS.md 草稿，不发送原对话的草稿或附件":
+    "Draft AGENTS.md in a new read-only conversation for this project. Existing drafts and attachments are not sent",
   "项目已有 AGENTS.md，未修改原文件":
-    "The project already has AGENTS.md. The existing file was not changed.",
-  "项目已有 AGENTS.override.md，生成不会修改它。":
-    "The project has AGENTS.override.md. Generation will not change it.",
+    "The project already has AGENTS.md. The existing file was not changed",
+  "项目已有 AGENTS.override.md，生成不会修改它":
+    "The project has AGENTS.override.md. Generation will not change it",
   核对生成回执: "Check generation receipt",
-  "生成结果待核对，未重复提交。":
-    "The generation result is uncertain. No duplicate request was sent.",
+  "生成结果待核对，未重复提交":
+    "The generation result is uncertain. No duplicate request was sent",
   启动只读生成: "Draft in a read-only session",
   查看项目指令: "View project instructions",
-  生成回执待核对: "Verify the generation receipt.",
+  生成回执待核对: "Verify the generation receipt",
   生成项目指令时不能追加指导:
-    "Wait for the project instructions draft to finish before sending guidance.",
+    "Wait for the project instructions draft to finish before sending guidance",
   项目指令生成必须在独立只读对话启动:
-    "Project instructions generation must start in a separate read-only conversation.",
+    "Project instructions generation must start in a separate read-only conversation",
   "CLI 未确认项目指令生成的只读隔离":
-    "The CLI did not confirm read-only isolation for the instructions draft.",
+    "The CLI did not confirm read-only isolation for the instructions draft",
   请选择当前项目未归档的生成对话:
-    "Select an unarchived draft conversation from the current project.",
+    "Select an unarchived draft conversation from the current project",
   "最近轮次没有已完成的 AGENTS.md 草稿":
-    "The latest turn does not contain a completed AGENTS.md draft.",
+    "The latest turn does not contain a completed AGENTS.md draft",
   "生成稿或目标已变化，请重新预览":
-    "The draft or target changed. Preview it again.",
+    "The draft or target changed. Preview it again",
   预设: "Presets",
   预设槽位: "Preset slot",
   预设名称: "Preset label",
@@ -758,27 +758,27 @@ export const english: Readonly<Record<string, string>> = {
   从当前权限设置生成: "Create from current permission settings",
   原生权限预设参数: "Native permission preset arguments",
   当前对话暂不能应用权限预设:
-    "Permission presets are unavailable in this conversation right now.",
+    "Permission presets are unavailable in this conversation right now",
   "权限预设需要权限配置、审批策略和审核者":
-    "A permission preset needs a profile, approval policy, and reviewer.",
-  "确认权限预设的配置、审批策略与审核者。":
-    "Review the preset profile, approval policy, and reviewer.",
+    "A permission preset needs a profile, approval policy, and reviewer",
+  "确认权限预设的配置、审批策略与审核者":
+    "Review the preset profile, approval policy, and reviewer",
   当前沙箱设置未对应到原生权限配置:
-    "The current sandbox does not map to a native permission profile.",
+    "The current sandbox does not map to a native permission profile",
   当前权限无法生成原生权限预设:
-    "The current permissions do not map to a native preset.",
+    "The current permissions do not map to a native preset",
   保存到槽位: "Save to slot",
   当前对话暂不能切换模型:
-    "The model cannot be changed in this conversation right now.",
-  模型命令参数无效: "Invalid model command arguments.",
+    "The model cannot be changed in this conversation right now",
+  模型命令参数无效: "Invalid model command arguments",
   所选模型不支持请求的服务档位:
-    "The selected model does not support the requested service tier.",
+    "The selected model does not support the requested service tier",
   原预设: "Current preset",
   新预设: "New preset",
   空槽位: "Empty slot",
   "正在读取预设…": "Loading presets…",
-  "点击运行或按槽位数字，使用当前会话的发送与命令规则。":
-    "Click Run or press a slot number. Presets follow the send and command rules of this session.",
+  "点击运行或按槽位数字，使用当前会话的发送与命令规则":
+    "Click Run or press a slot number. Presets follow the send and command rules of this session",
   运行预设: "Run preset",
   运行槽位: "Run slot",
   编辑槽位: "Edit slot",
@@ -789,21 +789,21 @@ export const english: Readonly<Record<string, string>> = {
   "从 CLI 用户配置中删除此槽位？": "Delete this slot from the CLI user config?",
   预设已保存并核对: "Preset saved and verified",
   "CLI 写入已返回，请重新读取以核对预设":
-    "The CLI write returned. Reload to verify the preset.",
+    "The CLI write returned. Reload to verify the preset",
   "预设配置已变化，请重新读取":
-    "Preset configuration changed. Reload it before editing.",
+    "Preset configuration changed. Reload it before editing",
   "预设确认内容已变化，请重新预览":
-    "Preset confirmation changed. Preview the edit again.",
+    "Preset confirmation changed. Preview the edit again",
   "当前 CLI 未公开兼容的用户预设配置":
-    "This CLI does not expose compatible user presets.",
+    "This CLI does not expose compatible user presets",
   "本机服务切换，请重新读取":
-    "The local service changed. Reload and try again.",
+    "The local service changed. Reload and try again",
   此预设槽位由其他配置层提供:
-    "This slot comes from another configuration layer.",
-  预设内容没有变化: "The preset is unchanged.",
+    "This slot comes from another configuration layer",
+  预设内容没有变化: "The preset is unchanged",
   "当前 WebUI 不支持此预设命令或参数":
-    "This preset command or argument is not available in WebUI.",
-  归档对话为只读: "Archived conversations are read-only.",
+    "This preset command or argument is not available in WebUI",
+  归档对话为只读: "Archived conversations are read-only",
   复制到剪贴板: "Copy to clipboard",
   没有可复制的回复: "No agent response to copy",
   完整回复: "Whole response",
@@ -811,12 +811,12 @@ export const english: Readonly<Record<string, string>> = {
   代码块: "Code block",
   "Markdown 文件名": "Markdown filename",
   "请输入 Markdown 文件名，不含路径":
-    "Enter a Markdown filename without a path.",
+    "Enter a Markdown filename without a path",
   "已准备的 Markdown": "Prepared Markdown",
   "已复制 Markdown": "Markdown copied",
   "复制 Markdown": "Copy Markdown",
   "复制失败，可重试或手动选择已准备的 Markdown":
-    "Copy failed. Retry or select the prepared Markdown manually.",
+    "Copy failed. Retry or select the prepared Markdown manually",
   重新复制: "Retry copy",
   任务中心: "Agent command center",
   任务详情: "Task details",
@@ -835,7 +835,7 @@ export const english: Readonly<Record<string, string>> = {
   "当前 CLI 未开放 MCP 服务清单": "This CLI does not expose the MCP inventory",
   "CLI 未返回有效的 MCP 服务清单":
     "The CLI did not return a valid MCP inventory",
-  "没有已发现的 MCP 服务。": "No MCP servers discovered.",
+  "没有已发现的 MCP 服务": "No MCP servers discovered",
   未启动: "Not started",
   正在启动: "Starting",
   连接失败: "Connection failed",
@@ -844,8 +844,8 @@ export const english: Readonly<Record<string, string>> = {
   工具: "Tools",
   资源: "Resources",
   资源模板: "Resource templates",
-  "该服务的详情列表仅显示前 500 项。":
-    "Each detail list shows up to 500 items for this server.",
+  "该服务的详情列表仅显示前 500 项":
+    "Each detail list shows up to 500 items for this server",
   分组: "Group by",
   状态: "Status",
   全部任务: "All tasks",
@@ -856,9 +856,9 @@ export const english: Readonly<Record<string, string>> = {
   未命名任务: "Untitled task",
   提示语预览: "Prompt preview",
   "正在读取任务…": "Loading tasks…",
-  "已加载的任务中没有符合条件的会话。": "No loaded tasks match this filter.",
-  "筛选和计数基于已加载的任务。": "Filters and counts reflect loaded tasks.",
-  "任务清单已变化，请刷新": "The task list changed. Refresh to continue.",
+  "已加载的任务中没有符合条件的会话": "No loaded tasks match this filter",
+  "筛选和计数基于已加载的任务": "Filters and counts reflect loaded tasks",
+  "任务清单已变化，请刷新": "The task list changed. Refresh to continue",
   执行中: "Executing",
   运行中: "Running",
   已启动: "Started",
@@ -900,9 +900,9 @@ export const english: Readonly<Record<string, string>> = {
   访问密钥无效或已过期: "Invalid or expired access token",
   重放不完整: "Incomplete replay",
   重新同步: "Resync",
-  "提交结果未知，请核对原生历史。没有自动重发。":
-    "Submission status unknown. Check native history. Nothing was resent.",
-  "无法解码，请更换图片": "Cannot decode this image. Try another.",
+  "提交结果未知，请核对原生历史。没有自动重发":
+    "Submission status unknown. Check native history. Nothing was resent",
+  "无法解码，请更换图片": "Cannot decode this image. Try another",
   读取附件失败: "Failed to read attachment",
   附件读取已取消: "Attachment upload canceled",
   "最多 8 个非空附件，每个不超过 10 MiB，合计不超过 25 MiB":
@@ -912,7 +912,7 @@ export const english: Readonly<Record<string, string>> = {
   移除附件: "Remove attachment",
   自动识别: "Auto-detect",
   图片及文本内容将随消息发送给模型:
-    "Images and text will be sent to the model with your message.",
+    "Images and text will be sent to the model with your message",
   已配置: "Configured",
   已禁用: "Disabled",
   启动中: "Starting",
@@ -929,11 +929,11 @@ export const english: Readonly<Record<string, string>> = {
   没有匹配的技能: "No matching skills",
   暂无本地技能: "No local skills",
   正在创建会话: "Creating conversation",
-  "结果待核对，未自动重发": "Result unverified. Nothing was resent.",
+  "结果待核对，未自动重发": "Result unverified. Nothing was resent",
   执行失败: "Execution failed",
   已停止: "Stopped",
   "未启动，请检查项目、登录和并发任务":
-    "Not started. Check the project, sign-in and concurrent tasks.",
+    "Not started. Check the project, sign-in and concurrent tasks",
   每隔: "Every",
   分钟: "minutes",
   仅一次: "Once",
@@ -941,17 +941,17 @@ export const english: Readonly<Record<string, string>> = {
   收件箱: "Inbox",
   新建: "New",
   "请选择未来时间，或留空以立即运行":
-    "Choose a future time or leave blank to run now.",
-  "调度存储异常，执行已暂停。请核对本机配置。":
-    "Scheduling paused due to a storage error. Check local settings.",
+    "Choose a future time or leave blank to run now",
+  "调度存储异常，执行已暂停。请核对本机配置":
+    "Scheduling paused due to a storage error. Check local settings",
   确认自动化: "Confirm automation",
   取消后续运行: "Cancel future runs",
   恢复调度: "Resume schedule",
   立即运行: "Run now",
-  "不会删除历史或停止已开始的轮次。":
-    "History and active turns will be preserved.",
-  "计划内容保存在本机，客户端服务在线时将通过 CLI 在只读沙箱发起新会话，可能产生模型费用。不会自动批准工具请求。离线错过多次只补一次。":
-    "Schedules are stored locally. While online, the client starts a read-only CLI conversation that may incur model charges. Tool requests are never auto-approved. Missed runs are combined into one.",
+  "不会删除历史或停止已开始的轮次":
+    "History and active turns will be preserved",
+  "计划内容保存在本机，客户端服务在线时将通过 CLI 在只读沙箱发起新会话，可能产生模型费用。不会自动批准工具请求。离线错过多次只补一次":
+    "Schedules are stored locally. While online, the client starts a read-only CLI conversation that may incur model charges. Tool requests are never auto-approved. Missed runs are combined into one",
   确认创建: "Confirm creation",
   确认取消: "Confirm cancellation",
   确认恢复: "Confirm resume",
@@ -975,8 +975,8 @@ export const english: Readonly<Record<string, string>> = {
   每周: "Weekly",
   预览计划: "Preview schedule",
   添加项目: "Add project",
-  "暂无计划。选择「新建」设置只读任务。":
-    "No schedules. Choose New to set up a read-only task.",
+  "暂无计划。选择「新建」设置只读任务":
+    "No schedules. Choose New to set up a read-only task",
   已暂停: "Paused",
   已安排: "Scheduled",
   等待调度: "Pending",
@@ -1015,20 +1015,20 @@ export const english: Readonly<Record<string, string>> = {
   从: "From",
   "分离 HEAD": "Detached HEAD",
   切换到: "Switch to",
-  "，更新工作区。": "and update the workspace.",
-  "存在本地变更，冲突时停止。": "Local changes detected. Stop on conflict.",
+  "，更新工作区": "and update the workspace",
+  "存在本地变更，冲突时停止": "Local changes detected. Stop on conflict",
   确认: "Confirm",
   取消: "Cancel",
-  "暂无分支，先完成首次提交。": "No branches. Create your first commit.",
+  "暂无分支，先完成首次提交": "No branches. Create your first commit",
   "正在处理…": "Working…",
   "已重连 CLI": "CLI reconnected",
   "· 进程代次": "· Process generation",
   "运行版本 ·": "Running version ·",
   未连接: "Disconnected",
-  "CLI 由本机安装器更新。检查会重新读取安装入口并核对协议，不下载或替换程序。":
-    "The local installer updates the CLI. This check verifies the installed entry point and protocol without downloading or replacing anything.",
-  "安装新版本后需重载 CLI。仅在空闲时断开并重新连接本客户端的执行进程，保留页面和终端。":
-    "Reload the CLI after installing an update. Only idle processes reconnect. Pages and terminals stay open.",
+  "CLI 由本机安装器更新。检查会重新读取安装入口并核对协议，不下载或替换程序":
+    "The local installer updates the CLI. This check verifies the installed entry point and protocol without downloading or replacing anything",
+  "安装新版本后需重载 CLI。仅在空闲时断开并重新连接本客户端的执行进程，保留页面和终端":
+    "Reload the CLI after installing an update. Only idle processes reconnect. Pages and terminals stay open",
   "安装版本 ·": "Installed version ·",
   版本一致: "Up to date",
   "安装版本有变化，重载后生效": "Reload to use the new version",
@@ -1039,7 +1039,7 @@ export const english: Readonly<Record<string, string>> = {
   返回设置: "Back to settings",
   复制: "Copy",
   已复制: "Copied",
-  "复制失败，请手动选择": "Copy failed. Select manually.",
+  "复制失败，请手动选择": "Copy failed. Select manually",
   文本: "Text",
   行号: "Line numbers",
   代码自动换行: "Wrap code",
@@ -1055,28 +1055,28 @@ export const english: Readonly<Record<string, string>> = {
   差异自动换行: "Wrap diff",
   复制差异: "Copy diff",
   请用箭头选择差异块: "Use arrow keys to select a hunk",
-  第: "No.",
+  第: "No",
   块: "hunk",
-  "生成仍未完成，请在任务列表查看": "Still generating. Check the task list.",
+  "生成仍未完成，请在任务列表查看": "Still generating. Check the task list",
   "生成没有返回提交信息，请查看任务记录":
-    "No commit message returned. Check task history.",
+    "No commit message returned. Check task history",
   "暂存文件过多，请手动填写":
-    "Too many staged files. Enter a message manually.",
+    "Too many staged files. Enter a message manually",
   "差异过大或不完整，请手动填写":
-    "Diff too large or incomplete. Enter a message manually.",
-  "暂存区已变化，请重新预览": "Staged files changed. Preview again.",
+    "Diff too large or incomplete. Enter a message manually",
+  "暂存区已变化，请重新预览": "Staged files changed. Preview again",
   准备提交: "Prepare commit",
   首次提交: "Initial commit",
   仅提交以下: "Commit only the staged changes in these",
-  "个文件的已暂存内容，不推送。使用隔离 Git，不执行仓库钩子或签名。":
-    "files without pushing. Isolated Git skips hooks and signing.",
+  "个文件的已暂存内容，不推送。使用隔离 Git，不执行仓库钩子或签名":
+    "files without pushing. Isolated Git skips hooks and signing",
   确认本地提交: "Confirm local commit",
   返回编辑: "Back to editing",
   作者姓名: "Author name",
   作者邮箱: "Author email",
   提交信息: "Commit message",
-  "生成会把以上暂存差异发送到新的只读 Codex 对话。":
-    "Generation sends the staged diff to a new read-only Codex conversation.",
+  "生成会把以上暂存差异发送到新的只读 Codex 对话":
+    "Generation sends the staged diff to a new read-only Codex conversation",
   "生成中…": "Generating…",
   生成提交信息: "Generate commit message",
   使用建议: "Use suggestion",
@@ -1094,37 +1094,37 @@ export const english: Readonly<Record<string, string>> = {
   继承: "Inherit",
   全局: "Global",
   当前项目: "Current project",
-  "已恢复模型与推理设置，权限保持不变。":
-    "Model and reasoning restored. Permissions unchanged.",
-  "已保存并核对原生配置。": "Saved and verified native configuration.",
-  "CLI 未启用此项目配置。此处仅查看，不更改项目信任。":
-    "CLI configuration is disabled for this project. Viewing only; project trust will not change.",
+  "已恢复模型与推理设置，权限保持不变":
+    "Model and reasoning restored. Permissions unchanged",
+  "已保存并核对原生配置": "Saved and verified native configuration",
+  "CLI 未启用此项目配置。此处仅查看，不更改项目信任":
+    "CLI configuration is disabled for this project. Viewing only; project trust will not change",
   恢复模型与推理设置: "Restore model and reasoning",
   确认默认设置: "Confirm defaults",
-  "写入前将备份当前文件，生效核对失败会自动回退。仅影响后续新会话，恢复模型不会放宽权限。":
-    "The current file will be backed up and restored if verification fails. Only new conversations are affected. Restoring the model never expands permissions.",
+  "写入前将备份当前文件，生效核对失败会自动回退。仅影响后续新会话，恢复模型不会放宽权限":
+    "The current file will be backed up and restored if verification fails. Only new conversations are affected. Restoring the model never expands permissions",
   确认保存: "Confirm save",
-  "默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先。":
-    "Defaults for new conversations. Project overrides global; manual composer selections take priority.",
+  "默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先":
+    "Defaults for new conversations. Project overrides global; manual composer selections take priority",
   "生效：": "Effective: ",
   默认: "Default",
   "保持原值 ·": "Keep current ·",
-  "只允许收紧权限。拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求。":
-    "Permissions can only be tightened. Denying extra permissions blocks execution outside the sandbox, rule extensions, skill permissions and MCP prompts.",
+  "只允许收紧权限。拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求":
+    "Permissions can only be tightened. Denying extra permissions blocks execution outside the sandbox, rule extensions, skill permissions and MCP prompts",
   预览更改: "Preview changes",
   恢复上次模型设置: "Restore previous model settings",
   "正在读取 CLI 配置…": "Reading CLI configuration…",
-  "安装完成，可从应用列表启动。": "Installed. Launch from your apps.",
-  "系统通知未获授权，将使用页内标记。":
-    "Notifications not permitted. Using in-app indicators.",
+  "安装完成，可从应用列表启动": "Installed. Launch from your apps",
+  "系统通知未获授权，将使用页内标记":
+    "Notifications not permitted. Using in-app indicators",
   系统通知已关闭: "System notifications off",
-  "已开启，仅在后台提示任务状态。":
-    "Enabled. Task notifications appear only in the background.",
-  "系统通知不可用，将使用页内标记。":
-    "System notifications unavailable. Using in-app indicators.",
-  "可通过浏览器菜单中的「安装应用」或「添加到主屏幕」打开独立窗口。":
-    "Choose Install app or Add to Home Screen in your browser to open a standalone window.",
-  "请使用浏览器菜单安装此应用。": "Install this app from the browser menu.",
+  "已开启，仅在后台提示任务状态":
+    "Enabled. Task notifications appear only in the background",
+  "系统通知不可用，将使用页内标记":
+    "System notifications unavailable. Using in-app indicators",
+  "可通过浏览器菜单中的「安装应用」或「添加到主屏幕」打开独立窗口":
+    "Choose Install app or Add to Home Screen in your browser to open a standalone window",
+  "请使用浏览器菜单安装此应用": "Install this app from the browser menu",
   通知: "Notifications",
   系统通知: "System notifications",
   应用在后台时提示任务结果和待审批事项:
@@ -1149,13 +1149,12 @@ export const english: Readonly<Record<string, string>> = {
   本机目录: "Local directory",
   "例如 ~/rep/project": "Example: ~/rep/project",
   "已选目录：": "Selected folder:",
-  "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务。任务仍受 CLI 沙箱与审批策略约束。":
-    "Allow file browsing, Git review and Codex tasks here. CLI sandbox and approval policies still apply.",
+  "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务。任务仍受 CLI 沙箱与审批策略约束":
+    "Allow file browsing, Git review and Codex tasks here. CLI sandbox and approval policies still apply",
   "处理中…": "Working…",
   确认并添加: "Confirm and add",
-  检查目录: "Check folder",
-  "额度暂不可用，请检查 CLI 登录和网络。历史记录仍可查看。":
-    "Usage unavailable. Check CLI sign-in and network. History is still available.",
+  "额度暂不可用，请检查 CLI 登录和网络。历史记录仍可查看":
+    "Usage unavailable. Check CLI sign-in and network. History is still available",
   当前周期: "Current period",
   天: "days",
   小时: "hours",
@@ -1163,11 +1162,11 @@ export const english: Readonly<Record<string, string>> = {
   剩余额度: "Remaining usage",
   重置: "resets",
   "正在查询额度…": "Checking usage…",
-  "当前账号未提供额度窗口。": "No usage window for this account.",
+  "当前账号未提供额度窗口": "No usage window for this account",
   刷新额度: "Refresh usage",
-  "工作区暂不可用，请重试。": "Workspace unavailable. Try again.",
-  "连接失败，请检查本机服务。": "Connection failed. Check the local service.",
-  "连接失败，请重新登录。": "Connection failed. Sign in again.",
+  "工作区暂不可用，请重试": "Workspace unavailable. Try again",
+  "连接失败，请检查本机服务": "Connection failed. Check the local service",
+  "连接失败，请重新登录": "Connection failed. Sign in again",
   已锁定: "Locked",
   连接工作区: "Connect to workspace",
   "正在重新连接…": "Reconnecting…",
@@ -1175,15 +1174,15 @@ export const english: Readonly<Record<string, string>> = {
   重新登录: "Sign in again",
   "正在恢复连接…": "Restoring connection…",
   本机诊断: "Local diagnostics",
-  "请修复后重新启动服务。未开放历史、文件或执行接口。":
-    "Restart the service after fixing the issue. History, files and execution are unavailable.",
+  "请修复后重新启动服务。未开放历史、文件或执行接口":
+    "Restart the service after fixing the issue. History, files and execution are unavailable",
   网络与代理: "Network & proxy",
   断开连接: "Disconnect",
-  "工作区加载失败，请检查本机连接。":
-    "Workspace failed to load. Check the local connection.",
+  "工作区加载失败，请检查本机连接":
+    "Workspace failed to load. Check the local connection",
   重新加载: "Reload",
   "正在打开工作区…": "Opening workspace…",
-  "请输入访问密钥。": "Enter your access token.",
+  "请输入访问密钥": "Enter your access token",
   "连接 Codex": "Connect to Codex",
   访问密钥: "Access token",
   "正在连接…": "Connecting…",
@@ -1191,15 +1190,15 @@ export const english: Readonly<Record<string, string>> = {
   从开发环境填入: "Use development environment",
   选择初始化命令: "Choose setup command",
   "共享配置 ·": "Shared configuration ·",
-  "配置只读，请检查环境文件。": "Read-only. Check the environment file.",
+  "配置只读，请检查环境文件": "Read-only. Check the environment file",
   在此目录的新终端执行: "Run in a new terminal here",
   执行: "Run",
   保存: "Save",
   环境名称: "Environment name",
   环境命令: "Environment command",
   单行初始化命令: "Single-line setup command",
-  "仅保存到本机，勿写入凭据。主项目与关联工作树共享，运行前需要确认。":
-    "Saved locally and shared across linked worktrees. Do not store credentials. Confirmation required before running.",
+  "仅保存到本机，勿写入凭据。主项目与关联工作树共享，运行前需要确认":
+    "Saved locally and shared across linked worktrees. Do not store credentials. Confirmation required before running",
   预览保存: "Preview save",
   在当前目录运行: "Run here",
   编辑: "Edit",
@@ -1211,10 +1210,10 @@ export const english: Readonly<Record<string, string>> = {
   受管理: "Managed",
   "加载中…": "Loading…",
   暂无执行详情: "No execution details",
-  "· 已回读确认，请在新会话中使用。": "· Verified. Use in a new conversation.",
+  "· 已回读确认，请在新会话中使用": "· Verified. Use in a new conversation",
   更新用户配置: "Update user settings",
-  "。启停操作不改变信任状态，也不会执行 Hook。":
-    ". Toggling does not change trust or run hooks.",
+  "。启停操作不改变信任状态，也不会执行 Hook":
+    ". Toggling does not change trust or run hooks",
   停用: "Disable",
   启用: "Enable",
   返回列表: "Back to list",
@@ -1237,8 +1236,8 @@ export const english: Readonly<Record<string, string>> = {
   磁盘: "Disk",
   编辑中: "Editing",
   "差异较大 · 磁盘内容": "Large diff · Disk contents",
-  "文件已变化，请核对后重新操作": "File changed. Review and retry.",
-  请先关闭目标标签: "Close the destination tab first.",
+  "文件已变化，请核对后重新操作": "File changed. Review and retry",
+  请先关闭目标标签: "Close the destination tab first",
   返回文件树: "Back to file tree",
   "正在读取文件…": "Loading file…",
   此类型请下载查看: "Download to view this file",
@@ -1251,8 +1250,8 @@ export const english: Readonly<Record<string, string>> = {
   比较差异: "Compare",
   引用选区或当前行: "Reference selection or current line",
   文件内容: "File contents",
-  "磁盘版本已变化。已保留编辑，请比较后手动合并。":
-    "Disk version changed. Your edits are preserved. Compare and merge manually.",
+  "磁盘版本已变化。已保留编辑，请比较后手动合并":
+    "Disk version changed. Your edits are preserved. Compare and merge manually",
   "已核对，基于新版本继续编辑": "Reviewed, continue on new version",
   编辑文件: "Edit file",
   重命名或移动: "Rename or move",
@@ -1303,21 +1302,21 @@ export const english: Readonly<Record<string, string>> = {
   "· 请在「储藏、合并与恢复」处理冲突":
     "· Resolve conflicts in Stash, merge & recovery",
   变更列表已截断: "Change list truncated",
-  "历史分页或线程异常，请重新读取": "Invalid history page or thread. Reload.",
+  "历史分页或线程异常，请重新读取": "Invalid history page or thread. Reload",
   "历史分页重复或格式异常，请重新读取":
-    "Duplicate or malformed history. Reload.",
-  "历史分页顺序异常，请重新读取": "Invalid history order. Reload.",
-  "历史分页游标循环，请重新读取": "Repeated history cursor. Reload.",
+    "Duplicate or malformed history. Reload",
+  "历史分页顺序异常，请重新读取": "Invalid history order. Reload",
+  "历史分页游标循环，请重新读取": "Repeated history cursor. Reload",
   搜索已发送的输入: "Search sent prompts",
   搜索当前对话已发送的文字: "Search sent text in this conversation",
   "仅本标签页 · 点击插入文字，不重复添加附件或技能":
     "This tab only · Insert text without duplicating attachments or skills",
   没有匹配的输入: "No matching prompts",
   指令文件: "Instructions file",
-  "已核对磁盘内容，新会话会重新加载指令。":
-    "Verified on disk. New conversations will reload instructions.",
-  "同目录 AGENTS.override.md 优先生效。":
-    "AGENTS.override.md takes priority in this directory.",
+  "已核对磁盘内容，新会话会重新加载指令":
+    "Verified on disk. New conversations will reload instructions",
+  "同目录 AGENTS.override.md 优先生效":
+    "AGENTS.override.md takes priority in this directory",
   "恢复到文件创建前，将移除此文件":
     "Restoring the previous state will remove this file",
   核对指令修改: "Review instruction changes",
@@ -1325,11 +1324,11 @@ export const english: Readonly<Record<string, string>> = {
   尚未创建: "Not created",
   项目根目录: "Project root",
   所有项目: "All projects",
-  "· 指令会影响后续任务，请勿写入凭据。":
-    "· Instructions affect future tasks. Do not include credentials.",
+  "· 指令会影响后续任务，请勿写入凭据":
+    "· Instructions affect future tasks. Do not include credentials",
   指令正文: "Instructions",
-  "磁盘内容已变化，核对差异后再使用草稿。":
-    "Disk contents changed. Review changes before using the draft.",
+  "磁盘内容已变化，核对差异后再使用草稿":
+    "Disk contents changed. Review changes before using the draft",
   保留草稿并使用最新基线: "Keep draft and use latest baseline",
   预览指令修改: "Preview instruction changes",
   放弃指令草稿: "Discard draft",
@@ -1339,14 +1338,14 @@ export const english: Readonly<Record<string, string>> = {
   "[文本附件]": "[Text attachment]",
   "[附件]": "[Attachment]",
   我: "You",
-  "对话已变化，请重新读取": "Conversation changed. Reload.",
-  "历史分页存在重复，请重新读取": "Duplicate history. Reload.",
-  "历史分页异常，请重试": "History error. Try again.",
+  "对话已变化，请重新读取": "Conversation changed. Reload",
+  "历史分页存在重复，请重新读取": "Duplicate history. Reload",
+  "历史分页异常，请重试": "History error. Try again",
   没有可导出的正文: "No text to export",
   "当前轮次尚未结束，请稍后导出":
-    "Wait for this turn to finish before exporting.",
-  "导出全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存。":
-    "Download saved prompts, replies and plans. Images and recognized attachments use placeholders. Tool logs, approvals and drafts are excluded. Inline attachments and sensitive information may remain. Store securely.",
+    "Wait for this turn to finish before exporting",
+  "导出全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存":
+    "Download saved prompts, replies and plans. Images and recognized attachments use placeholders. Tool logs, approvals and drafts are excluded. Inline attachments and sensitive information may remain. Store securely",
   查找对话正文: "Find in conversation",
   "搜索提问、回复和计划": "Search prompts, replies and plans",
   已加载部分: "Loaded portion",
@@ -1374,42 +1373,42 @@ export const english: Readonly<Record<string, string>> = {
   整理说明: "Update documentation",
   "请依据实际实现更新使用说明，包含前置条件、示例、常见错误及验证方法。主题：":
     "Document prerequisites, examples, common errors and verification based on the implementation. Topic:",
-  "登录未完成或已过期，请重新开始。":
-    "Sign-in incomplete or expired. Start again.",
-  "在浏览器中登录 ChatGPT，凭据由本机 Codex CLI 管理。登录期间请保持此页面打开。":
-    "Sign in to ChatGPT in your browser. The local Codex CLI manages credentials. Keep this page open during sign-in.",
+  "登录未完成或已过期，请重新开始":
+    "Sign-in incomplete or expired. Start again",
+  "在浏览器中登录 ChatGPT，凭据由本机 Codex CLI 管理。登录期间请保持此页面打开":
+    "Sign in to ChatGPT in your browser. The local Codex CLI manages credentials. Keep this page open during sign-in",
   "继续前往 OpenAI 登录": "Continue to OpenAI sign-in",
   取消登录: "Cancel sign-in",
   开始登录: "Sign in",
   新对话: "New chat",
   本轮变更: "Turn changes",
   "偏好版本不兼容或文件损坏，已保留原件":
-    "Incompatible or corrupted preferences. Original preserved.",
+    "Incompatible or corrupted preferences. Original preserved",
   链接: "Link",
   文件: "File",
   "行：": "Line:",
   已拒绝范围不明或需要会话级授权的请求:
     "Declined a request with unclear scope or session-level permissions",
-  "本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发。":
-    "Local service restarted. History reloaded. Check interrupted tasks. Nothing was resent.",
+  "本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发":
+    "Local service restarted. History reloaded. Check interrupted tasks. Nothing was resent",
   有任务等待处理: "Tasks need attention",
   任务: "Tasks",
   设置: "Settings",
   此文件不在可用的已授权项目内: "File outside available authorized projects",
   首轮未发送: "First turn not sent",
-  "已确认原请求成功，未重复发送。":
-    "Original request succeeded. Nothing was resent.",
-  "Web 已释放写入，可在终端恢复对话。":
-    "Web access released. Resume in the terminal.",
-  "此 Web 实例未加载该对话，请在终端检查。":
-    "Conversation not loaded here. Check the terminal.",
+  "已确认原请求成功，未重复发送":
+    "Original request succeeded. Nothing was resent",
+  "Web 已释放写入，可在终端恢复对话":
+    "Web access released. Resume in the terminal",
+  "此 Web 实例未加载该对话，请在终端检查":
+    "Conversation not loaded here. Check the terminal",
   线程由其他客户端占用: "Thread in use by another client",
   未读: "Unread",
   待处理: "Pending",
   "浏览器阻止了新窗口，请允许此站点弹出窗口":
-    "Pop-up blocked. Allow pop-ups for this site.",
+    "Pop-up blocked. Allow pop-ups for this site",
   "独立窗口初始化失败，请检查浏览器站点存储设置":
-    "Window initialization failed. Check site storage settings.",
+    "Window initialization failed. Check site storage settings",
   取消收藏: "Unfavorite",
   收藏对话: "Favorite chat",
   在独立窗口打开: "Open in new window",
@@ -1435,23 +1434,23 @@ export const english: Readonly<Record<string, string>> = {
   审批者: "Approval reviewer",
   人工审批: "Manual approval",
   清除此层覆盖: "Clear override in this layer",
-  "权限默认值会写入所选配置层，也会影响之后由其他 CLI 客户端启动的会话。":
-    "Permission defaults are saved to this configuration layer and also affect future sessions started by other CLI clients.",
-  "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求。":
-    "Denying additional approvals blocks sandbox escapes, rule extensions, skill approvals, and MCP interaction requests.",
+  "权限默认值会写入所选配置层，也会影响之后由其他 CLI 客户端启动的会话":
+    "Permission defaults are saved to this configuration layer and also affect future sessions started by other CLI clients",
+  "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求":
+    "Denying additional approvals blocks sandbox escapes, rule extensions, skill approvals, and MCP interaction requests",
   "CLI 默认配置为完全访问，请显式确认完全访问":
-    "The CLI defaults to Full Access. Explicitly confirm Full Access to use it here.",
+    "The CLI defaults to Full Access. Explicitly confirm Full Access to use it here",
   "CLI 未确认默认权限配置":
-    "The CLI did not confirm the default permission settings.",
-  "允许编辑工作区；访问网络或工作区外需要审批。":
-    "Edit workspace files; ask before using the network or accessing files outside the workspace.",
-  "使用 CLI 的原生自动审批者判断额外权限请求。":
-    "Let the CLI's automatic reviewer evaluate requests for additional permissions.",
-  "允许读取；编辑文件或访问网络需要审批。":
-    "Read files; ask before editing files or using the network.",
+    "The CLI did not confirm the default permission settings",
+  "允许编辑工作区；访问网络或工作区外需要审批":
+    "Edit workspace files; ask before using the network or accessing files outside the workspace",
+  "使用 CLI 的原生自动审批者判断额外权限请求":
+    "Let the CLI's automatic reviewer evaluate requests for additional permissions",
+  "允许读取；编辑文件或访问网络需要审批":
+    "Read files; ask before editing files or using the network",
   当前目录: "Current directory",
   "对话标题最多 256 个字符":
-    "Conversation titles are limited to 256 characters.",
+    "Conversation titles are limited to 256 characters",
   目标: "Goal",
   目标内容: "Objective",
   目标进行中: "Goal active",
@@ -1466,38 +1465,38 @@ export const english: Readonly<Record<string, string>> = {
   暂停目标: "Pause goal",
   恢复目标: "Resume goal",
   清除目标: "Clear goal",
-  "清除目标不会删除对话。":
-    "Clearing the goal does not delete the conversation.",
+  "清除目标不会删除对话":
+    "Clearing the goal does not delete the conversation",
   确认清除目标: "Confirm clear goal",
   "正在读取目标…": "Loading goal…",
   "目标令牌预算（选填）": "Token budget (optional)",
   保存目标: "Save goal",
   启动目标: "Start goal",
-  "目标由 CLI 持续执行。暂停目标会阻止后续回合；要立即结束当前回合，请使用停止按钮。":
-    "The CLI drives the goal. Pausing prevents follow-up turns; use Stop to end the current turn immediately.",
-  "当前 CLI 不支持 Goal": "This CLI does not support Goal.",
+  "目标由 CLI 持续执行。暂停目标会阻止后续回合；要立即结束当前回合，请使用停止按钮":
+    "The CLI drives the goal. Pausing prevents follow-up turns; use Stop to end the current turn immediately",
+  "当前 CLI 不支持 Goal": "This CLI does not support Goal",
   "CLI 未确认目标所选模型或推理强度":
-    "The CLI did not confirm the model or reasoning effort selected for the goal.",
+    "The CLI did not confirm the model or reasoning effort selected for the goal",
   目标操作不接受聊天消息参数:
-    "Goal operations do not take chat message parameters.",
-  "目标已变化，请重新读取": "The goal changed. Reload it and try again.",
-  目标正在其他客户端运行: "The goal is running in another client.",
+    "Goal operations do not take chat message parameters",
+  "目标已变化，请重新读取": "The goal changed. Reload it and try again",
+  目标正在其他客户端运行: "The goal is running in another client",
   "CLI 返回了不匹配的目标":
-    "The CLI returned a goal for the wrong conversation.",
-  请选择未归档的对话: "Select an unarchived conversation.",
+    "The CLI returned a goal for the wrong conversation",
+  请选择未归档的对话: "Select an unarchived conversation",
   服务档位: "Service tier",
   快速: "Fast",
   标准: "Standard",
-  "当前 CLI 不支持快速档位": "This CLI does not support Fast.",
-  所选模型不支持快速档位: "The selected model does not support Fast.",
-  此操作不支持选择服务档位: "This operation does not accept a service tier.",
+  "当前 CLI 不支持快速档位": "This CLI does not support Fast",
+  所选模型不支持快速档位: "The selected model does not support Fast",
+  此操作不支持选择服务档位: "This operation does not accept a service tier",
   "服务档位已变化，请恢复原选择或新建对话":
-    "The service tier changed. Restore the previous selection or start a new conversation.",
+    "The service tier changed. Restore the previous selection or start a new conversation",
   "CLI 未确认所选服务档位，已停止发送":
-    "The CLI did not confirm the requested tier. The message was not sent.",
-  "快速档位可能增加用量。": "Fast may increase usage.",
-  "快速档位可能增加用量。此默认值也会影响随后启动的 CLI 会话。":
-    "Fast may increase usage. This default also affects future CLI sessions.",
+    "The CLI did not confirm the requested tier. The message was not sent",
+  "快速档位可能增加用量": "Fast may increase usage",
+  "快速档位可能增加用量。此默认值也会影响随后启动的 CLI 会话":
+    "Fast may increase usage. This default also affects future CLI sessions",
   "设置 CLI 默认档位": "Set the CLI default tier",
   未提交改动: "Uncommitted changes",
   子代理: "Subagents",
@@ -1507,83 +1506,83 @@ export const english: Readonly<Record<string, string>> = {
   子代理路径: "Subagent path",
   主对话: "Main conversation",
   "正在读取子代理…": "Loading subagents\u2026",
-  "当前对话没有已发现的子代理。":
-    "No subagents were found for this conversation.",
+  "当前对话没有已发现的子代理":
+    "No subagents were found for this conversation",
   加载更多子代理: "Load more subagents",
   当前未运行: "Not running",
   子代理对话: "Subagent conversation",
   子代理追问: "Subagent follow-up",
-  "追问在此子代理中以只读方式执行，不会向主对话发送消息。":
-    "The follow-up runs read-only in this subagent. It does not send a message to the main conversation.",
-  "请先核对历史，再决定是否重新发送。":
-    "Check the history before deciding whether to send again.",
+  "追问在此子代理中以只读方式执行，不会向主对话发送消息":
+    "The follow-up runs read-only in this subagent. It does not send a message to the main conversation",
+  "请先核对历史，再决定是否重新发送":
+    "Check the history before deciding whether to send again",
   发送只读追问: "Send read-only follow-up",
   停止子轮次: "Stop subagent turn",
-  "当前 CLI 不支持子代理导航": "This CLI does not support subagent navigation.",
+  "当前 CLI 不支持子代理导航": "This CLI does not support subagent navigation",
   子代理不属于当前对话或已不可用:
-    "This subagent does not belong to the current conversation or is unavailable.",
+    "This subagent does not belong to the current conversation or is unavailable",
   子代理操作只接受只读追问或停止:
-    "Subagent actions only accept a read-only follow-up or stop.",
+    "Subagent actions only accept a read-only follow-up or stop",
   "子代理仍在原生执行，请等待当前任务结束":
-    "The subagent is still running. Wait for the current task to finish.",
+    "The subagent is still running. Wait for the current task to finish",
   "CLI 未确认子代理只读追问的审批边界":
-    "The CLI did not confirm the approval policy for this read-only follow-up.",
+    "The CLI did not confirm the approval policy for this read-only follow-up",
   后台终端: "Background terminals",
-  "只管理此对话中由 CLI 启动的后台终端，不影响独立终端。":
-    "This only manages CLI background terminals in this conversation, not standalone terminals.",
-  "当前未连接 CLI。": "The CLI is not connected.",
+  "只管理此对话中由 CLI 启动的后台终端，不影响独立终端":
+    "This only manages CLI background terminals in this conversation, not standalone terminals",
+  "当前未连接 CLI": "The CLI is not connected",
   确认结束此后台终端: "Confirm stopping this background terminal",
   确认结束当前对话的全部后台终端:
     "Confirm stopping all background terminals in this conversation",
   当前列出的后台终端数: "Background terminals listed",
-  "此对话未在本机 CLI 中加载。":
-    "This conversation is not loaded by the local CLI.",
-  "当前对话没有运行中的后台终端。":
-    "No background terminals are running in this conversation.",
+  "此对话未在本机 CLI 中加载":
+    "This conversation is not loaded by the local CLI",
+  "当前对话没有运行中的后台终端":
+    "No background terminals are running in this conversation",
   结束全部后台终端: "Stop all background terminals",
-  "原生清单未返回此终端的输出。": "No terminal output was supplied by the CLI.",
+  "原生清单未返回此终端的输出": "No terminal output was supplied by the CLI",
   结束此后台终端: "Stop this background terminal",
   "正在读取后台终端…": "Loading background terminals\u2026",
   "当前 CLI 不支持原生后台终端":
-    "This CLI does not support native background terminals.",
+    "This CLI does not support native background terminals",
   "CLI 返回了无效的后台终端清单":
-    "The CLI returned an invalid background terminal list.",
+    "The CLI returned an invalid background terminal list",
   "后台终端清单已变化，请刷新":
-    "The background terminal list changed. Refresh and try again.",
-  "CLI 后台终端分页异常": "The CLI returned invalid terminal pagination.",
+    "The background terminal list changed. Refresh and try again",
+  "CLI 后台终端分页异常": "The CLI returned invalid terminal pagination",
   实验选项: "Experimental features",
   "查看并保存 CLI 实验选项": "View and save CLI experimental features",
   "正在读取 CLI 实验选项…": "Loading CLI experimental features\u2026",
-  "这里显示 CLI 原生实验菜单中的选项。终端专用选项只影响 CLI。":
-    "These options come from the CLI experimental menu. Terminal-only features affect the CLI.",
-  "当前 CLI 没有可显示的实验选项。":
-    "The CLI has no experimental features to show.",
-  "此选项由 CLI 策略管理。": "This feature is managed by CLI policy.",
-  "用户配置与当前生效值不同。":
-    "The user configuration differs from the effective state.",
-  "修改将写入 CLI 用户配置，不会自动重启服务。某些选项需开启新会话或重启 CLI 才完全生效。":
-    "Changes are saved to your CLI user configuration without restarting the service. Some options need a new conversation or CLI restart to take full effect.",
+  "这里显示 CLI 原生实验菜单中的选项。终端专用选项只影响 CLI":
+    "These options come from the CLI experimental menu. Terminal-only features affect the CLI",
+  "当前 CLI 没有可显示的实验选项":
+    "The CLI has no experimental features to show",
+  "此选项由 CLI 策略管理": "This feature is managed by CLI policy",
+  "用户配置与当前生效值不同":
+    "The user configuration differs from the effective state",
+  "修改将写入 CLI 用户配置，不会自动重启服务。某些选项需开启新会话或重启 CLI 才完全生效":
+    "Changes are saved to your CLI user configuration without restarting the service. Some options need a new conversation or CLI restart to take full effect",
   确认实验选项: "Confirm experimental features",
-  "实验选项已保存并核对。": "Experimental features saved and verified.",
+  "实验选项已保存并核对": "Experimental features saved and verified",
   "当前 CLI 不支持实验选项目录":
-    "This CLI does not support the experimental feature catalog.",
+    "This CLI does not support the experimental feature catalog",
   "CLI 返回了重复的实验选项":
-    "The CLI returned duplicate experimental features.",
+    "The CLI returned duplicate experimental features",
   "CLI 实验选项分页异常":
-    "The experimental feature catalog returned invalid pagination.",
+    "The experimental feature catalog returned invalid pagination",
   "实验选项使用复杂配置，已保留原文件":
-    "The feature configuration could not be edited without disturbing the original file.",
+    "The feature configuration could not be edited without disturbing the original file",
   "实验选项已变化，请重新读取":
-    "Experimental features changed. Reload and try again.",
-  实验选项重复: "Duplicate experimental features.",
+    "Experimental features changed. Reload and try again",
+  实验选项重复: "Duplicate experimental features",
   "实验选项已变化或受管理，请重新读取":
-    "The experimental feature changed or is managed. Reload and try again.",
+    "The experimental feature changed or is managed. Reload and try again",
   审查目标: "Review target",
   对比基准分支: "Compare against a base branch",
   指定提交: "Specific commit",
   自定义审查要求: "Custom review instructions",
-  "将在独立只读会话中启动 CLI 审查。":
-    "Start a CLI review in a separate read-only conversation.",
+  "将在独立只读会话中启动 CLI 审查":
+    "Start a CLI review in a separate read-only conversation",
   基准分支: "Base branch",
   提交来源分支: "Commit history branch",
   "当前 HEAD": "Current HEAD",
@@ -1594,23 +1593,23 @@ export const english: Readonly<Record<string, string>> = {
   "正在读取提交…": "Loading commits\u2026",
   "完整提交 ID": "Full commit ID",
   "审查分支或当前 HEAD 已变化，请刷新后重新选择":
-    "The review branch or current HEAD changed. Refresh and select again.",
+    "The review branch or current HEAD changed. Refresh and select again",
   当前仓库中没有此审查提交:
-    "The review commit does not exist in this repository.",
+    "The review commit does not exist in this repository",
   审查目标与操作不匹配:
-    "The review target does not match the requested operation.",
+    "The review target does not match the requested operation",
   会话状态: "Session status",
   "正在读取会话状态…": "Loading session status\u2026",
   当前轮次已观测配置: "Current turn: observed configuration",
   上一轮已观测配置: "Last turn: observed configuration",
-  "本次服务尚未观测到该会话的轮次。":
-    "This service has not observed a turn for this conversation.",
-  "CLI 尚未报告此轮次的令牌用量。":
-    "The CLI has not reported token usage for this turn.",
+  "本次服务尚未观测到该会话的轮次":
+    "This service has not observed a turn for this conversation",
+  "CLI 尚未报告此轮次的令牌用量":
+    "The CLI has not reported token usage for this turn",
   "CLI 项目默认配置": "CLI project defaults",
   "CLI 全局默认配置": "CLI global defaults",
-  "项目默认值不是历史轮次的实际配置。命名权限配置可细化沙箱摘要。":
-    "Project defaults do not represent past turns. Named permission profiles may refine the sandbox summary.",
+  "项目默认值不是历史轮次的实际配置。命名权限配置可细化沙箱摘要":
+    "Project defaults do not represent past turns. Named permission profiles may refine the sandbox summary",
   累计令牌: "Total tokens",
   累计输入: "Total input",
   累计输出: "Total output",
@@ -1630,59 +1629,59 @@ export const english: Readonly<Record<string, string>> = {
   空闲: "Idle",
   打开设置: "Open settings",
   "当前 CLI 不支持在新会话实施计划":
-    "This CLI does not support implementing a plan in a new conversation.",
+    "This CLI does not support implementing a plan in a new conversation",
   请在计划所属的项目中实施:
-    "Start implementation in the project this plan belongs to.",
+    "Start implementation in the project this plan belongs to",
   最新轮次尚未提供已完成的计划:
-    "The latest turn does not contain a completed plan.",
+    "The latest turn does not contain a completed plan",
   "CLI 未返回计划实施的首轮提示":
-    "The CLI did not return an implementation prompt.",
+    "The CLI did not return an implementation prompt",
   请等计划轮次结束后再确认:
-    "Wait for the planning turn to finish before confirming.",
+    "Wait for the planning turn to finish before confirming",
   计划实施必须在同项目的新会话启动:
-    "Plan implementation must start in a new conversation in the same project.",
+    "Plan implementation must start in a new conversation in the same project",
   原对话或已批准计划仍在运行:
-    "The original conversation or an implementation of its approved plan is still running.",
-  "计划已变化，请重新预览": "The plan changed. Preview it again.",
+    "The original conversation or an implementation of its approved plan is still running",
+  "计划已变化，请重新预览": "The plan changed. Preview it again",
   实施已批准的计划: "Implement approved plan",
   在新会话实施计划: "Implement in a new conversation",
   核对计划实施回执: "Check implementation receipt",
-  计划实施回执待核对: "The implementation receipt needs verification.",
+  计划实施回执待核对: "The implementation receipt needs verification",
   确认并开始实施: "Confirm and start implementation",
   "正在读取已完成的计划…": "Loading the completed plan\u2026",
-  "计划将交给同项目的新会话，在默认模式下开始实施。原对话和草稿不会改变。":
-    "Start implementation in Default mode in a new conversation in this project. The original conversation and draft stay unchanged.",
-  "计划实施结果待核对，未重复提交。":
-    "Implementation has not been confirmed and was not sent again.",
+  "计划将交给同项目的新会话，在默认模式下开始实施。原对话和草稿不会改变":
+    "Start implementation in Default mode in a new conversation in this project. The original conversation and draft stay unchanged",
+  "计划实施结果待核对，未重复提交":
+    "Implementation has not been confirmed and was not sent again",
   查看可能已启动的会话: "Check the conversation that may have started",
   计划提示语: "Planning prompt",
   请求审批: "Ask for approval",
   自动判断审批: "Approve for me",
   完全访问: "Full Access",
   "正在读取 CLI 权限配置…": "Loading CLI permission profiles…",
-  "选择项目后查看 CLI 权限配置。":
-    "Select a project to see CLI permission profiles.",
-  "权限仅应用到当前对话，不更改 CLI 默认配置。":
-    "Permissions apply to this conversation only and do not change CLI defaults.",
+  "选择项目后查看 CLI 权限配置":
+    "Select a project to see CLI permission profiles",
+  "权限仅应用到当前对话，不更改 CLI 默认配置":
+    "Permissions apply to this conversation only and do not change CLI defaults",
   确认权限更改: "Confirm permission change",
-  "自定义配置可能允许访问项目外文件或网络。":
-    "The selected profile may allow access outside the workspace or to the network.",
-  "完全访问允许 Codex 无需审批即可访问项目外文件及网络。":
-    "Full Access lets Codex access files outside this workspace and the network without approval.",
+  "自定义配置可能允许访问项目外文件或网络":
+    "The selected profile may allow access outside the workspace or to the network",
+  "完全访问允许 Codex 无需审批即可访问项目外文件及网络":
+    "Full Access lets Codex access files outside this workspace and the network without approval",
   "CLI 返回的权限配置列表不受支持":
-    "The CLI returned an unsupported permission profile list.",
+    "The CLI returned an unsupported permission profile list",
   "当前 CLI 未协商权限配置协议":
-    "This CLI has not negotiated permission profiles.",
+    "This CLI has not negotiated permission profiles",
   当前项目不允许选择此权限配置:
-    "This permission profile is not allowed for the current project.",
+    "This permission profile is not allowed for the current project",
   此操作不支持选择权限配置:
-    "This operation does not accept a permission profile.",
+    "This operation does not accept a permission profile",
   "权限选择已变化，请恢复原选择或新建对话":
-    "Permissions changed. Restore the original selection or start a new conversation.",
+    "Permissions changed. Restore the original selection or start a new conversation",
   "CLI 未确认所选审批者，已停止发送":
-    "The CLI did not confirm the selected reviewer. The message was not sent.",
+    "The CLI did not confirm the selected reviewer. The message was not sent",
   "CLI 未确认所选权限或审批策略，已停止发送":
-    "The CLI did not confirm the selected permissions or approval policy. The message was not sent.",
+    "The CLI did not confirm the selected permissions or approval policy. The message was not sent",
   模式与权限: "Mode & permissions",
   搜索对话: "Search chats",
   关键词: "Keyword",
@@ -1702,15 +1701,15 @@ export const english: Readonly<Record<string, string>> = {
   "请先选择补全项或按 Esc 关闭": "Select a suggestion or press Esc",
   请选择命令或修改草稿: "Choose a command or edit the draft",
   "本机 Plan 不可用，请切换默认模式":
-    "Plan mode unavailable. Switch to default.",
+    "Plan mode unavailable. Switch to default",
   请先核对上次发送回执: "Verify the last receipt first",
   请先继续或移除排队消息: "Resume or remove queued messages first",
   正在启动下一轮: "Starting next turn",
   请等待审查完成: "Wait for review",
   请等待压缩完成: "Wait for compaction",
-  "当前只读，请核对线程状态": "Read-only. Check thread status.",
+  "当前只读，请核对线程状态": "Read-only. Check thread status",
   "请先登录 Codex 并刷新": "Sign in to Codex and refresh",
-  "等待本机连接，请检查连接状态": "Waiting for local connection. Check status.",
+  "等待本机连接，请检查连接状态": "Waiting for local connection. Check status",
   请先确认项目目录: "Confirm the project folder first",
   请先选择项目: "Choose a project first",
   "正在提交，请稍候": "Submitting…",
@@ -1723,19 +1722,19 @@ export const english: Readonly<Record<string, string>> = {
   "打开 Hooks 与扩展": "Open Hooks & extensions",
   "项目 Hook": "Project Hook",
   命令数: "Commands",
-  "导入不会信任或运行 Hook。": "Importing does not trust or run hooks.",
-  "已验证导入的 Hook 仍未信任。在 Hooks 页面核对命令后，可单独授予信任。":
-    "The imported hooks are verified as untrusted. Review commands in Hooks before granting trust.",
+  "导入不会信任或运行 Hook": "Importing does not trust or run hooks",
+  "已验证导入的 Hook 仍未信任。在 Hooks 页面核对命令后，可单独授予信任":
+    "The imported hooks are verified as untrusted. Review commands in Hooks before granting trust",
   "项目 Hooks 清单未通过校验，其他项目迁移仍可继续":
-    "Project hooks could not be verified. Other project imports can continue.",
+    "Project hooks could not be verified. Other project imports can continue",
   核对并信任: "Review and trust",
   撤销信任: "Revoke trust",
   确认信任: "Confirm trust",
   确认撤销信任: "Confirm revocation",
-  "。信任当前 Hook 定义后，CLI 可在匹配事件执行这条命令；命令引用的本地脚本也可能自行变化。":
-    ". Trusting this hook definition lets the CLI run the command on matching events. Referenced scripts can change independently.",
-  "。撤销此 Hook 的信任记录，不更改启停状态。":
-    ". Revokes trust without changing whether this hook is enabled.",
+  "。信任当前 Hook 定义后，CLI 可在匹配事件执行这条命令；命令引用的本地脚本也可能自行变化":
+    ". Trusting this hook definition lets the CLI run the command on matching events. Referenced scripts can change independently",
+  "。撤销此 Hook 的信任记录，不更改启停状态":
+    ". Revokes trust without changing whether this hook is enabled",
   "此 Hook 的信任状态由来源管理或不支持修改":
     "Trust for this hook is managed or cannot be edited",
   "用户配置中没有可撤销的 Hook 信任记录":
@@ -1758,7 +1757,7 @@ export const english: Readonly<Record<string, string>> = {
   "Hook 脚本无法无覆盖写入":
     "Hook scripts could not be written without overwriting existing files",
   "Hook 回读失败且目标已变化，请检查项目 Hook 文件":
-    "Hook verification failed and the destination changed. Check the project hook files.",
+    "Hook verification failed and the destination changed. Check the project hook files",
   "CLI 版本与更新": "CLI version & updates",
   开发环境: "Development environments",
   请先添加项目: "Add a project first",
@@ -1771,8 +1770,8 @@ export const english: Readonly<Record<string, string>> = {
   了解已用额度和重置时间: "Check usage and reset times",
   提供商: "Provider",
   "CLI 默认": "CLI default",
-  "模型目录暂不可用。发送时将沿用 CLI 配置。":
-    "Model catalog unavailable. Using CLI settings.",
+  "模型目录暂不可用。发送时将沿用 CLI 配置":
+    "Model catalog unavailable. Using CLI settings",
   配置全局或当前项目的默认值: "Set global or project defaults",
   项目配置: "Project configuration",
   设定沙箱与审批等默认规则: "Set sandbox and approval defaults",
@@ -1785,14 +1784,14 @@ export const english: Readonly<Record<string, string>> = {
   查看钩子与扩展的启用状态: "Check enabled hooks and extensions",
   运行状态: "Service status",
   已连接: "Connected",
-  "恢复失败，请重启服务": "Recovery failed. Restart the service.",
+  "恢复失败，请重启服务": "Recovery failed. Restart the service",
   正在重新连接: "Reconnecting",
   个: "items",
   等待处理: "Awaiting action",
   最近同步: "Last sync",
   暂无: "None",
-  "请核对目录权限：CODEX_HOME 允许组或其他用户的部分访问。应用未改动原目录权限。":
-    "Check directory permissions: groups or others have some access to CODEX_HOME. Permissions were not changed.",
+  "请核对目录权限：CODEX_HOME 允许组或其他用户的部分访问。应用未改动原目录权限":
+    "Check directory permissions: groups or others have some access to CODEX_HOME. Permissions were not changed",
   高级诊断: "Advanced diagnostics",
   本机账号: "Local account",
   进程代次: "Process generation",
@@ -1820,8 +1819,8 @@ export const english: Readonly<Record<string, string>> = {
   对话列表未能更新: "Could not refresh chats",
   "正在读取项目和对话…": "Loading projects and chats…",
   暂无已归档对话: "No archived chats",
-  "添加项目后，可以在这里查看和继续对话。":
-    "Add a project to view and resume chats here.",
+  "添加项目后，可以在这里查看和继续对话":
+    "Add a project to view and resume chats here",
   选择本机目录: "Choose local directory",
   没有匹配的项目: "No matching projects",
   "收藏 · 本次连接": "Favorites · This connection",
@@ -1833,8 +1832,8 @@ export const english: Readonly<Record<string, string>> = {
   对话操作: "Chat actions",
   工作树与环境: "Worktrees & environments",
   "· 会话和执行在本机，推理需要联网":
-    "· Local sessions and execution. Inference requires internet.",
-  "连接失败，请重启服务": "Connection failed. Restart the service.",
+    "· Local sessions and execution. Inference requires internet",
+  "连接失败，请重启服务": "Connection failed. Restart the service",
   "正在重连 · 暂停发送": "Reconnecting · Sending paused",
   项目终端: "Project terminal",
   刷新: "Refresh",
@@ -1865,7 +1864,7 @@ export const english: Readonly<Record<string, string>> = {
   "项目目录已失效 · 当前只读，点击重新确认":
     "Project directory unavailable · Read-only, click to reconfirm",
   "其他客户端占用 · 当前只读": "Another client is using this chat · Read-only",
-  "已释放，刷新后重试": "Released. Refresh to retry.",
+  "已释放，刷新后重试": "Released. Refresh to retry",
   "原生轮次进行中或状态待核对 · 当前只读":
     "Native turn active or unverified · Read-only",
   重新核对: "Recheck",
@@ -1877,8 +1876,8 @@ export const english: Readonly<Record<string, string>> = {
   "· 保留草稿": "· Keep draft",
   "登录 Codex · 历史仍可查看": "Sign in to Codex · History still available",
   消息: "Message",
-  "审查中，可继续编辑草稿": "Reviewing. You can edit your draft.",
-  "压缩中，可继续编辑草稿": "Compacting. You can edit your draft.",
+  "审查中，可继续编辑草稿": "Reviewing. You can edit your draft",
+  "压缩中，可继续编辑草稿": "Compacting. You can edit your draft",
   "追加指导…": "Add guidance…",
   "向 Codex 提问，输入 / 查看命令": "Ask Codex anything, / for commands",
   "当前轮次完成后按顺序执行，沿用当前轮次设置":
@@ -1896,36 +1895,36 @@ export const english: Readonly<Record<string, string>> = {
   选择并确认项目: "Choose and confirm a project",
   本轮未报告文件变更: "No file changes reported this turn",
   暂无对话变更: "No chat changes",
-  "这里仅显示本轮任务产生的变更。": "Only changes from this turn appear here.",
-  "开始任务或打开已有对话后，可在这里查看本轮修改。":
-    "Start a task or open a chat to view changes here.",
+  "这里仅显示本轮任务产生的变更": "Only changes from this turn appear here",
+  "开始任务或打开已有对话后，可在这里查看本轮修改":
+    "Start a task or open a chat to view changes here",
   "查看工作区 Git 变更": "View workspace Git changes",
-  "若终端提示此对话仍被占用，可释放 Web 的空闲写入。所有标签页会短暂重连，草稿保留。运行中或有待审批、待重试消息时不会释放。":
-    "If the terminal reports this chat is busy, release idle web write access. Tabs reconnect briefly and drafts are kept. Active tasks, approvals and pending retries prevent release.",
+  "若终端提示此对话仍被占用，可释放 Web 的空闲写入。所有标签页会短暂重连，草稿保留。运行中或有待审批、待重试消息时不会释放":
+    "If the terminal reports this chat is busy, release idle web write access. Tabs reconnect briefly and drafts are kept. Active tasks, approvals and pending retries prevent release",
   复制恢复命令: "Copy resume command",
   "核对中…": "Checking…",
   释放空闲写入: "Release idle write access",
   标题: "Title",
   保存标题: "Save title",
-  "对话已变化，请重新搜索": "Conversation changed. Search again.",
+  "对话已变化，请重新搜索": "Conversation changed. Search again",
   已有项目: "Existing projects",
   最近使用: "Recent",
-  "将在独立只读会话中启动 CLI 审查。默认检查未提交改动，填写要求后改为自定义审查。":
-    "CLI review opens in a separate read-only session. Leave blank to review uncommitted changes or enter custom instructions.",
+  "将在独立只读会话中启动 CLI 审查。默认检查未提交改动，填写要求后改为自定义审查":
+    "CLI review opens in a separate read-only session. Leave blank to review uncommitted changes or enter custom instructions",
   留空检查未提交改动: "Leave blank for uncommitted changes",
   开始审查: "Start review",
-  "请求本机 Codex 压缩当前对话的上下文。此操作会调用模型，不会发送输入框里的草稿。":
-    "Ask local Codex to compact this chat. This calls the model without sending your draft.",
+  "请求本机 Codex 压缩当前对话的上下文。此操作会调用模型，不会发送输入框里的草稿":
+    "Ask local Codex to compact this chat. This calls the model without sending your draft",
   开始压缩: "Compact",
   "· CLI 已发现": "· CLI discovered",
   个工具: "tools",
-  "· 已核对配置，新会话生效。": "· Verified. Applies to new chats.",
-  "将新增 HTTP 服务，默认停用。": "New HTTP server disabled by default.",
-  "新会话将允许 CLI 连接该服务并发现工具。":
-    "The CLI can connect and discover tools in new chats.",
-  "后续新会话将停用此服务。": "Disabled in new chats.",
-  "将自动备份。": "A backup will be created.",
-  "CLI 未启用此项目的配置。": "CLI settings disabled for this project.",
+  "· 已核对配置，新会话生效": "· Verified. Applies to new chats",
+  "将新增 HTTP 服务，默认停用": "New HTTP server disabled by default",
+  "新会话将允许 CLI 连接该服务并发现工具":
+    "The CLI can connect and discover tools in new chats",
+  "后续新会话将停用此服务": "Disabled in new chats",
+  "将自动备份": "A backup will be created",
+  "CLI 未启用此项目的配置": "CLI settings disabled for this project",
   "已连接 ·": "Connected ·",
   "· 继承": "· Inherited",
   "由 CLI 查询工具目录": "CLI tool discovery",
@@ -1934,8 +1933,8 @@ export const english: Readonly<Record<string, string>> = {
   "新增 HTTP 服务": "Add HTTP server",
   服务名称: "Server name",
   服务地址: "Server URL",
-  "请勿填写令牌或账号密码。支持 HTTPS 和本机 HTTP。":
-    "Do not include tokens or credentials. HTTPS and local HTTP supported.",
+  "请勿填写令牌或账号密码。支持 HTTPS 和本机 HTTP":
+    "Do not include tokens or credentials. HTTPS and local HTTP supported",
   预览新增: "Preview addition",
   "正在读取配置…": "Loading settings…",
   刷新服务: "Refresh servers",
@@ -1952,8 +1951,8 @@ export const english: Readonly<Record<string, string>> = {
   读取: "Read",
   写入: "Write",
   禁止: "Forbid",
-  "授权会影响本轮内后续操作，轮次结束即失效。":
-    "Permission applies to subsequent actions until this turn ends.",
+  "授权会影响本轮内后续操作，轮次结束即失效":
+    "Permission applies to subsequent actions until this turn ends",
   向运行中的进程发送输入: "Send input to running process",
   "网络访问 ·": "Network access ·",
   拒绝: "Deny",
@@ -1976,22 +1975,22 @@ export const english: Readonly<Record<string, string>> = {
   推荐模型集: "Recommended models",
   没有匹配的模型: "No matching models",
   暂时无法读取模型目录: "Model catalog unavailable",
-  "任务执行结束后可更改。": "Change after the task finishes.",
+  "任务执行结束后可更改": "Change after the task finishes",
   "· 只读": "· Read-only",
   "当前轮次 ·": "Current turn ·",
   "· 审批策略": "· Approval policy",
-  "执行中仅可追加指导，结束后可切换模式。":
-    "Only guidance is available while running. Switch modes after completion.",
+  "执行中仅可追加指导，结束后可切换模式":
+    "Only guidance is available while running. Switch modes after completion",
   协作模式: "Collaboration mode",
-  "Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求。":
-    "Plan discusses requirements and creates a plan. Switch back to default before asking to implement.",
-  "当前 CLI 未通过 Plan 模式探测，仅可使用默认模式。":
-    "Plan mode unavailable on this CLI. Only default mode is supported.",
+  "Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求":
+    "Plan discusses requirements and creates a plan. Switch back to default before asking to implement",
+  "当前 CLI 未通过 Plan 模式探测，仅可使用默认模式":
+    "Plan mode unavailable on this CLI. Only default mode is supported",
   沙箱权限: "Sandbox permissions",
   "沿用 CLI": "Use CLI settings",
   仅限只读: "Read-only",
-  "沿用本机审批策略。选择只读后，若 CLI 未确认只读沙箱，将停止发送。实际沙箱和审批策略在执行时显示。":
-    "Local approval policy applies. In read-only mode, sending stops unless the CLI confirms a read-only sandbox. Actual permissions appear during execution.",
+  "沿用本机审批策略。选择只读后，若 CLI 未确认只读沙箱，将停止发送。实际沙箱和审批策略在执行时显示":
+    "Local approval policy applies. In read-only mode, sending stops unless the CLI confirms a read-only sandbox. Actual permissions appear during execution",
   应用到当前对话: "Apply to this chat",
   网页手动配置: "Manual web configuration",
   服务环境变量: "Service environment",
@@ -1999,15 +1998,15 @@ export const english: Readonly<Record<string, string>> = {
   未配置代理: "No proxy configured",
   "· 正在重试…": "· Retrying…",
   打开代理设置: "Open proxy settings",
-  "读取代理设置失败，请重新打开设置。":
-    "Could not load proxy settings. Reopen settings.",
-  "更新失败，请重新读取代理设置。": "Update failed. Reload proxy settings.",
+  "读取代理设置失败，请重新打开设置":
+    "Could not load proxy settings. Reopen settings",
+  "更新失败，请重新读取代理设置": "Update failed. Reload proxy settings",
   "当前生效来源：": "Active source: ",
   未知: "Unknown",
   "Codex 后台未就绪": "Codex backend not ready",
   "· 已保存，待应用": "· Saved, pending application",
-  "代理配置格式或权限异常，原文件已保留。":
-    "Invalid proxy configuration or permissions. Original preserved.",
+  "代理配置格式或权限异常，原文件已保留":
+    "Invalid proxy configuration or permissions. Original preserved",
   代理模式: "Proxy mode",
   自动: "Automatic",
   手动代理: "Manual proxy",
@@ -2024,17 +2023,17 @@ export const english: Readonly<Record<string, string>> = {
   获取: "Fetch",
   拉取: "Pull",
   推送: "Push",
-  "未找到可用远端，请检查仓库的 HTTPS、SSH 或本地裸仓库地址。":
-    "No usable remote. Check HTTPS, SSH or local bare repository address.",
+  "未找到可用远端，请检查仓库的 HTTPS、SSH 或本地裸仓库地址":
+    "No usable remote. Check HTTPS, SSH or local bare repository address",
   远端同步: "Remote sync",
   远端: "Remote",
   远端分支: "Remote branch",
   将本地提交推送到: "Push local commits to",
-  "，不强制覆盖。": "without force.",
-  "并快进当前分支；分叉时停止。":
-    "and fast-forward this branch. Stop on divergence.",
+  "，不强制覆盖": "without force",
+  "并快进当前分支；分叉时停止":
+    "and fast-forward this branch. Stop on divergence",
   仅更新: "Only update",
-  "，不改动工作区。": "without changing the workspace.",
+  "，不改动工作区": "without changing the workspace",
   正在: "Working on",
   "正在读取远端…": "Loading remotes…",
   链接格式无效或不受支持: "Invalid or unsupported link",
@@ -2071,8 +2070,8 @@ export const english: Readonly<Record<string, string>> = {
   设置分类: "Settings categories",
   锁定并断开: "Lock and disconnect",
   已授权项目: "Authorized projects",
-  "添加项目后，可以在这里固定、排序或移除授权。":
-    "Add a project to pin, reorder or revoke access here.",
+  "添加项目后，可以在这里固定、排序或移除授权":
+    "Add a project to pin, reorder or revoke access here",
   已固定: "Pinned",
   目录已失效: "Folder unavailable",
   的项目操作: " project actions",
@@ -2081,15 +2080,15 @@ export const english: Readonly<Record<string, string>> = {
   上移: "Move up",
   下移: "Move down",
   "移除「": "Revoke access to “",
-  "」的授权？不会删除本机文件。": "”? Local files will not be deleted.",
+  "」的授权？不会删除本机文件": "”? Local files will not be deleted",
   移除授权: "Revoke access",
   已安装并启用: "Installed and enabled",
   "已安装，当前未启用": "Installed but disabled",
-  "将复制以下文件到用户技能目录，所有项目均可发现。请核对来源、技能指令和附带脚本。":
-    "These files will be copied to your user skills directory for all projects. Review the source, instructions and scripts.",
+  "将复制以下文件到用户技能目录，所有项目均可发现。请核对来源、技能指令和附带脚本":
+    "These files will be copied to your user skills directory for all projects. Review the source, instructions and scripts",
   "· 可执行": "· Executable",
-  "将更新本机用户配置，影响使用此技能路径的新会话。":
-    "Updates local user settings for new chats using this skill path.",
+  "将更新本机用户配置，影响使用此技能路径的新会话":
+    "Updates local user settings for new chats using this skill path",
   安装: "Install",
   筛选本地技能: "Filter local skills",
   搜索本地技能: "Search local skills",
@@ -2100,15 +2099,14 @@ export const english: Readonly<Record<string, string>> = {
     "Example: skills/review, blank for project root",
   预览安装: "Preview installation",
   "CLI 报告": "CLI reported",
-  "个技能加载错误，请检查 SKILL.md 及目录权限。":
-    "skill errors. Check SKILL.md and directory permissions.",
+  "个技能加载错误，请检查 SKILL.md 及目录权限":
+    "skill errors. Check SKILL.md and directory permissions",
   由系统管理: "System managed",
-  "没有匹配的技能。": "No matching skills.",
-  "当前目录没有已发现的技能。": "No skills found here.",
+  "当前目录没有已发现的技能": "No skills found here",
   "正在读取本机技能…": "Loading local skills…",
   斜杠命令: "Slash commands",
-  "命令或参数不可用。输入 / 查看列表，普通消息请在 / 前加空格。":
-    "Invalid command or arguments. Type / for commands or add a space before / for plain text.",
+  "命令或参数不可用。输入 / 查看列表，普通消息请在 / 前加空格":
+    "Invalid command or arguments. Type / for commands or add a space before / for plain text",
   "… 较早输出已截断 …": "… Earlier output truncated …",
   终端高度: "Terminal height",
   终端: "Terminal",
@@ -2178,9 +2176,9 @@ export const english: Readonly<Record<string, string>> = {
   来源分支: "Source branch",
   恢复与撤销: "Restore & undo",
   "恢复文件 ·": "Restore file ·",
-  "仓库存在其他未结束的 Git 操作。": "Another Git operation is in progress.",
-  "变基中：当前方为新基线，另一方为正在重放的提交。":
-    "Rebasing: ours is the new base, theirs is the replayed commit.",
+  "仓库存在其他未结束的 Git 操作": "Another Git operation is in progress",
+  "变基中：当前方为新基线，另一方为正在重放的提交":
+    "Rebasing: ours is the new base, theirs is the replayed commit",
   "冲突 ·": "Conflict ·",
   手动合并: "Merge manually",
   保留当前方: "Keep ours",
@@ -2197,8 +2195,8 @@ export const english: Readonly<Record<string, string>> = {
   操作: "Actions",
   查看或调整常用操作: "View or customize common actions",
   未绑定: "Unbound",
-  "浏览器拒绝保存快捷键，设置未更改。":
-    "Browser blocked saving shortcuts. Settings unchanged.",
+  "浏览器拒绝保存快捷键，设置未更改":
+    "Browser blocked saving shortcuts. Settings unchanged",
   搜索与命令: "Search & commands",
   切换专注模式: "Toggle focus mode",
   搜索快捷键: "Search shortcuts",
@@ -2223,7 +2221,7 @@ export const english: Readonly<Record<string, string>> = {
   "当前任务 ·": "Current tasks ·",
   "未读结果 ·": "Unread results ·",
   全部标为已读: "Mark all read",
-  "当前没有运行中的任务或未读结果。": "No running tasks or unread results.",
+  "当前没有运行中的任务或未读结果": "No running tasks or unread results",
   有未保存的编辑或草稿: "Unsaved edits or drafts",
   含改动或忽略文件: "Includes changes or ignored files",
   "工作树已创建，请核对终端初始化状态：":
@@ -2246,31 +2244,31 @@ export const english: Readonly<Record<string, string>> = {
   新分支名: "New branch name",
   "初始化命令（可选，仅本次）": "Setup command (optional, this run only)",
   预览创建: "Preview creation",
-  "首次提交后可创建工作树。": "Create worktrees after the first commit.",
+  "首次提交后可创建工作树": "Create worktrees after the first commit",
   刷新工作树: "Refresh worktrees",
   语言: "Language",
   参数无效: "Invalid parameters",
   操作失败: "Operation failed",
   "CLI 未启用此项目配置": "Project configuration disabled by CLI",
   "CLI 未启用此项目配置，未修改信任级别":
-    "Project configuration disabled by CLI. Trust unchanged.",
+    "Project configuration disabled by CLI. Trust unchanged",
   "CLI 未确认只读沙箱，已停止发送":
-    "Read-only sandbox unconfirmed. Sending stopped.",
+    "Read-only sandbox unconfirmed. Sending stopped",
   "CLI 未识别此技能，已撤回安装":
-    "CLI did not recognize the skill. Installation rolled back.",
+    "CLI did not recognize the skill. Installation rolled back",
   "Git 对象目录异常": "Invalid Git object directory",
   "Git 操作状态不能是链接": "Git state cannot be a symlink",
-  "Git 状态已变化，请重新确认": "Git state changed. Confirm again.",
-  "Git 返回内容过大，请缩小范围": "Git output too large. Narrow the scope.",
+  "Git 状态已变化，请重新确认": "Git state changed. Confirm again",
+  "Git 返回内容过大，请缩小范围": "Git output too large. Narrow the scope",
   "Git 配置过大，无法核对跟踪关系": "Git config too large to verify tracking",
   "HEAD、索引或工作区已变化，请重新预览":
-    "HEAD, index or workspace changed. Preview again.",
-  "Hook 已变化，请刷新": "Hook changed. Refresh.",
+    "HEAD, index or workspace changed. Preview again",
+  "Hook 已变化，请刷新": "Hook changed. Refresh",
   "SSH 需要本机已连接的密钥代理和已确认的主机记录":
     "SSH requires a local agent and verified host record",
-  "Skill 已失效，请重新选择": "Skill unavailable. Select again.",
+  "Skill 已失效，请重新选择": "Skill unavailable. Select again",
   "app-server 不可用，请检查本机连接状态":
-    "App server unavailable. Check local connection.",
+    "App server unavailable. Check local connection",
   "不支持链接、挂载点或特殊文件":
     "Links, mount points and special files are unsupported",
   不能授权敏感目录: "Cannot authorize sensitive directories",
@@ -2280,123 +2278,123 @@ export const english: Readonly<Record<string, string>> = {
   仅新轮次允许切换模式: "Change modes only between turns",
   仍有未解决的冲突: "Unresolved conflicts remain",
   "仓库存在其他尚未结束的 Git 操作": "Another Git operation is pending",
-  "仓库配置被占用，请稍后重试": "Repository configuration busy. Retry later.",
+  "仓库配置被占用，请稍后重试": "Repository configuration busy. Retry later",
   "代理配置格式异常，原文件已保留":
-    "Invalid proxy configuration. Original preserved.",
+    "Invalid proxy configuration. Original preserved",
   "代理配置读取失败，原文件已保留":
-    "Could not read proxy settings. Original preserved.",
+    "Could not read proxy settings. Original preserved",
   "保存内容超过 1 MiB": "Content exceeds 1 MiB",
   储藏记录已变化: "Stash changed",
-  "冲突已变化，请刷新": "Conflicts changed. Refresh.",
+  "冲突已变化，请刷新": "Conflicts changed. Refresh",
   "分支、提交或远端已变化，请重新确认":
-    "Branch, commit or remote changed. Confirm again.",
+    "Branch, commit or remote changed. Confirm again",
   分支名不可用或已存在: "Branch name unavailable or taken",
   分支名无效: "Invalid branch name",
   "分支或暂存内容已改变，请重新确认":
-    "Branch or staged content changed. Confirm again.",
+    "Branch or staged content changed. Confirm again",
   "创建 Git 对象失败": "Could not create Git object",
-  "创建基线已变化，请重新确认": "Base changed. Confirm again.",
+  "创建基线已变化，请重新确认": "Base changed. Confirm again",
   初始化失败: "Initialization failed",
   "单项目最多 40 个环境": "Maximum 40 environments per project",
   压缩中不能追加指导: "Cannot steer during compaction",
-  "原生审查回执异常，请核对任务": "Invalid review receipt. Check tasks.",
+  "原生审查回执异常，请核对任务": "Invalid review receipt. Check tasks",
   "原生技能状态与选择不符，请刷新核对策略":
-    "Skill status differs. Refresh and check policies.",
+    "Skill status differs. Refresh and check policies",
   原生线程尚未空闲: "Native thread busy",
-  "原生线程尚未空闲，请稍后重试": "Native thread busy. Retry later.",
+  "原生线程尚未空闲，请稍后重试": "Native thread busy. Retry later",
   原生线程已不可用: "Native thread unavailable",
   原生线程路径不可用: "Native thread path unavailable",
-  "原生设置已变化，请重新预览": "Native settings changed. Preview again.",
-  "原生轮次尚未结束，当前只读": "Native turn active. Read-only.",
-  "变更列表不完整，请缩小工作区": "Incomplete changes. Narrow the workspace.",
+  "原生设置已变化，请重新预览": "Native settings changed. Preview again",
+  "原生轮次尚未结束，当前只读": "Native turn active. Read-only",
+  "变更列表不完整，请缩小工作区": "Incomplete changes. Narrow the workspace",
   "变更过大，无法完整预览": "Changes too large to preview",
   只允许修改本人所有的普通文件: "Only regular files you own can be modified",
   只支持标准关联工作树: "Only standard linked worktrees are supported",
   只能移除本客户端创建并已注册的工作树:
     "Only worktrees registered and created by this client can be removed",
-  "同名技能已存在，未覆盖": "Skill already exists. Nothing overwritten.",
+  "同名技能已存在，未覆盖": "Skill already exists. Nothing overwritten",
   基线分支已变化: "Base branch changed",
   存在冲突或变更列表不完整: "Conflicts or incomplete changes",
-  "安装入口已变化，请重新检查": "Installation entry changed. Check again.",
-  "安装内容已变化，请重新核对": "Installation contents changed. Check again.",
+  "安装入口已变化，请重新检查": "Installation entry changed. Check again",
+  "安装内容已变化，请重新核对": "Installation contents changed. Check again",
   尚未核对全部原生线程: "Some native threads remain unverified",
   "尚未确认写入已释放，请核对本机连接状态":
-    "Write release unconfirmed. Check local connection.",
+    "Write release unconfirmed. Check local connection",
   "尚未确认服务连接，请检查地址和服务进程":
-    "Connection unconfirmed. Check server address and process.",
+    "Connection unconfirmed. Check server address and process",
   "尚未确认重连，请在本机诊断核对状态":
-    "Reconnection unconfirmed. Check diagnostics.",
+    "Reconnection unconfirmed. Check diagnostics",
   "工作区或分支已变化，请刷新后重新确认":
-    "Workspace or branch changed. Refresh and confirm.",
+    "Workspace or branch changed. Refresh and confirm",
   工作树与主仓库的关联不匹配: "Worktree does not match main repository",
   工作树关联文件异常: "Invalid worktree link file",
   工作树关联核对失败: "Worktree link verification failed",
   工作树列表过大: "Worktree list too large",
-  "工作树已经变化，请重新预览": "Worktree changed. Preview again.",
+  "工作树已经变化，请重新预览": "Worktree changed. Preview again",
   "工作树已锁定、状态未知或有未提交及忽略文件，请先核对":
     "Check worktree lock, status and uncommitted or ignored files",
   工作树父目录权限或路径异常: "Invalid worktree parent path or permissions",
   工作树目录需独立于主仓库: "Worktree must be outside the main repository",
   工作树路径已存在: "Worktree path already exists",
-  "已受理该计划，请核对记录": "Schedule accepted. Check history.",
+  "已受理该计划，请核对记录": "Schedule accepted. Check history",
   "已安装版本或连接发生变化，请重新检查":
-    "Installed version or connection changed. Check again.",
+    "Installed version or connection changed. Check again",
   已有同名服务: "Server name taken",
   已有文件操作正在进行: "File operation in progress",
-  "已有登录请求，请稍后再试": "Sign-in pending. Retry later.",
+  "已有登录请求，请稍后再试": "Sign-in pending. Retry later",
   "已获取，当前分支已变化，请重新核对":
-    "Fetched, but current branch changed. Review again.",
+    "Fetched, but current branch changed. Review again",
   "当前 CLI 不支持上下文压缩": "CLI does not support compaction",
   "当前 CLI 不支持队列": "CLI does not support queuing",
   "当前 CLI 未提供所选模型，请重新选择":
-    "Model unavailable in CLI. Select another.",
+    "Model unavailable in CLI. Select another",
   当前原生审批未交由用户处理: "This approval is not assigned to the user",
   当前原生权限策略不允许此变更: "Native policy forbids this change",
   当前变基包含需单独审核的动作:
     "Rebase contains actions requiring separate review",
   "当前提交已存在于远端跟踪分支，请勿改写已发布历史":
-    "Already on remote tracking branch. Do not rewrite published history.",
+    "Already on remote tracking branch. Do not rewrite published history",
   当前操作尚未完成: "Operation pending",
   当前正在处理本机请求: "Processing local request",
   "当前沙箱不受支持，请先调整 CLI 配置":
-    "Unsupported sandbox. Adjust CLI settings.",
+    "Unsupported sandbox. Adjust CLI settings",
   当前线程不支持队列: "Thread does not support queuing",
   "当前账号或提供商无需登录，请刷新状态":
-    "No sign-in required. Refresh status.",
+    "No sign-in required. Refresh status",
   当前项目同步中: "Project syncing",
   "当前项目已有 Git 操作，请等待完成后刷新":
-    "Git operation in progress. Refresh after completion.",
+    "Git operation in progress. Refresh after completion",
   "所选模型不支持图片，附件已保留":
-    "Model does not support images. Attachments kept.",
+    "Model does not support images. Attachments kept",
   所选模型不支持该推理强度: "Unsupported reasoning effort for this model",
   执行环境已变化: "Environment changed",
-  "扩展或配置已变化，请重新核对": "Extension or config changed. Review again.",
+  "扩展或配置已变化，请重新核对": "Extension or config changed. Review again",
   扩展标识不受支持: "Unsupported extension ID",
   扩展配置无法无损更新: "Extension config cannot be updated without loss",
   找不到当前项目的终端: "No terminal for this project",
   "技能单文件上限 4 MiB，目录上限 8 MiB":
     "Skill limit: 4 MiB per file, 8 MiB total",
   技能文件已变化: "Skill files changed",
-  "技能状态已变化或受管理，请刷新": "Skill status changed or managed. Refresh.",
+  "技能状态已变化或受管理，请刷新": "Skill status changed or managed. Refresh",
   技能目录中不能包含链接或特殊文件:
     "Links and special files are not allowed in skill directories",
   技能目录路径或权限异常: "Invalid skill directory path or permissions",
   技能目录过大或路径不受支持: "Skill directory too large or path unsupported",
-  "技能配置已变化，请重新预览": "Skill configuration changed. Preview again.",
-  "指令内容已变化，请重新预览": "Instructions changed. Preview again.",
+  "技能配置已变化，请重新预览": "Skill configuration changed. Preview again",
+  "指令内容已变化，请重新预览": "Instructions changed. Preview again",
   "指令文件已变化，草稿已保留，请重新读取":
-    "Instructions changed. Draft saved. Reload.",
+    "Instructions changed. Draft saved. Reload",
   指令没有变化: "Instructions unchanged",
   "推送已完成，但跟踪分支更新失败，请重新获取":
-    "Pushed, but tracking update failed. Fetch again.",
+    "Pushed, but tracking update failed. Fetch again",
   操作包含无法核对的路径: "Operation contains unverifiable paths",
   文件为只读: "File is read-only",
   文件已改变: "File changed",
   文件或目录不存在: "File or directory not found",
   "文件操作失败，请核对路径、权限和磁盘状态":
-    "File operation failed. Check path, permissions and disk.",
+    "File operation failed. Check path, permissions and disk",
   文件权限不足: "Insufficient file permissions",
-  "文件版本已改变，请重新比较": "File version changed. Compare again.",
+  "文件版本已改变，请重新比较": "File version changed. Compare again",
   "文件超过 16 MiB 下载上限": "File exceeds 16 MiB download limit",
   无效分支名: "Invalid branch name",
   无效工作树指针: "Invalid worktree pointer",
@@ -2407,40 +2405,40 @@ export const english: Readonly<Record<string, string>> = {
   "有任务、审批或待重试消息，请处理完再交还终端":
     "Finish pending tasks, approvals and retries before returning to terminal",
   "服务不可用，请检查地址、授权和服务进程":
-    "Server unavailable. Check address, permissions and process.",
+    "Server unavailable. Check address, permissions and process",
   "服务使用复杂配置格式，已保留原件":
-    "Complex server configuration. Original preserved.",
+    "Complex server configuration. Original preserved",
   服务名称已存在: "Server name already exists",
   "服务正在切换或并发已满，请核对线程状态":
-    "Service switching or at capacity. Check thread status.",
-  "服务正在切换，请检查线程状态": "Service switching. Check thread status.",
+    "Service switching or at capacity. Check thread status",
+  "服务正在切换，请检查线程状态": "Service switching. Check thread status",
   服务状态已变化: "Service state changed",
   "服务配置已变化，请刷新后重试":
-    "Server configuration changed. Refresh and retry.",
+    "Server configuration changed. Refresh and retry",
   "服务配置无法无损更新，已保留原件":
-    "Cannot update server config without loss. Original preserved.",
+    "Cannot update server config without loss. Original preserved",
   "服务需要认证，请检查本机授权":
-    "Server needs authentication. Check local authorization.",
+    "Server needs authentication. Check local authorization",
   未找到可更新的启用状态: "No editable activation setting",
-  "未知原生审批策略，已停止发送": "Unknown approval policy. Sending stopped.",
+  "未知原生审批策略，已停止发送": "Unknown approval policy. Sending stopped",
   未能核实协作模式使用的模型: "Cannot verify collaboration model",
   本地运行环境核验失败: "Local environment verification failed",
   "本地远端包含钩子，请使用其服务地址":
-    "Local remote contains hooks. Use its server URL.",
+    "Local remote contains hooks. Use its server URL",
   本地远端应为裸仓库: "Local remote must be a bare repository",
   本地远端目录已改变或不属于当前用户:
     "Local remote changed or not owned by current user",
   "本机 CLI 未通过 Plan 模式探测": "Plan mode unavailable in local CLI",
-  "本机仍有请求，请稍后重试": "Local requests pending. Retry later.",
+  "本机仍有请求，请稍后重试": "Local requests pending. Retry later",
   本机服务已停止: "Local service stopped",
   本机服务暂停接收任务: "Local service paused task intake",
   本机服务正在恢复: "Local service recovering",
   "本机登录地址核验失败，请检查 CLI 和配对状态":
-    "Sign-in URL verification failed. Check CLI and pairing.",
+    "Sign-in URL verification failed. Check CLI and pairing",
   "本次连接最多收藏 200 个对话": "Maximum 200 favorites per connection",
-  "条目已变化或由策略管理，请刷新": "Item changed or managed. Refresh.",
+  "条目已变化或由策略管理，请刷新": "Item changed or managed. Refresh",
   模型目录暂不可用: "Model catalog unavailable",
-  "正在更新配置，请稍后重试": "Updating configuration. Retry later.",
+  "正在更新配置，请稍后重试": "Updating configuration. Retry later",
   正在核对本机版本: "Checking local version",
   此操作只适用于用户配置: "Only for user settings",
   "此目录不是标准 Git 仓库根目录": "Not a standard Git repository root",
@@ -2450,28 +2448,28 @@ export const english: Readonly<Record<string, string>> = {
   没有可完整预览的暂存修改: "No staged changes available for full preview",
   没有可恢复的模型或推理变更: "No model or reasoning changes to restore",
   "没有可确认的回执，请核对历史，未自动重发":
-    "No verified receipt. Check history. Nothing resent.",
+    "No verified receipt. Check history. Nothing resent",
   没有正在进行的合并或变基: "No merge or rebase in progress",
   环境名称重复: "Duplicate environment name",
-  "环境配置已变化，请重新读取": "Environment settings changed. Reload.",
+  "环境配置已变化，请重新读取": "Environment settings changed. Reload",
   目录不可浏览: "Cannot browse directory",
   目录不可用或受保护: "Directory unavailable or protected",
   目录不可读: "Directory unreadable",
-  "目录确认已过期，请重新检查": "Directory confirmation expired. Check again.",
+  "目录确认已过期，请重新检查": "Directory confirmation expired. Check again",
   目标分支名无效或已存在: "Target branch invalid or taken",
   目标名称已有分支配置: "Target already has branch settings",
   目标文件已存在: "Destination file already exists",
   "目标目录已存在，未覆盖":
-    "Destination directory exists. Nothing overwritten.",
-  "确认内容已变化，请重新预览": "Confirmation changed. Preview again.",
-  "索引已锁定，请稍后重试": "Index locked. Retry later.",
+    "Destination directory exists. Nothing overwritten",
+  "确认内容已变化，请重新预览": "Confirmation changed. Preview again",
+  "索引已锁定，请稍后重试": "Index locked. Retry later",
   "索引已锁定，请等待其他 Git 操作完成":
-    "Index locked. Wait for Git operations.",
+    "Index locked. Wait for Git operations",
   索引异常或过大: "Index invalid or too large",
   索引文件异常或过大: "Index file invalid or too large",
   线程不可用: "Thread unavailable",
   线程正在执行或已归档: "Thread running or archived",
-  "线程状态已变化，请核对历史": "Thread changed. Check history.",
+  "线程状态已变化，请核对历史": "Thread changed. Check history",
   线程目录不符: "Thread directory mismatch",
   终端会话已结束: "Terminal session ended",
   终端已退出: "Terminal exited",
@@ -2481,10 +2479,10 @@ export const english: Readonly<Record<string, string>> = {
   缺少线程或内容: "Missing thread or content",
   缺少队列项: "Missing queue item",
   自动任务未确认提交: "Automation submission unconfirmed",
-  "计划已触发或取消，请刷新": "Schedule triggered or canceled. Refresh.",
+  "计划已触发或取消，请刷新": "Schedule triggered or canceled. Refresh",
   "设置已被外部修改或版本不兼容，已保留原件":
-    "External settings changes or incompatible version. Original preserved.",
-  "设置文件容量不足，已保留原件": "Settings file full. Original preserved.",
+    "External settings changes or incompatible version. Original preserved",
+  "设置文件容量不足，已保留原件": "Settings file full. Original preserved",
   该远端地址不可用: "Remote address unavailable",
   该项目正在移除: "Removing project",
   "请使用支持审查的 CLI 在独立会话启动":
@@ -2537,9 +2535,9 @@ export const english: Readonly<Record<string, string>> = {
   请通过远端服务访问此仓库: "Access via the remote service",
   请通过远端服务访问配置了策略的仓库:
     "Use the remote service for repositories with policies",
-  "读取期间文件发生变化，请刷新": "File changed during read. Refresh.",
-  "读取期间文件发生变化，请重试": "File changed during read. Retry.",
-  "调度存储异常，已暂停执行": "Scheduling storage error. Execution paused.",
+  "读取期间文件发生变化，请刷新": "File changed during read. Refresh",
+  "读取期间文件发生变化，请重试": "File changed during read. Retry",
+  "调度存储异常，已暂停执行": "Scheduling storage error. Execution paused",
   调度已结束: "Schedule ended",
   路径发生变化: "Path changed",
   路径受保护: "Protected path",
@@ -2547,57 +2545,57 @@ export const english: Readonly<Record<string, string>> = {
   运行记录已满: "Run history full",
   配对已失效: "Pairing expired",
   "配置 TOML 无法完整校验，已保留原件":
-    "Could not fully validate TOML. Original preserved.",
-  "配置包含复杂赋值，未修改原件": "Complex assignments. Original unchanged.",
-  "配置已变化，请重新读取后确认": "Configuration changed. Reload and confirm.",
+    "Could not fully validate TOML. Original preserved",
+  "配置包含复杂赋值，未修改原件": "Complex assignments. Original unchanged",
+  "配置已变化，请重新读取后确认": "Configuration changed. Reload and confirm",
   "配置或原生策略已变化，请重新读取":
-    "Configuration or native policy changed. Reload.",
+    "Configuration or native policy changed. Reload",
   "配置文件类型、权限或大小异常": "Invalid file type, permissions or size",
   配置文件需由当前用户持有: "Current user must own the config file",
   "配置核对失败且文件已变化，请检查原件和备份":
-    "Verification failed and file changed. Check original and backup.",
+    "Verification failed and file changed. Check original and backup",
   配置没有变化: "Configuration unchanged",
   配置目录不能是链接: "Configuration directory cannot be a symlink",
   配置目录权限或路径异常: "Invalid configuration directory permissions or path",
   配置结构不受支持: "Unsupported configuration structure",
   "配置路径异常，请检查链接和权限":
-    "Invalid configuration path. Check links and permissions.",
+    "Invalid configuration path. Check links and permissions",
   配置项无效: "Invalid configuration entry",
   "重试句柄失效，请核对历史后再决定是否新建":
-    "Retry expired. Check history before starting again.",
+    "Retry expired. Check history before starting again",
   "重试线程不是只读沙箱，请改为新建":
-    "Retry thread not read-only. Start a new chat.",
+    "Retry thread not read-only. Start a new chat",
   "重连后实际版本与预览不符，请重新核对":
-    "Version differs after reconnect. Verify again.",
-  "队列已变化，请刷新": "Queue changed. Refresh.",
+    "Version differs after reconnect. Verify again",
+  "队列已变化，请刷新": "Queue changed. Refresh",
   队列已满: "Queue full",
   附件名称无效: "Invalid attachment name",
   附件过大或格式无效: "Attachment too large or invalid",
   项目更新中: "Updating project",
   项目目录已改变: "Project directory changed",
   项目目录已更换: "Project directory replaced",
-  "预览已变化，请重新核对": "Preview changed. Review again.",
+  "预览已变化，请重新核对": "Preview changed. Review again",
   "首条消息未发送，请回到原标签重试":
-    "First message not sent. Retry in the original tab.",
-  "重试次数过多，请稍后重试": "Too many attempts. Try again later.",
+    "First message not sent. Retry in the original tab",
+  "重试次数过多，请稍后重试": "Too many attempts. Try again later",
   "本机握手失败，请检查 CLI 版本、CODEX_HOME 权限和原生配置":
-    "Local handshake failed. Check CLI version, CODEX_HOME permissions and native configuration.",
+    "Local handshake failed. Check CLI version, CODEX_HOME permissions and native configuration",
   "请输入不含账号密码、路径或查询参数的 HTTP/HTTPS 代理地址":
-    "Enter an HTTP/HTTPS proxy without credentials, paths or query parameters.",
-  "配置已保存。请从启动器重启服务以重新连接 Codex。":
-    "Saved. Restart the service from the launcher to reconnect.",
-  "配置已保存。请等待任务、审批或重连结束，再点击应用。":
-    "Saved. Apply after tasks, approvals and reconnection finish.",
-  "配置已保存。尚未确认原生线程全部空闲，请稍后应用。":
-    "Saved. Apply after all native threads are idle.",
-  "配置已保存。请等待原生任务结束，再点击应用。":
-    "Saved. Apply after native tasks finish.",
-  "配置已保存。尚未确认原生轮次结束，请稍后应用。":
-    "Saved. Apply after the native turn finishes.",
-  "配置已保存。连接状态已变化，请稍后应用。":
-    "Saved. Connection changed. Apply later.",
-  "配置已保存，尚未应用。请等待当前请求结束后重试。":
-    "Saved but not applied. Retry after the current request finishes.",
-  "正在重连 Codex 后台。连接就绪后可发送消息验证。":
-    "Reconnecting to Codex. Send a message once connected.",
+    "Enter an HTTP/HTTPS proxy without credentials, paths or query parameters",
+  "配置已保存。请从启动器重启服务以重新连接 Codex":
+    "Saved. Restart the service from the launcher to reconnect",
+  "配置已保存。请等待任务、审批或重连结束，再点击应用":
+    "Saved. Apply after tasks, approvals and reconnection finish",
+  "配置已保存。尚未确认原生线程全部空闲，请稍后应用":
+    "Saved. Apply after all native threads are idle",
+  "配置已保存。请等待原生任务结束，再点击应用":
+    "Saved. Apply after native tasks finish",
+  "配置已保存。尚未确认原生轮次结束，请稍后应用":
+    "Saved. Apply after the native turn finishes",
+  "配置已保存。连接状态已变化，请稍后应用":
+    "Saved. Connection changed. Apply later",
+  "配置已保存，尚未应用。请等待当前请求结束后重试":
+    "Saved but not applied. Retry after the current request finishes",
+  "正在重连 Codex 后台。连接就绪后可发送消息验证":
+    "Reconnecting to Codex. Send a message once connected",
 };

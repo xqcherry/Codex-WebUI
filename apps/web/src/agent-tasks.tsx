@@ -333,7 +333,7 @@ export function AgentTasks({
       )}
       {loading && <p role="status">{tr("正在读取任务…")}</p>}
       {connected && page && !ordered.length && (
-        <p role="status">{tr("已加载的任务中没有符合条件的会话。")}</p>
+        <p role="status">{tr("已加载的任务中没有符合条件的会话")}</p>
       )}
       {!!ordered.length && selected && (
         <div className="agent-task-grid">
@@ -524,7 +524,7 @@ export function AgentTasks({
                     />
                   </label>
                 ) : (
-                  <p>{tr("从这个任务的最新对话创建独立分支，不发送消息。")}</p>
+                  <p>{tr("从这个任务的最新对话创建独立分支，不发送消息")}</p>
                 )}
                 <div className="agent-task-controls">
                   <button
@@ -556,7 +556,7 @@ export function AgentTasks({
       )}
       {page?.nextCursor && (
         <div className="agent-task-controls">
-          <small>{tr("筛选和计数基于已加载的任务。")}</small>
+          <small>{tr("筛选和计数基于已加载的任务")}</small>
           <button disabled={loading || !connected} onClick={more}>
             {tr("加载更多")}
           </button>

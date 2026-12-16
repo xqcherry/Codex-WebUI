@@ -108,7 +108,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
             <>
               <p>
                 {tr(
-                  "将复制以下文件到用户技能目录，所有项目均可发现。请核对来源、技能指令和附带脚本。",
+                  "将复制以下文件到用户技能目录，所有项目均可发现。请核对来源、技能指令和附带脚本",
                 )}
               </p>
               <ul>
@@ -121,7 +121,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               <pre>{plan.markdown}</pre>
             </>
           ) : (
-            <p>{tr("将更新本机用户配置，影响使用此技能路径的新会话。")}</p>
+            <p>{tr("将更新本机用户配置，影响使用此技能路径的新会话")}</p>
           )}
           <button
             className="solid"
@@ -188,7 +188,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               {!!data.errors && (
                 <p role="alert">
                   {tr("CLI 报告")} {data.errors}{" "}
-                  {tr("个技能加载错误，请检查 SKILL.md 及目录权限。")}
+                  {tr("个技能加载错误，请检查 SKILL.md 及目录权限")}
                 </p>
               )}
               {skills?.map((s) => (
@@ -224,8 +224,8 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               {!skills?.length && (
                 <p>
                   {query || origin !== "all"
-                    ? tr("没有匹配的技能。")
-                    : tr("当前目录没有已发现的技能。")}
+                    ? tr("没有匹配的技能")
+                    : tr("当前目录没有已发现的技能")}
                 </p>
               )}
             </>

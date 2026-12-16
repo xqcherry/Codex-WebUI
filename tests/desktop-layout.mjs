@@ -26,7 +26,7 @@ await localBrowser(
       const side = await l('aside[data-panel="left"]').boundingBox();
       assert.equal(side.width, 264);
       assert(Math.abs(frame.x + frame.width / 2 - (1333 + side.width) / 2) < 2);
-      assert(project.y >= frame.y + frame.height - 1);
+      assert(project.y + project.height <= frame.y + 1);
       assert(Math.abs(frame.y + frame.height / 2 - 440) < 90);
       console.log(colorScheme, JSON.stringify({ frame, project }));
       await capture("new-chat-" + colorScheme);
@@ -52,7 +52,7 @@ await localBrowser(
     assert(await changes.evaluate((el) => document.activeElement === el));
     await page.setViewportSize({ width: 320, height: 568 });
     await changes.click();
-    await page.locator(".drawer.right button:focus").waitFor();
+    await page.locator(".drawer.right:focus").waitFor();
     await page.keyboard.press("Escape");
     await page.locator('[data-opener="right"]:focus').waitFor();
     await folder.waitFor();

@@ -150,7 +150,7 @@ try {
       assert.equal(result.headers()["cache-control"], "no-store");
       await dialog
         .getByRole("status")
-        .getByText("已退出本机 Codex 账号，WebUI 仍保持配对。", { exact: true })
+        .getByText("已退出本机 Codex 账号，WebUI 仍保持配对", { exact: true })
         .waitFor();
       await assert.rejects(access(auth), { code: "ENOENT" });
       await button("完成").click();

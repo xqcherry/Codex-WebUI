@@ -298,7 +298,7 @@ export function AddProject({
           </div>
           <p>
             {tr(
-              "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务。任务仍受 CLI 沙箱与审批策略约束。",
+              "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务。任务仍受 CLI 沙箱与审批策略约束",
             )}
           </p>
         </>
@@ -326,7 +326,7 @@ export function Quota() {
       const r = await post("limits");
       show([r.primary, r.secondary].filter(Boolean));
     } catch {
-      warn("额度暂不可用，请检查 CLI 登录和网络。历史记录仍可查看。");
+      warn("额度暂不可用，请检查 CLI 登录和网络。历史记录仍可查看");
     } finally {
       wait(false);
     }
@@ -370,7 +370,7 @@ export function Quota() {
       <p role="status">
         {loading
           ? tr("正在查询额度…")
-          : tr(error) || (!limits.length ? tr("当前账号未提供额度窗口。") : "")}
+          : tr(error) || (!limits.length ? tr("当前账号未提供额度窗口") : "")}
       </p>
       <button disabled={loading} onClick={load}>
         <RefreshCw />

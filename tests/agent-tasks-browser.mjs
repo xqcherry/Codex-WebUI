@@ -367,7 +367,7 @@ try {
       await openDelete();
       assert.equal((await (await checked).json()).threadId, branchId);
       await removing
-        .getByText("请先保存或移走这条会话的未发送草稿。", { exact: true })
+        .getByText("请先保存或移走这条会话的未发送草稿", { exact: true })
         .waitFor();
       assert(await confirmDelete.isDisabled());
       await button(removing, "取消").click();

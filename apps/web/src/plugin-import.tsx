@@ -62,7 +62,7 @@ export function PluginImport({
     <section className="defaultsPanel">
       <p>
         {tr(
-          "从用户目录发现插件。此操作安装到当前 Codex 用户，不读取项目插件配置。",
+          "从用户目录发现插件。此操作安装到当前 Codex 用户，不读取项目插件配置",
         )}
       </p>
       {!plan && (
@@ -107,7 +107,7 @@ export function PluginImport({
           </article>
         ))}
       {!plan && rows?.length === 0 && (
-        <p role="status">{tr("没有可迁移的用户插件。")}</p>
+        <p role="status">{tr("没有可迁移的用户插件")}</p>
       )}
       {plan && (
         <section aria-label={tr("插件安装预览")}>
@@ -119,7 +119,7 @@ export function PluginImport({
           </p>
           <p>
             {tr(
-              "CLI 将从此市场安装并启用所选插件，可能需要联网，也会影响其他项目。",
+              "CLI 将从此市场安装并启用所选插件，可能需要联网，也会影响其他项目",
             )}
           </p>
           <div className="session-status-actions">
@@ -139,7 +139,7 @@ export function PluginImport({
       {busy && <p role="status">{tr("正在等待本机 CLI…")}</p>}
       {done && (
         <p role="status">
-          <code>{done}</code> · {tr("CLI 已确认安装并启用。")}
+          <code>{done}</code> · {tr("CLI 已确认安装并启用")}
         </p>
       )}
       {error && <p role="alert">{tr(error)}</p>}

@@ -331,8 +331,8 @@ export function BranchPanel({
                           (refs.branch ?? tr("分离 HEAD")) +
                           tr(" 切换到 ") +
                           target.name +
-                          tr("，更新工作区。") +
-                          (refs.dirty ? tr("存在本地变更，冲突时停止。") : "")}
+                          tr("，更新工作区") +
+                          (refs.dirty ? " · " + tr("存在本地变更，冲突时停止") : "")}
                     </p>
                   )}
                   <div className="git-buttons">
@@ -351,7 +351,7 @@ export function BranchPanel({
               )}
             </fieldset>
           ) : (
-            refs && <small>{tr("暂无分支，先完成首次提交。")}</small>
+            refs && <small>{tr("暂无分支，先完成首次提交")}</small>
           )}
           {tab === "history" && target && (
             <Log key={target.id} cwd={cwd} tip={target.id} />

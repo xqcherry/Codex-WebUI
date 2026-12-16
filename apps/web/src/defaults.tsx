@@ -149,8 +149,8 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
         reset();
         notify(
           restore
-            ? "已恢复模型与推理设置，权限保持不变。"
-            : "已保存并核对原生配置。",
+            ? "已恢复模型与推理设置，权限保持不变"
+            : "已保存并核对原生配置",
         );
       }
     } catch (e) {
@@ -186,7 +186,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
           {message && <p role="status">{tr(message)}</p>}
           {view.disabled && (
             <p role="alert">
-              {tr("CLI 未启用此项目配置。此处仅查看，不更改项目信任。")}
+              {tr("CLI 未启用此项目配置。此处仅查看，不更改项目信任")}
             </p>
           )}
           {plan ? (
@@ -201,7 +201,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
               ))}
               <p>
                 {tr(
-                  "写入前将备份当前文件，生效核对失败会自动回退。仅影响后续新会话，恢复模型不会放宽权限。",
+                  "写入前将备份当前文件，生效核对失败会自动回退。仅影响后续新会话，恢复模型不会放宽权限",
                 )}
               </p>
               {plan.changes.some(
@@ -210,7 +210,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
               ) && (
                 <p>
                   {tr(
-                    "权限默认值会写入所选配置层，也会影响之后由其他 CLI 客户端启动的会话。",
+                    "权限默认值会写入所选配置层，也会影响之后由其他 CLI 客户端启动的会话",
                   )}
                 </p>
               )}
@@ -219,7 +219,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
               ) && (
                 <p>
                   {tr(
-                    "快速档位可能增加用量。此默认值也会影响随后启动的 CLI 会话。",
+                    "快速档位可能增加用量。此默认值也会影响随后启动的 CLI 会话",
                   )}
                 </p>
               )}
@@ -238,7 +238,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
             <>
               <p>
                 {tr(
-                  "默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先。",
+                  "默认用于新会话。项目配置优先于全局；输入框中的手动选择仍优先",
                 )}
               </p>
               {(Object.keys(options) as Key[])
@@ -326,7 +326,7 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                 })}
               <small>
                 {tr(
-                  "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求。",
+                  "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求",
                 )}
               </small>
               <button

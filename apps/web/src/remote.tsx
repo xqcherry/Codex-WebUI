@@ -55,7 +55,7 @@ export function RemoteSync({
         available[0];
       if (!initial)
         throw Error(
-          "未找到可用远端，请检查仓库的 HTTPS、SSH 或本地裸仓库地址。",
+          "未找到可用远端，请检查仓库的 HTTPS、SSH 或本地裸仓库地址",
         );
       set({ ...data, remotes: available });
       chooseTarget(initial);
@@ -142,14 +142,14 @@ export function RemoteSync({
                 name +
                 "/" +
                 branch +
-                tr("，不强制覆盖。")
+                tr("，不强制覆盖")
               : op === "pull"
                 ? tr("获取 ") +
                   name +
                   "/" +
                   branch +
-                  tr(" 并快进当前分支；分叉时停止。")
-                : tr("仅更新 ") + name + "/" + branch + tr("，不改动工作区。")}
+                  tr(" 并快进当前分支；分叉时停止")
+                : tr("仅更新 ") + name + "/" + branch + tr("，不改动工作区")}
           </p>
           <div className="git-buttons">
             <button

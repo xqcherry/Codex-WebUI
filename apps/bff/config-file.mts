@@ -225,7 +225,7 @@ export async function configFile(
           throw new Problem("配置核对失败且文件已变化，请检查原件和备份");
         }
         throw new Problem(
-          "原生配置未生效，已恢复原件。请核对项目受信状态、配置优先级和策略。",
+          "原生配置未生效，已恢复原件。请核对项目受信状态、配置优先级和策略",
         );
       }
     } finally {

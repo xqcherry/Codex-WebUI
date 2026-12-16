@@ -181,7 +181,7 @@ try {
       const body = other.request().postDataJSON();
       assert.notEqual(body.rootId, firstScope.rootId);
       await panel
-        .getByText("当前对话没有已发现的子代理。", { exact: true })
+        .getByText("当前对话没有已发现的子代理", { exact: true })
         .waitFor();
       const headers = await other.request().allHeaders();
       const denied = await page.request.post(other.url(), {

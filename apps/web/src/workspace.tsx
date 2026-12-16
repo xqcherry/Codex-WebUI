@@ -259,7 +259,7 @@ export function useBindings() {
       set(next);
       warn("");
     } catch {
-      warn("浏览器拒绝保存快捷键，设置未更改。");
+      warn("浏览器拒绝保存快捷键，设置未更改");
     }
   }
   return { keys, save, error };
@@ -473,7 +473,7 @@ export function TaskList({
         </>
       )}
       {!running.length && !ended.length && (
-        <p role="status">{tr("当前没有运行中的任务或未读结果。")}</p>
+        <p role="status">{tr("当前没有运行中的任务或未读结果")}</p>
       )}
     </section>
   );

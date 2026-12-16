@@ -113,7 +113,7 @@ export function ReviewPanel({
       }}
     >
       <code>{cwd}</code>
-      <p>{tr("将在独立只读会话中启动 CLI 审查。")}</p>
+      <p>{tr("将在独立只读会话中启动 CLI 审查")}</p>
       <ChoiceMenu
         label={tr("审查目标")}
         value={mode}

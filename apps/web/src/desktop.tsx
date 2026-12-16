@@ -44,7 +44,7 @@ export function DesktopSettings() {
   useEffect(() => {
     function installedNow() {
       markInstalled(true);
-      hint("安装完成，可从应用列表启动。");
+      hint("安装完成，可从应用列表启动");
     }
     window.addEventListener("appinstalled", installedNow);
     return () => window.removeEventListener("appinstalled", installedNow);
@@ -56,20 +56,20 @@ export function DesktopSettings() {
         (!("Notification" in window) ||
           (await Notification.requestPermission()) !== "granted")
       ) {
-        hint("系统通知未获授权，将使用页内标记。");
+        hint("系统通知未获授权，将使用页内标记");
         return;
       }
       localStorage.notify = enabled ? "off" : "on";
       if (!enabled) void notificationWorker().catch(() => {});
-      hint(enabled ? "系统通知已关闭" : "已开启，仅在后台提示任务状态。");
+      hint(enabled ? "系统通知已关闭" : "已开启，仅在后台提示任务状态");
       toggle(!enabled);
     } catch {
-      hint("系统通知不可用，将使用页内标记。");
+      hint("系统通知不可用，将使用页内标记");
     }
   }
   async function installApp() {
     if (!install) {
-      hint("可通过浏览器菜单中的「安装应用」或「添加到主屏幕」打开独立窗口。");
+      hint("可通过浏览器菜单中的「安装应用」或「添加到主屏幕」打开独立窗口");
       return;
     }
     const prompt = install;
@@ -77,7 +77,7 @@ export function DesktopSettings() {
     try {
       await prompt.prompt();
     } catch {
-      hint("请使用浏览器菜单安装此应用。");
+      hint("请使用浏览器菜单安装此应用");
     }
   }
   return (

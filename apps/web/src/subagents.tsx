@@ -190,7 +190,7 @@ export function SubagentPanel({
       {error && <p role="alert">{tr(error)}</p>}
       {!view && !error && <p role="status">{tr("正在读取子代理…")}</p>}
       {view && !id && !view.children.length && (
-        <p>{tr("当前对话没有已发现的子代理。")}</p>
+        <p>{tr("当前对话没有已发现的子代理")}</p>
       )}
       <div className="subagent-list">
         {[
@@ -280,9 +280,9 @@ export function SubagentPanel({
               }
             />
             <small>
-              {tr("追问在此子代理中以只读方式执行，不会向主对话发送消息。")}
+              {tr("追问在此子代理中以只读方式执行，不会向主对话发送消息")}
             </small>
-            {unknown && <p>{tr("请先核对历史，再决定是否重新发送。")}</p>}
+            {unknown && <p>{tr("请先核对历史，再决定是否重新发送")}</p>}
             <div className="goal-actions">
               <button
                 className="solid"

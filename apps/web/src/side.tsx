@@ -193,9 +193,9 @@ function SidePanel({
     <section className="defaultsPanel side-panel">
       <p>
         {savedId
-          ? tr("此旁问保存在主对话下，可刷新后继续。消息不写入主对话。")
+          ? tr("此旁问保存在主对话下，可刷新后继续。消息不写入主对话")
           : tr(
-              "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话。",
+              "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话",
             )}
       </p>
       <div className="session-status-actions">
@@ -219,8 +219,8 @@ function SidePanel({
           <span>
             {tr(
               savedId
-                ? "永久删除此旁问，不影响主对话。"
-                : "结束后会清空此处的旁问和草稿。",
+                ? "永久删除此旁问，不影响主对话"
+                : "结束后会清空此处的旁问和草稿",
             )}
           </span>
           <button disabled={pending} onClick={() => ask(false)}>
@@ -502,7 +502,7 @@ export function SideWorkspace({
                 </button>
               ))}
               {!rows.length && !loading && !error && (
-                <p>{tr("此对话没有已保存旁问。")}</p>
+                <p>{tr("此对话没有已保存旁问")}</p>
               )}
               {loading && (
                 <small role="status">{tr("正在读取附属旁问…")}</small>

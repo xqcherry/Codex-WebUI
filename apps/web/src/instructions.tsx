@@ -137,7 +137,7 @@ function Editor({
       }
       edit();
       reload();
-      notify("已核对磁盘内容，新会话会重新加载指令。");
+      notify("已核对磁盘内容，新会话会重新加载指令");
     } catch (e) {
       warn((e as Error).message);
       preview(undefined);
@@ -154,7 +154,7 @@ function Editor({
         <>
           <code>{data.path}</code>
           {data.overridden && (
-            <p role="alert">{tr("同目录 AGENTS.override.md 优先生效。")}</p>
+            <p role="alert">{tr("同目录 AGENTS.override.md 优先生效")}</p>
           )}
           {plan ? (
             <>
@@ -180,7 +180,7 @@ function Editor({
               <small>
                 {data.exists ? tr("已存在") : tr("尚未创建")} ·{" "}
                 {cwd ? tr("项目根目录") : tr("所有项目")}{" "}
-                {tr("· 指令会影响后续任务，请勿写入凭据。")}
+                {tr("· 指令会影响后续任务，请勿写入凭据")}
               </small>
               <textarea
                 rows={12}
@@ -205,7 +205,7 @@ function Editor({
               {draft && stale && (
                 <>
                   <p role="alert">
-                    {tr("磁盘内容已变化，核对差异后再使用草稿。")}
+                    {tr("磁盘内容已变化，核对差异后再使用草稿")}
                   </p>
                   <Compare disk={data.text} text={draft.text} />
                   <button

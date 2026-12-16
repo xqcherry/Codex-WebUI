@@ -164,7 +164,7 @@ export function GoalPanel({
           </div>
           {clearing && (
             <div className="goal-actions">
-              <span>{tr("清除目标不会删除对话。")}</span>
+              <span>{tr("清除目标不会删除对话")}</span>
               <button
                 disabled={!canWrite || busy}
                 onClick={() => {
@@ -241,7 +241,7 @@ export function GoalPanel({
       )}
       <small>
         {tr(
-          "目标由 CLI 持续执行。暂停目标会阻止后续回合；要立即结束当前回合，请使用停止按钮。",
+          "目标由 CLI 持续执行。暂停目标会阻止后续回合；要立即结束当前回合，请使用停止按钮",
         )}
       </small>
     </section>

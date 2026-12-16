@@ -163,7 +163,7 @@ try {
         .getByRole("button", { name: "确认结束", exact: true })
         .click();
       await panel
-        .getByText("当前对话没有运行中的后台终端。", { exact: true })
+        .getByText("当前对话没有运行中的后台终端", { exact: true })
         .waitFor();
       await page.keyboard.press("Escape");
 
@@ -182,7 +182,7 @@ try {
         .getByRole("button", { name: "确认结束", exact: true })
         .click();
       await panel
-        .getByText("当前对话没有运行中的后台终端。", { exact: true })
+        .getByText("当前对话没有运行中的后台终端", { exact: true })
         .waitFor();
       assert.equal(launched.size, 2);
       assert.equal(

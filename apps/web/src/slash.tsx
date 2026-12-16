@@ -141,7 +141,7 @@ export function useSlash(
         </div>
       ) : (
         <small className="slash-hint" role="status">
-          {tr("命令或参数不可用。输入 / 查看列表，普通消息请在 / 前加空格。")}
+          {tr("命令或参数不可用。输入 / 查看列表，普通消息请在 / 前加空格")}
         </small>
       )),
     selected: active && "slash-" + active.name,

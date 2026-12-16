@@ -41,25 +41,25 @@ const presets = [
     kind: "ask",
     id: ":workspace",
     label: "请求审批",
-    detail: "允许编辑工作区；访问网络或工作区外需要审批。",
+    detail: "允许编辑工作区；访问网络或工作区外需要审批",
   },
   {
     kind: "auto",
     id: ":workspace",
     label: "自动判断审批",
-    detail: "使用 CLI 的原生自动审批者判断额外权限请求。",
+    detail: "使用 CLI 的原生自动审批者判断额外权限请求",
   },
   {
     kind: "full",
     id: ":danger-full-access",
     label: "完全访问",
-    detail: "完全访问允许 Codex 无需审批即可访问项目外文件及网络。",
+    detail: "完全访问允许 Codex 无需审批即可访问项目外文件及网络",
   },
   {
     kind: "readOnly",
     id: ":read-only",
     label: "仅限只读",
-    detail: "允许读取；编辑文件或访问网络需要审批。",
+    detail: "允许读取；编辑文件或访问网络需要审批",
   },
 ] as const;
 
@@ -172,7 +172,7 @@ export function TurnSettings({
           {run.reviewer === "auto_review" && " · " + tr("自动判断审批")}{" "}
           {tr("· 审批策略")} {run.policy}
         </p>
-        <small>{tr("执行中仅可追加指导，结束后可切换模式。")}</small>
+        <small>{tr("执行中仅可追加指导，结束后可切换模式")}</small>
       </section>
     );
   return (
@@ -194,8 +194,8 @@ export function TurnSettings({
       </div>
       <p>
         {planMode
-          ? tr("Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求。")
-          : tr("当前 CLI 未通过 Plan 模式探测，仅可使用默认模式。")}
+          ? tr("Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求")
+          : tr("当前 CLI 未通过 Plan 模式探测，仅可使用默认模式")}
       </p>
       <div role="group" aria-label={tr("沙箱权限")}>
         <button
@@ -268,14 +268,14 @@ export function TurnSettings({
       {nativeProfiles && !profiles && !error && cwd && (
         <p role="status">{tr("正在读取 CLI 权限配置…")}</p>
       )}
-      {nativeProfiles && !cwd && <p>{tr("选择项目后查看 CLI 权限配置。")}</p>}
+      {nativeProfiles && !cwd && <p>{tr("选择项目后查看 CLI 权限配置")}</p>}
       {error && (
         <p role="alert">
           {tr(error)}{" "}
           <button onClick={() => retry(attempt + 1)}>{tr("重试")}</button>
         </p>
       )}
-      <p>{tr("权限仅应用到当前对话，不更改 CLI 默认配置。")}</p>
+      <p>{tr("权限仅应用到当前对话，不更改 CLI 默认配置")}</p>
       {value.permission?.kind === "command" && (
         <PermissionPresetDetails settings={value.permission.settings} />
       )}
@@ -283,14 +283,14 @@ export function TurnSettings({
         <section role="group" aria-label={tr("确认权限更改")}>
           {confirming.kind === "command" ? (
             <>
-              <p>{tr("确认权限预设的配置、审批策略与审核者。")}</p>
+              <p>{tr("确认权限预设的配置、审批策略与审核者")}</p>
               {confirming.settings.profile === ":danger-full-access" ? (
                 <p>
-                  {tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络。")}
+                  {tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络")}
                 </p>
               ) : (
                 !confirming.settings.profile.startsWith(":") && (
-                  <p>{tr("自定义配置可能允许访问项目外文件或网络。")}</p>
+                  <p>{tr("自定义配置可能允许访问项目外文件或网络")}</p>
                 )
               )}
               <PermissionPresetDetails settings={confirming.settings} />
@@ -301,10 +301,10 @@ export function TurnSettings({
           ) : (
             <p>
               {confirming.kind === "profile"
-                ? tr("自定义配置可能允许访问项目外文件或网络。") +
+                ? tr("自定义配置可能允许访问项目外文件或网络") +
                   " " +
                   confirming.id
-                : tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络。")}
+                : tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络")}
             </p>
           )}
           <button

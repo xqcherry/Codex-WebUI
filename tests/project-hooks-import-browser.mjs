@@ -104,7 +104,7 @@ try {
         .click();
       await dialog.getByText("hooks/record.sh", { exact: true }).waitFor();
       await dialog
-        .getByText("导入不会信任或运行 Hook。", { exact: true })
+        .getByText("导入不会信任或运行 Hook", { exact: true })
         .waitFor();
       await button("取消预览", dialog).click();
       await missing(path);

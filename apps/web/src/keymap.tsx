@@ -81,7 +81,7 @@ export function KeymapPanel({ back }: { back?: () => void }) {
     <section className="defaultsPanel cliKeymap">
       {back && <button onClick={back}>{t("返回设置")}</button>}
       <p>
-        {t("在这里修改新开的 CLI 终端会话。浏览器快捷键和当前会话不会改变。")}
+        {t("在这里修改新开的 CLI 终端会话。浏览器快捷键和当前会话不会改变")}
       </p>
       {group && row && (
         <>
@@ -163,7 +163,7 @@ export function KeymapPanel({ back }: { back?: () => void }) {
           </label>
           <p className="keymapHint">
             {t(
-              "如 ctrl-a、shift-enter 或 ctrl-x ctrl-s；空白输入不会取消绑定。",
+              "如 ctrl-a、shift-enter 或 ctrl-x ctrl-s；空白输入不会取消绑定",
             )}
           </p>
           <div className="keymapButtons">

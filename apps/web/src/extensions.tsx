@@ -91,7 +91,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
         return;
       }
       preview(undefined);
-      notify(item.label + tr(" · 已回读确认，请在新会话中使用。"));
+      notify(item.label + tr(" · 已回读确认，请在新会话中使用"));
       reload();
     } catch (e) {
       warn((e as Error).message);
@@ -142,16 +142,16 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
           <code>{plan.sourcePath ?? plan.key}</code>
           {plan.execution && <pre>{plan.execution}</pre>}
           {plan.action !== "toggle" && plan.item.source === "user" && (
-            <p>{tr("这是用户级 Hook，信任更改适用于使用此配置的所有项目。")}</p>
+            <p>{tr("这是用户级 Hook，信任更改适用于使用此配置的所有项目")}</p>
           )}
           <p>
             {tr("更新用户配置")} {plan.path}
             {tr(
               plan.action === "toggle"
-                ? "。启停操作不改变信任状态，也不会执行 Hook。"
+                ? "。启停操作不改变信任状态，也不会执行 Hook"
                 : plan.action === "trust"
-                  ? "。信任当前 Hook 定义后，CLI 可在匹配事件执行这条命令；命令引用的本地脚本也可能自行变化。"
-                  : "。撤销此 Hook 的信任记录，不更改启停状态。",
+                  ? "。信任当前 Hook 定义后，CLI 可在匹配事件执行这条命令；命令引用的本地脚本也可能自行变化"
+                  : "。撤销此 Hook 的信任记录，不更改启停状态",
             )}
           </p>
           <button

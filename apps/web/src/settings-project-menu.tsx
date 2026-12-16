@@ -42,7 +42,7 @@ export default function ProjectSettingsMenu({
         <Dropdown.Item
           onSelect={() => {
             if (
-              confirm(tr("移除「") + name + tr("」的授权？不会删除本机文件。"))
+              confirm(tr("移除「") + name + tr("」的授权？不会删除本机文件"))
             )
               action("remove");
           }}

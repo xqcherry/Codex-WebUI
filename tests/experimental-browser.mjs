@@ -51,7 +51,7 @@ await localBrowser(
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), true);
     await button("预览更改").click();
     await button("确认保存").click();
-    await dialog.getByText("实验选项已保存并核对。", { exact: true }).waitFor();
+    await dialog.getByText("实验选项已保存并核对", { exact: true }).waitFor();
     await toggle("prevent_idle_sleep").waitFor();
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), true);
     const saved = original
@@ -79,7 +79,7 @@ await localBrowser(
     await toggle("prevent_idle_sleep").uncheck();
     await button("预览更改").click();
     await button("确认保存").click();
-    await dialog.getByText("实验选项已保存并核对。", { exact: true }).waitFor();
+    await dialog.getByText("实验选项已保存并核对", { exact: true }).waitFor();
     await toggle("prevent_idle_sleep").waitFor();
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), false);
     assert.equal(

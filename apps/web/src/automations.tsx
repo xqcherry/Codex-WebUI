@@ -138,7 +138,7 @@ export function Automations({
     <section className="defaultsPanel automations">
       {error && <p role="alert">{tr(error)}</p>}
       {data?.locked && (
-        <p role="alert">{tr("调度存储异常，执行已暂停。请核对本机配置。")}</p>
+        <p role="alert">{tr("调度存储异常，执行已暂停。请核对本机配置")}</p>
       )}
       {proposal ? (
         <>
@@ -162,9 +162,9 @@ export function Automations({
           )}
           <p>
             {proposal.op === "cancel"
-              ? tr("不会删除历史或停止已开始的轮次。")
+              ? tr("不会删除历史或停止已开始的轮次")
               : tr(
-                  "计划内容保存在本机，客户端服务在线时将通过 CLI 在只读沙箱发起新会话，可能产生模型费用。不会自动批准工具请求。离线错过多次只补一次。",
+                  "计划内容保存在本机，客户端服务在线时将通过 CLI 在只读沙箱发起新会话，可能产生模型费用。不会自动批准工具请求。离线错过多次只补一次",
                 )}
           </p>
           <button
@@ -280,7 +280,7 @@ export function Automations({
           ) : !data ? null : panel === "计划" ? (
             <>
               {!data.jobs.length && (
-                <p>{tr("暂无计划。选择「新建」设置只读任务。")}</p>
+                <p>{tr("暂无计划。选择「新建」设置只读任务")}</p>
               )}
               {data.jobs.map((j) => (
                 <article key={j.id}>

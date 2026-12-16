@@ -150,9 +150,9 @@ export function WarningsPanel({
         </p>
       )}
       {view?.scopeUnavailable && (
-        <p role="status">{t("暂无法核对当前会话，仅显示可核对的警告。")}</p>
+        <p role="status">{t("暂无法核对当前会话，仅显示可核对的警告")}</p>
       )}
-      {view?.truncated && <p>{t("旧警告已按保留上限淘汰。")}</p>}
+      {view?.truncated && <p>{t("旧警告已按保留上限淘汰")}</p>}
       {error && <p role="alert">{t(error)}</p>}
       {!view && !error && <p role="status">{t("正在读取 CLI 警告…")}</p>}
       {rows?.length === 0 && (

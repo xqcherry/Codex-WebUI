@@ -78,7 +78,7 @@ export function SessionPickerSettings({ back }: { back: () => void }) {
   return (
     <section className="defaultsPanel">
       <button onClick={back}>{t("返回设置")}</button>
-      <p>{t("此设置与 Codex CLI 共用，应用于网页的对话搜索和恢复列表。")}</p>
+      <p>{t("此设置与 Codex CLI 共用，应用于网页的对话搜索和恢复列表")}</p>
       {view && (
         <>
           <p>

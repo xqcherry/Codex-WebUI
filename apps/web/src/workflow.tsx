@@ -327,11 +327,11 @@ export function Workflow({
                   </>
                 )}
                 {info.current === "other" && (
-                  <p role="alert">{tr("仓库存在其他未结束的 Git 操作。")}</p>
+                  <p role="alert">{tr("仓库存在其他未结束的 Git 操作")}</p>
                 )}
                 {info.current === "rebase" && (
                   <p>
-                    {tr("变基中：当前方为新基线，另一方为正在重放的提交。")}
+                    {tr("变基中：当前方为新基线，另一方为正在重放的提交")}
                   </p>
                 )}
                 {info.conflicts.map((target) => (

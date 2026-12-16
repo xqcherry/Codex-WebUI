@@ -86,10 +86,10 @@ export function Memories({
           {t("返回设置")}
         </button>
       )}
-      <p>{t("这些设置影响使用此本机 Codex 配置的会话，不会删除聊天历史。")}</p>
+      <p>{t("这些设置影响使用此本机 Codex 配置的会话，不会删除聊天历史")}</p>
       {state && !state.enabled && (
         <>
-          <p>{t("CLI 尚未启用本机记忆。启用后对新会话生效。")}</p>
+          <p>{t("CLI 尚未启用本机记忆。启用后对新会话生效")}</p>
           <button
             disabled={busy || !!confirmation || state.locked[0]}
             onClick={() => confirm("enable")}
@@ -109,7 +109,7 @@ export function Memories({
             />{" "}
             {t("使用记忆")}
           </label>
-          <p>{t("从下一次新建会话起使用已有记忆。")}</p>
+          <p>{t("从下一次新建会话起使用已有记忆")}</p>
           <label>
             <input
               type="checkbox"
@@ -122,8 +122,8 @@ export function Memories({
           <p>
             {t(
               threadId && !state.archived
-                ? "影响当前和后续会话。"
-                : "影响后续会话，不更改已有会话。",
+                ? "影响当前和后续会话"
+                : "影响后续会话，不更改已有会话",
             )}
           </p>
           <div className="session-status-actions">
@@ -147,15 +147,15 @@ export function Memories({
         </>
       )}
       {state?.locked.some(Boolean) && (
-        <p>{t("部分记忆设置受项目或管理员配置覆盖。")}</p>
+        <p>{t("部分记忆设置受项目或管理员配置覆盖")}</p>
       )}
       {confirmation && (
         <section>
           <p>
             {t(
               confirmation === "reset"
-                ? "将清空此 Codex 配置下所有项目的本机记忆文件和摘要（包括已导入的记忆），保留聊天历史。此操作不可撤销。"
-                : "将为此本机 Codex 配置启用记忆，新会话会使用 CLI 的记忆设置。",
+                ? "将清空此 Codex 配置下所有项目的本机记忆文件和摘要（包括已导入的记忆），保留聊天历史。此操作不可撤销"
+                : "将为此本机 Codex 配置启用记忆，新会话会使用 CLI 的记忆设置",
             )}
           </p>
           <div className="session-status-actions">

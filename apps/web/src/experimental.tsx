@@ -82,7 +82,7 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
   return (
     <section className="defaultsPanel experimental-panel">
       {error && <div role="alert">{tr(error)}</div>}
-      {saved && <p role="status">{tr("实验选项已保存并核对。")}</p>}
+      {saved && <p role="status">{tr("实验选项已保存并核对")}</p>}
       {preview ? (
         <>
           <strong>{tr("确认实验选项")}</strong>
@@ -97,7 +97,7 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
           </ul>
           <p>
             {tr(
-              "修改将写入 CLI 用户配置，不会自动重启服务。某些选项需开启新会话或重启 CLI 才完全生效。",
+              "修改将写入 CLI 用户配置，不会自动重启服务。某些选项需开启新会话或重启 CLI 才完全生效",
             )}
           </p>
           <button className="solid" disabled={busy} onClick={save}>
@@ -114,11 +114,11 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
               <code>{view.path}</code>
               <p>
                 {tr(
-                  "这里显示 CLI 原生实验菜单中的选项。终端专用选项只影响 CLI。",
+                  "这里显示 CLI 原生实验菜单中的选项。终端专用选项只影响 CLI",
                 )}
               </p>
               {!view.features.length && (
-                <p>{tr("当前 CLI 没有可显示的实验选项。")}</p>
+                <p>{tr("当前 CLI 没有可显示的实验选项")}</p>
               )}
               {view.features.map((row) => (
                 <div className="experimental-row" key={row.name}>
@@ -145,11 +145,11 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
                     </small>
                     {row.description && <small>{row.description}</small>}
                     {row.managed && (
-                      <small>{tr("此选项由 CLI 策略管理。")}</small>
+                      <small>{tr("此选项由 CLI 策略管理")}</small>
                     )}
                     {row.configured !== null &&
                       row.configured !== row.enabled && (
-                        <small>{tr("用户配置与当前生效值不同。")}</small>
+                        <small>{tr("用户配置与当前生效值不同")}</small>
                       )}
                   </div>
                 </div>

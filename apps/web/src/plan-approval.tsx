@@ -35,7 +35,7 @@ export function PlanApproval({
       <code>{cwd}</code>
       <p>
         {tr(
-          "计划将交给同项目的新会话，在默认模式下开始实施。原对话和草稿不会改变。",
+          "计划将交给同项目的新会话，在默认模式下开始实施。原对话和草稿不会改变",
         )}
       </p>
       {error && <p role="alert">{tr(error)}</p>}

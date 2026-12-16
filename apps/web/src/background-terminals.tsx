@@ -93,9 +93,9 @@ export function BackgroundTerminalsPanel({
   }
   return (
     <section className="defaultsPanel background-terminals-panel">
-      <p>{tr("只管理此对话中由 CLI 启动的后台终端，不影响独立终端。")}</p>
+      <p>{tr("只管理此对话中由 CLI 启动的后台终端，不影响独立终端")}</p>
       {error && <p role="alert">{tr(error)}</p>}
-      {!connected && <p role="status">{tr("当前未连接 CLI。")}</p>}
+      {!connected && <p role="status">{tr("当前未连接 CLI")}</p>}
       {confirm ? (
         <>
           <strong>
@@ -132,9 +132,9 @@ export function BackgroundTerminalsPanel({
         <>
           {view ? (
             !view.loaded ? (
-              <p role="status">{tr("此对话未在本机 CLI 中加载。")}</p>
+              <p role="status">{tr("此对话未在本机 CLI 中加载")}</p>
             ) : !count ? (
-              <p role="status">{tr("当前对话没有运行中的后台终端。")}</p>
+              <p role="status">{tr("当前对话没有运行中的后台终端")}</p>
             ) : (
               <>
                 <button
@@ -154,7 +154,7 @@ export function BackgroundTerminalsPanel({
                     {terminal.output ? (
                       <pre>{terminal.output}</pre>
                     ) : (
-                      <small>{tr("原生清单未返回此终端的输出。")}</small>
+                      <small>{tr("原生清单未返回此终端的输出")}</small>
                     )}
                     <button
                       disabled={!connected || busy}

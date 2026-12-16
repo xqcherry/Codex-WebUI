@@ -104,7 +104,7 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
         preview({ ...result, request });
         return;
       }
-      notify(request.name + tr(" · 已核对配置，新会话生效。"));
+      notify(request.name + tr(" · 已核对配置，新会话生效"));
       if (request.op === "add") {
         showForm(false);
         rename("");
@@ -138,11 +138,11 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
               </strong>
               <p>
                 {plan.request.op === "add"
-                  ? tr("将新增 HTTP 服务，默认停用。")
+                  ? tr("将新增 HTTP 服务，默认停用")
                   : plan.enabled
-                    ? tr("新会话将允许 CLI 连接该服务并发现工具。")
-                    : tr("后续新会话将停用此服务。")}{" "}
-                {tr("将自动备份。")}
+                    ? tr("新会话将允许 CLI 连接该服务并发现工具")
+                    : tr("后续新会话将停用此服务")}{" "}
+                {tr("将自动备份")}
               </p>
               <button
                 disabled={busy}
@@ -163,7 +163,7 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
           ) : (
             <>
               {state.disabled && (
-                <p role="alert">{tr("CLI 未启用此项目的配置。")}</p>
+                <p role="alert">{tr("CLI 未启用此项目的配置")}</p>
               )}
               {state.items.map((s) => (
                 <article className="service-row" key={s.name}>
@@ -243,7 +243,7 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                       maxLength={2048}
                     />
                     <small>
-                      {tr("请勿填写令牌或账号密码。支持 HTTPS 和本机 HTTP。")}
+                      {tr("请勿填写令牌或账号密码。支持 HTTPS 和本机 HTTP")}
                     </small>
                     <button
                       disabled={busy || !url || !name}

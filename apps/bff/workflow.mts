@@ -187,8 +187,8 @@ async function snapshot(a: Action) {
       }
       if (!paths.length) throw new Problem("没有可储藏的修改");
       impact = a.includeNew
-        ? "将已跟踪修改和未跟踪文件一并储藏。"
-        : "储藏已暂存与未暂存的修改，未跟踪文件保留。";
+        ? "将已跟踪修改和未跟踪文件一并储藏"
+        : "储藏已暂存与未暂存的修改，未跟踪文件保留";
       args = [
         "stash",
         "push",
@@ -323,7 +323,7 @@ async function snapshot(a: Action) {
       )
         throw new Problem("请选择有未暂存修改的文件");
       paths = [target];
-      impact = "用索引版本恢复该文件，丢弃未暂存的修改。";
+      impact = "用索引版本恢复该文件，丢弃未暂存的修改";
       patch = await output(cwd, ["diff", ...diffFlags, "--", target]);
       args = ["restore", "--worktree", "--", target];
       break;
@@ -343,7 +343,7 @@ async function snapshot(a: Action) {
         branch +
         " 移回 " +
         parent.slice(0, 10) +
-        "，保留索引和工作区。";
+        "，保留索引和工作区";
       args = ["reset", "--soft", parent];
       break;
     }
@@ -351,7 +351,7 @@ async function snapshot(a: Action) {
       if (!target || !conflicts.includes(target))
         throw new Problem("冲突已变化，请刷新");
       paths = [target];
-      impact = "将所选内容写入工作区，并标记该文件已解决。";
+      impact = "将所选内容写入工作区，并标记该文件已解决";
       const file = await browse({ cwd, path: target, mode: "preview" }).catch(
         () => null,
       );
@@ -374,7 +374,7 @@ async function snapshot(a: Action) {
           content = blob.includes("\0") ? "二进制文件" : blob;
           args = ["checkout", "--" + a.resolution, "--", target];
         } else {
-          impact = "所选版本删除了文件，将删除工作区文件并标记已解决。";
+          impact = "所选版本删除了文件，将删除工作区文件并标记已解决";
           args = ["rm", "-f", "--", target];
         }
       } else if (!version) throw new Problem("请选择当前方或另一方版本");

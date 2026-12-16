@@ -144,7 +144,7 @@ await localBrowser(
       installed: true,
       enabled: true,
     });
-    await label().getByText("CLI 已确认安装并启用。").waitFor();
+    await label().getByText("CLI 已确认安装并启用").waitFor();
     let text = await readFile(config, "utf8");
     assert(text.includes("# Preserve user settings"));
     assert.equal(parse(text).plugins["selected@claude-fixture"].enabled, true);

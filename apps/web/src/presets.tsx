@@ -256,7 +256,7 @@ export function Presets({
             <>
               <code>{view.path}</code>
               <p>
-                {tr("点击运行或按槽位数字，使用当前会话的发送与命令规则。")}
+                {tr("点击运行或按槽位数字，使用当前会话的发送与命令规则")}
               </p>
               <button
                 disabled={!modelInput || !writable.length || busy}
@@ -289,7 +289,7 @@ export function Presets({
                 {tr("从当前状态栏生成")}
               </button>
               {layoutBlocked && (
-                <p>{tr("当前布局含未识别的字段，已保留原布局。")}</p>
+                <p>{tr("当前布局含未识别的字段，已保留原布局")}</p>
               )}
               <ol className="preset-slots">
                 {slots.map((slot, index) => {

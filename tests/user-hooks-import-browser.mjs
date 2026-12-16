@@ -187,7 +187,7 @@ try {
         assert(!Object.hasOwn(received.request, "cwd"));
         assert(received.data.execution.includes(command));
         await extensions
-          .getByText("这是用户级 Hook，信任更改适用于使用此配置的所有项目。", {
+          .getByText("这是用户级 Hook，信任更改适用于使用此配置的所有项目", {
             exact: true,
           })
           .waitFor();

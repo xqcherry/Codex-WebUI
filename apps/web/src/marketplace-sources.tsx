@@ -105,7 +105,7 @@ export function MarketplaceSources({
         {t("返回插件市场")}
       </button>
       <p>
-        {t("可登记主目录内的本机市场或 Git 市场。插件安装规则由 CLI 处理。")}
+        {t("可登记主目录内的本机市场或 Git 市场。插件安装规则由 CLI 处理")}
       </p>
       {error && (
         <p role="alert" className="error">
@@ -131,19 +131,19 @@ export function MarketplaceSources({
           )}
           {plan.request.op === "add" ? (
             <>
-              <p>{t("确认后，CLI 会把此目录登记为用户级市场。")}</p>
+              <p>{t("确认后，CLI 会把此目录登记为用户级市场")}</p>
               {plan.plugins.length > 0 && <p>{plan.plugins.join("、")}</p>}
             </>
           ) : (
             <p>
               {t(
                 plan.request.op === "add-git"
-                  ? "确认后 CLI 将联系仓库并读取市场名称；预览不会访问仓库。"
+                  ? "确认后 CLI 将联系仓库并读取市场名称；预览不会访问仓库"
                   : plan.request.op === "upgrade"
-                    ? "确认后 CLI 将检查并更新此市场的本机副本。"
+                    ? "确认后 CLI 将检查并更新此市场的本机副本"
                     : plan.kind === "git"
-                      ? "删除此市场的本机副本和用户配置，不会更改 Git 仓库。"
-                      : "只从用户配置移除此市场来源，不会删除原文件夹。",
+                      ? "删除此市场的本机副本和用户配置，不会更改 Git 仓库"
+                      : "只从用户配置移除此市场来源，不会删除原文件夹",
               )}
             </p>
           )}

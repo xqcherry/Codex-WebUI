@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, symlink } from "node:fs/promises";
+import { chmod, mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { localBrowser } from "./local-browser.mjs";
 
 await localBrowser(
-  async ({ page, cwd, click }) => {
+  async ({ page, cwd }) => {
     async function checkWelcome() {
       const title = await page.locator(".welcome h1").boundingBox();
       const editor = await page.locator(".welcome .editor").boundingBox();
@@ -51,6 +51,24 @@ await localBrowser(
     assert.equal(await select.isDisabled(), true);
     assert.equal(await folder(".codex").count(), 0);
     assert.equal(await folder("symlink").count(), 0);
+    await folder("read-only").click();
+    await folder("新建文件夹").click();
+    const createName = picker.getByLabel("文件夹名称");
+    await createName.fill("denied");
+    await createName.press("Enter");
+    await picker.getByText("没有权限在此创建文件夹").waitFor();
+    assert.equal(await createName.inputValue(), "denied");
+    await createName.press("Escape");
+    await folder("~/").click();
+    await folder("removed").click();
+    await folder("新建文件夹").click();
+    await rm(join(cwd, "..", "removed"), { recursive: true });
+    await createName.fill("gone");
+    await createName.press("Enter");
+    await picker.getByText("目录不可浏览").waitFor();
+    await createName.press("Escape");
+    await folder("~/").click();
+    await folder("group").waitFor();
     await picker.getByLabel("筛选当前目录").fill("group");
     assert.equal(await folder("project").count(), 0);
     await folder("group").click();
@@ -77,6 +95,22 @@ await localBrowser(
     );
     await folder("nested/").click();
     await folder("子目录").waitFor();
+    const longName = "long-name-".repeat(10);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await folder(longName).click();
+    await folder(longName + "/").waitFor();
+    assert(
+      await crumbs.evaluate(
+        (el) => el.scrollWidth > el.clientWidth && el.scrollLeft > 0,
+      ),
+    );
+    assert(
+      await page
+        .locator("dialog[open]")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    await folder("返回上一级").click();
+    await page.setViewportSize({ width: 1280, height: 800 });
     await folder("新建文件夹").click();
     await input.fill("子目录");
     await input.press("Enter");
@@ -87,7 +121,8 @@ await localBrowser(
     await page.getByRole("button", { name: "确认并添加", exact: true }).click();
     await page.getByTitle("~/group/nested", { exact: true }).first().waitFor();
 
-    await click("添加项目");
+    await page.locator(".project-context button").first().click();
+    await page.getByRole("button", { name: "浏览文件夹" }).click();
     await page.getByText("手动输入路径", { exact: true }).click();
     await page.getByLabel("本机目录", { exact: true }).fill("~/manual");
     await select.click();
@@ -100,6 +135,10 @@ await localBrowser(
   },
   async ({ root, cwd }) => {
     await mkdir(join(root, "group", "nested"), { recursive: true });
+    await mkdir(join(root, "group", "nested", "long-name-".repeat(10)));
+    await mkdir(join(root, "removed"));
+    await mkdir(join(root, "read-only"));
+    await chmod(join(root, "read-only"), 0o555);
     await mkdir(join(root, "manual"));
     await symlink(cwd, join(root, "symlink"));
   },

@@ -272,7 +272,7 @@ export function Worktrees({
                 </button>
               </>
             ) : (
-              <p>{tr("首次提交后可创建工作树。")}</p>
+              <p>{tr("首次提交后可创建工作树")}</p>
             ))}
           <button
             disabled={busy}

@@ -390,7 +390,7 @@ function Preview({
           />
           {conflict && (
             <p role="alert">
-              {tr("磁盘版本已变化。已保留编辑，请比较后手动合并。")}{" "}
+              {tr("磁盘版本已变化。已保留编辑，请比较后手动合并")}{" "}
               {data?.version && (
                 <button
                   onClick={() =>

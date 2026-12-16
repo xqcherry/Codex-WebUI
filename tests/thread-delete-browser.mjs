@@ -216,7 +216,7 @@ try {
       );
       await dialog.getByText(/已保存旁问/).waitFor();
       await dialog
-        .getByText("请先保存或移走关联会话的未发送草稿。", { exact: true })
+        .getByText("请先保存或移走关联会话的未发送草稿", { exact: true })
         .waitFor();
       assert(await btn("确认永久删除", dialog).isDisabled());
       await btn("取消", dialog).click();

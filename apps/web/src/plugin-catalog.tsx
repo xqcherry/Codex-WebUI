@@ -170,8 +170,8 @@ export function PluginCatalog({
       <p>
         {t(
           scope
-            ? "当前项目市场仅修改此项目的插件配置，不会安装用户级插件。"
-            : "浏览 CLI 已配置的用户级本机插件市场。安装与卸载会影响此用户的所有项目。",
+            ? "当前项目市场仅修改此项目的插件配置，不会安装用户级插件"
+            : "浏览 CLI 已配置的用户级本机插件市场。安装与卸载会影响此用户的所有项目",
         )}
       </p>
       {catalog?.partial && <p role="status">{t("部分本机插件市场加载失败")}</p>}
@@ -273,7 +273,7 @@ export function PluginCatalog({
                             )![1],
                           )}{" "}
                           ·{" "}
-                          {t("仅修改当前项目配置；CLI 可能更新本机插件缓存。")}
+                          {t("仅修改当前项目配置；CLI 可能更新本机插件缓存")}
                         </p>
                         <button
                           className="solid"
@@ -300,8 +300,8 @@ export function PluginCatalog({
                     <p>
                       {t(
                         action === "install"
-                          ? "确认后由 CLI 安装并启用；新对话可能加载该插件的技能、服务及 Hook。"
-                          : "确认后由 CLI 卸载用户级插件，不会删除市场来源。",
+                          ? "确认后由 CLI 安装并启用；新对话可能加载该插件的技能、服务及 Hook"
+                          : "确认后由 CLI 卸载用户级插件，不会删除市场来源",
                       )}
                     </p>
                     <button

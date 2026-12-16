@@ -139,7 +139,7 @@ await localBrowser(
     await page.reload();
     await open();
     await dialog
-      .getByText("当前布局含未识别的字段，已保留原布局。", { exact: true })
+      .getByText("当前布局含未识别的字段，已保留原布局", { exact: true })
       .waitFor();
     assert.equal(await btn("从当前窗口标题生成").isDisabled(), true);
     assert.equal(await btn("从当前状态栏生成").isEnabled(), true);

@@ -103,7 +103,7 @@ export function SessionImport({
     <section className="defaultsPanel project-import">
       <p>
         {tr(
-          "迁移属于当前项目的 Claude Code 或 Cursor 历史。预览显示会话标题和文件；完整对话在确认导入后打开。",
+          "迁移属于当前项目的 Claude Code 或 Cursor 历史。预览显示会话标题和文件；完整对话在确认导入后打开",
         )}
       </p>
       <code>{cwd}</code>
@@ -136,7 +136,7 @@ export function SessionImport({
             {tr("最长时间范围（天）")} {data.maxSessionAgeDays}
           </p>
           {data.incomplete && (
-            <p role="status">{tr("部分会话来源未通过校验。")}</p>
+            <p role="status">{tr("部分会话来源未通过校验")}</p>
           )}
           {data.rows.length ? (
             <>
@@ -168,7 +168,7 @@ export function SessionImport({
               </button>
             </>
           ) : (
-            <p role="status">{tr("当前项目没有待导入的历史会话。")}</p>
+            <p role="status">{tr("当前项目没有待导入的历史会话")}</p>
           )}
           {!!data.recent.length && (
             <section aria-label={tr("最近导入的会话")}>
@@ -197,7 +197,7 @@ export function SessionImport({
           ))}
           <p>
             {tr(
-              "原生 CLI 会跳过已导入的相同内容。更新源会话时，只合并原生 CLI 能确认的新记录。",
+              "原生 CLI 会跳过已导入的相同内容。更新源会话时，只合并原生 CLI 能确认的新记录",
             )}
           </p>
           <div className="session-status-actions">

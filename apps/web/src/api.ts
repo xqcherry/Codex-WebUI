@@ -168,7 +168,7 @@ export function listen(receive: (type: string, data: any) => void) {
 export class ReceiptUnknown extends Error {
   key: string;
   constructor(key: string) {
-    super("提交结果未知，请核对原生历史。没有自动重发。");
+    super("提交结果未知，请核对原生历史。没有自动重发");
     this.key = key;
   }
 }

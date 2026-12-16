@@ -139,7 +139,7 @@ export function Commit({
           <p>
             {tr("仅提交以下")} {preview.files.length}{" "}
             {tr(
-              "个文件的已暂存内容，不推送。使用隔离 Git，不执行仓库钩子或签名。",
+              "个文件的已暂存内容，不推送。使用隔离 Git，不执行仓库钩子或签名",
             )}
           </p>
           <ul>
@@ -184,7 +184,7 @@ export function Commit({
                 onChange={(e) => edit(e.target.value)}
               />
               <small>
-                {tr("生成会把以上暂存差异发送到新的只读 Codex 对话。")}
+                {tr("生成会把以上暂存差异发送到新的只读 Codex 对话")}
               </small>
               <button
                 disabled={busy || !!thread}

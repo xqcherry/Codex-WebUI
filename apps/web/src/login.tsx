@@ -35,7 +35,7 @@ export function AccountLogout({
     <section className="defaultsPanel account-logout">
       {done ? (
         <>
-          <p role="status">{tr("已退出本机 Codex 账号，WebUI 仍保持配对。")}</p>
+          <p role="status">{tr("已退出本机 Codex 账号，WebUI 仍保持配对")}</p>
           <button className="solid" onClick={close}>
             {tr("完成")}
           </button>
@@ -44,7 +44,7 @@ export function AccountLogout({
         <>
           <p>
             {tr(
-              "此操作会退出本机 Codex CLI 保存的登录，其他共用这些凭据的客户端可能需要重新登录。WebUI 配对、项目、对话和草稿不受影响。",
+              "此操作会退出本机 Codex CLI 保存的登录，其他共用这些凭据的客户端可能需要重新登录。WebUI 配对、项目、对话和草稿不受影响",
             )}
           </p>
           {error && <p role="alert">{tr(error)}</p>}
@@ -78,7 +78,7 @@ export function Login({ refresh }: { refresh: (value: unknown) => void }) {
           const a = await post("account", {}, c.signal);
           if (c.signal.aborted) return;
           refresh(a);
-          if (url && a.loginRequired) warn("登录未完成或已过期，请重新开始。");
+          if (url && a.loginRequired) warn("登录未完成或已过期，请重新开始");
         }
         set(result.url || "");
       } catch (e) {
@@ -112,7 +112,7 @@ export function Login({ refresh }: { refresh: (value: unknown) => void }) {
     <div className="loginFlow">
       <p>
         {tr(
-          "在浏览器中登录 ChatGPT，凭据由本机 Codex CLI 管理。登录期间请保持此页面打开。",
+          "在浏览器中登录 ChatGPT，凭据由本机 Codex CLI 管理。登录期间请保持此页面打开",
         )}
       </p>
       {url && (

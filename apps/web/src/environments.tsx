@@ -120,7 +120,7 @@ export function Environments({
             {tr("共享配置 ·")} {data.main}
           </small>
           {data.locked && (
-            <p role="alert">{tr("配置只读，请检查环境文件。")}</p>
+            <p role="alert">{tr("配置只读，请检查环境文件")}</p>
           )}
           {entry ? (
             action ? (
@@ -169,7 +169,7 @@ export function Environments({
                 />
                 <small>
                   {tr(
-                    "仅保存到本机，勿写入凭据。主项目与关联工作树共享，运行前需要确认。",
+                    "仅保存到本机，勿写入凭据。主项目与关联工作树共享，运行前需要确认",
                   )}
                 </small>
                 <button

@@ -82,7 +82,7 @@ export function InitGuide({
             <>
               <p>
                 {tr(
-                  "这是原生轮次生成的草稿。确认后仅新建 AGENTS.md，不覆盖现有文件。",
+                  "这是原生轮次生成的草稿。确认后仅新建 AGENTS.md，不覆盖现有文件",
                 )}
               </p>
               <pre className="init-guide-preview">{data.markdown}</pre>
@@ -99,14 +99,14 @@ export function InitGuide({
         <>
           <p>
             {tr(
-              "在同项目的新只读对话中生成 AGENTS.md 草稿，不发送原对话的草稿或附件。",
+              "在同项目的新只读对话中生成 AGENTS.md 草稿，不发送原对话的草稿或附件",
             )}
           </p>
           {data?.exists && (
             <p role="status">{tr("项目已有 AGENTS.md，未修改原文件")}</p>
           )}
           {data?.overridden && (
-            <p>{tr("项目已有 AGENTS.override.md，生成不会修改它。")}</p>
+            <p>{tr("项目已有 AGENTS.override.md，生成不会修改它")}</p>
           )}
           {receipt && (
             <button disabled={busy} onClick={() => start(true)}>
@@ -115,7 +115,7 @@ export function InitGuide({
           )}
           {uncertainty && (
             <>
-              <p role="status">{tr("生成结果待核对，未重复提交。")}</p>
+              <p role="status">{tr("生成结果待核对，未重复提交")}</p>
               {uncertainty.threadId && (
                 <button onClick={() => openThread(uncertainty.threadId!)}>
                   {tr("查看可能已启动的会话")}
