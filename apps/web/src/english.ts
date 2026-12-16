@@ -1154,7 +1154,7 @@ export const english: Readonly<Record<string, string>> = {
   本机目录: "Local directory",
   "例如 ~/rep/project": "Example: ~/rep/project",
   "已选目录：": "Selected folder:",
-  "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务。任务仍受 CLI 沙箱与审批策略约束":
+  "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务，任务仍受 CLI 沙箱与审批策略约束":
     "Allow file browsing, Git review and Codex tasks here. CLI sandbox and approval policies still apply",
   "处理中…": "Working…",
   确认并添加: "Confirm and add",

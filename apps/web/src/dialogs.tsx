@@ -298,7 +298,7 @@ export function AddProject({
           </div>
           <p>
             {tr(
-              "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务。任务仍受 CLI 沙箱与审批策略约束",
+              "允许浏览此目录的文件、查看 Git 变更，并在这里运行 Codex 任务，任务仍受 CLI 沙箱与审批策略约束",
             )}
           </p>
         </>
