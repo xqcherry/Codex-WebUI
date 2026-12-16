@@ -1,3 +1,4 @@
+import { released } from "./release-scope";
 import { useLocale } from "./i18n";
 import { useLayoutEffect, useState, type KeyboardEvent } from "react";
 
@@ -67,13 +68,18 @@ export function useSlash(
   const [cursor, setCursor] = useState({ draft, index: 0 });
   // Most commands remain single-line. Only a command that explicitly submits
   // its argument as a prompt may preserve line breaks from pasted text.
-  const parsed = parseCommand(text, commands);
+  // Reserve deferred names even with multiline arguments: never send them as chat.
+  const name = /^\/([\w-]+)(?=\s|$)/.exec(text)?.[1].toLowerCase();
+  const deferred =
+    name && !released(name) && commands.some((c) => c.name === name);
+  const parsed = deferred ? null : parseCommand(text, commands);
   const query = parsed?.[1].toLowerCase() ?? "";
   const argument = parsed?.[2]?.trim() || "";
   const matches = parsed
-    ? matchCommands(commands, query).filter(
-        (c) => !argument || (c.argument && c.name === query),
-      )
+    ? matchCommands(
+        commands.filter((c) => released(c.name)),
+        query,
+      ).filter((c) => !argument || (c.argument && c.name === query))
     : [];
   const index = cursor.draft === draft ? cursor.index : 0;
   const active = matches[index];
@@ -111,10 +117,10 @@ export function useSlash(
   return {
     reset,
     keydown,
-    reserved: !!parsed,
+    reserved: !!parsed || !!deferred,
     run: active ? () => choose(active) : undefined,
     menu:
-      parsed &&
+      (parsed || deferred) &&
       index >= 0 &&
       (matches.length ? (
         <div

@@ -10,22 +10,14 @@
 
 Codex Web UI is a Linux client for the Codex CLI already installed on your machine. Use a desktop-inspired interface to work with Codex, review changes, and manage projects. The CLI remains the execution engine and manages native conversations under the same `CODEX_HOME`.
 
-## Screenshots
-
-Screenshots from the real Web UI using an isolated example project.
-The interface defaults to English. Switch between English and Simplified Chinese in **Settings → Appearance & Interaction → Language**.
-
-![Codex conversation, project sidebar, and composer](docs/screenshots/workspace.png)
-
-![Git review panel showing the changed lines in a project file](docs/screenshots/review.png)
+The interface defaults to English. Use **Language · 简体中文** in the sidebar to switch languages. Type `/` to see the commands available in the current conversation.
 
 ## What you can do
 
-- **Work with Codex:** start or resume conversations, review plans, respond to approval requests, and export conversations as Markdown.
+- **Work with Codex:** start or resume conversations, review plans and respond to approval requests.
 - **Goals and permissions:** use `/goal` to manage a conversation goal and `/permissions` to choose a preset supported by the installed CLI or restore your project defaults.
-- **Develop side by side:** create Git worktrees, run interactive terminals, and edit project files without leaving the browser.
+- **Develop locally:** run interactive terminals and edit project files without leaving the browser.
 - **Review and ship:** inspect diffs, stage whole files or individual hunks, commit, and push.
-- **Automate recurring tasks:** schedule work and review results in the inbox while the local service is running.
 
 ## Quick start
 

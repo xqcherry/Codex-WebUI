@@ -1907,6 +1907,7 @@ export const english: Readonly<Record<string, string>> = {
   移除: "Remove",
   选择项目: "Select project",
   "· 保留草稿": "· Keep draft",
+  "登录 Codex": "Sign in to Codex",
   "登录 Codex · 历史仍可查看": "Sign in to Codex · History still available",
   消息: "Message",
   "审查中，可继续编辑草稿": "Reviewing. You can edit your draft",

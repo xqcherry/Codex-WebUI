@@ -25,6 +25,7 @@ const api = {
   list: { items: threads },
   models: [],
   account: {},
+  "session-status": { defaults: {}, archived: false },
 };
 const turn = (n, text = "段落 " + n) => ({
   id: "turn-" + n,
@@ -188,26 +189,63 @@ try {
   await editor.press("Enter");
   await page.locator(".model-picker").waitFor();
   await page.keyboard.press("Escape");
+  await page.locator(".model-picker").waitFor({ state: "detached" });
   await editor.fill("/model astra");
   await editor.press("Tab");
   assert.equal(await page.getByLabel("搜索模型").inputValue(), "astra");
   await page.locator(".model-picker").waitFor();
   await page.keyboard.press("Escape");
+  await page.locator(".model-picker").waitFor({ state: "detached" });
+  const core = new Set(
+    "project new rename pwd cwd status model fast usage warnings help permissions plan goal diff review".split(
+      " ",
+    ),
+  );
   await editor.fill("/");
-  await editor.press("ArrowDown");
+  const names = await choices
+    .getByRole("option")
+    .evaluateAll((rows) => rows.map((row) => row.id.slice("slash-".length)));
+  assert(names.includes("model") && names.includes("help"));
+  assert(names.every((name) => core.has(name)));
+  for (const label of [
+    "任务中心",
+    "预设",
+    "搜索对话",
+    "自动化",
+    "设置",
+    "已归档",
+  ]) {
+    assert.equal(await page.getByText(label, { exact: true }).count(), 0);
+  }
+  for (const draft of [
+    "/resume one",
+    "/SIDE hello\nworld",
+    "/config",
+    "/logout",
+    "/clear",
+    "/agents",
+  ]) {
+    await editor.fill(draft);
+    await editor.press("Enter");
+    await page.locator(".slash-hint").waitFor();
+    assert.equal(await editor.inputValue(), draft);
+  }
+  await page.keyboard.press("Control+k");
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  await page.getByText("语言 · English", { exact: true }).click();
+  await page.getByText("Language · 简体中文", { exact: true }).click();
+  await editor.fill("/status");
   await editor.press("Enter");
-  await page
-    .getByRole("heading", { name: "账号与模型", exact: true })
-    .waitFor();
-  await page.getByTitle("关闭", { exact: true }).click();
-  await editor.fill("/resume one");
+  await page.locator(".session-status-panel").waitFor();
+  assert.equal(await page.getByTitle("打开设置").count(), 0);
+  await page.keyboard.press("Escape");
+  await editor.fill("/help");
   await editor.press("Enter");
-  const finder = page.getByLabel("搜索对话与命令");
-  assert.equal(await finder.inputValue(), "one");
-  await finder.fill(">/mdl");
-  await finder.press("Enter");
-  await page.getByRole("button", { name: "选择模型", exact: true }).click();
-  assert.equal(await page.getByLabel("搜索模型").inputValue(), "");
+  await page.locator(".shortcuts").waitFor();
+  assert.doesNotMatch(
+    await page.locator(".shortcuts").innerText(),
+    /专注|搜索与命令|对话内查找/,
+  );
   await page.keyboard.press("Escape");
   await editor.fill("/diff");
   await choices.getByRole("option").click();
@@ -223,6 +261,14 @@ try {
   const more = page.getByRole("button", { name: "查看更早的消息" });
   await select("one");
   await msg(130).waitFor();
+  await page.getByTitle("对话操作").click();
+  const menu = page.locator(".thread-menu");
+  assert.match(await menu.innerText(), /重命名/);
+  assert.doesNotMatch(
+    await menu.innerText(),
+    /查找|导出|分支|归档|删除|独立窗口|压缩/,
+  );
+  await page.keyboard.press("Escape");
   await scroll.evaluate((el) => (el.scrollTop = 0));
   await page.waitForTimeout(150);
   const offset = () =>
@@ -404,11 +450,10 @@ try {
   await attach("next.txt", "text/plain", "new");
   assert.equal(await page.getByTitle("移除附件").count(), 2);
   await page.setViewportSize({ width: 320, height: 568 });
-  assert(
-    await page
-      .locator(".receipt")
-      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-  );
+  await page.waitForFunction(() => {
+    const receipt = document.querySelector(".receipt");
+    return !!receipt && receipt.scrollWidth <= receipt.clientWidth + 1;
+  });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByTitle("展开侧栏").click();
   await select("one");

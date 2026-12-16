@@ -119,7 +119,7 @@ export function SessionStatusPanel({
   connected: boolean;
   activeTurnId?: string;
   revision: number;
-  settings: () => void;
+  settings?: () => void;
   close: () => void;
 }) {
   const { t: tr, locale } = useLocale();
@@ -307,13 +307,15 @@ export function SessionStatusPanel({
         >
           <RefreshCw />
         </button>
-        <button
-          title={tr("打开设置")}
-          aria-label={tr("打开设置")}
-          onClick={settings}
-        >
-          <SettingsIcon />
-        </button>
+        {settings && (
+          <button
+            title={tr("打开设置")}
+            aria-label={tr("打开设置")}
+            onClick={settings}
+          >
+            <SettingsIcon />
+          </button>
+        )}
         <button title={tr("关闭")} aria-label={tr("关闭")} onClick={close}>
           <X />
         </button>

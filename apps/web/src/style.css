@@ -1438,7 +1438,7 @@ dialog :is(button, summary) {
 .quick-compose button:first-child {
   flex: 1;
 }
-.quick-compose button:last-child {
+.quick-compose button:last-child:not(:only-child) {
   color: var(--muted);
 }
 .favorites > small {

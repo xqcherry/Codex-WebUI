@@ -1,3 +1,4 @@
+import { released, showDeferred } from "./release-scope";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import {
@@ -291,8 +292,8 @@ export function Shortcuts({
       .map((key, i) =>
         key === "/" ? <span key={i}> / </span> : <kbd key={i}>{key}</kbd>,
       );
-  const common = names.filter((k) =>
-    matches(tr(labels[k]), tr(shortcutText(keys[k]))),
+  const common = names.filter(
+    (k) => released(k) && matches(tr(labels[k]), tr(shortcutText(keys[k]))),
   );
   const groups = [
     [
@@ -300,8 +301,12 @@ export function Shortcuts({
       [
         ["发送或追加指导", "Enter"],
         ["消息换行", "Shift Enter"],
-        ["较早的输入", "Ctrl ↑"],
-        ["较新的输入或还原草稿", "Ctrl ↓"],
+        ...(showDeferred
+          ? [
+              ["较早的输入", "Ctrl ↑"],
+              ["较新的输入或还原草稿", "Ctrl ↓"],
+            ]
+          : []),
         ["打开对话菜单", "Shift F10"],
       ],
     ],
@@ -311,7 +316,7 @@ export function Shortcuts({
         ["显示或隐藏项目终端", tr("Ctrl 反引号")],
         ["终端搜索 / 复制 / 粘贴", "Ctrl Shift F / C / V"],
         ["调整分隔条宽度", "← →"],
-        ["关闭浮层或退出专注", "Esc"],
+        [showDeferred ? "关闭浮层或退出专注" : "关闭", "Esc"],
       ],
     ],
   ] as const;
@@ -358,11 +363,13 @@ export function Shortcuts({
               renderValue={caps}
               blockedHint={(key) => tr(labels[owner(key)!])}
               change={(value) => save({ ...keys, [k]: value })}
-              choices={choices.map((key) => [
-                key,
-                tr(shortcutText(key)),
-                !!key && keys[k] !== key && !!owner(key),
-              ])}
+              choices={choices
+                .filter((key) => !owner(key) || released(owner(key)!))
+                .map((key) => [
+                  key,
+                  tr(shortcutText(key)),
+                  !!key && keys[k] !== key && !!owner(key),
+                ])}
             />
           </div>
         );

@@ -1,3 +1,4 @@
+import { released, showDeferred } from "./release-scope";
 import { AgentTasks, type TaskTransaction } from "./agent-tasks";
 import { CopyResponse } from "./copy-response";
 import { latestResponse } from "./copy-options";
@@ -214,7 +215,7 @@ export default function App({
     homeDirectory?: string;
   };
 }) {
-  const { t: tr, locale } = useLocale();
+  const { t: tr, locale, setLocale } = useLocale();
   const label = (t?: Thread) =>
     t?.name || t?.preview?.split("\n")[0] || tr("新对话");
   const notifyTask = useEffectEvent((status?: string) => {
@@ -260,7 +261,7 @@ export default function App({
     [busy, U] = useState(false);
   const [menu, setMenu] = useState<MenuTarget>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
-  const [compact, setCompact] = useState(localStorage.density === "compact");
+  const [compact, setCompact] = useState(showDeferred && localStorage.density === "compact");
   const [focus, setFocus] = useState(false);
   const [seek, setSeek] = useState<{ key: string; highlight: boolean }>();
   const [recent, setRecent] = useState<string[]>([]);
@@ -603,7 +604,7 @@ export default function App({
     carets.current.set(key, [start, end]);
     B((old) => ({ ...old, [key]: value }));
   });
-  const vimSupported = connected && status.version === "0.177.4";
+  const vimSupported = showDeferred && connected && status.version === "0.177.4";
   const vimPreference = useVimPreference(vimSupported, status.generation);
   const vim = useComposerVim(vimPreference.effective, key, editor, (next) => {
     carets.current.set(key, [next.at, next.at]);
@@ -1162,7 +1163,7 @@ export default function App({
     } else {
       remember();
       const target = out.threadId;
-      inputs.record(target || key, sent.value);
+      if (showDeferred) inputs.record(target || key, sent.value);
       if (!id && target) {
         moveModel(target);
         setModes((old) => {
@@ -1552,6 +1553,7 @@ export default function App({
     const threadId = sessionStorage.getItem("openThread");
     if (!threadId) return;
     sessionStorage.removeItem("openThread");
+    if (!showDeferred) return;
     const at = view.current;
     const c = new AbortController();
     post("locate", { threadId }, c.signal)
@@ -1783,11 +1785,13 @@ export default function App({
             fail,
           ),
       },
-      {
-        label: tr("在独立窗口打开"),
-        icon: <AppWindow />,
-        run: () => openWindow(target.id),
-      },
+      ...(showDeferred ? [
+        {
+          label: tr("在独立窗口打开"),
+          icon: <AppWindow />,
+          run: () => openWindow(target.id),
+        },
+      ] : []),
       {
         label: tr("在此项目新建"),
         icon: <SquarePen />,
@@ -1802,88 +1806,92 @@ export default function App({
       });
     else
       result.push(
-        {
-          label: tr("对话内查找"),
-          icon: <TextSearch />,
-          disabled: !history.turns,
-          run: () => M("对话内查找"),
-        },
-        {
-          label: tr("压缩上下文"),
-          icon: <Shrink />,
-          disabled: !canCompact,
-          run: () => M("压缩上下文"),
-        },
-        {
-          label: tr("导出 Markdown"),
-          icon: <Download />,
-          disabled: !canExportThread,
-          run: sessionCommands.export,
-        },
-        ...(subagentsAvailable
-          ? [
-              {
-                label: tr("子代理"),
-                icon: <MessageSquare />,
-                run: () => openSubagents(),
-              },
-            ]
-          : []),
-        ...(backgroundAvailable
-          ? [
-              {
-                label: tr("后台终端"),
-                icon: <Terminal />,
-                run: () => openBackground(false),
-              },
-            ]
-          : []),
-        {
-          label: tr("交还终端"),
-          icon: <Terminal />,
-          disabled:
-            disabled ||
-            !registered ||
-            !connected ||
-            !!current?.archived ||
-            !!running.length ||
-            !!requests.length,
-          run: () => {
-            reportHandoff("");
-            E("");
-            M("交还终端");
+        ...(showDeferred ? [
+          {
+            label: tr("对话内查找"),
+            icon: <TextSearch />,
+            disabled: !history.turns,
+            run: () => M("对话内查找"),
           },
-        },
+          {
+            label: tr("压缩上下文"),
+            icon: <Shrink />,
+            disabled: !canCompact,
+            run: () => M("压缩上下文"),
+          },
+          {
+            label: tr("导出 Markdown"),
+            icon: <Download />,
+            disabled: !canExportThread,
+            run: sessionCommands.export,
+          },
+          ...(subagentsAvailable
+            ? [
+                {
+                  label: tr("子代理"),
+                  icon: <MessageSquare />,
+                  run: () => openSubagents(),
+                },
+              ]
+            : []),
+          ...(backgroundAvailable
+            ? [
+                {
+                  label: tr("后台终端"),
+                  icon: <Terminal />,
+                  run: () => openBackground(false),
+                },
+              ]
+            : []),
+          {
+            label: tr("交还终端"),
+            icon: <Terminal />,
+            disabled:
+              disabled ||
+              !registered ||
+              !connected ||
+              !!current?.archived ||
+              !!running.length ||
+              !!requests.length,
+            run: () => {
+              reportHandoff("");
+              E("");
+              M("交还终端");
+            },
+          },
+        ] : []),
         {
           label: tr("重命名"),
           icon: <Pencil />,
           disabled: !canModifyThread || !!current?.archived,
           run: sessionCommands.rename,
         },
-        {
-          label: tr("从末尾创建分支"),
-          icon: <GitFork />,
-          disabled: !canModifyThread || !!current?.archived,
-          run: sessionCommands.fork,
-        },
-        {
-          label: current?.archived ? tr("恢复归档") : tr("归档"),
-          icon: current?.archived ? <ArchiveRestore /> : <Archive />,
-          disabled: !canModifyThread,
-          run: current?.archived
-            ? sessionCommands.unarchive
-            : sessionCommands.archive,
-        },
-        ...(status.threadDeletion
-          ? [
-              {
-                label: tr("永久删除对话"),
-                icon: <Trash2 />,
-                disabled: !canModifyThread,
-                run: sessionCommands.delete,
-              },
-            ]
-          : []),
+        ...(showDeferred ? [
+          {
+            label: tr("从末尾创建分支"),
+            icon: <GitFork />,
+            disabled: !canModifyThread || !!current?.archived,
+            run: sessionCommands.fork,
+          },
+          {
+            label: current?.archived ? tr("恢复归档") : tr("归档"),
+            icon: current?.archived ? <ArchiveRestore /> : <Archive />,
+            disabled: !canModifyThread,
+            run: current?.archived
+              ? sessionCommands.unarchive
+              : sessionCommands.archive,
+          },
+          ...(status.threadDeletion
+            ? [
+                {
+                  label: tr("永久删除对话"),
+                  icon: <Trash2 />,
+                  disabled: !canModifyThread,
+                  run: sessionCommands.delete,
+                },
+              ]
+            : []),
+        ] : []),
       );
     return result;
   }
@@ -1993,7 +2001,7 @@ export default function App({
           ? tr("1.5 倍速度")
           : fastDescription || tr("快速模式会增加用量"),
   };
-  const titleAvailable = connected && status.version === "0.177.4";
+  const titleAvailable = showDeferred && connected && status.version === "0.177.4";
   const syntaxTheme = useSyntaxTheme(titleAvailable, status.generation);
   const titleUsage = run?.usage ?? history.usage;
   const titleContextUsed =
@@ -2222,7 +2230,7 @@ export default function App({
     E("");
     M("旁问");
   }
-  const actions: AppCommand[] = [
+  const catalog: AppCommand[] = [
     {
       name: "model",
       label: tr("模型与推理强度"),
@@ -2664,6 +2672,7 @@ export default function App({
     },
     { name: "project", label: tr("添加项目"), run: add },
   ];
+  const actions = catalog.filter(({ name }) => released(name));
   function invokePreset(input: string) {
     if (input.startsWith("/")) {
       const found = exactCommand(input, actions);
@@ -2690,7 +2699,7 @@ export default function App({
     event.preventDefault();
     match.run();
   });
-  const slash = useSlash(text, key, actions, () => edit(""));
+  const slash = useSlash(text, key, catalog, () => edit(""));
   const refs = useReferences(
     key,
     cwd,
@@ -3193,54 +3202,62 @@ export default function App({
               <SquarePen />
               {tr("新对话")}
             </button>
-            <button
-              title={tr("新建窗口")}
-              aria-label={tr("新建窗口")}
-              onClick={() => openWindow()}
-            >
-              <AppWindow />
-            </button>
-            <button
-              title={tr("提示词模板")}
-              aria-label={tr("提示词模板")}
-              disabled={current?.archived}
-              onClick={() => M("提示词模板")}
-            >
-              <BookOpenText />
-            </button>
-          </div>
-          <button
-            onClick={() => M("搜索")}
-            aria-keyshortcuts={
-              searchKey
-                ? "Control+" + searchKey + " Meta+" + searchKey
-                : undefined
-            }
-          >
-            <Search />
-            {tr("搜索对话")}
-            {searchKey && <small>{shortcutText(searchKey)}</small>}
-          </button>
-          <button onClick={() => M("任务中心")}>
-            <TaskIcon />
-            {tr("任务中心")}
-          </button>
-          <button onClick={() => M("预设")}>
-            <BookOpenText />
-            {tr("预设")}
-          </button>
-          <button
-            title={tr("自动化与收件箱")}
-            onClick={() => M("自动化与收件箱")}
-          >
-            <CalendarClock />
-            {tr("自动化")}{" "}
-            {automationUnread > 0 && (
-              <small>
-                {automationUnread} {tr("未读")}
-              </small>
+            {showDeferred && (
+              <>
+                <button
+                  title={tr("新建窗口")}
+                  aria-label={tr("新建窗口")}
+                  onClick={() => openWindow()}
+                >
+                  <AppWindow />
+                </button>
+                <button
+                  title={tr("提示词模板")}
+                  aria-label={tr("提示词模板")}
+                  disabled={current?.archived}
+                  onClick={() => M("提示词模板")}
+                >
+                  <BookOpenText />
+                </button>
+              </>
             )}
-          </button>
+          </div>
+          {showDeferred && (
+            <>
+              <button
+                onClick={() => M("搜索")}
+                aria-keyshortcuts={
+                  searchKey
+                    ? "Control+" + searchKey + " Meta+" + searchKey
+                    : undefined
+                }
+              >
+                <Search />
+                {tr("搜索对话")}
+                {searchKey && <small>{shortcutText(searchKey)}</small>}
+              </button>
+              <button onClick={() => M("任务中心")}>
+                <TaskIcon />
+                {tr("任务中心")}
+              </button>
+              <button onClick={() => M("预设")}>
+                <BookOpenText />
+                {tr("预设")}
+              </button>
+              <button
+                title={tr("自动化与收件箱")}
+                onClick={() => M("自动化与收件箱")}
+              >
+                <CalendarClock />
+                {tr("自动化")}{" "}
+                {automationUnread > 0 && (
+                  <small>
+                    {automationUnread} {tr("未读")}
+                  </small>
+                )}
+              </button>
+            </>
+          )}
           <div className="bar project-heading">
             <small>
               {archive ? tr("已归档") : locale === "en" ? "Projects" : "项目"}
@@ -3377,27 +3394,41 @@ export default function App({
               </button>
             )}
           </nav>
-          <button onClick={() => A(!archive)}>
-            <Archive />
-            {archive ? tr("返回最近对话") : tr("已归档")}
-          </button>
+          {showDeferred && (
+            <button onClick={() => A(!archive)}>
+              <Archive />
+              {archive ? tr("返回最近对话") : tr("已归档")}
+            </button>
+          )}
           <button onClick={() => M("使用额度")}>
             <Gauge />
             {tr("使用额度")}
           </button>
-          <button onClick={() => M("设置")}>
-            <Settings />
-            {tr("设置")}{" "}
-            <small>
-              {account.plan ||
-                account.type ||
-                (account.loginRequired
-                  ? tr("未登录")
-                  : account.unavailable
-                    ? tr("状态未知")
-                    : tr("CLI 默认"))}
-            </small>
-          </button>
+          {showDeferred && (
+            <button onClick={() => M("设置")}>
+              <Settings />
+              {tr("设置")}{" "}
+              <small>
+                {account.plan ||
+                  account.type ||
+                  (account.loginRequired
+                    ? tr("未登录")
+                    : account.unavailable
+                      ? tr("状态未知")
+                      : tr("CLI 默认"))}
+              </small>
+            </button>
+          )}
+          {!showDeferred && (
+            <>
+              <button onClick={() => setLocale(locale === "en" ? "zh-CN" : "en")}>
+                {tr("语言")} · {locale === "en" ? "简体中文" : "English"}
+              </button>
+              <button onClick={() => post("logout").finally(lock)}>
+                {tr("锁定并断开")}
+              </button>
+            </>
+          )}
         </aside>
       )}
       <main inert={!!drawer} className={id ? "" : "welcome"}>
@@ -3442,7 +3473,7 @@ export default function App({
               <MoreHorizontal />
             </button>
           )}
-          {registered && connected ? (
+          {showDeferred && registered && connected ? (
             <button
               className="treeToggle"
               title={tr("工作树与环境")}
@@ -3465,7 +3496,7 @@ export default function App({
                   : tr("正在重连 · 暂停发送")}
             </small>
           )}
-          {(running.length > 0 ||
+          {showDeferred && (running.length > 0 ||
             finished.length > 0 ||
             requests.length > 0) && (
             <button
@@ -3598,7 +3629,7 @@ export default function App({
                   )}
                   <OpenResource.Provider value={openResource}>
                     <Timeline
-                      openProxy={openProxy}
+                      openProxy={showDeferred ? openProxy : undefined}
                       key={id}
                       turns={visibleTurns}
                       active={displayed?.turnId}
@@ -3627,7 +3658,7 @@ export default function App({
                       )}
                   </OpenResource.Provider>
                   {run?.issue && (
-                    <ConnectionNotice issue={run.issue} open={openProxy} />
+                    <ConnectionNotice issue={run.issue} open={showDeferred ? openProxy : undefined} />
                   )}
                   {run && !run.issue && (
                     <small className="execution" role="status">
@@ -3676,7 +3707,7 @@ export default function App({
           )}
         </div>
         <div className="column compose">
-          {mayPreviewGuide && (
+          {showDeferred && mayPreviewGuide && (
             <button
               className="turn-control"
               onClick={() => {
@@ -3724,14 +3755,16 @@ export default function App({
           {!connected && (
             <div role="status" className="bar">
               <small>{tr("连接中断 · 草稿保留，暂停发送")}</small>
-              <button
-                onClick={() => {
-                  setSettingsCategory("diagnostics");
-                  M("设置");
-                }}
-              >
-                {tr("查看连接状态")}
-              </button>
+              {showDeferred && (
+                <button
+                  onClick={() => {
+                    setSettingsCategory("diagnostics");
+                    M("设置");
+                  }}
+                >
+                  {tr("查看连接状态")}
+                </button>
+              )}
             </div>
           )}
           {unknown && (
@@ -3842,7 +3875,7 @@ export default function App({
           )}
           <Plan steps={run?.plan} explanation={run?.explanation} />
           {current?.archived ? (
-            <button disabled={external} onClick={() => action("unarchive")}>
+            showDeferred && <button disabled={external} onClick={() => action("unarchive")}>
               {tr("恢复归档")}
             </button>
           ) : (
@@ -3864,7 +3897,7 @@ export default function App({
                 <button
                   onClick={() => {
                     setSettingsCategory("account");
-                    M("设置");
+                    M(showDeferred ? "设置" : "登录 Codex");
                   }}
                 >
                   {tr("登录 Codex · 历史仍可查看")}
@@ -3989,7 +4022,7 @@ export default function App({
                     if (
                       slash.keydown(e) ||
                       refs.keyDown(e) ||
-                      inputs.keyDown(e) ||
+                      (showDeferred && inputs.keyDown(e)) ||
                       vim.keyDown(e)
                     )
                       return;
@@ -4274,6 +4307,7 @@ export default function App({
             }}
           />
         )}
+        {modal === "登录 Codex" && <Login refresh={K} />}
         {modal === "使用额度" && <Quota />}
         {modal === "退出 Codex 账号" && (
           <AccountLogout refresh={K} close={dismissModal} />
@@ -4366,7 +4400,7 @@ export default function App({
             connected={connected}
             activeTurnId={run?.turnId}
             revision={refresh}
-            settings={() => M("设置")}
+            settings={showDeferred ? () => M("设置") : undefined}
           />
         )}
         {modal === "会话摘要" && id && (
@@ -4793,9 +4827,11 @@ export default function App({
             >
               {tr("应用到当前对话")}
             </button>
-            <button onClick={() => M("默认模型与权限")}>
-              {tr("设置 CLI 默认档位")}
-            </button>
+            {showDeferred && (
+              <button onClick={() => M("默认模型与权限")}>
+                {tr("设置 CLI 默认档位")}
+              </button>
+            )}
           </section>
         )}
         {modal === "目标" && (
