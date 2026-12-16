@@ -9,6 +9,16 @@ import type {
 
 type Task = TaskSummary & { model?: string; effort?: string };
 type Page = { items: Task[]; nextCursor: string | null };
+type TaskTarget = { cwd: string; threadId: string };
+type TaskWrite = TaskTarget &
+  (
+    | { op: "rename"; text: string }
+    | { op: "fork" | "archive" }
+    | { op: "interrupt"; turnId: string }
+  );
+type TaskReceipt = { key: string; op: TaskWrite["op"]; cwd: string };
+export type TaskTransaction = { busy: boolean; receipt?: TaskReceipt };
+type Edit = { kind: "rename" | "fork"; id: string; name: string };
 const statuses = {
   needsYou: "需要处理",
   working: "执行中",
@@ -27,7 +37,10 @@ export function AgentTasks({
   running,
   open,
   create,
+  worktrees,
   history,
+  transaction,
+  track,
 }: {
   cwd: string;
   projects: Project[];
@@ -43,7 +56,10 @@ export function AgentTasks({
   >;
   open: (cwd: string, id: string, waiting: boolean) => void;
   create: (cwd?: string) => void;
+  worktrees: (cwd: string) => void;
   history: () => void;
+  transaction: TaskTransaction;
+  track: (transaction: TaskTransaction) => void;
 }) {
   const { t: tr, locale } = useLocale();
   const [page, setPage] = useState<Page>();
@@ -54,9 +70,12 @@ export function AgentTasks({
   const [query, search] = useState("");
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [preferred, setPreferred] = useState("");
-  const [writing, setWriting] = useState(false);
-  const [receipt, rememberReceipt] = useState("");
+  const { busy: writing, receipt } = transaction;
   const [actionError, setActionError] = useState("");
+  const [edit, setEdit] = useState<Edit>();
+  const [renamed, setRenamed] = useState(false);
+  const [forked, setForked] = useState<TaskTarget>();
+  const inFlight = useRef(false);
   const controller = useRef<AbortController>(undefined);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
@@ -168,27 +187,45 @@ export function AgentTasks({
   });
   const timestamp = (row: Task) => dates.format(new Date(row.updatedAt));
   const openTask = (row: Task) => open(row.cwd, row.id, pending.has(row.id));
-  async function execute(op?: "archive" | "interrupt") {
-    if (!connected || writing || (!receipt && (!op || !selected))) return;
-    setWriting(true);
+  const target = selected && { threadId: selected.id, cwd: selected.cwd };
+  const state = selected && status(selected);
+  const available = connected && !loading && !writing && !receipt;
+  const editable = available && state !== "working" && state !== "needsYou";
+  const activeEdit = edit && edit.id === selected?.id ? edit : undefined;
+  function chooseTask(id: string) {
+    if (id !== selected?.id) setEdit(undefined);
+    setPreferred(id);
+  }
+  async function execute(action?: TaskWrite) {
+    if (!connected || writing || inFlight.current || (!receipt && !action))
+      return;
+    const info = receipt ?? action!;
+    inFlight.current = true;
+    track({ busy: true, receipt });
     setActionError("");
+    setRenamed(false);
+    setForked(undefined);
+    let unresolved: TaskReceipt | undefined;
     try {
       const result = receipt
-        ? await lookupReceipt(receipt)
-        : await writeAction({
-            op,
-            threadId: selected!.id,
-            cwd: selected!.cwd,
-            turnId: op === "interrupt" ? live?.turnId : undefined,
-          });
-      rememberReceipt("");
+        ? await lookupReceipt(receipt.key)
+        : await writeAction(action!);
       if (result.failure) throw Error(result.failure);
+      if (info.op === "fork") {
+        if (typeof result.threadId !== "string")
+          throw Error("请刷新后核对新分支");
+        setForked({ cwd: info.cwd, threadId: result.threadId });
+      }
+      setRenamed(info.op === "rename");
+      setEdit(undefined);
       reread((n) => n + 1);
     } catch (e) {
-      if (e instanceof ReceiptUnknown) rememberReceipt(e.key);
+      if (e instanceof ReceiptUnknown)
+        unresolved = { key: e.key, cwd: info.cwd, op: info.op };
       setActionError((e as Error).message);
     } finally {
-      setWriting(false);
+      inFlight.current = false;
+      track({ busy: false, receipt: unresolved });
     }
   }
   const filterLabel = (key: (typeof filters)[number]) =>
@@ -249,6 +286,15 @@ export function AgentTasks({
       {!connected && <p role="status">{tr("等待本机连接，请检查连接状态")}</p>}
       {error && <p role="alert">{tr(error)}</p>}
       {actionError && <p role="alert">{tr(actionError)}</p>}
+      {renamed && <p role="status">{tr("任务已重命名")}</p>}
+      {forked && (
+        <div className="agent-task-controls" role="status">
+          <span>{tr("会话分支已创建")}</span>
+          <button onClick={() => open(forked.cwd, forked.threadId, false)}>
+            {tr("打开新分支")}
+          </button>
+        </div>
+      )}
       {receipt && (
         <button disabled={writing || !connected} onClick={() => void execute()}>
           {tr("核对任务操作回执")}
@@ -278,7 +324,7 @@ export function AgentTasks({
                       else buttons.current.delete(row.id);
                     }}
                     aria-pressed={selected.id === row.id}
-                    onClick={() => setPreferred(row.id)}
+                    onClick={() => chooseTask(row.id)}
                     onDoubleClick={() => openTask(row)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
@@ -293,7 +339,7 @@ export function AgentTasks({
                           ordered[i + (event.key === "ArrowDown" ? 1 : -1)];
                         if (!next) return;
                         event.preventDefault();
-                        setPreferred(next.id);
+                        chooseTask(next.id);
                         buttons.current.get(next.id)?.focus();
                       }
                     }}
@@ -341,25 +387,124 @@ export function AgentTasks({
               <button className="solid" onClick={() => openTask(selected)}>
                 {tr("打开对话")}
               </button>
-              {live?.turnId ? (
+              <button
+                disabled={!available}
+                onClick={() => worktrees(selected.cwd)}
+              >
+                {tr("打开项目工作树")}
+              </button>
+              {live?.turnId && target ? (
                 <button
-                  disabled={writing || !!receipt || !connected}
-                  onClick={() => void execute("interrupt")}
+                  disabled={!available}
+                  onClick={() =>
+                    void execute({
+                      ...target,
+                      op: "interrupt",
+                      turnId: live.turnId!,
+                    })
+                  }
                 >
                   {tr("停止")}
                 </button>
               ) : (
-                status(selected) !== "working" &&
-                status(selected) !== "needsYou" && (
-                  <button
-                    disabled={writing || !!receipt || !connected}
-                    onClick={() => void execute("archive")}
-                  >
-                    {tr("归档")}
-                  </button>
+                state !== "working" &&
+                state !== "needsYou" &&
+                target && (
+                  <>
+                    <button
+                      disabled={!editable}
+                      onClick={() =>
+                        setEdit({
+                          kind: "rename",
+                          id: selected.id,
+                          name: label(selected).slice(0, 256),
+                        })
+                      }
+                    >
+                      {tr("重命名")}
+                    </button>
+                    <button
+                      disabled={!editable}
+                      onClick={() =>
+                        setEdit({
+                          kind: "fork",
+                          id: selected.id,
+                          name: label(selected),
+                        })
+                      }
+                    >
+                      {tr("从末尾创建分支")}
+                    </button>
+                    <button
+                      disabled={!editable}
+                      onClick={() => void execute({ ...target, op: "archive" })}
+                    >
+                      {tr("归档")}
+                    </button>
+                  </>
                 )
               )}
             </div>
+            {activeEdit && target && (
+              <form
+                aria-label={tr(
+                  activeEdit.kind === "rename" ? "重命名任务" : "创建会话分支",
+                )}
+                className="defaultsPanel agent-task-edit"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!editable) return;
+                  if (activeEdit.kind === "rename") {
+                    const text = activeEdit.name.trim();
+                    if (text && text.length <= 256)
+                      void execute({ ...target, op: "rename", text });
+                  } else void execute({ ...target, op: "fork" });
+                }}
+              >
+                {activeEdit.kind === "rename" ? (
+                  <label>
+                    {tr("任务新标题")}
+                    <input
+                      value={activeEdit.name}
+                      maxLength={256}
+                      autoFocus
+                      disabled={!editable}
+                      onChange={(event) =>
+                        setEdit({
+                          ...activeEdit,
+                          name: event.currentTarget.value,
+                        })
+                      }
+                    />
+                  </label>
+                ) : (
+                  <p>{tr("从这个任务的最新对话创建独立分支，不发送消息。")}</p>
+                )}
+                <div className="agent-task-controls">
+                  <button
+                    type="button"
+                    disabled={writing || !!receipt}
+                    onClick={() => setEdit(undefined)}
+                  >
+                    {tr("取消")}
+                  </button>
+                  <button
+                    type="submit"
+                    className="solid"
+                    disabled={
+                      !editable ||
+                      (activeEdit.kind === "rename" && !activeEdit.name.trim())
+                    }
+                  >
+                    {tr(
+                      activeEdit.kind === "rename"
+                        ? "确认重命名"
+                        : "确认创建分支",
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
         </div>
       )}

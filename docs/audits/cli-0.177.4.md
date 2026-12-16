@@ -10,7 +10,7 @@
 
 | CLI 命令 | 状态 | WebUI 入口或证据 | 原生接口 / 剩余差距 |
 | --- | --- | --- | --- |
-| `/agents` | 部分实现 | /agents、侧栏任务中心；tests/agent-tasks-browser.mjs 与 tests/m0/storage.py | 本机跨项目搜索、四类分组、筛选、详情、打开、恢复历史入口、新建、停止 WebUI 发起的轮次、归档已接入。隔离 TUI 还显示新建工作树、分支、重命名、隐藏、删除和固定；多服务器及这些面板直达动作仍待验收 |
+| `/agents` | 部分实现 | /agents、侧栏任务中心；tests/agent-tasks-browser.mjs 与 tests/m0/storage.py | 本机跨项目搜索、四类分组、筛选、详情、打开、恢复历史入口、新建、停止 WebUI 发起的轮次、归档已接入。任务详情新增原生重命名、从末尾创建会话分支及所选项目工作树入口；丢失回执只查询、不重发。多服务器、原生隐藏、删除和固定直达动作仍待验收 |
 | `/approve` | 未实现 | 现有按钮只处理正在等待的审批 | thread/approveGuardianDeniedAction 是另一个操作，不能用一次批准冒充 |
 | `/archive` | 已验证 | /archive、会话菜单归档/恢复；tests/modes.mjs | thread/archive 与 thread/unarchive |
 | `/cd` | 已验证 | /cd、项目选择器；tests/cd-browser.mjs | 隔离 TUI 实测切目录（含同目录）后下一轮属于新线程。WebUI 对绝对、相对与 ~/ 路径按授权切换，未授权须确认；不带参数打开项目选择器而不是默认授权整个主目录 |

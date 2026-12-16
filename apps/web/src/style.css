@@ -3132,6 +3132,7 @@ article.service-row {
 }
 .agent-task-details h3 { margin-top: 0; }
 .agent-task-details button { margin-top: 12px; }
+.agent-task-edit { margin-top: 12px; }
 @media (max-width: 600px) {
   .agent-task-grid { grid-template-columns: minmax(0, 1fr); }
   .agent-task-list { max-height: 32dvh; }

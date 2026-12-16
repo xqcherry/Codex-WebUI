@@ -1112,6 +1112,8 @@ export function chat(
     }
     if (run || (t?.archived && a.op !== "unarchive"))
       throw new Problem("线程正在执行或已归档");
+    if ((a.op === "rename" || a.op === "fork") && a.cwd && t?.cwd !== a.cwd)
+      throw new Problem("线程目录不符");
     if (t && !t.archived) {
       const { data } = await call("thread/turns/list", {
         threadId: t.id,
@@ -1189,6 +1191,7 @@ export function chat(
       if (!t) throw new Problem("缺少线程");
       if (a.op === "rename") {
         if (!a.text) throw new Problem("请输入标题");
+        if (a.text.length > 256) throw new Problem("对话标题最多 256 个字符");
         await call("thread/name/set", { threadId: t.id, name: a.text });
       } else await call("thread/" + a.op, { threadId: t.id });
       emit("refresh", t.id);

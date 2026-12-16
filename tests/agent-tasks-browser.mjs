@@ -1,10 +1,12 @@
 // Isolated Chromium and Codex app-server; only model responses are provided on loopback.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { dirname, join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { localBrowser } from "./local-browser.mjs";
+import { pickChoice } from "./choice-menu.mjs";
 
 const requests = [];
 const secondProjection = Promise.withResolvers();
@@ -128,9 +130,7 @@ try {
       await panel.getByRole("button", { name: /^需要处理 1$/ }).click();
       await byTask("agent task second project").waitFor();
       await button(taskDetails, "打开对话").click();
-      await page
-        .getByText("Choose a format for the agent fixture")
-        .waitFor();
+      await page.getByText("Choose a format for the agent fixture").waitFor();
       await page.getByRole("button", { name: /表格 · 按字段排列/ }).click();
       await button(page, "提交").click();
       await finished(3);
@@ -216,11 +216,168 @@ try {
       assert.equal(await byTask("agent task second project").count(), 0);
       assert.equal(await byTask("agent task first project").count(), 0);
       assert.equal(requests.length, 4);
+
+      // The selected task is not the open conversation. Cancel leaves the
+      // native title alone; confirming affects only that selected task.
+      const reloadTitle = "Renamed task in native history";
+      await byTask("agent task to interrupt").click();
+      await button(taskDetails, "重命名").click();
+      const rename = taskDetails.getByRole("form", { name: "重命名任务" });
+      await rename.getByLabel("任务新标题").fill("discard this edit");
+      await button(rename, "取消").click();
+      assert.equal(await byTask("discard this edit").count(), 0);
+      await button(taskDetails, "重命名").click();
+      await rename.getByLabel("任务新标题").fill(reloadTitle);
+      const savedName = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/v1/action") &&
+          r.request().postDataJSON()?.op === "rename",
+      );
+      await button(rename, "确认重命名").click();
+      const saved = await savedName;
+      assert.equal(saved.status(), 200);
+      const source = saved.request().postDataJSON();
+      assert.equal(source.text, reloadTitle);
+      assert.equal(source.cwd, cwd);
+      await byTask(reloadTitle).click();
+
+      await button(taskDetails, "从末尾创建分支").click();
+      const fork = taskDetails.getByRole("form", { name: "创建会话分支" });
+      await button(fork, "取消").click();
+      assert.equal(await button(panel, "打开新分支").count(), 0);
+      await button(taskDetails, "从末尾创建分支").click();
+      const receiptRoute = "**/api/v1/receipt";
+      let forkWrites = 0;
+      const countForks = (r) => {
+        if (
+          r.url().endsWith("/api/v1/action") &&
+          r.postDataJSON()?.op === "fork"
+        )
+          forkWrites++;
+      };
+      page.on("request", countForks);
+      const createdFork = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/v1/action") &&
+          r.request().postDataJSON()?.op === "fork",
+      );
+      // Let the authentic browser request reach the real app, then simulate
+      // losing its response in the client (without replaying the request).
+      await page.evaluate(() => {
+        const fetchOriginal = window.fetch.bind(window);
+        window.fetch = async (input, init) => {
+          const response = await fetchOriginal(input, init);
+          if (
+            typeof input === "string" &&
+            input.endsWith("/api/v1/action") &&
+            typeof init?.body === "string" &&
+            JSON.parse(init.body).op === "fork"
+          ) {
+            window.fetch = fetchOriginal;
+            await response.arrayBuffer();
+            throw new TypeError("fixture lost the fork response");
+          }
+          return response;
+        };
+      });
+      await page.route(receiptRoute, (route) =>
+        route.fulfill({ status: 503, json: { error: "fixture lost receipt" } }),
+      );
+      await button(fork, "确认创建分支").click();
+      const created = await createdFork;
+      assert.equal(created.status(), 200);
+      assert.equal(created.request().postDataJSON().threadId, source.threadId);
+      assert.equal(created.request().postDataJSON().cwd, cwd);
+      await button(panel, "核对任务操作回执").waitFor();
+      await close();
+      await openAgents();
+      await page.unroute(receiptRoute);
+      const recovered = page.waitForResponse(
+        (r) => r.ok() && r.url().endsWith("/api/v1/receipt"),
+      );
+      await button(panel, "核对任务操作回执").click();
+      await button(panel, "打开新分支").waitFor();
+      const { threadId: branchId } = await (await recovered).json();
+      assert(branchId && branchId !== source.threadId);
+      await button(panel, "打开新分支").click();
+      assert.equal(forkWrites, 1);
+      page.off("request", countForks);
+      await l(".scroll")
+        .getByText("agent task to interrupt", { exact: true })
+        .waitFor();
+
+      // Use the existing worktree preview/confirmation for the selected
+      // repository. Closing the panel must restore the prior conversation.
+      await box.fill("keep this branch draft");
+      await openAgents();
+      // A native fork inherits the title; either result is in this repo.
+      await byTask(reloadTitle).first().click();
+      const treeInventory = page.waitForResponse(
+        (r) => r.ok() && r.url().endsWith("/api/v1/worktrees"),
+      );
+      await button(taskDetails, "打开项目工作树").click();
+      assert.equal((await treeInventory).request().postDataJSON().cwd, cwd);
+      const tree = page.getByRole("dialog", { name: "任务工作树" });
+      await tree.getByLabel("新分支名").waitFor();
+      await pickChoice(page, button(tree, "基线分支"), {
+        key: "refs/heads/main",
+      });
+      await tree.getByLabel("新分支名").fill("from-task");
+      await button(tree, "预览创建").click();
+      await tree.getByText("创建独立工作树").waitFor();
+      await close();
+      await panel.waitFor();
+      await close();
+      assert.equal(await box.inputValue(), "keep this branch draft");
+
+      // After restarting the Web service, both records come from native
+      // history, not temporary task-center state.
+      await restart();
+      const readback = page.waitForResponse(
+        (r) => r.ok() && r.url().endsWith("/api/v1/agent-tasks"),
+      );
+      await openAgents();
+      const { items } = await (await readback).json();
+      assert(
+        items.some(
+          (item) =>
+            item.id === source.threadId &&
+            item.name === reloadTitle &&
+            item.cwd === cwd,
+        ),
+      );
+      assert(items.some((item) => item.id === branchId && item.cwd === cwd));
+      assert.equal(
+        requests.length,
+        4,
+        "management actions must not start inference",
+      );
       console.log(
-        "CLI /agents: cross-project task list, native working and input request, grouping/search, open/new, exact-turn stop, archive and project isolation OK",
+        "CLI /agents: cross-project task list, native working and input request, grouping/search, open/new, exact-turn stop, archive, project isolation, native rename/fork, recovery after a lost receipt and worktree preview OK",
       );
     },
-    async ({ root, home }) => {
+    async ({ root, home, cwd }) => {
+      const git = (...args) =>
+        execFileSync(
+          "git",
+          [
+            "-c",
+            "user.name=Agent test",
+            "-c",
+            "user.email=agent@example.invalid",
+            ...args,
+          ],
+          {
+            cwd,
+            env: {
+              HOME: root,
+              PATH: process.env.PATH,
+              GIT_CONFIG_NOSYSTEM: "1",
+            },
+          },
+        );
+      git("init", "-qb", "main");
+      git("commit", "--allow-empty", "-qm", "Fixture branch");
       await mkdir(join(root, "project-other"));
       await writeFile(
         join(home, "config.toml"),

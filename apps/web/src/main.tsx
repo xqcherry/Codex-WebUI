@@ -1,4 +1,4 @@
-import { AgentTasks } from "./agent-tasks";
+import { AgentTasks, type TaskTransaction } from "./agent-tasks";
 import { CopyResponse } from "./copy-response";
 import { latestResponse } from "./copy-options";
 import { McpInventory } from "./mcp-inventory";
@@ -223,6 +223,8 @@ export default function App({
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>("account");
   const logoutBack = useRef("");
+  const [taskWorktreeCwd, setTaskWorktreeCwd] = useState("");
+  const [taskTransaction, trackTaskTransaction] = useState<TaskTransaction>({ busy: false });
   const [sideDrafts, setSideDrafts] = useState<Record<string, SideDraft>>({});
   const [linkedProject, setLinkedProject] = useState("");
   const [resourceDetail, setResourceDetail] = useState<
@@ -2127,7 +2129,10 @@ export default function App({
     M("退出 Codex 账号");
   }
   function dismissModal() {
-    M(modal === "退出 Codex 账号" ? logoutBack.current : "");
+    M(
+      modal === "退出 Codex 账号" ? logoutBack.current :
+      modal === "任务工作树" ? "任务中心" : "",
+    );
   }
   const sideAvailable =
     !!id &&
@@ -4154,10 +4159,10 @@ export default function App({
           </p>
         )}
         {modal === "开发环境" && renderSettingPage(modal, backToSettings)}
-        {modal === "工作树与环境" && (
+        {(modal === "工作树与环境" || modal === "任务工作树") && (
           <Worktrees
-            key={cwd}
-            cwd={cwd}
+            key={modal === "任务工作树" ? taskWorktreeCwd : cwd}
+            cwd={modal === "任务工作树" ? taskWorktreeCwd : cwd}
             threads={list.map((t) => ({ ...t, title: label(t) }))}
             register={project}
             unsaved={(path) =>
@@ -4532,7 +4537,13 @@ export default function App({
                 );
             }}
             create={(path) => (path ? select(path) : M("选择项目"))}
+            worktrees={(path) => {
+              setTaskWorktreeCwd(path);
+              M("任务工作树");
+            }}
             history={() => M("搜索")}
+            transaction={taskTransaction}
+            track={trackTaskTransaction}
           />
         )}
         {modal === "任务动态" && (
