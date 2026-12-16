@@ -43,6 +43,7 @@ import { publicTurnError } from "./network-error.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
 import { createWarningJournal, warningRequest } from "./warnings.mts";
 import { keymapRequest, keymapSettings } from "./keymap.mts";
+import { reasoningSummary, reasoningSummaryRequest } from "./reasoning-summary.mts";
 import { vimRequest, vimSettings } from "./vim-settings.mts";
 import { InvalidCursor } from "../../packages/protocol/src/local-threads.mts";
 const port = z.coerce
@@ -414,6 +415,13 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     return keymapSettings(native, keymapRequest.parse(r.body), () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+    });
+  });
+  app.post("/api/v1/reasoning-summary", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const owner = session(r);
+    return reasoningSummary(native, reasoningSummaryRequest.parse(r.body), () => {
       if (session(r) !== owner) throw new Problem("配对已失效");
     });
   });

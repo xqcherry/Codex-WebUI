@@ -86,6 +86,7 @@ import {
   VimSettingsPanel,
 } from "./composer-vim";
 import { KeymapPanel } from "./keymap";
+import { ReasoningSummaryPanel } from "./reasoning-summary";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
 import { statusArguments } from "../../../packages/protocol/src/status-line-items.mts";
@@ -2715,6 +2716,8 @@ export default function App({
         return <WarningsPanel startupFault={status.startupFault} back={back} />;
       case "CLI 快捷键":
         return <KeymapPanel key={status.generation} back={back} />;
+      case "推理摘要设置":
+        return <ReasoningSummaryPanel key={String(scope) + status.generation} cwd={scope} back={back} />;
       case "Vim 输入模式":
         return <VimSettingsPanel preference={vimPreference} back={back} />;
       case "管理本地技能":
@@ -2795,6 +2798,13 @@ export default function App({
               />
               {!models.length && (
                 <p>{tr("模型目录暂不可用。发送时将沿用 CLI 配置。")}</p>
+              )}
+              {titleAvailable && (
+                <SettingLink
+                  label={tr("推理摘要设置")}
+                  description={tr("设置新对话请求的推理摘要样式")}
+                  action={() => open("推理摘要设置")}
+                />
               )}
               <SettingLink
                 label={tr("默认模型与权限")}

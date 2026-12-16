@@ -16,7 +16,7 @@
 | `/cd` | 已验证 | /cd、项目选择器；tests/cd-browser.mjs | 隔离 TUI 实测切目录（含同目录）后下一轮属于新线程。WebUI 对绝对、相对与 ~/ 路径按授权切换，未授权须确认；不带参数打开项目选择器而不是默认授权整个主目录 |
 | `/clear` | 已验证 | /clear、新对话；tests/modes.mjs | 保留旧会话，不清除浏览器历史 |
 | `/compact` | 已验证 | /compact 和会话菜单；tests/modes.mjs | thread/compact/start |
-| `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs | 覆盖常用应用配置；尚非原生终端配置面板的完整选项 |
+| `/config` | 部分实现 | /config、设置页；tests/defaults-browser.mjs、tests/reasoning-summary-browser.mjs | 加入原生 `model_reasoning_summary` 用户默认、授权项目实际值和移除覆盖；隔离真实 CLI 验证新对话请求。未覆盖完整原生终端配置面板 |
 | `/copy` | 已验证 | /copy、消息/代码块复制；tests/copy-options.mjs、tests/copy-browser.mjs | 隔离 TUI 和真实浏览器核对完整回复、围栏代码块及外层引文的顺序和剪贴板文本；空对话、跨会话隔离、无需模型回合 |
 | `/daemon` | 部分实现 | 本机服务诊断与应用启动器 | 管理的是 WebUI 服务，不是原生 daemon 各项操作 |
 | `/delete` | 已验证 | /delete、会话菜单；tests/thread-delete-browser.mjs | thread/delete；预览已保存旁问和子代理，确认后核对原生清单和历史文件消失。独立分支依赖、活跃任务或过期确认阻止提交 |

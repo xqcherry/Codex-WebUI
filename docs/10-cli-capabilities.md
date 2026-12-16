@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 创建、恢复、追问 | 新会话 → thread/start 或 thread/resume → turn/start | 0.177.4 实测首轮、追问和刷新重开后续聊通过 |
 | 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享浮层；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
+| 推理摘要默认值 | `/config` → 账号与模型 → 推理摘要设置；原生 `config/read`、`config/batchWrite` | 支持继承、自动、简洁、详细或不请求，区分用户默认与授权项目实际值。隔离真实 CLI 核对模型请求，不读取原始推理内容 |
 | Fast 服务档位 | `/fast` 与输入区；默认模型与权限保存 `service_tier` | 模型目录按实际档位开放；真实 CLI 回环请求验证 Fast 为 priority，标准省略档位；未验证云端加速或计费 |
 | 状态、变更 | /status 会话面板；/diff 本轮变更面板 | 原生状态、用量、权限及根目录已接通；显示项目默认和已观测轮次的区别，未观测的历史数据不猜填 |
 | 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions 已接本机四种交互预设及受允许的自定义 profile；默认设置可编辑命名 profile 和审批者 |
