@@ -895,6 +895,8 @@ export const english: Readonly<Record<string, string>> = {
   原始工具输出: "Raw tool output",
   "· 退出码": "· Exit code",
   "执行计划 ·": "Plan ·",
+  上下文用量: "Context usage",
+  累计用量: "Total usage",
   查看上下文用量: "View context usage",
   上下文占用: "Context usage",
   上下文: "context",

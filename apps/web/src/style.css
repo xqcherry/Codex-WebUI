@@ -516,7 +516,8 @@ h1 {
 .model-control {
   border-radius: 999px;
 }
-.model-popover {
+.model-popover,
+.usage-popover {
   position: fixed;
   inset: auto;
   margin: 0;
@@ -529,7 +530,8 @@ h1 {
   color: var(--fg);
   box-shadow: 0 6px 22px #0002;
 }
-.model-popover:not([data-positioned]) {
+.model-popover:not([data-positioned]),
+.usage-popover:not([data-positioned]) {
   visibility: hidden;
 }
 .model-popover .models button {
@@ -1847,27 +1849,72 @@ textarea {
 .compose > footer {
   align-items: start;
 }
-.usage {
-  margin-left: auto;
-  min-width: 0;
+.project-context > :is(.usage, .usage-slot) {
+  flex: 0 0 94px;
+  margin-inline-start: auto;
 }
-.usage summary {
-  color: var(--muted);
-  justify-content: end;
+.project-context .usage {
+  justify-content: flex-end;
+  gap: 7px;
+  padding-inline: 5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.usage div {
-  padding: 7px 10px;
-  border-radius: 10px;
-  background: var(--side);
-  font-size: var(--caption);
-  line-height: var(--nav-leading);
+.project-context .usage[aria-expanded="true"] { background: var(--hover); }
+.usage, .usage-popover { --meter: var(--accent); }
+:is(.usage, .usage-popover)[data-tone="warning"] { --meter: light-dark(#976000, #ffc368); }
+:is(.usage, .usage-popover)[data-tone="critical"] { --meter: var(--danger); }
+.usage svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke-width: 2.6;
+  color: var(--meter);
 }
-.usage small {
-  white-space: normal;
+.usage-popover {
+  padding: 16px;
+  font: var(--nav-size)/var(--nav-leading) var(--ui-font);
+  font-variant-numeric: tabular-nums;
 }
-.usage progress {
-  accent-color: var(--accent);
+.usage-title, .usage-popover dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.usage-title strong { font-size: var(--body-size); }
+.usage-title b { color: var(--meter); }
+.usage-popover progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--line);
+  margin: 12px 0 8px;
+}
+.usage-popover progress::-webkit-progress-bar { background: var(--line); }
+.usage-popover progress::-webkit-progress-value { background: var(--meter); }
+.usage-popover progress::-moz-progress-bar { background: var(--meter); }
+.usage-total { margin-top: 6px; overflow-wrap: anywhere; }
+.usage-popover dl:not(:empty) {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+}
+.usage-popover dl:empty { margin: 0; }
+.usage-popover dt, .usage-total { color: var(--muted); }
+.usage-popover dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .usage-popover {
+    opacity: 0;
+    transition: opacity 120ms, display 120ms allow-discrete, overlay 120ms allow-discrete;
+  }
+  .usage-popover:popover-open { opacity: 1; }
+  @starting-style { .usage-popover:popover-open { opacity: 0; } }
 }
 .right.drawer {
   top: var(--visible-top);
@@ -2544,6 +2591,9 @@ form details {
   text-overflow: ellipsis;
 }
 .project-context button svg { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .project-context button:not(.usage) { gap: 4px; padding-inline: 4px; }
+}
 .project-actions button.copy { width: auto; }
 @media (min-width: 760px) {
   .editor .model-control {

@@ -1,3 +1,4 @@
+import { anchorPopover } from "./popover";
 import { useLocale } from "./i18n";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { post } from "./api";
@@ -113,44 +114,11 @@ export function ModelControl({
     const button = trigger.current,
       popup = panel.current;
     if (!open || !button || !popup) return;
-    const viewport = window.visualViewport;
-    const place = () => {
-      const rect = button.getBoundingClientRect();
-      const minY = (viewport?.offsetTop ?? 0) + 8;
-      const maxY = minY + (viewport?.height ?? innerHeight) - 16;
-      const minX = (viewport?.offsetLeft ?? 0) + 8;
-      const width = Math.min(266, (viewport?.width ?? innerWidth) - 16);
-      const maxX = minX + (viewport?.width ?? innerWidth) - 16;
-      const above = rect.top - minY - 6;
-      const below = maxY - rect.bottom - 6;
-      const upward = !settings ? above >= Math.min(220, below) : above > below;
-      popup.style.width = width + "px";
-      popup.style.maxHeight = Math.max(0, upward ? above : below) + "px";
-      popup.style.left =
-        Math.max(minX, Math.min(rect.right - width, maxX - width)) + "px";
-      popup.style.top =
-        (upward ? rect.top - popup.offsetHeight - 6 : rect.bottom + 6) + "px";
-      popup.dataset.positioned = "true";
-    };
-    place();
+    const detach = anchorPopover(button, popup, 266, !settings);
     popup
       .querySelector<HTMLElement>("input, .model-name")
       ?.focus({ preventScroll: true });
-    const resize = new ResizeObserver(place);
-    resize.observe(popup);
-    resize.observe(button);
-    addEventListener("resize", place);
-    document.addEventListener("scroll", place, true);
-    viewport?.addEventListener("resize", place);
-    viewport?.addEventListener("scroll", place);
-    return () => {
-      delete popup.dataset.positioned;
-      resize.disconnect();
-      removeEventListener("resize", place);
-      document.removeEventListener("scroll", place, true);
-      viewport?.removeEventListener("resize", place);
-      viewport?.removeEventListener("scroll", place);
-    };
+    return detach;
   }, [open, settings]);
 
   return (

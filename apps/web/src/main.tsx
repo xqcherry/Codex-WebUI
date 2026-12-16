@@ -1043,6 +1043,7 @@ export default function App({
         if (!e.altKey) invokeShortcut(e);
       }
       if (e.key === "Escape" && !modal) {
+        if (document.querySelector(".usage-popover:popover-open")) return;
         if (focus) setFocus(false);
         else if (right) T(false);
         else if (narrow) S(false);
@@ -3875,7 +3876,7 @@ export default function App({
                     <ChevronDown />
                   </button>
                 )}
-                {id && <Usage usage={run?.usage ?? history.usage} />}
+                {id && <Usage key={id} usage={titleUsage} />}
               </footer>
               <div
                 className="editor"

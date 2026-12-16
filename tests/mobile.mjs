@@ -63,7 +63,8 @@ const patch = [
 ].join("\n");
 const responses = {
   session: { page: "fixture", factor: "test" },
-  status: { profile: { username: "demo" } },
+  status: { profile: { username: "demo" }, version: "0.177.4" },
+  "title-branch": {branch: "feature/" + "long-branch-".repeat(8)},
   preferences: { theme: "system", left: 264, right: 400 },
   account: { type: "local" },
   list: { items: [thread] },
@@ -112,7 +113,7 @@ app.post("/api/v1/:name", async (req, res) => {
           generation: "s",
           payload: {
             token: "s",
-            state: { online: true, generation: 1 },
+            state: { online: true, generation: 1, version: "0.177.4" },
             runs: [],
             requests: [],
           },
@@ -233,9 +234,26 @@ try {
   await page.locator(".thread").first().tap();
   await page.locator(".source").waitFor();
   await checkPhoneNavigation(844);
-  await page.locator(".usage summary").tap();
-  await text("本次输入 888").waitFor();
-  await page.locator(".usage summary").tap();
+  const meter = page.getByRole("button", { name: "查看上下文用量" });
+  const popup = page.locator(".usage-popover");
+  const geometry = () => page.locator(".project-context > button, .editor")
+    .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  await title("查看工作区 Git 变更").waitFor();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({width, height:844});
+    const before = await geometry();
+    assert.equal(before.length, 4);
+    assert.equal(await meter.innerText(), "25%");
+    await meter.tap();
+    await popup.getByText("888", {exact:true}).waitFor();
+    assert.deepEqual(await geometry(), before);
+    const rect = await popup.boundingBox();
+    assert.ok(rect.x >= 0 && rect.x + rect.width <= width);
+    assert.ok(rect.y >= 0 && rect.y + rect.height < before[2].y);
+    await meter.tap();
+    await popup.waitFor({state:"hidden"});
+    assert.deepEqual(await geometry(), before);
+  }
   await title("代码自动换行").tap();
   assert.equal(await page.locator(".source .numbered .code-line").count(), 2);
   assert(

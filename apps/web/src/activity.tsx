@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { anchorPopover } from "./popover";
 import { useLocale } from "./i18n";
 import {
   Bot,
@@ -244,52 +247,120 @@ export function Plan({
     </details>
   );
 }
-export function Usage({ usage: u }: any) {
+type TokenUsage = {
+  last?: { totalTokens?: number; inputTokens?: number; outputTokens?: number };
+  total?: { totalTokens?: number };
+  modelContextWindow?: number | null;
+};
+
+export function Usage({ usage }: { usage?: TokenUsage | null }) {
   const { t: tr, locale } = useLocale();
-  const used = u?.last?.totalTokens;
-  if (!Number.isFinite(used) || used < 0) return null;
-  const limit = u.modelContextWindow;
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const used = usage?.last?.totalTokens;
+  const available = used !== undefined && Number.isFinite(used) && used >= 0;
+  useLayoutEffect(() => {
+    if (open && available && button.current && panel.current)
+      return anchorPopover(button.current, panel.current, 284);
+  }, [open, available]);
+
+  if (!available) return <span className="usage-slot" aria-hidden="true" />;
+  const limit = usage?.modelContextWindow;
   const percent =
-    Number.isFinite(limit) && limit > 0
-      ? Math.round((used * 100) / limit)
+    limit && Number.isFinite(limit) && limit > 0
+      ? Math.min(100, Math.round((used * 100) / limit))
       : undefined;
+  const tone =
+    percent === undefined
+      ? "unknown"
+      : percent >= 90
+        ? "critical"
+        : percent >= 70
+          ? "warning"
+          : "normal";
+  const count = used.toLocaleString(locale);
+  const label = percent === undefined ? count + " tokens" : percent + "%";
+  const rows = [
+    [tr("本次输入"), usage?.last?.inputTokens],
+    [tr("本次输出"), usage?.last?.outputTokens],
+    [tr("累计用量"), usage?.total?.totalTokens],
+  ] as const;
   return (
-    <details className="usage">
-      <summary aria-label={tr("查看上下文用量")}>
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="usage"
+        popoverTarget={id}
+        aria-expanded={open}
+        aria-label={tr("查看上下文用量")}
+        title={tr("查看上下文用量") + " · " + label}
+        aria-description={label}
+        data-tone={tone}
+      >
         {percent !== undefined && (
-          <>
-            <progress aria-label={tr("上下文占用")} value={used} max={limit} />
-            {percent}%
-          </>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="8" stroke="var(--line)" />
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              stroke="currentColor"
+              pathLength="100"
+              strokeDasharray={percent + " 100"}
+              transform="rotate(-90 10 10)"
+            />
+          </svg>
         )}
-        {percent === undefined
-          ? used.toLocaleString(locale) + " tokens"
-          : tr(" 上下文")}
-      </summary>
-      <div>
-        <b>
-          {used.toLocaleString(locale)}
-          {percent !== undefined
-            ? " / " + limit.toLocaleString(locale)
-            : ""}{" "}
-          tokens
-        </b>
-        {Number.isFinite(u.last.inputTokens) && (
-          <small>
-            {tr("本次输入")} {u.last.inputTokens.toLocaleString(locale)}
-          </small>
-        )}
-        {Number.isFinite(u.last.outputTokens) && (
-          <small>
-            {tr("本次输出")} {u.last.outputTokens.toLocaleString(locale)}
-          </small>
-        )}
-        {Number.isFinite(u.total?.totalTokens) && (
-          <small>
-            {tr("累计")} {u.total.totalTokens.toLocaleString(locale)} tokens
-          </small>
-        )}
-      </div>
-    </details>
+        <span>
+          {percent === undefined
+            ? new Intl.NumberFormat(locale, {
+                notation: "compact",
+                maximumFractionDigits: 1,
+              }).format(used) + " tokens"
+            : label}
+        </span>
+      </button>
+      {createPortal(
+        <div
+          id={id}
+          ref={panel}
+          className="usage-popover"
+          popover="auto"
+          role="group"
+          data-tone={tone}
+          aria-label={tr("上下文用量")}
+          onToggle={(e) => setOpen(e.currentTarget.matches(":popover-open"))}
+        >
+          <div className="usage-title">
+            <strong>{tr("上下文用量")}</strong>
+            {percent !== undefined && <b>{label}</b>}
+          </div>
+          {percent !== undefined && (
+            <progress aria-label={tr("上下文占用")} value={used} max={limit!} />
+          )}
+          <div className="usage-total">
+            {count}
+            {percent !== undefined && " / " + limit!.toLocaleString(locale)}{" "}
+            tokens
+          </div>
+          <dl>
+            {rows.map(
+              ([name, value]) =>
+                value !== undefined &&
+                Number.isFinite(value) && (
+                  <div key={name}>
+                    <dt>{name}</dt>
+                    <dd>{value.toLocaleString(locale)}</dd>
+                  </div>
+                ),
+            )}
+          </dl>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
