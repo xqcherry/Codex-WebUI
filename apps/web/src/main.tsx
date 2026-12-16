@@ -23,6 +23,7 @@ import { MemoryImport } from "./memory-import";
 import { Memories } from "./memories";
 import { SessionImport } from "./session-import";
 import { ThreadDelete } from "./thread-delete";
+import { MarketplaceSources } from "./marketplace-sources";
 import { PluginCatalog } from "./plugin-catalog";
 import { PluginImport } from "./plugin-import";
 import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
@@ -2746,7 +2747,8 @@ export default function App({
         return <Extensions key={cwd} cwd={scope} back={back} />;
       case "插件市场":
         return <PluginCatalog key={String(scope) + status.generation} cwd={scope} back={back}
-          extensions={() => M("Hooks 与扩展")} />;
+          extensions={() => M("Hooks 与扩展")}
+          sources={() => M("管理市场来源")} />;
 
       case "CLI 版本与更新":
         return <CliVersion running={status.version} back={back} />;
@@ -4341,6 +4343,10 @@ export default function App({
         {modal === "实验选项" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
         {modal === "插件市场" && renderSettingPage(modal, backToSettings)}
+        {modal === "管理市场来源" && (
+          <MarketplaceSources key={status.generation} home={profile.homeDirectory}
+            back={() => M("插件市场")} />
+        )}
 
         {modal === "用户插件迁移" && (
           <PluginImport

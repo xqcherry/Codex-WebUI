@@ -15,6 +15,7 @@ import {
   projectImportRequest,
   userImport,
 } from "./project-import.mts";
+import { marketplaceSources, marketSourceRequest } from "./marketplace-sources.mts";
 import { pluginCatalog, catalogRequest } from "./plugin-catalog.mts";
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import { memoryImport, memoryImportRequest } from "./import-memory.mts";
@@ -569,6 +570,17 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     } finally {
       migratingUserSettings = false;
     }
+  });
+  app.post("/api/v1/marketplace-sources", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const owner = session(r);
+    return marketplaceSources(native, marketSourceRequest.parse(r.body), () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+      return tasks.lockIdleAccount(
+        "请等任务和待处理请求结束后再更改市场来源",
+        "正在更改插件市场来源",
+      );
+    });
   });
   app.post("/api/v1/plugin-catalog", async (r, res) => {
     res.header("Cache-Control", "no-store");

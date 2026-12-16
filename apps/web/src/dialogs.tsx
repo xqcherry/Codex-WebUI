@@ -14,7 +14,7 @@ export function displayPath(path: string, home?: string) {
   return path.startsWith(home + "/") ? "~" + path.slice(home.length) : path;
 }
 
-function DirectoryPicker({ choose }: { choose: (path: string) => void }) {
+export function DirectoryPicker({ choose }: { choose: (path: string) => void }) {
   const { t: tr } = useLocale();
   const [parts, navigate] = useState<string[]>([]);
   const [query, filter] = useState("");

@@ -35,10 +35,12 @@ export function PluginCatalog({
   cwd,
   back,
   extensions,
+  sources,
 }: {
   cwd?: string;
   back: () => void;
   extensions: () => void;
+  sources: () => void;
 }) {
   const { t } = useLocale();
   const [project, setProject] = useState(false);
@@ -331,6 +333,8 @@ export function PluginCatalog({
       ) : (
         <>
           <button onClick={extensions}>{t("查看 Hooks 与已安装扩展")}</button>
+          {!scope && <button onClick={sources}>{t("管理市场来源")}</button>}
+
           <label>
             {t("搜索插件")}
             <input

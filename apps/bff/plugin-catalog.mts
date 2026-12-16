@@ -79,9 +79,9 @@ const installResult = z.object({
 });
 const uninstallResult = z.strictObject({});
 type Native = Awaited<ReturnType<typeof connectNative>>;
-const unresolved = new WeakMap<Native, number>();
+export const catalogPending = new WeakMap<Native, number>();
 const stale = () => new Problem("插件目录或配置已变化，请重新查看插件详情");
-const uncertain = () =>
+export const catalogUncertain = () =>
   new Problem("插件操作结果待核对，请刷新已安装状态；重连前不会重复提交");
 const clean = (value: string, limit = 500) =>
   value
@@ -399,7 +399,8 @@ export async function pluginCatalog(
     const current = await inspect(a.id);
     if (current.expected !== a.expected || current.row.view.action !== a.action)
       throw stale();
-    if (unresolved.get(native) === current.generation) throw uncertain();
+    if (catalogPending.get(native) === current.generation)
+      throw catalogUncertain();
     checkSession();
     const release = lockIdle();
     const { row } = current;
@@ -407,7 +408,7 @@ export async function pluginCatalog(
     let apps: string[] = [];
     let completedWrite = false;
     try {
-      unresolved.set(native, current.generation);
+      catalogPending.set(native, current.generation);
       if (installing) {
         const result = installResult.parse(
           await native.call("plugin/install", current.params),
@@ -441,14 +442,14 @@ export async function pluginCatalog(
           ? !readback?.installed || !readback.enabled || !configured
           : readback?.installed !== false || configured)
       )
-        throw uncertain();
-      unresolved.delete(native);
+        throw catalogUncertain();
+      catalogPending.delete(native);
       return { installed: installing, apps };
     } catch (e) {
       if (
         !completedWrite &&
         e instanceof NativeRejection &&
-        unresolved.get(native) === current.generation
+        catalogPending.get(native) === current.generation
       ) {
         // Even a rejection can follow a partial write. Release the gate
         // only if the config and discovered installation are unchanged.
@@ -466,11 +467,11 @@ export async function pluginCatalog(
           observed.enabled === row.plugin.enabled &&
           observed.localVersion === row.plugin.localVersion
         ) {
-          unresolved.delete(native);
+          catalogPending.delete(native);
           throw new Problem("CLI 未完成插件操作，请核对插件来源和安装状态");
         }
       }
-      throw uncertain();
+      throw catalogUncertain();
     } finally {
       release();
     }
