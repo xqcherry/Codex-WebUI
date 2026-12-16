@@ -51,7 +51,7 @@ try {
     }
   }
   if (markers.length < 3) {
-    await page.getByText("检查目录", { exact: true }).click();
+    await page.getByText("选择此文件夹", { exact: true }).click();
     await page.getByText("确认并添加", { exact: true }).click();
     await page.locator(".projectForm").waitFor({ state: "hidden" });
   }

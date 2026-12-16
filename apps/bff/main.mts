@@ -141,6 +141,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     projectTarget,
     change,
     projectDirectories,
+    createProjectDirectory,
     authorized,
   } = await import("./projects.mts");
   const { chat } = await import("./chat.mts");
@@ -277,6 +278,13 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         .parse(r.body).parts,
     ),
   );
+  app.post("/api/v1/project-directories/create", async (r) => {
+    const { parts, name } = z.strictObject({
+      parts: z.array(z.string().max(255)).max(63),
+      name: z.string().max(255),
+    }).parse(r.body);
+    return createProjectDirectory(parts, name);
+  });
   const proposals = new WeakMap<
     object,
     { key: string; expires: number; cwd: string; dev: number; ino: number }

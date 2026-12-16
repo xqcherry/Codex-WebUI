@@ -1,6 +1,6 @@
 import { useLocale } from "./i18n";
-import { useEffect, useState } from "react";
-import { Folder, FolderCheck, RefreshCw } from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+import { Folder, FolderCheck, FolderPlus, RefreshCw } from "lucide-react";
 import { post } from "./api";
 export type Project = {
   worktreeOf?: string;
@@ -14,8 +14,18 @@ export function displayPath(path: string, home?: string) {
   return path.startsWith(home + "/") ? "~" + path.slice(home.length) : path;
 }
 
-export function DirectoryPicker({ choose }: { choose: (path: string) => void }) {
+export function DirectoryPicker({
+  choose,
+  onPath,
+}: {
+  choose?: (path: string) => void;
+  onPath?: (path: string) => void;
+}) {
   const { t: tr } = useLocale();
+  const crumbs = useRef<HTMLElement>(null);
+  const [name, edit] = useState<string>();
+  const [creating, lock] = useState(false);
+  const [creationError, report] = useState("");
   const [parts, navigate] = useState<string[]>([]);
   const [query, filter] = useState("");
   const [retry, reload] = useState(0);
@@ -29,15 +39,36 @@ export function DirectoryPicker({ choose }: { choose: (path: string) => void }) 
     const controller = new AbortController();
     post("project-directories", { parts }, controller.signal).then(
       (data) => {
-        if (!controller.signal.aborted) setResult(data);
+        if (controller.signal.aborted) return;
+        setResult(data);
+        onPath?.(data.selectable ? data.path : "");
       },
       (e) => {
         if (!controller.signal.aborted) warn(e.message);
       },
     );
     return () => controller.abort();
-  }, [parts, retry]);
+  }, [parts, retry, onPath]);
+  useEffect(() => {
+    if (crumbs.current) crumbs.current.scrollLeft = crumbs.current.scrollWidth;
+  }, [parts]);
+  async function create() {
+    if (!name?.trim() || creating) return;
+    lock(true);
+    report("");
+    try {
+      const data = await post("project-directories/create", { parts, name });
+      move(data.parts);
+    } catch (e) {
+      report((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
   function move(next: string[]) {
+    edit(undefined);
+    report("");
+    onPath?.("");
     setResult(undefined);
     warn("");
     filter("");
@@ -47,21 +78,95 @@ export function DirectoryPicker({ choose }: { choose: (path: string) => void }) 
     name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
-    <section className="directory-picker" aria-label={tr("浏览文件夹")}>
-      <nav className="directory-crumbs" aria-label={tr("当前位置")}>
-        <button type="button" onClick={() => move([])}>
-          ~/
-        </button>
-        {parts.map((part, i) => (
+    <fieldset
+      disabled={creating}
+      role="region"
+      className="directory-picker"
+      aria-label={tr("浏览文件夹")}
+    >
+      <div className="directory-tools">
+        <nav
+          ref={crumbs}
+          className="directory-crumbs"
+          aria-label={tr("当前位置")}
+        >
+          <button type="button" onClick={() => move([])}>
+            ~/
+          </button>
+          {parts.map((part, i) => (
+            <button
+              type="button"
+              key={i}
+              onClick={() => move(parts.slice(0, i + 1))}
+            >
+              {part}/
+            </button>
+          ))}
+        </nav>
+        {onPath && (
           <button
             type="button"
-            key={i}
-            onClick={() => move(parts.slice(0, i + 1))}
+            disabled={!result || parts.length >= 64 || name !== undefined}
+            onClick={() => {
+              edit("");
+              report("");
+              onPath("");
+            }}
           >
-            {part}/
+            <FolderPlus />
+            {tr("新建文件夹")}
           </button>
-        ))}
-      </nav>
+        )}
+      </div>
+      {name !== undefined && (
+        <>
+          <div className="directory-tools">
+            <input
+              autoFocus
+              aria-label={tr("文件夹名称")}
+              placeholder={tr("文件夹名称")}
+              value={name}
+              disabled={creating}
+              maxLength={255}
+              onChange={(e) => {
+                edit(e.target.value);
+                report("");
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void create();
+                }
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  edit(undefined);
+                  onPath?.(result?.selectable ? result.path : "");
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={creating}
+              onClick={() => {
+                edit(undefined);
+                onPath?.(result?.selectable ? result.path : "");
+              }}
+            >
+              {tr("取消")}
+            </button>
+            <button
+              type="button"
+              disabled={creating || !name.trim()}
+              onClick={create}
+            >
+              {tr("创建")}
+            </button>
+          </div>
+          {creationError && <p role="alert">{tr(creationError)}</p>}
+        </>
+      )}
       <input
         aria-label={tr("筛选当前目录")}
         type="search"
@@ -91,7 +196,7 @@ export function DirectoryPicker({ choose }: { choose: (path: string) => void }) 
           </button>
         </>
       ) : !result ? (
-        <p role="status">{tr("正在读取文件夹…")}</p>
+        <p role="status">{tr("正在加载…")}</p>
       ) : (
         <div className="directory-entries">
           {visible?.length ? (
@@ -105,18 +210,20 @@ export function DirectoryPicker({ choose }: { choose: (path: string) => void }) 
               </button>
             ))
           ) : (
-            <p>{tr("没有匹配的子文件夹")}</p>
+            <p>{tr("未找到文件夹")}</p>
           )}
         </div>
       )}
-      <button
-        type="button"
-        disabled={!result?.selectable}
-        onClick={() => result && choose(result.path)}
-      >
-        {tr("选择此文件夹")}
-      </button>
-    </section>
+      {choose && (
+        <button
+          type="button"
+          disabled={!result?.selectable}
+          onClick={() => result && choose(result.path)}
+        >
+          {tr("选择此文件夹")}
+        </button>
+      )}
+    </fieldset>
   );
 }
 
@@ -130,12 +237,14 @@ export function AddProject({
   finish: (cwd: string, projects: Project[]) => void;
 }) {
   const { t: tr } = useLocale();
-  const [path, set] = useState(initial),
+  const [manual, typePath] = useState<string | undefined>(initial || undefined);
+  const [selected, set] = useState(""),
     [proposal, check] = useState<{ cwd: string; key: string }>(),
     [busy, wait] = useState(false),
     [error, warn] = useState("");
+  const path = manual ?? selected;
   async function submit() {
-    if (busy) return;
+    if (busy || !path) return;
     wait(true);
     warn("");
     try {
@@ -159,16 +268,16 @@ export function AddProject({
         void submit();
       }}
     >
-      {!proposal && !initial && (
-        <DirectoryPicker
-          choose={(cwd) => {
-            check(undefined);
-            set(cwd);
-          }}
-        />
+      {!proposal && !initial && manual === undefined && (
+        <DirectoryPicker onPath={set} />
       )}
       {!proposal && (
-        <details>
+        <details
+          open={!!initial || undefined}
+          onToggle={(e) => {
+            if (!e.currentTarget.open && !initial) typePath(undefined);
+          }}
+        >
           <summary>{tr("手动输入路径")}</summary>
           <label>
             {tr("本机目录")}{" "}
@@ -176,19 +285,10 @@ export function AddProject({
               value={path}
               disabled={busy}
               placeholder={tr("例如 ~/rep/project")}
-              onChange={(e) => {
-                check(undefined);
-                set(e.target.value);
-              }}
+              onChange={(e) => typePath(e.target.value)}
             />
           </label>
         </details>
-      )}
-      {!proposal && path && (
-        <p>
-          {tr("已选目录：")}
-          {displayPath(path, home)}
-        </p>
       )}
       {proposal && (
         <>
@@ -205,7 +305,11 @@ export function AddProject({
       )}
       {error && <p role="alert">{tr(error)}</p>}
       <button className="solid" disabled={busy || !path}>
-        {busy ? tr("处理中…") : proposal ? tr("确认并添加") : tr("检查目录")}
+        {busy
+          ? tr("处理中…")
+          : proposal
+            ? tr("确认并添加")
+            : tr("选择此文件夹")}
       </button>
     </form>
   );

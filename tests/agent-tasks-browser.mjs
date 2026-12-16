@@ -104,7 +104,6 @@ try {
       await page.getByTitle("添加项目", { exact: true }).click();
       await button(page, "project-other").click();
       await button(page, "选择此文件夹").click();
-      await l(".projectForm button.solid").click();
       await page.getByText("确认并添加").click();
       await l(".projectForm").waitFor({ state: "detached" });
 

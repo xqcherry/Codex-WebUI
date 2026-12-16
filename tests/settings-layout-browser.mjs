@@ -120,7 +120,6 @@ await localBrowser(
     await action("添加项目").click();
     await body.getByRole("button", { name: "other", exact: true }).click();
     await action("选择此文件夹").click();
-    await action("检查目录").click();
     await action("确认并添加").click();
     await body
       .locator(".settings-projects")

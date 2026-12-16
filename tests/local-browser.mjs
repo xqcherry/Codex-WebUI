@@ -108,7 +108,6 @@ export async function browserInProfile(
           exact: true,
         })
         .click();
-      await l(".projectForm button.solid").click();
       await page.getByText(english ? "Confirm and add" : "确认并添加").click();
       await l(".projectForm").waitFor({ state: "detached" });
 

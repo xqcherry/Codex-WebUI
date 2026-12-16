@@ -140,7 +140,7 @@ create(root,'m0_other_client','other-client-marker')
   const send = first.getByTitle("发送", { exact: true });
   assert(await send.isDisabled());
   await first.locator("footer button").filter({ hasText: "确认项目" }).click();
-  await first.getByText("检查目录", { exact: true }).click();
+  await first.getByText("选择此文件夹", { exact: true }).click();
   await first.getByText("确认并添加", { exact: true }).click();
   await first.locator(".projectForm").waitFor({ state: "hidden" });
   const input = first.getByLabel("消息", { exact: true });

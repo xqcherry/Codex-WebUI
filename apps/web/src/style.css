@@ -938,14 +938,40 @@ progress {
   background: var(--hover);
 }
 .directory-picker {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-block-end: 12px;
 }
-.directory-crumbs {
+.projectForm .directory-picker button { margin-top: 0; }
+.directory-tools {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
+.projectForm .directory-tools > button { width: auto; flex: none; white-space: nowrap; }
+.directory-tools input { min-width: 0; }
+.directory-tools .directory-crumbs {
+  display: flex;
+  flex: 1;
+  flex-flow: row nowrap;
+  overflow-x: auto;
+  min-width: 0;
+  gap: 0;
+  scrollbar-width: thin;
+}
+.directory-tools .directory-crumbs button {
+  flex: none;
+  width: auto;
+  padding-inline: 0;
+  white-space: nowrap;
+}
+.directory-crumbs button:not(:last-child) { color: var(--muted); }
+.directory-crumbs button:hover { text-decoration: underline; }
 .directory-entries {
   max-height: min(32vh, 260px);
   overflow: auto;

@@ -42,7 +42,6 @@ try {
       await page
         .getByRole("button", { name: "选择此文件夹", exact: true })
         .click();
-      await page.getByRole("button", { name: "检查目录", exact: true }).click();
       await page
         .getByRole("button", { name: "确认并添加", exact: true })
         .click();

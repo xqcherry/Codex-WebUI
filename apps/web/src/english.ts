@@ -1,4 +1,11 @@
 export const english: Readonly<Record<string, string>> = {
+  "新建文件夹": "New folder",
+  "文件夹名称": "Folder name",
+  "文件夹名称无效": "Invalid folder name",
+  "已存在同名文件或文件夹": "A file or folder with this name already exists",
+  "没有权限在此创建文件夹": "No permission to create folders here",
+  "创建失败，请检查目录后重试": "Check the folder and try again",
+  "未找到文件夹": "No folders found",
   打开文件夹: "Open folder",
   复制路径: "Copy path",
   快速模式会增加用量: "Fast increases usage",

@@ -1,4 +1,4 @@
-import { realpath, stat, access, readdir } from "node:fs/promises";
+import { mkdir, open, realpath, stat, access, readdir } from "node:fs/promises";
 import { store } from "./settings.mts";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
@@ -51,6 +51,44 @@ export async function projectDirectories(parts: string[]) {
     throw new Problem("目录不可浏览");
   }
 }
+export async function createProjectDirectory(parts: string[], name: string) {
+  if (
+    parts.length >= 64 ||
+    !name.trim() ||
+    name !== name.trim() ||
+    name.startsWith(".") ||
+    /[\\/\x00-\x1f\x7f]/.test(name) ||
+    Buffer.byteLength(name) > 255
+  )
+    throw new Problem("文件夹名称无效");
+  const { path } = await projectDirectories(parts);
+  const target = join(path, name);
+  if (inside(target, home) || inside(home, target))
+    throw new Problem("目录不可用或受保护");
+  // Pin the verified parent across mkdir; never follow a replacement symlink.
+  try {
+    const parent = await open(path, "r");
+    try {
+      const dir = "/proc/self/fd/" + parent.fd;
+      if (
+        !(await parent.stat()).isDirectory() ||
+        (await realpath(dir)) !== path
+      )
+        throw new Error();
+      await mkdir(join(dir, name), { mode: 0o700 });
+      return { parts: [...parts, name] };
+    } finally {
+      await parent.close();
+    }
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "EEXIST") throw new Problem("已存在同名文件或文件夹");
+    if (["EPERM", "EACCES", "EROFS"].includes(code ?? ""))
+      throw new Problem("没有权限在此创建文件夹");
+    throw new Problem("创建失败，请检查目录后重试");
+  }
+}
+
 export async function resolveProject(path: string) {
   if (!isAbsolute(path)) throw new Problem("请输入绝对路径");
   const cwd = await realpath(path).catch(() => null);

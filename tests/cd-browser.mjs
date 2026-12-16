@@ -75,7 +75,7 @@ try {
       async function previewTarget() {
         await submit('/cd "./other project"');
         await add.waitFor();
-        await button(add, "检查目录").click();
+        await button(add, "选择此文件夹").click();
         await button(add, "确认并添加").waitFor();
       }
       await previewTarget();

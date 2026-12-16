@@ -47,7 +47,7 @@ try {
   await first.getByTitle("添加项目", { exact: true }).click();
   await first.getByText("手动输入路径", { exact: true }).click();
   await first.getByLabel("本机目录", { exact: true }).fill(project);
-  await first.getByText("检查目录", { exact: true }).click();
+  await first.getByText("选择此文件夹", { exact: true }).click();
   await first.getByText("确认并添加", { exact: true }).click();
   await first.locator(".projectForm").waitFor({ state: "hidden" });
   async function start(index) {
