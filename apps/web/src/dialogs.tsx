@@ -314,26 +314,57 @@ export function AddProject({
     </form>
   );
 }
-export function Quota() {
-  const { t: tr, locale } = useLocale();
-  const [limits, show] = useState<any[]>([]),
-    [loading, wait] = useState(false),
-    [error, warn] = useState("");
-  async function load() {
+type Limit = {
+  windowDurationMins?: number;
+  usedPercent: number;
+  resetsAt?: number;
+};
+
+export function useQuota(enabled: boolean, revision: number) {
+  const [limits, show] = useState<Limit[]>([]);
+  const [loading, wait] = useState(false);
+  const [error, warn] = useState("");
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     wait(true);
     warn("");
-    try {
-      const r = await post("limits");
-      show([r.primary, r.secondary].filter(Boolean));
-    } catch {
-      warn("额度暂不可用，请检查 CLI 登录和网络。历史记录仍可查看");
-    } finally {
-      wait(false);
-    }
-  }
-  useEffect(() => {
-    void load();
-  }, []);
+    post("limits", {}, signal)
+      .then((r) => {
+        if (!signal.aborted)
+          show(
+            [r.primary, r.secondary].filter((v) =>
+              Number.isFinite(v?.usedPercent),
+            ),
+          );
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        show([]);
+        warn("额度暂不可用，请检查 CLI 登录和网络。历史记录仍可查看");
+      })
+      .finally(() => {
+        if (!signal.aborted) wait(false);
+      });
+    return () => controller.abort();
+  }, [enabled, revision]);
+  return { limits, loading: enabled && loading, error };
+}
+
+export function Quota() {
+  const [revision, reload] = useState(0);
+  const state = useQuota(true, revision);
+  return <QuotaView {...state} load={() => reload((n) => n + 1)} />;
+}
+
+export function QuotaView({
+  limits,
+  loading,
+  error,
+  load,
+}: ReturnType<typeof useQuota> & { load?: () => void }) {
+  const { t: tr, locale } = useLocale();
   return (
     <div className="quota">
       {limits.map((v, n) => {
@@ -372,10 +403,12 @@ export function Quota() {
           ? tr("正在查询额度…")
           : tr(error) || (!limits.length ? tr("当前账号未提供额度窗口") : "")}
       </p>
-      <button disabled={loading} onClick={load}>
-        <RefreshCw />
-        {tr("刷新额度")}
-      </button>
+      {load && (
+        <button disabled={loading} onClick={load}>
+          <RefreshCw />
+          {tr("刷新额度")}
+        </button>
+      )}
     </div>
   );
 }

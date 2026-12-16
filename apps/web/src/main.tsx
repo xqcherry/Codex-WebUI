@@ -4193,7 +4193,7 @@ export default function App({
             ? "settings-dialog"
             : modal === "任务中心"
               ? "agent-tasks-dialog"
-              : undefined
+              : modal === "会话状态" ? "status-dialog" : undefined
         }
         ref={dialog}
         onCancel={(event) => {
@@ -4201,12 +4201,12 @@ export default function App({
           dismissModal();
         }}
       >
-        <div className="bar">
+        {modal !== "会话状态" && <div className="bar">
           <b data-dialog-title tabIndex={-1}>{tr(modal)}</b>
           <button title={tr("关闭")} onClick={dismissModal}>
             <X />
           </button>
-        </div>
+        </div>}
         {error && modal && (
           <div className="error" role="alert">
             {tr(error)}
@@ -4337,6 +4337,7 @@ export default function App({
         {modal === "CLI 版本与更新" && renderSettingPage(modal, backToSettings)}
         {modal === "会话状态" && (
           <SessionStatusPanel
+            close={dismissModal}
             key={key}
             threadId={id || undefined}
             cwd={registered ? cwd : undefined}

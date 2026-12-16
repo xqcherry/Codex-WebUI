@@ -3170,10 +3170,115 @@ article.service-row {
 .subagent-history > article { padding-block: 8px; border-bottom: 1px solid var(--line); }
 .subagents-panel form { display: grid; gap: var(--gap); }
 
-.session-status-details { display: grid; gap: var(--gap); margin: 0; }
-.session-status-details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--gap); }
-.session-status-details dt { color: var(--muted); }
-.session-status-details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+dialog.status-dialog[open] {
+  width: min(540px, 95vw);
+  height: min(620px, 86dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.session-status-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+  font-size: var(--nav-size);
+  line-height: var(--nav-leading);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.status-toolbar, .status-tabs, .status-summary > div, .status-context h3 {
+  display: flex;
+  align-items: center;
+}
+.status-toolbar { min-height: 52px; }
+.status-toolbar b { margin-right: auto; font-size: 16px; font-weight: 600; }
+.status-toolbar button, .session-status-details .copy {
+  flex: none;
+  color: var(--muted);
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.status-toolbar button:hover, .session-status-details .copy:hover { color: var(--fg); }
+.session-status-panel .copy [role="status"] {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+@keyframes status-refresh { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .status-toolbar [aria-busy="true"] svg { animation: status-refresh .8s linear infinite; }
+}
+.status-tabs {
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+}
+.status-tabs button {
+  flex: 1;
+  justify-content: center;
+  padding-inline: 2px;
+  color: var(--muted);
+  border-radius: 6px 6px 0 0;
+}
+.status-tabs [aria-pressed="true"] {
+  color: var(--fg);
+  box-shadow: inset 0 -2px var(--fg);
+  font-weight: 500;
+}
+.status-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 4px 24px;
+}
+.status-body > * { margin: 0; }
+.status-body > * + * { margin-top: 20px; }
+.status-body > section + section:has(h3), .status-body > details {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.status-body h3, .status-body small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.status-body h3 { margin: 0 0 8px; font-weight: 500; }
+.status-summary > div, .status-context h3 { justify-content: space-between; gap: 8px; }
+.status-summary > div > span:first-child { font-size: 16px; font-weight: 500; }
+.status-summary p { margin: 6px 0; color: var(--muted); }
+.status-summary [data-state] { flex: none; color: var(--muted); }
+.status-summary [data-state="inProgress"] { color: var(--accent); }
+.status-summary [data-state="failed"] { color: var(--danger); }
+.status-body progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 8px 0;
+  accent-color: var(--fg);
+}
+.status-body .quota section { margin: 10px 0 16px; }
+.status-body .quota b { font-weight: 500; }
+.status-body .quota p:empty { display: none; }
+.status-body summary { padding-inline: 0; font-weight: 500; }
+.session-status-details { margin: 0; }
+.session-status-details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+  align-items: center;
+  min-height: 32px;
+}
+.session-status-details dt { color: var(--muted); padding-right: 8px; }
+.session-status-details dd { margin: 0; text-align: end; white-space: pre-wrap; user-select: text; }
+.session-status-details code { font-size: 12px; background: none; padding: 0; }
+@media (max-width: 460px) {
+  .status-toolbar button { width: 38px; }
+  .session-status-details > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto; }
+  .session-status-details > div:has(code) { grid-template-columns: 1fr auto; padding: 6px 0; }
+  .session-status-details div:has(code) dd { grid-column: 1; text-align: start; }
+  .session-status-details .copy { grid-area: 1 / 2 / 3 / 3; }
+}
 .session-status-actions { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; }
 
 .agent-tasks-dialog { width: min(840px, 95vw); }

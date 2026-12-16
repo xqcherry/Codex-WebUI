@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { useLocale } from "./i18n";
 import { post } from "./api";
 import { CopyButton } from "./code";
-import { Quota } from "./dialogs";
+import { useQuota, QuotaView } from "./dialogs";
+import { RefreshCw, Settings as SettingsIcon, X } from "lucide-react";
 import { outcome } from "./workspace";
-import { Usage } from "./activity";
 import { sandboxLabel } from "./modes";
 
 type Settings = {
@@ -44,23 +44,60 @@ type View = {
   live?: Turn;
   last?: Turn;
 };
-type Row = [string, string | undefined];
+type Row = [string, string | undefined, string?];
 
-function Details({ rows }: { rows: Row[] }) {
+function Details({ rows, title }: { rows: Row[]; title?: string }) {
+  if (!rows.some(([, value]) => value)) return null;
   return (
-    <dl className="session-status-details">
-      {rows.map(
-        ([key, value]) =>
-          value && (
-            <div key={key}>
-              <dt>{key}</dt>
-              <dd>{value}</dd>
-            </div>
-          ),
-      )}
-    </dl>
+    <section>
+      {title && <h3>{title}</h3>}
+      <dl className="session-status-details">
+        {rows.map(
+          ([key, value, copyLabel]) =>
+            value && (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd>{copyLabel ? <code>{value}</code> : value}</dd>
+                {copyLabel && <CopyButton label={copyLabel} text={value} />}
+              </div>
+            ),
+        )}
+      </dl>
+    </section>
   );
 }
+
+function ContextUsage({ tokens }: { tokens: NonNullable<Turn["tokens"]> }) {
+  const { t: tr, locale } = useLocale();
+  const { last, modelContextWindow: limit } = tokens;
+  const used = last.totalTokens;
+  const percent =
+    limit && limit > 0
+      ? used > 0 && used < limit / 100
+        ? "<1%"
+        : Math.round((used * 100) / limit) + "%"
+      : undefined;
+  return (
+    <section className="status-context">
+      <h3>
+        {tr("上下文占用")}
+        {percent !== undefined && <span>{percent}</span>}
+      </h3>
+      {percent !== undefined && (
+        <progress aria-label={tr("上下文占用")} value={used} max={limit!} />
+      )}
+      <div>
+        {used.toLocaleString(locale)}
+        {percent !== undefined && " / " + limit!.toLocaleString(locale)} tokens
+      </div>
+      <small>
+        {tr("本次输入")} {last.inputTokens.toLocaleString(locale)} ·{" "}
+        {tr("本次输出")} {last.outputTokens.toLocaleString(locale)}
+      </small>
+    </section>
+  );
+}
+
 const states: Record<string, string> = {
   active: "执行中",
   idle: "空闲",
@@ -75,6 +112,7 @@ export function SessionStatusPanel({
   activeTurnId,
   revision,
   settings,
+  close,
 }: {
   cwd?: string;
   threadId?: string;
@@ -82,6 +120,7 @@ export function SessionStatusPanel({
   activeTurnId?: string;
   revision: number;
   settings: () => void;
+  close: () => void;
 }) {
   const { t: tr, locale } = useLocale();
   const [value, set] = useState<View>();
@@ -90,6 +129,10 @@ export function SessionStatusPanel({
     "overview",
   );
   const [refresh, reload] = useState(0);
+  const [settled, complete] = useState(0);
+  const quota = useQuota(connected, refresh);
+  const refreshing =
+    connected && refresh > 0 && (settled !== refresh || quota.loading);
   useEffect(() => {
     if (!connected) return;
     const controller = new AbortController();
@@ -110,6 +153,7 @@ export function SessionStatusPanel({
         })
         .finally(() => {
           reading = false;
+          if (!signal.aborted) complete(refresh);
         });
     }
     read();
@@ -124,39 +168,41 @@ export function SessionStatusPanel({
   const label = value?.live ? tr("当前轮次已观测配置") : tr("上一轮已观测配置");
   const tier = (s?: string) =>
     s === "priority" ? tr("快速") : s === "default" ? tr("标准") : undefined;
-  function settingsRows(s: Settings, actual?: boolean): Row[] {
+  function modelRows(s: Settings): Row[] {
     return [
       [tr("模型"), s.model],
       [tr("提供商"), s.provider],
       [tr("推理强度"), s.effort],
       [tr("服务档位"), tier(s.serviceTier)],
+    ];
+  }
+  function permissionRows(s: Settings, observed = false): Row[] {
+    return [
       [tr("权限配置"), s.profile],
       [
         tr("沙箱"),
-        s.sandbox && (actual ? tr(sandboxLabel(s.sandbox)) : s.sandbox),
+        s.sandbox && (observed ? tr(sandboxLabel(s.sandbox)) : s.sandbox),
       ],
       [tr("审批策略"), s.policy],
       [tr("审批者"), s.reviewer],
     ];
   }
+  const result =
+    actual &&
+    (actual.state === "inProgress" ? tr("执行中") : tr(outcome(actual.state)));
   const name = value?.nativeStatus ? states[value.nativeStatus] : undefined;
   const session: Row[] = [
-    [tr("目录"), value?.cwd],
-    [tr("会话 ID"), value?.threadId],
+    [tr("目录"), value?.cwd, "复制目录"],
+    [tr("会话 ID"), value?.threadId, "复制会话 ID"],
     [tr("CLI 版本"), value?.cliVersion],
     [
       tr("会话状态"),
       value?.archived ? tr("已归档") : name ? tr(name) : undefined,
     ],
-    [tr("轮次 ID"), actual?.id],
-    [
-      tr("本轮结果"),
-      actual
-        ? actual.state === "inProgress"
-          ? tr("执行中")
-          : tr(outcome(actual.state))
-        : undefined,
-    ],
+  ];
+  const turn: Row[] = [
+    [tr("轮次 ID"), actual?.id, "复制轮次 ID"],
+    [tr("本轮结果"), result],
     [
       tr("协作模式"),
       actual?.mode === "plan"
@@ -167,22 +213,26 @@ export function SessionStatusPanel({
     ],
     [tr("排队消息数"), value?.live ? String(value.live.queued) : undefined],
   ];
-  const detail: Row[] = actual
+  const model: Row[] = actual
+    ? [...modelRows(actual), [tr("请求的模型"), actual.requestedModel]]
+    : [];
+  const permissions: Row[] = actual
     ? [
-        ...settingsRows(actual, true),
-        [tr("请求的模型"), actual.requestedModel],
-        [tr("运行工作区根目录"), actual.runtimeRoots?.join("\n")],
-        [
-          tr("沙箱报告的附加可写目录"),
-          actual.additionalWritableRoots?.join("\n"),
-        ],
+        ...permissionRows(actual, true),
         [
           tr("沙箱报告的网络访问"),
           actual.networkAccess === undefined
             ? undefined
-            : actual.networkAccess
-              ? tr("已启用")
-              : tr("已停用"),
+            : tr(actual.networkAccess ? "已启用" : "已停用"),
+        ],
+      ]
+    : [];
+  const workspace: Row[] = actual
+    ? [
+        [tr("运行工作区根目录"), actual.runtimeRoots?.join("\n")],
+        [
+          tr("沙箱报告的附加可写目录"),
+          actual.additionalWritableRoots?.join("\n"),
         ],
         [tr("指令文件"), actual.instructionSources?.join("\n")],
       ]
@@ -203,7 +253,9 @@ export function SessionStatusPanel({
         ],
       ]
     : [];
-  const defaults = value ? settingsRows(value.defaults) : [];
+  const defaults = value
+    ? [...modelRows(value.defaults), ...permissionRows(value.defaults)]
+    : [];
   const defaultsLabel = value?.cwd
     ? tr("CLI 项目默认配置")
     : tr("CLI 全局默认配置");
@@ -213,8 +265,10 @@ export function SessionStatusPanel({
       .map(([k, v]) => k + ": " + v)
       .join("\n");
   const copy = [
-    copyRows([...session, ...totals]),
-    actual ? label + "\n" + copyRows(detail) : "",
+    copyRows([...session, ...turn, ...totals]),
+    actual
+      ? label + "\n" + copyRows([...model, ...permissions, ...workspace])
+      : "",
     defaults.some(([, value]) => value)
       ? defaultsLabel + "\n" + copyRows(defaults)
       : "",
@@ -222,85 +276,131 @@ export function SessionStatusPanel({
     .filter(Boolean)
     .join("\n\n");
 
+  const summary = actual ?? value?.defaults;
+  const tabs = {
+    overview: tr("概览"),
+    configuration: tr("配置"),
+    session: tr("会话"),
+  };
+  const noTurn = tr("本次服务尚未观测到该会话的轮次");
+  const defaultInfo = (
+    <>
+      <Details rows={defaults} />
+      <small>
+        {tr("项目默认值不是历史轮次的实际配置。命名权限配置可细化沙箱摘要")}
+      </small>
+    </>
+  );
   return (
-    <section className="defaultsPanel session-status-panel">
-      <div className="settingIndex" role="group" aria-label={tr("会话状态")}>
+    <section className="session-status-panel">
+      <div className="status-toolbar">
+        <b data-dialog-title tabIndex={-1}>
+          {tr("会话状态")}
+        </b>
+        {value && <CopyButton text={copy} label="复制会话状态" />}
         <button
-          aria-pressed={tab === "overview"}
-          onClick={() => choose("overview")}
+          title={tr("重新读取")}
+          aria-label={tr("重新读取")}
+          disabled={!connected || refreshing || quota.loading}
+          aria-busy={refreshing}
+          onClick={() => reload((n) => n + 1)}
         >
-          {tr("概览")}
+          <RefreshCw />
         </button>
         <button
-          aria-pressed={tab === "configuration"}
-          onClick={() => choose("configuration")}
+          title={tr("打开设置")}
+          aria-label={tr("打开设置")}
+          onClick={settings}
         >
-          {tr("配置")}
+          <SettingsIcon />
         </button>
-        <button
-          aria-pressed={tab === "session"}
-          onClick={() => choose("session")}
-        >
-          {tr("会话")}
+        <button title={tr("关闭")} aria-label={tr("关闭")} onClick={close}>
+          <X />
         </button>
       </div>
-      {!connected && <p role="status">{tr("当前未连接 CLI")}</p>}
-      {error && <p role="alert">{tr(error)}</p>}
-      {!value && !error && connected && (
-        <p role="status">{tr("正在读取会话状态…")}</p>
-      )}
-      {value && (
-        <>
-          {tab === "overview" && (
-            <>
-              <strong>
-                {actual ? label : tr("本次服务尚未观测到该会话的轮次")}
-              </strong>
-              {actual ? (
-                <Details rows={settingsRows(actual, true).slice(0, 4)} />
-              ) : (
-                <>
-                  <small>{defaultsLabel}</small>
-                  <Details rows={defaults.slice(0, 4)} />
-                </>
-              )}
-              <Details rows={totals} />
-              {actual?.tokens ? (
-                <Usage usage={actual.tokens} />
-              ) : (
-                <small>{tr("CLI 尚未报告此轮次的令牌用量")}</small>
-              )}
-              <strong>{tr("使用额度")}</strong>
-              <Quota />
-            </>
-          )}
-          {tab === "configuration" && (
-            <>
-              <strong>{label}</strong>
-              {actual ? (
-                <Details rows={detail} />
-              ) : (
-                <small>{tr("本次服务尚未观测到该会话的轮次")}</small>
-              )}
-              <strong>{defaultsLabel}</strong>
-              <Details rows={defaults} />
-              <small>
-                {tr(
-                  "项目默认值不是历史轮次的实际配置。命名权限配置可细化沙箱摘要",
-                )}
-              </small>
-            </>
-          )}
-          {tab === "session" && <Details rows={session} />}
-        </>
-      )}
-      <footer className="session-status-actions">
-        <button disabled={!connected} onClick={() => reload((n) => n + 1)}>
-          {tr("重新读取")}
-        </button>
-        {value && <CopyButton text={copy} />}
-        <button onClick={settings}>{tr("打开设置")}</button>
-      </footer>
+      <div className="status-tabs" role="group" aria-label={tr("会话状态")}>
+        {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => (
+          <button
+            key={key}
+            aria-pressed={tab === key}
+            onClick={() => choose(key)}
+          >
+            {tabs[key]}
+          </button>
+        ))}
+      </div>
+      <div className="status-body" key={tab} tabIndex={0}>
+        {!connected && <p role="status">{tr("当前未连接 CLI")}</p>}
+        {error && <p role="alert">{tr(error)}</p>}
+        {!value && !error && connected && (
+          <p role="status">{tr("正在读取会话状态…")}</p>
+        )}
+        {value && tab === "overview" && (
+          <>
+            <section className="status-summary">
+              <h3>{actual ? label : defaultsLabel}</h3>
+              <div>
+                <span>{summary?.model || summary?.provider || "—"}</span>
+                {actual && <span data-state={actual.state}>{result}</span>}
+              </div>
+              <p>
+                {[
+                  summary?.model && summary.provider,
+                  summary?.effort,
+                  tier(summary?.serviceTier),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {!actual && <small>{noTurn}</small>}
+            </section>
+            {actual?.tokens ? (
+              <>
+                <ContextUsage tokens={actual.tokens} />
+                <Details rows={totals} />
+              </>
+            ) : (
+              actual && <small>{tr("CLI 尚未报告此轮次的令牌用量")}</small>
+            )}
+            {connected && (
+              <section>
+                <h3>{tr("使用额度")}</h3>
+                <QuotaView {...quota} />
+              </section>
+            )}
+          </>
+        )}
+        {value && tab === "configuration" && (
+          <>
+            {actual ? (
+              <>
+                <small>{label}</small>
+                <Details title={tr("模型与推理")} rows={model} />
+                <Details title={tr("权限与审批")} rows={permissions} />
+                <Details title={tr("工作区与指令")} rows={workspace} />
+                <details>
+                  <summary>{defaultsLabel}</summary>
+                  {defaultInfo}
+                </details>
+              </>
+            ) : (
+              <>
+                <small>{noTurn}</small>
+                <section>
+                  <h3>{defaultsLabel}</h3>
+                  {defaultInfo}
+                </section>
+              </>
+            )}
+          </>
+        )}
+        {value && tab === "session" && (
+          <>
+            <Details title={tr("会话信息")} rows={session} />
+            <Details title={tr("轮次信息")} rows={turn} />
+          </>
+        )}
+      </div>
     </section>
   );
 }
