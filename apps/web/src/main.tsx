@@ -23,6 +23,7 @@ import { MemoryImport } from "./memory-import";
 import { Memories } from "./memories";
 import { SessionImport } from "./session-import";
 import { ThreadDelete } from "./thread-delete";
+import { PluginCatalog } from "./plugin-catalog";
 import { PluginImport } from "./plugin-import";
 import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
 import { McpSettings } from "./mcp";
@@ -2542,8 +2543,9 @@ export default function App({
     { name: "hooks", label: tr("Hooks 与扩展"), run: () => M("Hooks 与扩展") },
     {
       name: "plugins",
-      label: tr("Hooks 与扩展"),
-      run: () => M("Hooks 与扩展"),
+      label: tr("插件市场"),
+      available: status.version === "0.177.4" && connected,
+      run: () => M("插件市场"),
     },
     {
       name: "worktree",
@@ -2742,6 +2744,10 @@ export default function App({
         return <ExperimentalSettings back={back} />;
       case "Hooks 与扩展":
         return <Extensions key={cwd} cwd={scope} back={back} />;
+      case "插件市场":
+        return <PluginCatalog key={status.generation} back={back}
+          extensions={() => M("Hooks 与扩展")} />;
+
       case "CLI 版本与更新":
         return <CliVersion running={status.version} back={back} />;
       case "开发环境":
@@ -2974,6 +2980,13 @@ export default function App({
               description={tr("查看钩子与扩展的启用状态")}
               action={() => open("Hooks 与扩展")}
             />
+            {status.version === "0.177.4" && connected && (
+              <SettingLink
+                label={tr("插件市场")}
+                description={tr("浏览、安装及卸载本机市场插件")}
+                action={() => open("插件市场")}
+              />
+            )}
             {status.projectImport && (
               <SettingLink
                 label={tr("用户插件迁移")}
@@ -4327,6 +4340,8 @@ export default function App({
         )}
         {modal === "实验选项" && renderSettingPage(modal, backToSettings)}
         {modal === "Hooks 与扩展" && renderSettingPage(modal, backToSettings)}
+        {modal === "插件市场" && renderSettingPage(modal, backToSettings)}
+
         {modal === "用户插件迁移" && (
           <PluginImport
             back={backToSettings}

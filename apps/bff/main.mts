@@ -15,6 +15,7 @@ import {
   projectImportRequest,
   userImport,
 } from "./project-import.mts";
+import { pluginCatalog, catalogRequest } from "./plugin-catalog.mts";
 import { pluginImport, pluginImportRequest } from "./import-plugins.mts";
 import { memoryImport, memoryImportRequest } from "./import-memory.mts";
 import { memories, memoriesRequest } from "./memories.mts";
@@ -568,6 +569,20 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     } finally {
       migratingUserSettings = false;
     }
+  });
+  app.post("/api/v1/plugin-catalog", async (r, res) => {
+    res.header("Cache-Control", "no-store");
+    const owner = session(r);
+    const check = () => {
+      if (session(r) !== owner) throw new Problem("配对已失效");
+    };
+    return pluginCatalog(native, catalogRequest.parse(r.body), check, () => {
+      check();
+      return tasks.lockIdleAccount(
+        "请等任务和待处理请求结束后再更改插件",
+        "正在更改用户级插件",
+      );
+    });
   });
   app.post("/api/v1/plugin-import", async (r, res) => {
     res.header("Cache-Control", "no-store");
