@@ -1,17 +1,33 @@
 import { z } from "zod";
+import { realpath } from "node:fs/promises";
+import { join, relative, isAbsolute } from "node:path";
+import { authorized } from "./projects.mts";
+import {
+  pluginEnabled,
+  projectPluginId,
+  projectPluginText,
+} from "./project-plugin-config.mts";
 import { configFile, documentOf, exclusiveConfig } from "./config-file.mts";
 import { NativeRejection, Problem, type connectNative } from "./native.mts";
 import { hash } from "./runtime.mts";
 
 const token = z.string().regex(/^[a-f\d]{64}$/);
 const mutation = z.enum(["install", "uninstall"]);
+const cwd = z.string().min(1).max(4096);
 export const catalogRequest = z.discriminatedUnion("op", [
-  z.strictObject({ op: z.literal("list") }),
-  z.strictObject({ op: z.literal("inspect"), id: token }),
+  z.strictObject({ op: z.literal("list"), cwd: cwd.optional() }),
+  z.strictObject({ op: z.literal("inspect"), id: token, cwd: cwd.optional() }),
   z.strictObject({
     op: z.literal("change"),
     id: token,
     action: mutation,
+    expected: token,
+  }),
+  z.strictObject({
+    op: z.literal("configure"),
+    cwd,
+    id: token,
+    enabled: z.boolean().nullable(),
     expected: token,
   }),
 ]);
@@ -97,26 +113,93 @@ export async function pluginCatalog(
 ) {
   if (native.state().version !== "0.177.4")
     throw new Problem("当前 CLI 未验证插件市场功能");
-  // The user catalog is separate from repository marketplaces and online
-  // directories. Browser requests cannot supply a marketplace source/path.
+  const scope = "cwd" in a && a.cwd ? await authorized(a.cwd) : undefined;
+  const folder = scope && join(scope, ".codex");
+  const trusted = () => new Problem("CLI 尚未信任此项目，项目插件设置未开放");
+  const listParams = {
+    cwds: scope ? [scope] : [],
+    marketplaceKinds: ["local"],
+  };
+
+  async function projectConfig() {
+    if (!scope || (await authorized(scope)) !== scope) throw stale();
+    const raw = await native.call("config/read", {
+      cwd: scope,
+      includeLayers: true,
+    });
+    const layer =
+      Array.isArray(raw?.layers) &&
+      raw.layers.find(
+        (row: any) =>
+          row?.name?.type === "project" && row.name.dotCodexFolder === folder,
+      );
+    if (
+      !raw?.config ||
+      !raw.origins ||
+      !Array.isArray(raw.layers) ||
+      (layer
+        ? layer.disabledReason || typeof layer.version !== "string"
+        : raw.config.projects?.[scope]?.trust_level !== "trusted")
+    )
+      throw trusted();
+    return { raw, layer };
+  }
+
+  async function inProject(path: string) {
+    if (!scope || !isAbsolute(path)) return false;
+    const child = relative(scope, path);
+    return (
+      !!child &&
+      !child.startsWith("../") &&
+      child !== ".." &&
+      !isAbsolute(child) &&
+      (await realpath(path).catch(() => null)) === path
+    );
+  }
+
+  // All selectors are resolved from CLI discovery within the chosen scope.
+  // A project read never falls through to the user's marketplaces.
   async function readCatalog() {
     const generation = native.state().generation;
+    if (scope) await projectConfig();
     const nativeList = inventory.parse(
-      await native.call("plugin/list", {
-        cwds: [],
-        marketplaceKinds: ["local"],
-      }),
+      await native.call("plugin/list", listParams),
     );
-    const catalog = nativeList.marketplaces.flatMap((market) =>
-      market.path
-        ? market.plugins.map((plugin) => ({
-            market: market.name,
-            path: market.path!,
-            plugin,
-            id: hash(JSON.stringify([market.name, market.path, plugin.id])),
-          }))
-        : [],
-    );
+    const catalog = [];
+    for (const market of nativeList.marketplaces) {
+      if (!market.path) continue;
+      if (
+        scope &&
+        (![
+          join(scope, ".agents/plugins/marketplace.json"),
+          join(scope, ".claude-plugin/marketplace.json"),
+        ].includes(market.path) ||
+          !(await inProject(market.path)))
+      )
+        continue;
+      for (const plugin of market.plugins) {
+        if (
+          scope &&
+          (plugin.source.type !== "local" ||
+            !plugin.source.path ||
+            !(await inProject(plugin.source.path)))
+        )
+          continue;
+        catalog.push({
+          market: market.name,
+          path: market.path,
+          plugin,
+          id: hash(
+            JSON.stringify([
+              scope ?? null,
+              market.name,
+              market.path,
+              plugin.id,
+            ]),
+          ),
+        });
+      }
+    }
     const counts = new Map<string, number>();
     for (const { plugin } of catalog)
       counts.set(plugin.id, (counts.get(plugin.id) ?? 0) + 1);
@@ -132,6 +215,7 @@ export async function pluginCatalog(
         (item.availability === undefined || item.availability === "AVAILABLE");
       return {
         ...row,
+        allowed,
         view: {
           id: row.id,
           identity: clean(item.id),
@@ -141,11 +225,12 @@ export async function pluginCatalog(
           excerpt: clean(item.interface?.shortDescription ?? ""),
           installed: item.installed,
           enabled: item.enabled,
-          action: allowed
-            ? item.installed
-              ? ("uninstall" as const)
-              : ("install" as const)
-            : null,
+          action:
+            allowed && !scope
+              ? item.installed
+                ? ("uninstall" as const)
+                : ("install" as const)
+              : null,
         },
       };
     });
@@ -169,7 +254,7 @@ export async function pluginCatalog(
       plugin.marketplaceName !== row.market ||
       plugin.marketplacePath !== row.path ||
       plugin.summary.id !== row.plugin.id ||
-      plugin.summary.installed !== row.plugin.installed ||
+      (!scope && plugin.summary.installed !== row.plugin.installed) ||
       plugin.summary.installPolicy !== row.plugin.installPolicy ||
       plugin.summary.installPolicySource !== row.plugin.installPolicySource ||
       plugin.summary.mustShowInstallationInterstitial !==
@@ -179,10 +264,55 @@ export async function pluginCatalog(
       plugin.summary.source.path !== row.plugin.source.path
     )
       throw stale();
-    const file = await configFile();
+    const file = await configFile(scope);
+    const config = scope ? await projectConfig() : undefined;
+    const configured = config
+      ? pluginEnabled(documentOf(file.original), row.plugin.id)
+      : null;
+    const legalId = projectPluginId.test(row.plugin.id);
+    const key = "plugins." + row.plugin.id;
+    const origin =
+      config &&
+      (config.raw.origins[key + ".enabled"] ??
+        config.raw.origins[key] ??
+        config.raw.origins.plugins);
+    const managed =
+      !!origin &&
+      (!["user", "project"].includes(origin.name?.type) ||
+        (origin.name?.type === "project" &&
+          origin.name.dotCodexFolder !== folder));
+    const mutable = !!scope && row.allowed && legalId && !managed;
+    if (
+      scope &&
+      (!row.plugin.source.path ||
+        !(await inProject(row.plugin.source.path)) ||
+        !(await inProject(row.path)))
+    )
+      throw stale();
     if (generation !== native.state().generation) throw stale();
+    // In project mode reading details may materialize a configured package.
+    // The cache's installed bit is not a version of its configuration.
+    const manifest = scope
+      ? {
+          ...raw.plugin,
+          summary: {
+            ...raw.plugin.summary,
+            installed: undefined,
+            installedAt: undefined,
+          },
+        }
+      : raw;
     const expected = hash(
-      JSON.stringify([generation, file.version, row.id, row.plugin, raw]),
+      JSON.stringify([
+        generation,
+        file.version,
+        row.id,
+        mutable,
+        config?.layer?.version,
+        config?.raw.config.plugins?.[row.plugin.id],
+        origin,
+        manifest,
+      ]),
     );
     return {
       generation,
@@ -190,9 +320,16 @@ export async function pluginCatalog(
       params,
       expected,
       fileVersion: file.version,
+      file,
       view: {
         ...row.view,
         expected,
+        ...(scope
+          ? {
+              installed: plugin.summary.installed,
+              project: { configured, mutable },
+            }
+          : {}),
         description: clean(plugin.description || row.view.excerpt, 2000),
         skills: labels(plugin.skills.map(({ name }) => name)),
         apps: labels(plugin.apps.map(({ name }) => name)),
@@ -216,6 +353,48 @@ export async function pluginCatalog(
     return current.view;
   }
 
+  if (a.op === "configure") {
+    return exclusiveConfig(async () => {
+      const current = await inspect(a.id);
+      if (!current.view.project?.mutable || current.expected !== a.expected)
+        throw stale();
+      const { row, file } = current;
+      const next = projectPluginText(file.original, row.plugin.id, a.enabled);
+      if (pluginEnabled(documentOf(next), row.plugin.id) !== a.enabled)
+        throw stale();
+      checkSession();
+      const release = lockIdle();
+      try {
+        await file.commit(next, async () => {
+          const verified = await projectConfig();
+          if (native.state().generation !== current.generation) throw stale();
+          const configEnabled = pluginEnabled(
+            verified.raw.config,
+            row.plugin.id,
+          );
+          if (a.enabled !== null && configEnabled !== a.enabled) throw stale();
+          const status =
+            verified.raw.origins["plugins." + row.plugin.id + ".enabled"]?.name;
+          if (
+            a.enabled === null
+              ? status?.type === "project" && status.dotCodexFolder === folder
+              : status?.type !== "project" || status.dotCodexFolder !== folder
+          )
+            throw stale();
+          const after = await readCatalog();
+          const effective = after.rows.find((plugin) => plugin.id === a.id);
+          if (
+            !effective ||
+            (a.enabled !== null && effective.plugin.enabled !== a.enabled)
+          )
+            throw stale();
+        });
+        return { configured: a.enabled };
+      } finally {
+        release();
+      }
+    });
+  }
   return exclusiveConfig(async () => {
     const current = await inspect(a.id);
     if (current.expected !== a.expected || current.row.view.action !== a.action)

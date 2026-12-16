@@ -576,13 +576,15 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     const check = () => {
       if (session(r) !== owner) throw new Problem("配对已失效");
     };
-    return pluginCatalog(native, catalogRequest.parse(r.body), check, () => {
+    const a = catalogRequest.parse(r.body);
+    const run = () => pluginCatalog(native, a, check, () => {
       check();
       return tasks.lockIdleAccount(
         "请等任务和待处理请求结束后再更改插件",
-        "正在更改用户级插件",
+        a.op === "configure" ? "正在更改项目插件" : "正在更改用户级插件",
       );
     });
+    return a.op === "configure" ? gitWrite({ cwd: a.cwd }, run) : run();
   });
   app.post("/api/v1/plugin-import", async (r, res) => {
     res.header("Cache-Control", "no-store");

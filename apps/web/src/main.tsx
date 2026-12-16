@@ -2745,7 +2745,7 @@ export default function App({
       case "Hooks 与扩展":
         return <Extensions key={cwd} cwd={scope} back={back} />;
       case "插件市场":
-        return <PluginCatalog key={status.generation} back={back}
+        return <PluginCatalog key={String(scope) + status.generation} cwd={scope} back={back}
           extensions={() => M("Hooks 与扩展")} />;
 
       case "CLI 版本与更新":

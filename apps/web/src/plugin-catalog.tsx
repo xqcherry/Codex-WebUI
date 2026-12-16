@@ -21,17 +21,29 @@ type Detail = Entry & {
   apps: string[];
   services: string[];
   hooks: string[];
+  project?: { configured: boolean | null; mutable: boolean };
 };
-type Receipt = { installed: boolean; apps: string[] };
+type Receipt =
+  { installed: boolean; apps: string[] } | { configured: boolean | null };
+const overrides = [
+  [true, "为项目启用"],
+  [false, "为项目停用"],
+  [null, "清除项目覆盖"],
+] as const;
 
 export function PluginCatalog({
+  cwd,
   back,
   extensions,
 }: {
+  cwd?: string;
   back: () => void;
   extensions: () => void;
 }) {
   const { t } = useLocale();
+  const [project, setProject] = useState(false);
+  const scope = project ? cwd : undefined;
+  const [configured, configure] = useState<boolean | null>();
   const [catalog, show] = useState<Catalog>();
   const [item, select] = useState("");
   const [details, open] = useState<Detail>();
@@ -46,7 +58,7 @@ export function PluginCatalog({
 
   useEffect(() => {
     const controller = new AbortController();
-    post("plugin-catalog", { op: "list" }, controller.signal).then(
+    post("plugin-catalog", { op: "list", cwd: scope }, controller.signal).then(
       (result: Catalog) => {
         if (!controller.signal.aborted) show(result);
       },
@@ -55,12 +67,16 @@ export function PluginCatalog({
       },
     );
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, scope]);
 
   useEffect(() => {
     if (!item) return;
     const controller = new AbortController();
-    post("plugin-catalog", { op: "inspect", id: item }, controller.signal).then(
+    post(
+      "plugin-catalog",
+      { op: "inspect", id: item, cwd: scope },
+      controller.signal,
+    ).then(
       (result: Detail) => {
         if (!controller.signal.aborted) open(result);
       },
@@ -69,26 +85,34 @@ export function PluginCatalog({
       },
     );
     return () => controller.abort();
-  }, [item]);
+  }, [item, scope]);
 
   function reset() {
     select("");
     open(undefined);
     prepare(false);
+    configure(undefined);
     fail("");
   }
 
   async function commit() {
-    if (busy || !confirm || !details?.action) return;
+    if (busy || !details) return;
+    const payload = scope
+      ? details.project?.mutable && configured !== undefined
+        ? { op: "configure", cwd: scope, enabled: configured }
+        : null
+      : confirm && details.action
+        ? { op: "change", action: details.action }
+        : null;
+    if (!payload) return;
     wait(true);
     fail("");
     remember(undefined);
     try {
       const result = await post("plugin-catalog", {
-        op: "change",
+        ...payload,
         id: details.id,
         expected: details.expected,
-        action: details.action,
       });
       remember(result);
       reset();
@@ -103,7 +127,7 @@ export function PluginCatalog({
   }
 
   const found = catalog?.rows.filter((row) => {
-    if (installed && !row.installed) return false;
+    if (installed && !(scope ? row.enabled : row.installed)) return false;
     return [row.name, row.marketplace, row.identity, row.excerpt].some((text) =>
       text.toLowerCase().includes(query.trim().toLowerCase()),
     );
@@ -114,9 +138,38 @@ export function PluginCatalog({
       <button disabled={busy} onClick={back}>
         {t("返回设置")}
       </button>
+      {cwd && !item && (
+        <div
+          className="settingIndex"
+          role="group"
+          aria-label={t("插件市场范围")}
+        >
+          {([false, true] as const).map((projectMode) => (
+            <button
+              key={String(projectMode)}
+              aria-pressed={project === projectMode}
+              disabled={busy}
+              onClick={() => {
+                if (project === projectMode) return;
+                reset();
+                remember(undefined);
+                show(undefined);
+                search("");
+                more(30);
+                onlyInstalled(false);
+                setProject(projectMode);
+              }}
+            >
+              {t(projectMode ? "当前项目市场" : "用户插件市场")}
+            </button>
+          ))}
+        </div>
+      )}
       <p>
         {t(
-          "浏览 CLI 已配置的用户级本机插件市场。安装与卸载会影响此用户的所有项目。",
+          scope
+            ? "当前项目市场仅修改此项目的插件配置，不会安装用户级插件。"
+            : "浏览 CLI 已配置的用户级本机插件市场。安装与卸载会影响此用户的所有项目。",
         )}
       </p>
       {catalog?.partial && <p role="status">{t("部分本机插件市场加载失败")}</p>}
@@ -125,7 +178,10 @@ export function PluginCatalog({
           {t(error)}
         </p>
       )}
-      {receipt && (
+      {receipt && "configured" in receipt && (
+        <p role="status">{t("CLI 已核对项目插件状态")}</p>
+      )}
+      {receipt && "apps" in receipt && (
         <p role="status">
           {t(
             receipt.installed
@@ -174,14 +230,69 @@ export function PluginCatalog({
               </dl>
               <p>
                 {t(
-                  details.installed
+                  details.project || details.installed
                     ? details.enabled
                       ? "已启用"
                       : "已停用"
                     : "未安装",
                 )}
               </p>
-              {action ? (
+              {details.project ? (
+                <>
+                  <small>
+                    {t("当前项目的显式设置")}：
+                    {t(
+                      details.project.configured === null
+                        ? "无项目覆盖"
+                        : details.project.configured
+                          ? "已启用"
+                          : "已停用",
+                    )}
+                  </small>
+                  {details.project.mutable ? (
+                    configured === undefined ? (
+                      <div className="settingIndex">
+                        {overrides.map(([value, name]) => (
+                          <button
+                            key={String(value)}
+                            disabled={details.project?.configured === value}
+                            onClick={() => configure(value)}
+                          >
+                            {t(name)}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <>
+                        <p>
+                          {t(
+                            overrides.find(
+                              ([value]) => value === configured,
+                            )![1],
+                          )}{" "}
+                          ·{" "}
+                          {t("仅修改当前项目配置；CLI 可能更新本机插件缓存。")}
+                        </p>
+                        <button
+                          className="solid"
+                          disabled={busy}
+                          onClick={() => void commit()}
+                        >
+                          {t("确认项目插件变更")}
+                        </button>
+                        <button
+                          disabled={busy}
+                          onClick={() => configure(undefined)}
+                        >
+                          {t("取消")}
+                        </button>
+                      </>
+                    )
+                  ) : (
+                    <p>{t("此插件的安装状态由来源或策略管理")}</p>
+                  )}
+                </>
+              ) : action ? (
                 confirm ? (
                   <>
                     <p>
@@ -241,7 +352,7 @@ export function PluginCatalog({
                 more(30);
               }}
             />
-            {t("仅显示已安装插件")}
+            {t(scope ? "仅显示项目已启用插件" : "仅显示已安装插件")}
           </label>
           <button
             onClick={() => {
@@ -267,7 +378,17 @@ export function PluginCatalog({
                       {row.name} · {row.marketplace}
                     </button>
                     {" · "}
-                    <span>{t(row.installed ? "已安装" : "未安装")}</span>
+                    <span>
+                      {t(
+                        scope
+                          ? row.enabled
+                            ? "已启用"
+                            : "已停用"
+                          : row.installed
+                            ? "已安装"
+                            : "未安装",
+                      )}
+                    </span>
                     {row.excerpt && <div>{row.excerpt}</div>}
                   </li>
                 ))}
