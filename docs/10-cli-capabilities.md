@@ -16,8 +16,8 @@
 | CLI 警告 | `/warnings`、设置 → 本机诊断；原生警告通知 | 有界保留启动与运行诊断，当前会话只显示匹配的授权范围；重复诊断合并并保留次数，跨原生重连可查看。列表可展开，单项菜单复制只包含脱敏文字，隐藏和恢复仅影响当前浏览器标签 |
 | Vim 编辑 | `/vim` 或设置 → 外观与交互 → Vim 输入模式 | 临时开关仅作用于当前标签，默认设置保存到 CLI `tui.vim_mode_default`。输入框支持 Normal、Insert、Replace、计数、常用操作符、内部文本寄存器、撤销及草稿搜索；提交和浏览器输入法仍走原有路径 |
 | CLI 快捷键 | `/keymap`、设置 → 外观与交互 → CLI 快捷键；原生 `config/read`、`config/batchWrite` | 按 CLI 0.177.4 的 12 个场景编辑用户层单项动作；支持备选键、双键序列、显式取消绑定与移除覆盖。保存前隔离运行原生 TUI 校验，保存后回读。新开的 CLI 终端会话读取配置；浏览器快捷键独立 |
-| Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、改目标与预算、恢复、原生续跑、完成和清除 |
-| Review 审查目标 | `/review` 调用独立只读原生 `review/start` | 已验证未提交改动、基准分支、指定提交及自定义要求；基准或 HEAD 移动后需刷新确认，不会改工作树 |
+| Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、编辑目标、恢复、原生续跑、完成和清除 |
+| Review 审查目标 | `/review` 调用独立只读原生 `review/start` | 已验证未提交改动、基准分支、指定提交及自定义要求；支持搜索分支、已加载提交及 SHA；基准或 HEAD 移动后需刷新确认，不会改工作树 |
 | 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |
 | Skills、MCP、附件 | 命令、补全及设置共用目录和能力查询 | 已接入 @ 路径、$ 技能及 /skills 参数；本机 CLI 请求已核验路径、技能正文。已接入项目目录安装、原生技能启停、HTTP MCP 配置、显式握手和可展开工具清单 |
 | 提供商、登录、配置、Hooks | 图形设置 → 本机支持的配置及认证通道 | 已显示生效提供商和模型，接通原生浏览器登录与取消；已核验全局/项目默认配置、恢复、AGENTS.md、hooks/list 和 plugin/installed 启停。查看 Hook 详情与启停不改变信任；项目 `.codex/hooks.json` 与用户 `CODEX_HOME/hooks.json` 中的非托管条目可核对命令、单独确认或撤销其信任。安装器负责 CLI 更新，设置检查安装版本、协议并空闲重载 |
@@ -70,19 +70,19 @@
 
 - 在独立终端和临时配置实测 `/permissions`：Ask for approval、Approve for me、Full Access、Read Only，另显示已配置的自定义 profile。Full Access 二次确认包含「Apply full access for this session」和取消；原配置未修改。
 - `permissionProfile/list` 返回 profile ID、描述和 `allowed`。默认可发现 `:read-only`、`:workspace`、`:danger-full-access`；同一 workspace profile 的人工审批与原生自动审批是不同菜单选项，不能只按 profile ID 生成全套选择器。显式传 `thread/start.permissions` 需协商 `experimentalApi`；成功后回读 `activePermissionProfile.id`，不能只判断旧 `sandbox.type`。隔离 RPC 已核对工作区 `on-request` 分别搭配 `user` 与 `auto_review`、完全访问搭配 `never`，返回值保持所选策略和审批者。
-- `/goal` 空状态显示命令用法。普通原生协议可读、设、清目标；显式用户变更带 `origin: "user"`。第一批协议回归覆盖编辑、暂停、恢复状态、预算和通知；Goal 接入后的执行验证见下。
+- `/goal` 空状态显示命令用法。普通原生协议可读、设、清目标；显式用户变更带 `origin: "user"`。第一批协议回归覆盖编辑、暂停、恢复状态和通知；Goal 接入后的执行验证见下。
 - 复验：`node tests/native-parity.mjs`。这是第一批协议基线，尚未完成其他命令或功能开关的全量盘点。
 
 
 ### Permissions 交互接入
 
-- `/permissions` 与输入区共用选择器。点击应用只更改当前对话的发轮权限；选「沿用 CLI」可恢复项目默认。切换时读回原生 profile、审批策略和审批者，显示在运行状态中。自定义名称、说明及是否可选由 CLI 返回，不从浏览器接收任意权限参数。
+- `/permissions` 与输入区共用选择器。说明随选项常驻，完全访问、自定义配置与命令预设在同一弹窗内单独确认。点击应用只更改当前对话的发轮权限；选「沿用 CLI」可恢复项目默认。切换时读回原生 profile、审批策略和审批者，显示在运行状态中。自定义名称、说明及是否可选由 CLI 返回，不从浏览器接收任意权限参数。
 - 设置页可预览、保存并回读全局/项目默认 profile 和审批者，也可清除本层覆盖以继承，现有只读/拒绝额外授权保存不变。默认审阅者用于后续 WebUI 交互轮次；完全访问仍须在 WebUI 对话显式确认。
 - 交互选择不写配置文件，刷新或重开页面后不自动重复使用已确认的放宽选项。独立审查、自动化沿用各自只读路径。
 
 
 ### Goal 交互接入
 
-- `/goal <目标>` 创建并启动；空命令打开面板，`edit`、`pause`、`resume`、`clear` 分别进入编辑、暂停、继续和清除确认。对话输入区展示 CLI 中的状态、目标、耗用和预算。
+- `/goal <目标>` 创建并启动；空命令打开面板，`edit`、`pause`、`resume`、`clear` 分别进入编辑、暂停、继续和清除确认。会话标题下方单行显示状态和目标摘要；详情显示完整正文和运行时长，编辑、清除确认在同一窗口内切换。已有目标时输入新正文先进入编辑，不直接覆盖。
 - 目标存储、指标和续跑由 CLI 处理；WebUI 仅提交一次原生状态变更，接收回合事件并沿用审批和停止机制。暂停阻止后续回合，不冒充中断当前回合。应用服务重启后从历史读取目标，不自动重放写请求。
 - 隔离回归 `tests/goals-browser.mjs` 使用真实 CLI 和本地模型响应夹具，覆盖暂停后重启服务、重开历史、续跑和清除后刷新；不代表所有模型的实际目标能力已实测。
