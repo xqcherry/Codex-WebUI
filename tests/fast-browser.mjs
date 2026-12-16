@@ -82,8 +82,17 @@ try {
       }
       await box.waitFor();
       assert.equal(await trigger.count(), 0);
-      await box.fill("/fast");
-      await box.press("Enter");
+      async function openFast(expected) {
+        await box.fill("/fast");
+        await box.press("Enter");
+        await modal.waitFor();
+        assert.equal(
+          await modal.locator('[aria-pressed="true"]').innerText(),
+          expected,
+        );
+      }
+      await openFast("沿用 CLI");
+      await modal.getByRole("button", { name: "快速", exact: true }).click();
       const nativeHint = supported.service_tiers.find(
         (t) => t.id === "priority",
       ).description;
@@ -113,7 +122,14 @@ try {
       await modal.getByRole("button", { name: "应用到当前对话" }).click();
       await trigger.waitFor();
       await send("turn with fast", "priority");
+      await openFast("快速");
+      await modal.getByRole("button", { name: "标准", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await openFast("快速");
+      await page.keyboard.press("Escape");
       await chooseSpeed("标准");
+      await openFast("标准");
+      await page.keyboard.press("Escape");
       assert.equal(await trigger.count(), 0);
       await send("turn with standard", null);
       await chooseSpeed("快速");
@@ -173,6 +189,9 @@ try {
       await chooseSpeed("沿用 CLI");
       await send("existing conversation inherits fast", "priority");
       await page.keyboard.press("Control+Shift+o");
+      await openFast("沿用 CLI");
+      assert.equal(await hint.innerText(), "使用 CLI 默认设置 · 快速");
+      await page.keyboard.press("Escape");
       await send("new conversation inherits fast", "priority");
       await page.evaluate(() => localStorage.setItem("webui-language", "en"));
       await page.reload();

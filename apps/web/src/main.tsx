@@ -2064,14 +2064,8 @@ export default function App({
   const [tierDraft, setTierDraft] = useState<ServiceTier | "inherit">(
     "inherit",
   );
-  function openSpeed(toggle: boolean) {
-    setTierDraft(
-      toggle
-        ? currentTier === "priority"
-          ? "default"
-          : "priority"
-        : (options.serviceTier ?? "inherit"),
-    );
+  function openSpeed() {
+    setTierDraft(options.serviceTier ?? "inherit");
     M("服务档位");
   }
   const roundBlocked =
@@ -2241,7 +2235,7 @@ export default function App({
       name: "fast",
       label: tr("服务档位"),
       available: fastAvailable,
-      run: () => openSpeed(true),
+      run: openSpeed,
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
     { name: "warnings", label: tr("CLI 警告"), run: () => M("CLI 警告") },
@@ -4013,7 +4007,7 @@ export default function App({
                         aria-label={tr("服务档位")}
                         aria-haspopup="dialog"
                         disabled={!canChangeSpeed}
-                        onClick={() => openSpeed(false)}
+                        onClick={openSpeed}
                       >
                         <Zap aria-hidden="true" />
                       </button>
