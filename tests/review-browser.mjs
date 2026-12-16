@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { pickChoice } from "./choice-menu.mjs";
 import { localBrowser } from "./local-browser.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, glob } from "node:fs/promises";
@@ -51,6 +50,17 @@ try {
           env: { HOME: join(cwd, ".."), PATH: process.env.PATH },
         });
       git("init", "-q");
+      for (let i = 0; i < 30; i++)
+        git(
+          "-c",
+          "user.name=Test",
+          "-c",
+          "user.email=test@example.invalid",
+          "commit",
+          "--allow-empty",
+          "-qm",
+          "older change " + i,
+        );
       await writeFile(join(cwd, "example.txt"), "initial");
       git("add", "example.txt");
       git(
@@ -64,6 +74,7 @@ try {
       );
       const base = git("rev-parse", "HEAD").toString().trim();
       git("branch", "review-base", base);
+      git("branch", "feature/" + "long-name-".repeat(14), base);
       await writeFile(join(cwd, "example.txt"), "committed change");
       git("add", "example.txt");
       git(
@@ -73,7 +84,7 @@ try {
         "user.email=test@example.invalid",
         "commit",
         "-qm",
-        "target commit",
+        "target commit " + "long subject ".repeat(12),
       );
       const head = git("rev-parse", "HEAD").toString().trim();
       await writeFile(join(cwd, "example.txt"), "changed");
@@ -83,7 +94,14 @@ try {
       await l("#slash-review").waitFor();
       await box.press("Enter");
       assert.equal(
-        await page.getByLabel("审查要求").inputValue(),
+        await page.getByLabel("审查要求", { exact: true }).inputValue(),
+        "Check formatting only",
+      );
+      const mode = (name) => page.getByRole("radio", { name, exact: true });
+      await mode("未提交改动").check();
+      await mode("自定义审查要求").check();
+      assert.equal(
+        await page.getByLabel("审查要求", { exact: true }).inputValue(),
         "Check formatting only",
       );
       assert.equal(requests.length, 0);
@@ -123,7 +141,28 @@ try {
         await box.fill("/review");
         await box.press("Enter");
         if (type !== "uncommitted")
-          await pickChoice(page, options("审查目标"), { key: type });
+          await mode(type === "commit" ? "指定提交" : "对比基准分支").check();
+      }
+      const search = dialog.getByRole("combobox");
+      async function pick(label, query) {
+        await options(label).click();
+        await search.fill(query);
+        await search.press("Enter");
+        await search.waitFor({ state: "hidden" });
+      }
+      async function checkLayout(name) {
+        assert(
+          await dialog.evaluate((el) =>
+            [el, ...el.querySelectorAll(".review-body, :popover-open")].every(
+              (node) => node.scrollWidth <= node.clientWidth + 1,
+            ),
+          ),
+        );
+        if (process.env.REVIEW_SCREENSHOTS)
+          await page.screenshot({
+            animations: "disabled",
+            path: join(process.env.REVIEW_SCREENSHOTS, name + ".png"),
+          });
       }
       async function submit(nativeInput, expectedTarget) {
         const before = requests.length;
@@ -148,19 +187,36 @@ try {
         assert.equal(requests.length, before + 1);
         assert.match(JSON.stringify(requests.at(-1).input), nativeInput);
       }
-      await open("baseBranch");
-      await pickChoice(page, options("基准分支"), {
-        key: "refs/heads/review-base",
-      });
+      await open("uncommitted");
+      await page.evaluate(
+        () => (document.documentElement.dataset.theme = "light"),
+      );
+      await checkLayout("light");
+      await options("取消").click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(requests.length, 1);
+      await open("uncommitted");
+      await mode("未提交改动").press("ArrowDown");
+      await options("基准分支").click();
+      await search.fill("missing-branch");
+      await dialog.getByText("没有匹配的结果").waitFor();
+      await search.fill("feature/");
+      await checkLayout("branch");
+      await search.press("Escape");
+      await search.waitFor({ state: "hidden" });
+      assert(
+        await options("基准分支").evaluate(
+          (el) => el === document.activeElement,
+        ),
+      );
+      await pick("基准分支", "review-base");
       git("branch", "-f", "review-base", head);
       await trigger.click();
       await dialog.getByText(/审查分支或当前 HEAD 已变化/).waitFor();
       assert.equal(requests.length, 1);
       git("branch", "-f", "review-base", base);
       await options("重新读取").click();
-      await pickChoice(page, options("基准分支"), {
-        key: "refs/heads/review-base",
-      });
+      await pick("基准分支", "review-base");
       await submit(/review-base/, {
         type: "baseBranch",
         ref: "refs/heads/review-base",
@@ -170,13 +226,33 @@ try {
 
       await open("commit");
       const hashInput = page.getByLabel("完整提交 ID", { exact: true });
+      await hashInput.fill("xyz");
+      assert(await trigger.isDisabled());
+      await page.setViewportSize({ width: 375, height: 700 });
+      await page.evaluate(
+        () => (document.documentElement.dataset.theme = "dark"),
+      );
+      await options("选择提交").click();
+      await search.fill("older change 0");
+      await dialog.getByText("没有匹配的结果").waitFor();
+      await options("加载更多提交").click();
+      await dialog.getByRole("option", { name: /older change 0/ }).click();
+      await pick("提交来源分支", "review-base");
+      assert.equal(await hashInput.inputValue(), "");
+      await pick("提交来源分支", "HEAD");
+      await options("选择提交").click();
+      await search.fill("target commit");
+      await dialog.getByRole("option", { name: /target commit/ }).waitFor();
+      await checkLayout("mobile");
+      await search.press("Escape");
+      await page.setViewportSize({ width: 1280, height: 800 });
       await hashInput.fill("0".repeat(40));
       await trigger.click();
       await dialog
         .getByText("当前仓库中没有此审查提交", { exact: true })
         .waitFor();
       assert.equal(requests.length, 2);
-      await pickChoice(page, options("选择提交"), { key: head });
+      await pick("选择提交", head.slice(0, 10));
       assert.equal(await hashInput.inputValue(), head);
       await submit(new RegExp(head), { type: "commit", sha: head });
       await open("uncommitted");

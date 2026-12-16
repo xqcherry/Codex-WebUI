@@ -4196,6 +4196,7 @@ export default function App({
               : modal === "模式与权限" && !run
                 ? "turn-dialog"
                 : modal === "目标" ? "goal-dialog"
+                : modal === "代码审查" ? "review-dialog"
                 : modal === "会话状态" ? "status-dialog" : undefined
         }
         ref={dialog}
@@ -4697,6 +4698,7 @@ export default function App({
         )}
         {modal === "代码审查" && (
           <ReviewPanel
+            cancel={dismissModal}
             key={cwd}
             cwd={cwd}
             initial={commandQuery}

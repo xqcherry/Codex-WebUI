@@ -2,7 +2,16 @@ import { useEffect, useState } from "react";
 import { post } from "./api";
 import type { Commit, Refs } from "./branches";
 import { useLocale } from "./i18n";
-import { ChoiceMenu } from "./select";
+import { ReviewPicker } from "./review-picker";
+import {
+  FileDiff,
+  GitCompare,
+  GitCommitHorizontal,
+  MessageSquareText,
+  Folder,
+  LockKeyhole,
+  RefreshCw,
+} from "lucide-react";
 
 export type ReviewSelection =
   | { type: "baseBranch"; ref: string; tip: string; head: string }
@@ -11,11 +20,13 @@ export type ReviewSelection =
 type ReviewMode = "uncommitted" | "baseBranch" | "commit" | "custom";
 
 export function ReviewPanel({
+  cancel,
   cwd,
   initial,
   disabled,
   start,
 }: {
+  cancel: () => void;
   cwd: string;
   initial: string;
   disabled: boolean;
@@ -44,10 +55,7 @@ export function ReviewPanel({
     setData(undefined);
     fail("");
     setRef("");
-    setSha("");
-    setSkip(0);
-    setCommits([]);
-    setMore(false);
+    clearCommit();
     post("git/branches", { cwd }, signal)
       .then((result) => {
         if (!signal.aborted) setData(result);
@@ -103,113 +111,208 @@ export function ReviewPanel({
     setReading(false);
   }
 
+  const modes = [
+    [
+      "uncommitted",
+      FileDiff,
+      tr("未提交改动"),
+      tr("检查已暂存、未暂存和未跟踪的文件"),
+    ],
+    [
+      "baseBranch",
+      GitCompare,
+      tr("对比基准分支"),
+      tr("检查当前分支相对于基准分支的改动"),
+    ],
+    [
+      "commit",
+      GitCommitHorizontal,
+      tr("指定提交"),
+      tr("只检查一次提交引入的改动"),
+    ],
+    [
+      "custom",
+      MessageSquareText,
+      tr("自定义审查要求"),
+      tr("指定审查范围或需要重点检查的问题"),
+    ],
+  ] as const;
+  const invalid = !!sha && !target;
+  const branchLabel = tr(mode === "baseBranch" ? "基准分支" : "提交来源分支");
+  const branches = (data?.refs ?? []).map((r) => ({
+    key: r.ref,
+    name: r.name,
+    id: r.id,
+    detail: tr(r.remote ? "远程分支" : "本地分支") + " · " + r.id.slice(0, 9),
+  }));
+  if (mode === "commit")
+    branches.unshift({
+      key: "",
+      name: tr("当前 HEAD"),
+      id: data?.head ?? "",
+      detail: data?.branch || "HEAD",
+    });
+
   return (
     <form
-      className="defaultsPanel"
+      className="review-panel"
       onSubmit={(e) => {
         e.preventDefault();
         if (canStart)
           start(mode === "custom" ? text.trim() : undefined, target);
       }}
     >
-      <code>{cwd}</code>
-      <p>{tr("将在独立只读会话中启动 CLI 审查")}</p>
-      <ChoiceMenu
-        label={tr("审查目标")}
-        value={mode}
-        change={(value) => {
-          setMode(value as ReviewMode);
-          setRef("");
-          fail("");
-          clearCommit();
-        }}
-        choices={[
-          ["uncommitted", tr("未提交改动")],
-          ["baseBranch", tr("对比基准分支")],
-          ["commit", tr("指定提交")],
-          ["custom", tr("自定义审查要求")],
-        ]}
-      />
-      {mode === "custom" && (
-        <textarea
-          aria-label={tr("审查要求")}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={4}
-          maxLength={8000}
-        />
-      )}
-      {gitMode && (
-        <>
-          <div className="review-target-actions">
-            <ChoiceMenu
-              label={tr(mode === "baseBranch" ? "基准分支" : "提交来源分支")}
-              value={ref}
-              disabled={!data || disabled}
-              change={(value) => {
-                setRef(value);
-                fail("");
-                clearCommit();
-              }}
-              choices={[
-                ["", tr(mode === "commit" ? "当前 HEAD" : "选择分支")],
-                ...(data?.refs.map(
-                  (r) => [r.ref, r.name + " · " + r.id.slice(0, 9)] as const,
-                ) ?? []),
-              ]}
-            />
-            <button type="button" onClick={() => refresh((n) => n + 1)}>
-              {tr("重新读取")}
-            </button>
-          </div>
-          {!data && !error && (
-            <small role="status">{tr("正在读取 Git 分支…")}</small>
-          )}
-          {mode === "commit" && (
-            <>
-              <ChoiceMenu
-                label={tr("选择提交")}
-                value={sha}
-                change={setSha}
-                disabled={!commits.length || disabled}
-                choices={[
-                  ["", tr("选择提交")],
-                  ...commits.map(
-                    (commit) =>
-                      [
-                        commit.id,
-                        commit.id.slice(0, 9) + " · " + commit.subject,
-                      ] as const,
-                  ),
-                ]}
-              />
-              {more && (
-                <button
-                  type="button"
-                  disabled={reading}
-                  onClick={() => setSkip(commits.length)}
-                >
-                  {tr("加载更多提交")}
-                </button>
-              )}
-              {reading && <small role="status">{tr("正在读取提交…")}</small>}
+      <div className="review-body">
+        <div className="review-project" title={cwd}>
+          <Folder />
+          <span>{cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd}</span>
+        </div>
+        <div role="radiogroup" aria-label={tr("审查目标")}>
+          {modes.map(([key, Icon, name, hint]) => (
+            <div key={key} className="review-mode" data-current={mode === key}>
               <label>
-                {tr("完整提交 ID")}
                 <input
-                  aria-label={tr("完整提交 ID")}
-                  value={sha}
-                  maxLength={40}
-                  onChange={(e) => setSha(e.target.value.trim().toLowerCase())}
+                  type="radio"
+                  name="review-mode"
+                  value={key}
+                  checked={mode === key}
+                  aria-label={name}
+                  onChange={() => {
+                    setMode(key);
+                    setRef("");
+                    fail("");
+                    clearCommit();
+                  }}
                 />
+                <Icon />
+                <span>
+                  {name}
+                  <small>{hint}</small>
+                </span>
               </label>
-            </>
-          )}
-          {error && <small role="alert">{tr(error)}</small>}
-        </>
-      )}
-      <button className="solid" disabled={!canStart}>
-        {tr("开始审查")}
-      </button>
+              {mode === key && mode === "custom" && (
+                <div className="review-prompt">
+                  <textarea
+                    autoFocus
+                    aria-label={tr("审查要求")}
+                    placeholder={tr("描述你希望重点审查的内容…")}
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    rows={4}
+                    maxLength={8000}
+                  />
+                  <small>{text.length} / 8000</small>
+                </div>
+              )}
+              {mode === key && gitMode && (
+                <div className="review-fields">
+                  <span>{branchLabel}</span>
+                  <div className="review-branch">
+                    <ReviewPicker
+                      label={branchLabel}
+                      placeholder={tr("选择分支")}
+                      search={tr("搜索分支或 SHA…")}
+                      items={branches}
+                      value={ref}
+                      disabled={!data || disabled}
+                      change={(value) => {
+                        if (value === ref) return;
+                        setRef(value);
+                        fail("");
+                        clearCommit();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      title={tr("重新读取")}
+                      disabled={disabled}
+                      onClick={() => {
+                        setRef("");
+                        refresh((n) => n + 1);
+                      }}
+                    >
+                      <RefreshCw />
+                    </button>
+                  </div>
+                  {!data && !error && (
+                    <small role="status">{tr("正在读取 Git 分支…")}</small>
+                  )}
+                  {mode === "commit" && (
+                    <>
+                      <ReviewPicker
+                        label={tr("选择提交")}
+                        placeholder={tr("选择提交")}
+                        search={tr("搜索已加载的提交或 SHA…")}
+                        value={sha}
+                        change={setSha}
+                        disabled={!commits.length || disabled}
+                        items={commits.map((c) => ({
+                          key: c.id,
+                          id: c.id,
+                          name: c.subject || c.id.slice(0, 9),
+                          detail: [
+                            c.id.slice(0, 9),
+                            c.author,
+                            c.date.slice(0, 10),
+                          ].join(" · "),
+                        }))}
+                      >
+                        {more && (
+                          <button
+                            type="button"
+                            disabled={reading}
+                            onClick={() => setSkip(commits.length)}
+                          >
+                            {tr("加载更多提交")}
+                          </button>
+                        )}
+                      </ReviewPicker>
+                      {reading && (
+                        <small role="status">{tr("正在读取提交…")}</small>
+                      )}
+                      <label>
+                        {tr("完整提交 ID")}
+                        <input
+                          aria-label={tr("完整提交 ID")}
+                          placeholder={tr("或粘贴完整 SHA")}
+                          value={sha}
+                          aria-invalid={invalid}
+                          autoComplete="off"
+                          spellCheck={false}
+                          onChange={(e) =>
+                            setSha(e.target.value.trim().toLowerCase())
+                          }
+                        />
+                      </label>
+                      {invalid && (
+                        <small role="alert">
+                          {tr("请输入 40 位十六进制提交 ID")}
+                        </small>
+                      )}
+                    </>
+                  )}
+                  {data && !data.head && (
+                    <small role="status">{tr("当前分支暂无提交")}</small>
+                  )}
+                  {error && <small role="alert">{tr(error)}</small>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <small className="review-note">
+          <LockKeyhole />
+          {tr("将在独立只读会话中启动 CLI 审查")}
+        </small>
+      </div>
+      <div className="review-actions">
+        <button type="button" onClick={cancel}>
+          {tr("取消")}
+        </button>
+        <button type="submit" className="solid" disabled={!canStart}>
+          {tr("开始审查")}
+        </button>
+      </div>
     </form>
   );
 }
