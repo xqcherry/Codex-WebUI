@@ -4,7 +4,14 @@ import type {
   WarningView,
 } from "../../../packages/protocol/src/warnings.mts";
 import { post } from "./api";
-import { CopyButton } from "./code";
+import * as Dropdown from "@radix-ui/react-dropdown-menu";
+import {
+  CircleCheck,
+  TriangleAlert,
+  MoreHorizontal,
+  RefreshCw,
+  EyeOff,
+} from "lucide-react";
 import { useLocale } from "./i18n";
 
 const hiddenKey = "codex-webui-hidden-warnings";
@@ -49,6 +56,22 @@ export function WarningsPanel({
   back?: () => void;
 }) {
   const { t, locale } = useLocale();
+  const [notice, notify] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => notify(""), 2200);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  async function copy(row: DiagnosticWarning) {
+    try {
+      await navigator.clipboard.writeText(
+        [row.summary, row.details].filter(Boolean).join("\n"),
+      );
+      notify("已复制");
+    } catch {
+      notify("复制失败，请手动选择");
+    }
+  }
   const [view, show] = useState<WarningView>();
   const [revision, refresh] = useState(0);
   const [error, fail] = useState("");
@@ -106,21 +129,20 @@ export function WarningsPanel({
   return (
     <section className="defaultsPanel warningPanel">
       {back && <button onClick={back}>{t("返回设置")}</button>}
-      <p>
-        {t(
-          "查看本次 WebUI 服务接收到的原生 CLI 警告。隐藏只影响当前浏览器标签。",
+      <div className="warning-toolbar">
+        {!!rows?.length && (
+          <span>
+            {t("警告")} · {rows?.length}
+          </span>
         )}
-      </p>
-      <div className="session-status-actions">
-        <button onClick={() => refresh((n) => n + 1)}>{t("刷新警告")}</button>
-        <label>
-          <input
-            type="checkbox"
-            checked={includeHidden}
-            onChange={(e) => toggle(e.target.checked)}
-          />{" "}
-          {t("显示已隐藏警告")} ({dismissed})
-        </label>
+        <span role="status">{t(notice)}</span>
+        <button
+          aria-label={t("刷新警告")}
+          title={t("刷新警告")}
+          onClick={() => refresh((n) => n + 1)}
+        >
+          <RefreshCw />
+        </button>
       </div>
       {startupFault && (
         <p role="status">
@@ -134,46 +156,67 @@ export function WarningsPanel({
       {error && <p role="alert">{t(error)}</p>}
       {!view && !error && <p role="status">{t("正在读取 CLI 警告…")}</p>}
       {rows?.length === 0 && (
-        <p role="status">{t("没有可显示的 CLI 警告。")}</p>
+        <div className="warning-empty" role="status">
+          {dismissed ? <EyeOff /> : <CircleCheck />}
+          {t(dismissed ? "警告已全部隐藏" : "暂无警告")}
+        </div>
       )}
-      {rows && rows.length > 0 && (
+      {!!rows?.length && (
         <ul aria-label={t("原生 CLI 警告")}>
           {rows.map((r) => (
             <li key={r.id}>
+              <TriangleAlert aria-hidden="true" />
               <details>
                 <summary>
-                  {t(kindLabels[r.kind])} · {r.summary}
+                  <strong>
+                    {t(kindLabels[r.kind])}
+                    {r.count > 1 && <> ×{r.count}</>}
+                  </strong>
+                  <span>{r.summary}</span>
+                  <small>
+                    {t(scopeLabels[r.scope])} ·{" "}
+                    {new Date(r.lastSeen).toLocaleString(locale)}
+                    {hidden.has(r.id) && <EyeOff aria-label={t("已隐藏")} />}
+                  </small>
                 </summary>
-                <p className="warningMeta">
-                  {t(scopeLabels[r.scope])} ·{" "}
-                  {new Date(r.lastSeen).toLocaleString(locale)}
-                  {r.count > 1 && <> · ×{r.count}</>}
-                  {r.file && (
-                    <>
-                      {" "}
-                      · {r.file}
-                      {r.line ? ":" + r.line : ""}
-                    </>
-                  )}
-                </p>
+                {r.file && (
+                  <code>
+                    {r.file}
+                    {r.line ? ":" + r.line : ""}
+                  </code>
+                )}
                 {r.details && <pre>{r.details}</pre>}
-                <div className="session-status-actions">
-                  <CopyButton
-                    label="复制警告"
-                    text={[r.summary, r.details].filter(Boolean).join("\n")}
-                  />
-                  {hidden.has(r.id) ? (
-                    <button onClick={() => dismiss(r, true)}>
-                      {t("恢复警告")}
-                    </button>
-                  ) : (
-                    <button onClick={() => dismiss(r)}>{t("隐藏警告")}</button>
-                  )}
-                </div>
               </details>
+              <Dropdown.Root modal={false}>
+                <Dropdown.Trigger aria-label={t("警告操作")}>
+                  <MoreHorizontal />
+                </Dropdown.Trigger>
+                <Dropdown.Content
+                  className="settings-project-menu"
+                  align="end"
+                  sideOffset={4}
+                >
+                  <Dropdown.Item onSelect={() => void copy(r)}>
+                    {t("复制警告")}
+                  </Dropdown.Item>
+                  <Dropdown.Item onSelect={() => dismiss(r, hidden.has(r.id))}>
+                    {t(hidden.has(r.id) ? "恢复警告" : "隐藏警告")}
+                  </Dropdown.Item>
+                </Dropdown.Content>
+              </Dropdown.Root>
             </li>
           ))}
         </ul>
+      )}
+      {(dismissed > 0 || includeHidden) && (
+        <label className="warning-filter">
+          <input
+            type="checkbox"
+            checked={includeHidden}
+            onChange={(e) => toggle(e.target.checked)}
+          />
+          {t("显示已隐藏")} ({dismissed})
+        </label>
       )}
     </section>
   );

@@ -1268,6 +1268,9 @@ dialog {
   border: 1px solid var(--line);
   max-height: min(86dvh, 760px);
 }
+/* Non-interactive focus anchors; keep rings on all keyboard controls. */
+dialog [data-dialog-title]:focus-visible,
+aside[data-panel][tabindex="-1"]:focus-visible { outline: none; }
 dialog > .bar {
   position: sticky;
   top: -6px;
@@ -3323,18 +3326,47 @@ article.service-row {
   padding: 0;
   list-style: none;
 }
-.warningPanel li {
-  padding: 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+.warning-toolbar, .warningPanel .warning-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--nav-size);
 }
+.warning-toolbar button { margin-left: auto; }
+.warningPanel .warning-filter { margin-top: 12px; }
+.warningPanel .warning-filter input { width: auto; }
+.warning-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 0;
+  color: var(--muted);
+}
+.warning-empty svg { width: 28px; height: 28px; }
+.warningPanel li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.warningPanel li > svg { margin-top: 8px; color: light-dark(#a46208, #efb961); }
 .warningPanel summary {
+  display: grid;
+  gap: 4px;
   cursor: pointer;
   white-space: pre-line;
   overflow-wrap: anywhere;
+  padding-inline: 3px;
 }
-.warningPanel .warningMeta {
-  color: var(--muted);
+.warningPanel summary small { color: var(--muted); }
+.warningPanel details:not([open]) summary span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .warningPanel pre {
   white-space: pre-wrap;

@@ -13,7 +13,7 @@
 | 窗口标题 | `/title`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 选排浏览器标签及独立窗口的字段并回读原生用户 `tui.terminal_title`；带字段或 `--clear` 是当前标签临时设置。支持 CLI 旧字段名，缺数据字段不渲染，不改原生会话名 |
 | CLI 状态栏 | `/statusline`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 仅显式配置或临时指定时在输入区下方显示按用户 `tui.status_line` 排序的实际会话、Git、模型和用量；`tui.status_line_use_colors` 控制主题色。带参只覆盖当前标签，清空不影响发送和项目入口；保留但不显示未观测字段 |
 | 语法主题 | `/theme`、设置 → 外观与交互；`config/read`、`config/batchWrite` | CLI 0.177.4 的 38 个内置配色和本机所有、非链接的 XML `.tmTheme`；浏览器即时预览、取消、确认写入用户 `tui.theme` 并回读，也可清除配置恢复自动配色。不影响整体应用深浅色。发布包包含[配色许可](third-party/syntax-themes.md) |
-| CLI 警告 | `/warnings`、设置 → 本机诊断；原生警告通知 | 有界保留启动与运行诊断，当前会话只显示匹配的授权范围；重复诊断合并并保留次数，跨原生重连可查看。复制只包含脱敏文字，隐藏和恢复仅影响当前浏览器标签 |
+| CLI 警告 | `/warnings`、设置 → 本机诊断；原生警告通知 | 有界保留启动与运行诊断，当前会话只显示匹配的授权范围；重复诊断合并并保留次数，跨原生重连可查看。列表可展开，单项菜单复制只包含脱敏文字，隐藏和恢复仅影响当前浏览器标签 |
 | Vim 编辑 | `/vim` 或设置 → 外观与交互 → Vim 输入模式 | 临时开关仅作用于当前标签，默认设置保存到 CLI `tui.vim_mode_default`。输入框支持 Normal、Insert、Replace、计数、常用操作符、内部文本寄存器、撤销及草稿搜索；提交和浏览器输入法仍走原有路径 |
 | CLI 快捷键 | `/keymap`、设置 → 外观与交互 → CLI 快捷键；原生 `config/read`、`config/batchWrite` | 按 CLI 0.177.4 的 12 个场景编辑用户层单项动作；支持备选键、双键序列、显式取消绑定与移除覆盖。保存前隔离运行原生 TUI 校验，保存后回读。新开的 CLI 终端会话读取配置；浏览器快捷键独立 |
 | Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、改目标与预算、恢复、原生续跑、完成和清除 |

@@ -71,17 +71,28 @@ try {
       assert(
         !JSON.stringify(await panel.innerText()).includes(privateRuleMarker),
       );
-      await btn("隐藏警告").click();
+      const actions = btn("警告操作", configWarning.locator("..").locator(".."));
+      await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+      await actions.click();
+      await panel.getByRole("menuitem", { name: "复制警告" }).click();
+      await panel.getByText("已复制").waitFor();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      assert(copied.includes("已隐藏配置摘录") && !copied.includes(privateRuleMarker));
+      await actions.click();
+      await panel.getByRole("menuitem", { name: "隐藏警告" }).click();
       await configWarning.waitFor({ state: "hidden" });
+      await panel.getByText("警告已全部隐藏").waitFor();
       await page.keyboard.press("Escape");
       await open();
-      await panel.getByRole("checkbox", { name: /显示已隐藏警告.*1/ }).check();
+      await panel.getByRole("checkbox", { name: /显示已隐藏.*1/ }).check();
       await configWarning.waitFor();
       await configWarning.click();
-      await btn("恢复警告").click();
+      await actions.click();
+      await panel.getByRole("menuitem", { name: "恢复警告" }).click();
       await panel
-        .getByRole("checkbox", { name: /显示已隐藏警告.*0/ })
-        .uncheck();
+        .getByRole("checkbox", { name: /显示已隐藏.*0/ })
+        .click();
+      await panel.getByRole("checkbox").waitFor({state:"hidden"});
       await configWarning.waitFor();
       await page.keyboard.press("Escape");
 
