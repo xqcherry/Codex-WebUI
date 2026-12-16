@@ -44,6 +44,7 @@ const threads = Array.from({ length: 1000 }, (_, i) => {
     name: "样本 " + i,
   };
 });
+const model = "load-fixture";
 const rows = new Map(threads.map((t) => [t.id, t]));
 const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 const notify = (method, params) => out({ method, params });
@@ -72,8 +73,40 @@ for await (const line of createInterface({ input: process.stdin })) {
       break;
     case "thread/loaded/list":
     case "thread/queue/list":
-    case "model/list":
       ok({ data: [], nextCursor: null });
+      break;
+    case "model/list":
+      ok({
+        data: [
+          {
+            id: model,
+            model,
+            displayName: "Load fixture",
+            hidden: false,
+            inputModalities: ["text"],
+            isDefault: true,
+            defaultReasoningEffort: "low",
+            supportedReasoningEfforts: [
+              { reasoningEffort: "low", description: "" },
+            ],
+          },
+        ],
+        nextCursor: null,
+      });
+      break;
+    case "config/read":
+      ok({
+        config: {
+          model,
+          model_reasoning_effort: "low",
+          approvals_reviewer: "user",
+        },
+        origins: {},
+        layers: null,
+      });
+      break;
+    case "thread/goal/get":
+      ok({ goal: null });
       break;
     case "thread/list": {
       const start = Number(p.cursor || 0),
@@ -90,6 +123,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     case "thread/resume":
       ok({
         thread: rows.get(p.threadId),
+        model,
+        reasoningEffort: "low",
         approvalsReviewer: "user",
         approvalPolicy: "on-request",
         sandbox: { type: "readOnly" },

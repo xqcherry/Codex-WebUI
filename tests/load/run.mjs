@@ -242,7 +242,20 @@ try {
     await p.locator("nav .thread").nth(i).click();
     await p.getByText("样本 " + i + " / 消息 9999", { exact: true }).waitFor();
     await p.locator("textarea").fill("test");
-    await p.getByTitle("发送", { exact: true }).click();
+    const send = p.getByTitle("发送", { exact: true });
+    assert(
+      await send.isEnabled(),
+      "Send disabled: " + (await send.getAttribute("aria-description")),
+    );
+    const [reply] = await Promise.all([
+      p.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/v1/action") && r.request().method() === "POST",
+      ),
+      send.click(),
+    ]);
+    if (!reply.ok())
+      throw Error("Turn request failed: " + (await reply.text()));
     await p.getByTitle("停止", { exact: true }).waitFor();
   }
   for (const [i, p] of pages.entries()) {

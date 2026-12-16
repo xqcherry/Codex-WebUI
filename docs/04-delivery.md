@@ -24,6 +24,17 @@
 固定机器和历史样本，记录输入、面板及缓存会话切换 P95，目标分别为 50、100、150 ms 以内；分离网络耗时。两小时连续使用检查资源异常增长、断线及滚动跳动。发布前核对视觉和功能缺口，阻断问题解决后再交付正式包。
 
 
+用同一离线安装目录运行短测和长测。命令仅使用隔离的合成协议流，不替代真实联网模型验收。将 `APP_ROOT` 与 `CHROMIUM` 设为已校验的安装目录和 Chromium 可执行文件绝对路径；日志必须是新文件。
+
+```sh
+tests/load/candidate.sh "$APP_ROOT" "$CHROMIUM" "$PWD/short.log" 15
+tests/load/candidate.sh "$APP_ROOT" "$CHROMIUM" "$PWD/soak.log" 7200
+node tests/load/audit-hour.mjs --delivery soak.log
+```
+
+长测可由独立用户单元托管。核对其终态（正常退出、状态码 0）、日志中完整的 13 次采样及审计结果；仅有部分采样或尚未退出时仍为待验。不要拼接多个运行的日志，也不沿用旧版本的结果。
+
+
 ### GitHub 自动发包
 
 维护者提交版本变更（`package.json`）后，推送与版本完全匹配的 `vX.Y.Z` 标签。普通分支推送不发包。GitHub Actions 在 Linux x64 构建并审计发行包；成功后单独的发布任务自动创建 GitHub Release，附上压缩包、SHA-256 与固定名称的 `install-codex-webui.sh`。构建任务只有读权限；仅发布任务有写权限。已存在的 Release 不覆盖；重新发包请使用新版本号。
