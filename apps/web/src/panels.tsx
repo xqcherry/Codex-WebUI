@@ -75,7 +75,7 @@ export function useDrawer(drawer: "left" | "right" | null) {
       Array.from(panel.querySelectorAll<HTMLElement>(selector)).filter(
         (e) => e.getClientRects().length > 0,
       );
-    panel.querySelector<HTMLElement>("button")?.focus();
+    panel.focus({ preventScroll: true });
     function key(e: KeyboardEvent) {
       if (e.key !== "Tab" || document.querySelector("dialog[open]")) return;
       const all = controls();

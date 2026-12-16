@@ -950,13 +950,18 @@ export default function App({
       clearInterval(timer);
     };
   }, [modal]);
-  useEffect(() => {
-    if (modal) {
-      dialog.current?.showModal();
-      dialog.current
-        ?.querySelector<HTMLInputElement>('input:not([type="hidden"])')
-        ?.focus();
-    } else dialog.current?.close();
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    if (!panel) return;
+    if (!modal) return panel.close();
+    const title = panel.querySelector<HTMLElement>("[data-dialog-title]");
+    // Give showModal a neutral target before it chooses the first button.
+    if (title) title.autofocus = true;
+    panel.showModal();
+    const field = Array.from(panel.querySelectorAll<HTMLElement>(
+      'input:is(:not([type]),[type="text"],[type="search"],[type="url"],[type="password"]),textarea',
+    )).find(el => !el.matches(":disabled,[readonly]") && el.getClientRects().length);
+    (field ?? title)?.focus({ preventScroll: true });
   }, [modal]);
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -3134,6 +3139,7 @@ export default function App({
       )}
       {left && (
         <aside
+          tabIndex={-1}
           data-panel="left"
           aria-label={tr("项目和对话")}
           inert={drawer === "right"}
@@ -4060,6 +4066,7 @@ export default function App({
       </main>
       {right && (
         <aside
+          tabIndex={-1}
           data-panel="right"
           aria-label={tr("文件和变更")}
           style={{ width: sizes.right }}
@@ -4182,7 +4189,7 @@ export default function App({
         }}
       >
         <div className="bar">
-          <b>{tr(modal)}</b>
+          <b data-dialog-title tabIndex={-1}>{tr(modal)}</b>
           <button title={tr("关闭")} onClick={dismissModal}>
             <X />
           </button>
