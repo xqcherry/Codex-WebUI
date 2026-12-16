@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source_root=$PWD
+source_commit=$(git rev-parse --verify HEAD)
+[[ -z "$(git status --porcelain)" ]] || { echo "发行包要求干净的 Git 工作树" >&2; exit 1; }
 [[ "$(node -p 'process.platform+"-"+process.arch')" == linux-x64 ]]
 ui_version=$(node -p 'require("./package.json").version')
 [[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -51,7 +53,7 @@ const notices=rows.map(r=>{
 })
 writeFileSync(join(dest,'THIRD_PARTY_NOTICES.txt'),notices.join('\n\n'))
 JS
-printf 'Version: %s\nCommit: %s\nNode: %s\npnpm: %s\nCodex CLI: local (CODEX_BIN or PATH); capabilities checked at startup\n' "$ui_version" "$(git describe --always --abbrev=40 --dirty)" "$(node -v)" "$(pnpm -v)" > "$dest/BUILD.txt"
+printf 'Version: %s\nCommit: %s\nNode: %s\npnpm: %s\nCodex CLI: local (CODEX_BIN or PATH); capabilities checked at startup\n' "$ui_version" "$source_commit" "$(node -v)" "$(pnpm -v)" > "$dest/BUILD.txt"
 (
  cd "$dest"
  pnpm install --prod --offline --ignore-scripts --frozen-lockfile

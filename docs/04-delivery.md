@@ -50,6 +50,14 @@ python3 -B tests/m0/live.py webui-run --app-root "$APP_ROOT" --chromium "$CHROMI
 
 ### GitHub 自动发包
 
+打标签前，在源码仓库用完整的待发布提交核对同一已安装候选包、长测单元及在线回执：
+
+```sh
+node tests/delivery/release-gate.mjs "$TARGET_COMMIT" "$APP_ROOT" "$SOAK_LOG" "$SOAK_UNIT" "$ONLINE_RECEIPT"
+```
+
+只在 `ready: true`、退出码 0 时进入发布。退出码 2 会列出不匹配或仍待满足的条件；运行中单元的 `ExecMainStatus=0` 不等于已退出。若目标改为更新的提交，即使版本号相同，也要用匹配的候选重新验收。本命令只读，不创建标签、不推送、不切换日常服务。发行构建要求 Git 工作树干净；`BUILD.txt` 记录完整提交，带标签或不带标签时使用同一标识。
+
 维护者提交版本变更（`package.json`）后，推送与版本完全匹配的 `vX.Y.Z` 标签。普通分支推送不发包。GitHub Actions 在 Linux x64 构建并审计发行包；成功后单独的发布任务自动创建 GitHub Release，附上压缩包、SHA-256 与固定名称的 `install-codex-webui.sh`。构建任务只有读权限；仅发布任务有写权限。已存在的 Release 不覆盖；重新发包请使用新版本号。
 
 本地候选包使用 `pnpm release`，再用生成的版本化安装脚本和 `--from-dir release` 在隔离用户配置中离线安装。发布后从 Releases 下载，按 README 实测公开入口。更新截图可在构建后运行 `node tests/readme-screenshots.mjs`；提交前检查画面只包含隔离示例。按 S11 单独记录哪些真实工作流已验证。
