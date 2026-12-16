@@ -14,6 +14,7 @@
 | 语法主题 | `/theme`、设置 → 外观与交互；`config/read`、`config/batchWrite` | CLI 0.177.4 的 38 个内置配色和本机所有、非链接的 XML `.tmTheme`；浏览器即时预览、取消、确认写入用户 `tui.theme` 并回读，也可清除配置恢复自动配色。不影响整体应用深浅色。发布包包含[配色许可](third-party/syntax-themes.md) |
 | CLI 警告 | `/warnings`、设置 → 本机诊断；原生警告通知 | 有界保留启动与运行诊断，当前会话只显示匹配的授权范围；重复诊断合并并保留次数，跨原生重连可查看。复制只包含脱敏文字，隐藏和恢复仅影响当前浏览器标签 |
 | Vim 编辑 | `/vim` 或设置 → 外观与交互 → Vim 输入模式 | 临时开关仅作用于当前标签，默认设置保存到 CLI `tui.vim_mode_default`。输入框支持 Normal、Insert、Replace、计数、常用操作符、内部文本寄存器、撤销及草稿搜索；提交和浏览器输入法仍走原有路径 |
+| CLI 快捷键 | `/keymap`、设置 → 外观与交互 → CLI 快捷键；原生 `config/read`、`config/batchWrite` | 按 CLI 0.177.4 的 12 个场景编辑用户层单项动作；支持备选键、双键序列、显式取消绑定与移除覆盖。保存前隔离运行原生 TUI 校验，保存后回读。新开的 CLI 终端会话读取配置；浏览器快捷键独立 |
 | Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、改目标与预算、恢复、原生续跑、完成和清除 |
 | Review 审查目标 | `/review` 调用独立只读原生 `review/start` | 已验证未提交改动、基准分支、指定提交及自定义要求；基准或 HEAD 移动后需刷新确认，不会改工作树 |
 | 追加、停止、审批、问题 | 任务控件绑定真实轮次和待办请求 | 已验证排队、停止、刷新、手动继续、拒绝与单次批准、问题回答 |

@@ -3304,3 +3304,22 @@ textarea[data-vim-mode="replace"] {
   caret-color: var(--accent);
   caret-shape: block;
 }
+
+.cliKeymap .keymapInput {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cliKeymap select {
+  min-width: 0;
+}
+.cliKeymap .keymapButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cliKeymap kbd {
+  margin-inline-end: 6px;
+}
+.cliKeymap .keymapHint {
+  color: var(--muted);
+  margin: 0;
+}

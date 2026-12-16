@@ -85,6 +85,7 @@ import {
   VimControls,
   VimSettingsPanel,
 } from "./composer-vim";
+import { KeymapPanel } from "./keymap";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
 import { statusArguments } from "../../../packages/protocol/src/status-line-items.mts";
@@ -2222,6 +2223,12 @@ export default function App({
       },
     },
     {
+      name: "keymap",
+      label: tr("CLI 快捷键"),
+      available: titleAvailable,
+      run: () => M("CLI 快捷键"),
+    },
+    {
       name: "theme",
       label: tr("语法主题"),
       available: titleAvailable,
@@ -2706,6 +2713,8 @@ export default function App({
         return <SyntaxThemePicker control={syntaxTheme} back={back} />;
       case "CLI 警告":
         return <WarningsPanel startupFault={status.startupFault} back={back} />;
+      case "CLI 快捷键":
+        return <KeymapPanel key={status.generation} back={back} />;
       case "Vim 输入模式":
         return <VimSettingsPanel preference={vimPreference} back={back} />;
       case "管理本地技能":
@@ -2827,6 +2836,15 @@ export default function App({
                   label={tr("Vim 输入模式")}
                   description={tr("设置新会话的 Vim 编辑默认值")}
                   action={() => open("Vim 输入模式")}
+                />
+              </SettingsSection>
+            )}
+            {titleAvailable && (
+              <SettingsSection title={tr("CLI 快捷键")}>
+                <SettingLink
+                  label={tr("CLI 快捷键")}
+                  description={tr("设置终端按键，不影响浏览器快捷键")}
+                  action={() => open("CLI 快捷键")}
                 />
               </SettingsSection>
             )}
@@ -4324,6 +4342,7 @@ export default function App({
         {modal === "语法主题" && (
           <SyntaxThemePicker control={syntaxTheme} />
         )}
+        {modal === "CLI 快捷键" && <KeymapPanel key={status.generation} />}
         {modal === "CLI 警告" && (
           <WarningsPanel
             key={id || cwd}
