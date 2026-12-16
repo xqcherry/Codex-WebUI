@@ -7,7 +7,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { Monitor, Sun, Moon } from "lucide-react";
+import { RotateCcw, Monitor, Sun, Moon } from "lucide-react";
 
 import { SettingLink, SettingRow, SettingsSection } from "./settings-layout";
 
@@ -239,7 +239,8 @@ function bindings() {
 }
 export function shortcutText(key: string) {
   return key
-    ? "Ctrl " + key.toUpperCase().replace("SHIFT+", "Shift ")
+    ? (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ " : "Ctrl ") +
+        key.toUpperCase().replace("SHIFT+", "Shift ")
     : "未绑定";
 }
 export function useBindings() {
@@ -277,53 +278,115 @@ export function Shortcuts({
     model: "模型与推理强度",
     help: "快捷键帮助",
   };
+  const [query, filter] = useState("");
+  const names = Object.keys(labels) as (keyof Bindings)[];
+  const owner = (value: string) =>
+    names.find((k) => !!value && keys[k] === value);
+  const normalize = (text: string) => text.toLowerCase().replace(/[\s+]/g, "");
+  const matches = (label: string, chord: string) =>
+    normalize(label + " " + chord).includes(normalize(query));
+  const caps = (chord: string) =>
+    chord
+      .split(" ")
+      .map((key, i) =>
+        key === "/" ? <span key={i}> / </span> : <kbd key={i}>{key}</kbd>,
+      );
+  const common = names.filter((k) =>
+    matches(tr(labels[k]), tr(shortcutText(keys[k]))),
+  );
+  const groups = [
+    [
+      "对话",
+      [
+        ["发送或追加指导", "Enter"],
+        ["消息换行", "Shift Enter"],
+        ["较早的输入", "Ctrl ↑"],
+        ["较新的输入或还原草稿", "Ctrl ↓"],
+        ["打开对话菜单", "Shift F10"],
+      ],
+    ],
+    [
+      "面板与终端",
+      [
+        ["显示或隐藏项目终端", tr("Ctrl 反引号")],
+        ["终端搜索 / 复制 / 粘贴", "Ctrl Shift F / C / V"],
+        ["调整分隔条宽度", "← →"],
+        ["关闭浮层或退出专注", "Esc"],
+      ],
+    ],
+  ] as const;
   return (
     <section className="shortcuts">
-      <small>
-        {tr(
-          "此浏览器 · 已分配的组合需先解除绑定。系统或浏览器可能会优先处理部分按键。",
-        )}
-      </small>
+      <header>
+        <input
+          type="search"
+          aria-label={tr("搜索快捷键")}
+          placeholder={tr("搜索快捷键")}
+          value={query}
+          onChange={(e) => filter(e.target.value)}
+        />
+        <button onClick={() => save(initialKeys)} title={tr("恢复默认快捷键")}>
+          <RotateCcw />
+          {tr("恢复默认")}
+        </button>
+      </header>
       {error && <p role="alert">{tr(error)}</p>}
-      {(Object.keys(labels) as (keyof Bindings)[]).map((k) => (
-        <div key={k}>
-          {tr(labels[k])}
-          <ChoiceMenu
-            label={tr(labels[k]) + " " + tr("快捷键")}
-            value={keys[k]}
-            change={(value) => save({ ...keys, [k]: value })}
-            choices={choices.map((key) => [
-              key,
-              tr(shortcutText(key)),
-              !!key && keys[k] !== key && Object.values(keys).includes(key),
-            ])}
-          />
-        </div>
-      ))}
-      <button onClick={() => save(initialKeys)}>{tr("恢复默认快捷键")}</button>
-      {[
-        [tr("显示或隐藏项目终端"), tr("Ctrl 反引号")],
-        [tr("终端搜索 / 复制 / 粘贴"), "Ctrl Shift F / C / V"],
-        [tr("发送或追加指导"), "Enter"],
-        [tr("消息换行"), "Shift Enter"],
-        [tr("较早的输入"), "Ctrl ↑"],
-        [tr("较新的输入或还原草稿"), "Ctrl ↓"],
-        [tr("打开对话菜单"), "Shift F10"],
-        [tr("调整分隔条宽度"), "← →"],
-        [tr("关闭浮层或退出专注"), "Esc"],
-      ].map(([action, keys]) => (
-        <div key={action}>
-          {action}
-          <span>
-            {keys.split(" ").map((key) => (
-              <kbd key={key}>{key}</kbd>
+      {!!common.length && <h3>{tr("常用")}</h3>}
+      {common.map((k) => {
+        const conflict = owner(initialKeys[k]);
+        return (
+          <div key={k}>
+            <span>{tr(labels[k])}</span>
+            {keys[k] !== initialKeys[k] && (
+              <button
+                className="reset-binding"
+                disabled={!!conflict}
+                title={
+                  conflict
+                    ? tr("已分配给") + " " + tr(labels[conflict])
+                    : tr("恢复默认")
+                }
+                aria-label={tr("恢复默认") + " " + tr(labels[k])}
+                onClick={() => save({ ...keys, [k]: initialKeys[k] })}
+              >
+                <RotateCcw />
+              </button>
+            )}
+            <ChoiceMenu
+              label={tr(labels[k]) + " " + tr("快捷键")}
+              value={keys[k]}
+              renderValue={caps}
+              blockedHint={(key) => tr(labels[owner(key)!])}
+              change={(value) => save({ ...keys, [k]: value })}
+              choices={choices.map((key) => [
+                key,
+                tr(shortcutText(key)),
+                !!key && keys[k] !== key && !!owner(key),
+              ])}
+            />
+          </div>
+        );
+      })}
+      {groups.map(([title, rows]) => {
+        const visible = rows.filter(([label, chord]) =>
+          matches(tr(label), chord),
+        );
+        return visible.length ? (
+          <section key={title}>
+            <h3>{tr(title)}</h3>
+            {visible.map(([label, chord]) => (
+              <div key={label}>
+                <span>{tr(label)}</span>
+                <span>{caps(chord)}</span>
+              </div>
             ))}
-          </span>
-        </div>
-      ))}
-      <p>
-        {tr("macOS 可用 ⌘ 代替 Ctrl。对话菜单和分隔条快捷键需先聚焦对应控件。")}
-      </p>
+          </section>
+        ) : null;
+      })}
+      {!common.length &&
+        !groups.some(([, rows]) =>
+          rows.some(([label, chord]) => matches(tr(label), chord)),
+        ) && <p role="status">{tr("未找到快捷键")}</p>}
     </section>
   );
 }

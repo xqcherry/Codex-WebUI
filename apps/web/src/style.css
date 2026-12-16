@@ -1190,7 +1190,7 @@ textarea {
 .thread-menu button {
   width: 100%;
 }
-.shortcuts > div,
+.shortcuts div:not(.choice-popup),
 .commands {
   display: flex;
   align-items: center;
@@ -1222,10 +1222,28 @@ kbd {
   border: 1px solid var(--line);
   margin-left: 3px;
 }
-.shortcuts > div {
-  padding: 8px 0;
+.shortcuts header { gap: 10px; }
+.shortcuts header input { min-width: 0; flex: 1; }
+.shortcuts header button { flex: none; color: var(--muted); }
+.shortcuts h3 {
+  color: var(--muted);
+  font-size: var(--caption);
+  margin: 18px 0 4px;
+}
+.shortcuts div:not(.choice-popup) {
+  min-height: 40px;
   border-bottom: 1px solid var(--line);
 }
+.shortcuts .reset-binding { margin-left: auto; color: var(--muted); }
+.shortcuts .choice-trigger {
+  background: transparent;
+  border: none;
+  justify-content: flex-end;
+  padding-inline: 4px 0;
+}
+.shortcuts .choice-trigger:hover { background: var(--hover); }
+.shortcuts kbd { white-space: nowrap; }
+.shortcuts .choice-popup small { margin-left: auto; }
 .favorite {
   width: 13px;
   vertical-align: middle;

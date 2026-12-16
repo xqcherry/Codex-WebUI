@@ -1,5 +1,11 @@
 import { useLocale } from "./i18n";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Check, ChevronDown } from "lucide-react";
 
 type Choice = readonly [value: string, label: string, disabled?: boolean];
@@ -11,6 +17,8 @@ export function ChoiceMenu({
   change,
   disabled = false,
   placeholder = "请选择",
+  renderValue,
+  blockedHint,
 }: {
   label: string;
   value: string;
@@ -18,6 +26,8 @@ export function ChoiceMenu({
   change: (value: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  renderValue?: (text: string) => ReactNode;
+  blockedHint?: (key: string) => string;
 }) {
   const { t: tr } = useLocale();
   const id = useId();
@@ -118,7 +128,7 @@ export function ChoiceMenu({
           }
         }}
       >
-        <span>{selected}</span>
+        <span>{renderValue ? renderValue(selected) : selected}</span>
         <ChevronDown aria-hidden="true" />
       </button>
       <div
@@ -194,6 +204,7 @@ export function ChoiceMenu({
               }}
             >
               {name}
+              {blocked && blockedHint && <small>{blockedHint(key)}</small>}
               {key === value && <Check aria-hidden="true" />}
             </button>
           ))}
