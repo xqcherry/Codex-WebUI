@@ -2002,6 +2002,8 @@ export const english: Readonly<Record<string, string>> = {
     "Plan discusses requirements and creates a plan. Switch back to default before asking to implement",
   "当前 CLI 未通过 Plan 模式探测，仅可使用默认模式":
     "Plan mode unavailable on this CLI. Only default mode is supported",
+  应用: "Apply",
+  "使用项目的 CLI 默认权限": "Use the project's default CLI permissions",
   沙箱权限: "Sandbox permissions",
   "沿用 CLI": "Use CLI settings",
   仅限只读: "Read-only",

@@ -1,8 +1,8 @@
 import type { ServiceTier } from "./models";
 import { useLocale } from "./i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { post } from "./api";
-import { ListChecks, ShieldCheck } from "lucide-react";
+import { Info, ListChecks, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { PermissionPreset } from "../../../packages/protocol/src/permission-preset.mts";
 
 type Permission =
@@ -114,7 +114,35 @@ export function TurnControl({
   );
 }
 
+function PermissionRow({
+  label,
+  detail,
+  selected,
+  disabled,
+  choose,
+}: {
+  label: string;
+  detail?: string | null;
+  selected: boolean;
+  disabled?: boolean;
+  choose: () => void;
+}) {
+  return (
+    <button
+      aria-label={label}
+      aria-description={detail || undefined}
+      aria-pressed={selected}
+      disabled={disabled}
+      onClick={choose}
+    >
+      <span>{label}</span>
+      {detail && <small>{detail}</small>}
+    </button>
+  );
+}
+
 export function TurnSettings({
+  close,
   options,
   planMode,
   run,
@@ -131,6 +159,7 @@ export function TurnSettings({
   cwd: string;
   nativeProfiles: boolean;
   preset?: PermissionPreset;
+  close: () => void;
   apply: (value: TurnOptions) => void;
 }) {
   const { t: tr } = useLocale();
@@ -159,6 +188,34 @@ export function TurnSettings({
     set({ ...value, permission, readOnly });
   const allowed = (profile: string) =>
     profiles?.some((entry) => entry.id === profile && entry.allowed);
+  const selection = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const previous = useRef<HTMLButtonElement | null>(null);
+  const review = (permission: Permission) => {
+    previous.current =
+      selection.current?.querySelector<HTMLButtonElement>("button:focus") ??
+      null;
+    confirm(permission);
+  };
+  const wasReviewing = useRef(!!confirming);
+  useLayoutEffect(() => {
+    if (confirming) cancel.current?.focus();
+    else if (wasReviewing.current) {
+      const selected = selection.current?.querySelector<HTMLButtonElement>(
+        '.permission-list [aria-pressed="true"]:not(:disabled)',
+      );
+      (previous.current ?? selected ?? cancel.current)?.focus();
+      previous.current = null;
+    }
+    wasReviewing.current = !!confirming;
+  }, [confirming]);
+  const command =
+    confirming?.kind === "command" ? confirming.settings : undefined;
+  const risky =
+    confirming &&
+    (!command ||
+      command.profile === ":danger-full-access" ||
+      !command.profile.startsWith(":"));
   if (run)
     return (
       <section className="turn-settings">
@@ -175,171 +232,183 @@ export function TurnSettings({
         <small>{tr("执行中仅可追加指导，结束后可切换模式")}</small>
       </section>
     );
+  const profileStatus = error ? (
+    <p role="alert">
+      {tr(error)}{" "}
+      <button onClick={() => retry(attempt + 1)}>{tr("重试")}</button>
+    </p>
+  ) : nativeProfiles && !profiles ? (
+    <p role="status">
+      {tr(cwd ? "正在读取 CLI 权限配置…" : "选择项目后查看 CLI 权限配置")}
+    </p>
+  ) : null;
   return (
-    <section className="turn-settings">
-      <div role="group" aria-label={tr("协作模式")}>
-        <button
-          aria-pressed={value.mode === "default"}
-          onClick={() => set({ ...value, mode: "default" })}
-        >
-          {tr("默认")}
-        </button>
-        <button
-          aria-pressed={value.mode === "plan"}
-          disabled={!planMode}
-          onClick={() => set({ ...value, mode: "plan" })}
-        >
-          Plan
-        </button>
-      </div>
-      <p>
-        {planMode
-          ? tr("Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求")
-          : tr("当前 CLI 未通过 Plan 模式探测，仅可使用默认模式")}
-      </p>
-      <div role="group" aria-label={tr("沙箱权限")}>
-        <button
-          aria-pressed={
-            !value.readOnly &&
-            (!value.permission || value.permission.kind === "inherit")
-          }
-          onClick={() =>
-            choose(nativeProfiles && cwd ? { kind: "inherit" } : undefined)
-          }
-        >
-          {tr("沿用 CLI")}
-        </button>
-        {!nativeProfiles && (
+    <section
+      className="turn-settings turn-editor"
+      role="group"
+      aria-label={tr(confirming ? "确认权限更改" : "模式与权限")}
+    >
+      <div className="turn-body" ref={selection} hidden={!!confirming}>
+        <h3>{tr("协作模式")}</h3>
+        <div role="group" aria-label={tr("协作模式")}>
           <button
-            aria-pressed={value.readOnly}
-            onClick={() => choose(undefined, true)}
+            aria-pressed={value.mode === "default"}
+            onClick={() => set({ ...value, mode: "default" })}
           >
-            {tr("仅限只读")}
+            {tr("默认")}
           </button>
-        )}
-        {nativeProfiles &&
-          profiles &&
-          presets.map(({ kind, id, label, detail }) => (
-            <button
-              key={kind}
-              aria-pressed={value.permission?.kind === kind}
-              disabled={!profiles.some((p) => p.id === id && p.allowed)}
-              onClick={() =>
-                kind === "full"
-                  ? confirm({ kind, confirmed: true })
-                  : choose({ kind })
-              }
-            >
-              {tr(label)}
-            </button>
-          ))}
-        {nativeProfiles &&
-          profiles
-            ?.filter((p) => !p.id.startsWith(":"))
-            .map((p) => (
-              <button
-                key={p.id}
-                title={p.description ?? undefined}
-                aria-pressed={
-                  value.permission?.kind === "profile" &&
-                  value.permission.id === p.id
-                }
-                disabled={!p.allowed}
-                onClick={() =>
-                  confirm({ kind: "profile", id: p.id, confirmed: true })
-                }
-              >
-                {p.id}
-                {p.description && <small> · {p.description}</small>}
-              </button>
-            ))}
-      </div>
-      {value.permission &&
-        value.permission.kind !== "profile" &&
-        value.permission.kind !== "command" &&
-        value.permission.kind !== "inherit" && (
-          <p>
-            {tr(
-              presets.find(({ kind }) => kind === value.permission?.kind)!
-                .detail,
-            )}
-          </p>
-        )}
-      {nativeProfiles && !profiles && !error && cwd && (
-        <p role="status">{tr("正在读取 CLI 权限配置…")}</p>
-      )}
-      {nativeProfiles && !cwd && <p>{tr("选择项目后查看 CLI 权限配置")}</p>}
-      {error && (
-        <p role="alert">
-          {tr(error)}{" "}
-          <button onClick={() => retry(attempt + 1)}>{tr("重试")}</button>
+          <button
+            aria-pressed={value.mode === "plan"}
+            disabled={!planMode}
+            onClick={() => set({ ...value, mode: "plan" })}
+          >
+            Plan
+          </button>
+        </div>
+        <p>
+          {planMode
+            ? tr("Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求")
+            : tr("当前 CLI 未通过 Plan 模式探测，仅可使用默认模式")}
         </p>
-      )}
-      <p>{tr("权限仅应用到当前对话，不更改 CLI 默认配置")}</p>
-      {value.permission?.kind === "command" && (
-        <PermissionPresetDetails settings={value.permission.settings} />
-      )}
+        <h3>{tr("沙箱权限")}</h3>
+        <div
+          className="permission-list"
+          role="group"
+          aria-label={tr("沙箱权限")}
+        >
+          <PermissionRow
+            label={tr("沿用 CLI")}
+            detail={tr("使用项目的 CLI 默认权限")}
+            selected={
+              !value.readOnly &&
+              (!value.permission || value.permission.kind === "inherit")
+            }
+            choose={() =>
+              choose(nativeProfiles && cwd ? { kind: "inherit" } : undefined)
+            }
+          />
+          {!nativeProfiles && (
+            <PermissionRow
+              label={tr("仅限只读")}
+              selected={value.readOnly}
+              choose={() => choose(undefined, true)}
+            />
+          )}
+          {nativeProfiles &&
+            profiles &&
+            presets.map(({ kind, id, label, detail }) => (
+              <PermissionRow
+                key={kind}
+                label={tr(label)}
+                detail={tr(detail)}
+                selected={value.permission?.kind === kind}
+                disabled={!allowed(id)}
+                choose={() =>
+                  kind === "full"
+                    ? review({ kind, confirmed: true })
+                    : choose({ kind })
+                }
+              />
+            ))}
+          {nativeProfiles &&
+            profiles
+              ?.filter((p) => !p.id.startsWith(":"))
+              .map((p) => (
+                <PermissionRow
+                  key={"profile:" + p.id}
+                  label={p.id}
+                  detail={p.description}
+                  selected={
+                    value.permission?.kind === "profile" &&
+                    value.permission.id === p.id
+                  }
+                  disabled={!p.allowed}
+                  choose={() =>
+                    review({ kind: "profile", id: p.id, confirmed: true })
+                  }
+                />
+              ))}
+        </div>
+        {!confirming && profileStatus}
+        {value.permission?.kind === "command" && (
+          <PermissionPresetDetails settings={value.permission.settings} />
+        )}
+      </div>
       {confirming && (
-        <section role="group" aria-label={tr("确认权限更改")}>
-          {confirming.kind === "command" ? (
-            <>
-              <p>{tr("确认权限预设的配置、审批策略与审核者")}</p>
-              {confirming.settings.profile === ":danger-full-access" ? (
-                <p>
-                  {tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络")}
-                </p>
-              ) : (
-                !confirming.settings.profile.startsWith(":") && (
-                  <p>{tr("自定义配置可能允许访问项目外文件或网络")}</p>
-                )
-              )}
-              <PermissionPresetDetails settings={confirming.settings} />
-              {profiles && !allowed(confirming.settings.profile) && (
-                <p role="alert">{tr("当前项目不允许选择此权限配置")}</p>
-              )}
-            </>
+        <div className="turn-body permission-review">
+          <h3>
+            {risky ? <TriangleAlert /> : <ShieldCheck />}
+            {tr("确认权限更改")}
+          </h3>
+          {command ? (
+            <p>{tr("确认权限预设的配置、审批策略与审核者")}</p>
           ) : (
-            <p>
-              {confirming.kind === "profile"
-                ? tr("自定义配置可能允许访问项目外文件或网络") +
-                  " " +
-                  confirming.id
-                : tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络")}
+            <strong>
+              {confirming.kind === "profile" ? confirming.id : tr("完全访问")}
+            </strong>
+          )}
+          {risky && (
+            <p className="permission-warning">
+              {confirming.kind === "full" ||
+              command?.profile === ":danger-full-access"
+                ? tr("完全访问允许 Codex 无需审批即可访问项目外文件及网络")
+                : tr("自定义配置可能允许访问项目外文件或网络")}
             </p>
           )}
+          {command && (
+            <>
+              <PermissionPresetDetails settings={command} />
+              {profiles && !allowed(command.profile) && (
+                <p role="alert">{tr("当前项目不允许选择此权限配置")}</p>
+              )}
+              {profileStatus}
+            </>
+          )}
+        </div>
+      )}
+      <div className="turn-footer">
+        <small>
+          <Info />
+          {tr("权限仅应用到当前对话，不更改 CLI 默认配置")}
+        </small>
+        <div className="turn-actions" data-confirm={tr("确认权限更改")}>
           <button
-            disabled={
-              confirming.kind === "command" &&
-              !allowed(confirming.settings.profile)
-            }
-            onClick={() => {
-              choose(confirming);
-              confirm(undefined);
-            }}
+            ref={cancel}
+            onClick={() => (confirming ? confirm(undefined) : close())}
           >
-            {tr("确认权限更改")}
-          </button>
-          <button autoFocus onClick={() => confirm(undefined)}>
             {tr("取消")}
           </button>
-        </section>
-      )}
-      <button
-        className="solid"
-        disabled={
-          busy ||
-          !!confirming ||
-          (!!value.permission &&
-            value.permission.kind !== "inherit" &&
-            !profiles) ||
-          (value.permission?.kind === "command" &&
-            !allowed(value.permission.settings.profile)) ||
-          (!planMode && value.mode === "plan")
-        }
-        onClick={() => apply(value)}
-      >
-        {tr("应用到当前对话")}
-      </button>
+          {confirming ? (
+            <button
+              className={risky ? "solid risky" : "solid"}
+              disabled={busy || (!!command && !allowed(command.profile))}
+              onClick={() => {
+                choose(confirming);
+                confirm(undefined);
+              }}
+            >
+              {tr("确认权限更改")}
+            </button>
+          ) : (
+            <button
+              className="solid"
+              aria-label={tr("应用到当前对话")}
+              disabled={
+                busy ||
+                (!!value.permission &&
+                  value.permission.kind !== "inherit" &&
+                  !profiles) ||
+                (value.permission?.kind === "command" &&
+                  !allowed(value.permission.settings.profile)) ||
+                (!planMode && value.mode === "plan")
+              }
+              onClick={() => apply(value)}
+            >
+              {tr("应用")}
+            </button>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

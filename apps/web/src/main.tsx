@@ -4188,7 +4188,9 @@ export default function App({
             ? "settings-dialog"
             : modal === "任务中心"
               ? "agent-tasks-dialog"
-              : modal === "会话状态" ? "status-dialog" : undefined
+              : modal === "模式与权限" && !run
+                ? "turn-dialog"
+                : modal === "会话状态" ? "status-dialog" : undefined
         }
         ref={dialog}
         onCancel={(event) => {
@@ -4785,6 +4787,7 @@ export default function App({
         )}
         {modal === "模式与权限" && (
           <TurnSettings
+            close={dismissModal}
             key={key}
             options={options}
             cwd={cwd}

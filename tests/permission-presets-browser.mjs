@@ -101,7 +101,8 @@ try {
 
       await presets();
       await button(dialog, "运行槽位 2").press("2");
-      assert.equal(await button(mode, "应用到当前对话").isDisabled(), true);
+      await confirmation.waitFor();
+      assert.equal(await button(mode, "应用到当前对话").count(), 0);
       await confirmation.getByText(":read-only", { exact: true }).waitFor();
       await confirmation.getByText("auto_review", { exact: true }).waitFor();
       assert.match(await confirmation.innerText(), /"rules":\s*true/);
@@ -151,6 +152,34 @@ try {
         true,
       );
       assert.equal(calls.length, 1);
+      await page.keyboard.press("Escape");
+      await modeControl.click();
+      const bounds = () =>
+        mode.evaluate((dialog) =>
+          [dialog, ...dialog.querySelectorAll(".turn-actions button")].map(
+            (node) => node.getBoundingClientRect().toJSON(),
+          ),
+        );
+      const desktop = page.viewportSize();
+      for (const size of [desktop, { width: 360, height: 640 }]) {
+        await page.setViewportSize(size);
+        await button(mode, "请求审批").click();
+        const before = await bounds();
+        await button(mode, "仅限只读").click();
+        assert.deepEqual(await bounds(), before);
+        await button(mode, "完全访问").click();
+        await confirmation.waitFor();
+        assert.deepEqual(await bounds(), before);
+        assert.equal(await button(mode, "应用到当前对话").count(), 0);
+        await button(confirmation, "取消").press("Enter");
+        assert.equal(
+          await button(mode, "仅限只读").getAttribute("aria-pressed"),
+          "true",
+        );
+        assert.deepEqual(await bounds(), before);
+      }
+      await button(mode, "取消").click();
+      await mode.waitFor({ state: "hidden" });
       console.log(
         "CLI permission preset: native capture, cancel and confirm, granular policy and reviewer in the actual turn, blocked profile, config isolation OK",
       );
