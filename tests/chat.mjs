@@ -467,6 +467,11 @@ test("turn lifecycle and approvals", async (t) => {
       const sync = await reconnected.read();
       await reconnected.cancel();
       const run = sync.payload.runs.find((r) => r.threadId === threadId);
+      assert.ok(run.startedAtMs > 0 && run.startedAtMs <= Date.now());
+      assert.equal(
+        run.startedAtMs,
+        first.payload.runs.find((r) => r.threadId === threadId).startedAtMs,
+      );
       assert.deepEqual(run.items, [
         { id: "reason", type: "reasoning", summary: ["一二", "三"] },
       ]);

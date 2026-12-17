@@ -183,9 +183,11 @@ stream_max_retries = 0
     await box.pressSequentially("$inspect");
     await l("#references").getByText("inspect-note").click();
     await box.press("Enter");
+    await l(".execution").getByText("等待你的回答").waitFor();
     await page.getByRole("button", { name: /表格 · 按字段排列/ }).click();
     await page.getByRole("button", { name: "提交", exact: true }).click();
     await page.getByText("验证按钮 2", { exact: false }).first().waitFor();
+    await l(".execution").getByText("等待你的确认").waitFor();
     await page.getByRole("button", { name: "拒绝", exact: true }).click();
     await page.getByText("验证按钮 3", { exact: false }).first().waitFor();
     await page.getByRole("button", { name: "仅允许一次", exact: true }).click();
@@ -494,10 +496,15 @@ stream_max_retries = 0
       await box.fill(text);
       await box.press("Enter");
       const status = l(".execution");
-      await status.filter({ hasText: profile }).waitFor();
-      assert.match(await status.innerText(), new RegExp(policy));
-      if (reviewer)
-        assert.match(await status.innerText(), new RegExp(reviewer));
+      await status.getByText("正在处理").waitFor();
+      const summary = await status.innerText();
+      assert(!summary.includes(profile) && !summary.includes(policy));
+      await l(".turn-control").click();
+      const details = l(".turn-settings").filter({ hasText: profile });
+      await details.waitFor();
+      assert.match(await details.innerText(), new RegExp(policy));
+      if (reviewer) assert.match(await details.innerText(), new RegExp(reviewer));
+      await page.keyboard.press("Escape");
       resume();
       await status.waitFor({ state: "hidden" });
     }
@@ -650,7 +657,7 @@ stream_max_retries = 0
       ["config", "设置"],
       ["mcp", "MCP 服务清单"],
       ["hooks", "Hooks 与扩展"],
-      ["plugins", "Hooks 与扩展"],
+      ["plugins", "插件市场"],
       ["export", "导出 Markdown"],
       ["worktree", "工作树与环境"],
     ]) {

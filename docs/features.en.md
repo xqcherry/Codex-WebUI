@@ -20,6 +20,8 @@ After checking the scope and write permissions, continue in the same conversatio
 
 > Fix those three edge cases. Add and run tests for each one. Leave other modules unchanged.
 
+The status line shows the current activity and, after five seconds, elapsed time. Open **Mode & permissions** in the composer to check the sandbox and approval policy in effect for this turn.
+
 While Codex works, add instructions, respond to approvals or ask a separate question with `/btw Why isn't checking the offset enough?`. Use `/subagents` to inspect delegated work or `/agents` to switch between projects.
 
 ![Task center with conversations, status and actions](screenshots/agents.png)
