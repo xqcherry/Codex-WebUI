@@ -98,3 +98,28 @@ PORT=43102 node apps/bff/open.mts --link
 本地诊断页提供版本、能力、连接代次、最后一次同步时间、在途请求数、重连次数和失败类别。默认不启用外部遥测。发布后首轮检查真实使用中的重连、锁冲突和历史差异，发现阻断问题即执行上节流程。
 
 卸载默认只停用并删除本应用服务、发行文件和运行时资源；用户另行确认后才清理本应用偏好和无引用暂存。绝不递归删除 CODEX_HOME、项目文件、原生历史或认证。卸载后以独立 CLI 恢复隔离测试线程作为退出验收。
+
+## 开发版部署
+
+开发版从 `dev` 分支源码启动，与已安装的正式版使用不同端口、`CODEX_HOME` 和用户服务名，避免端口、实例锁、会话和偏好混用。
+
+| 项目 | 开发版 | 正式版 |
+| --- | --- | --- |
+| 运行目录 | 源码仓库根目录 | 发行包解压目录 |
+| 监听 | `127.0.0.1:43103` | `127.0.0.1:43101`（示例） |
+| CODEX_HOME | `~/.codex-webui-dev` | `~/.codex` |
+| 用户服务 | `codex-webui-dev.service` | `codex-webui.service` |
+
+首次准备并前台启动：
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+mkdir -p -m 700 "$HOME/.codex-webui-dev"
+CODEX_HOME="$HOME/.codex-webui-dev" codex login --device-auth
+PORT=43103 CODEX_HOME="$HOME/.codex-webui-dev" pnpm start
+```
+
+另开终端执行 `CODEX_HOME="$HOME/.codex-webui-dev" pnpm open`，打开输出的本机链接（`http://127.0.0.1:43103/?token=…`）。开发版只监听回环地址，不接入正式版网关或公网域名；远程使用 SSH 转发 `43103`。不要把开发版指向正式版的端口或 `CODEX_HOME`，同一 `CODEX_HOME` 只允许一个 Web UI 实例。
+
+需要后台运行时，使用 `dev` 分支提供的 `pnpm dev:service:install` 生成并安装 `codex-webui-dev.service`，然后执行 `systemctl --user enable --now codex-webui-dev.service`；更新后执行 `pnpm build` 和 `systemctl --user restart codex-webui-dev.service`，卸载服务执行 `pnpm dev:service:uninstall`。开发数据目录独立保留，不会读取或改写正式版的会话和偏好。不要用默认的 `pnpm start`、`pnpm dev` 或 `pnpm open` 与正式版并行。

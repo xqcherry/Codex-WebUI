@@ -35,17 +35,27 @@ The installer verifies the prebuilt package and adds **Codex Web UI** to your ap
 
 **Manual or offline install:** Download the `.tar.gz`, `.tar.gz.sha256`, and `install-codex-webui.sh` from the same [GitHub Release](https://github.com/xqcherry/Codex-WebUI/releases), then run `bash install-codex-webui.sh --from-dir .` in the download directory. You can also verify and unpack the archive manually and follow its `START.md`. For headless systemd setup, upgrade, or rollback, see the [operations guide](docs/05-operations.md).
 
-### Build from source (development)
+### Build from source (development build, isolated from the installed release)
 
-In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1.
+Development happens on the `dev` branch; only verified changes are migrated to the release branch. In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1. When an installed release already uses port `43101` and `~/.codex`, give the development build its own port and `CODEX_HOME`:
+
+| Setting | Development | Installed release |
+| --- | --- | --- |
+| Listen port | `43103` | `43101` |
+| Codex data | `~/.codex-webui-dev` | `~/.codex` |
+| User service | `codex-webui-dev.service` | `codex-webui.service` |
+
+Never point the development build at the release port or `CODEX_HOME`: one `CODEX_HOME` allows only one Web UI instance. Sign in the Codex CLI for the development data directory first (or sign in later from the development UI):
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm start
+mkdir -p -m 700 "$HOME/.codex-webui-dev"
+CODEX_HOME="$HOME/.codex-webui-dev" codex login --device-auth
+PORT=43103 CODEX_HOME="$HOME/.codex-webui-dev" pnpm start
 ```
 
-In a second terminal in the same directory, run `pnpm open`. Open the private link it prints (default: `http://127.0.0.1:43101/?token=…`). The link expires 30 days after issue. Use the launcher or `pnpm open --rotate` to revoke it and associated logins. This connects the browser to the local service; it does not sign in to Codex. Add a project and confirm its directory before starting work.
+In a second terminal run `CODEX_HOME="$HOME/.codex-webui-dev" pnpm open` and open the private link it prints (`http://127.0.0.1:43103/?token=…`). The development build listens only on loopback; forward `43103` over SSH for remote access. The `dev` branch provides `pnpm dev:instance`, `pnpm dev:open`, and `pnpm dev:service:install` wrappers with these defaults and generates a separate `codex-webui-dev.service`. See the [operations guide](docs/05-operations.md#开发版部署) for foreground, background, update, and removal steps. Do not attach the development instance to the release gateway or public hostname.
 
 ## Documentation and contributing
 

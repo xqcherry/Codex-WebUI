@@ -35,17 +35,27 @@ Codex Web UI 是一个 Linux 客户端，直接连接你已安装的 Codex CLI�
 
 **手动或离线安装：** 在同一个 [GitHub Release](https://github.com/xqcherry/Codex-WebUI/releases) 下载 `.tar.gz`、`.tar.gz.sha256` 与 `install-codex-webui.sh`，在下载目录运行 `bash install-codex-webui.sh --from-dir .`。也可手动校验并解压，按随包的 `START.md` 操作。无桌面环境的 systemd 部署、升级和回滚见[运维指南](docs/05-operations.md)。
 
-### 从源码启动（开发用）
+### 从源码启动（开发版，与正式版隔离）
 
- 使用日常运行 Codex 的 Linux 用户，在仓库根目录执行。源码启动另需 pnpm 12.9.1。
+开发工作从 `dev` 分支进行，验证通过的功能才迁移到发布分支。使用日常运行 Codex 的 Linux 用户，在仓库根目录执行；源码启动另需 pnpm 12.9.1。若本机已安装正式版，端口 `43101` 和 `~/.codex` 已被占用，开发版必须使用独立的端口和 `CODEX_HOME`：
+
+| 项目 | 开发版 | 已安装正式版 |
+| --- | --- | --- |
+| 监听端口 | `43103` | `43101` |
+| Codex 数据 | `~/.codex-webui-dev` | `~/.codex` |
+| 用户服务 | `codex-webui-dev.service` | `codex-webui.service` |
+
+不要把开发版指向正式版的端口或 `CODEX_HOME`；同一 `CODEX_HOME` 只允许一个 Web UI 实例。首次使用开发数据目录时先登录 Codex CLI（也可以稍后在开发版界面登录）：
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm start
+mkdir -p -m 700 "$HOME/.codex-webui-dev"
+CODEX_HOME="$HOME/.codex-webui-dev" codex login --device-auth
+PORT=43103 CODEX_HOME="$HOME/.codex-webui-dev" pnpm start
 ```
 
-在同目录另开一个终端，运行 `pnpm open`。打开输出的本机链接（默认 `http://127.0.0.1:43101/?token=…`）。密钥自签发起有效 30 天，之后重新打开启动器即可获取新链接。使用「重置密钥」或 `pnpm open --rotate` 撤销旧链接和关联登录。此登录只连接本机服务，不等同于登录 Codex。添加项目并确认目录后即可开始工作。
+在另一个终端运行 `CODEX_HOME="$HOME/.codex-webui-dev" pnpm open`，打开输出的本机链接（`http://127.0.0.1:43103/?token=…`）。开发版只监听回环地址，远程访问请通过 SSH 转发 `43103`。`dev` 分支提供 `pnpm dev:instance`、`pnpm dev:open` 和 `pnpm dev:service:install` 包装这些默认值，并可生成独立的 `codex-webui-dev.service`；完整的前台、后台、更新与卸载步骤见[运维指南](docs/05-operations.md#开发版部署)。不要把开发版接入正式版的网关或公网域名。
 
 ## 文档与贡献
 
