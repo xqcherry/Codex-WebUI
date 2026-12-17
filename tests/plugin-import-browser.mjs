@@ -152,7 +152,7 @@ await localBrowser(
     assert(!text.includes("project-only"));
     assert.deepEqual((await scan()).rows, [unselected]);
 
-    await label().getByLabel("迁移来源").selectOption("cursor");
+    await label().getByRole("button", { name: "Cursor", exact: true }).click();
     assert.deepEqual((await scan()).rows, [cursor]);
     await select(cursor);
     assert.deepEqual(await install(), {

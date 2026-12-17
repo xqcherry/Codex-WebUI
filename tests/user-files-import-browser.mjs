@@ -151,7 +151,7 @@ await localBrowser(
       "Project instructions unchanged\n",
     );
 
-    await panel.getByLabel("迁移来源", { exact: true }).selectOption("cursor");
+    await panel.getByRole("button", { name: "Cursor", exact: true }).click();
     const cursor = await scan();
     assert.deepEqual(cursor.notices, []);
     assert(cursor.rows.every((r) => r.kind !== "AGENTS_MD"));

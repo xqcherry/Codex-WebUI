@@ -238,7 +238,7 @@ try {
       assert.equal(requests, 3);
 
       await openImport();
-      await user.getByLabel("迁移来源").selectOption("cursor");
+      await user.getByRole("button", { name: "Cursor", exact: true }).click();
       assert.deepEqual(
         (await scan()).rows.map((r) => [r.key, r.conflict]),
         [["hook:Stop", true]],

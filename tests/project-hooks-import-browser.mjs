@@ -166,7 +166,7 @@ try {
       await missing(marker);
 
       // Cursor is independently scanned, but must not overwrite an existing target.
-      await dialog.getByLabel("迁移来源").selectOption("cursor");
+      await dialog.getByRole("button", { name: "Cursor", exact: true }).click();
       const cursor = (await migrate("scan", "扫描迁移项")).rows.filter(
         (r) => r.kind === "HOOKS",
       );
@@ -261,7 +261,7 @@ try {
       await message.fill("/import");
       await message.press("Enter");
       await dialog.waitFor();
-      await dialog.getByLabel("迁移来源").selectOption("cursor");
+      await dialog.getByRole("button", { name: "Cursor", exact: true }).click();
       const retry = await migrate("scan", "扫描迁移项");
       assert.equal(
         retry.rows.find((r) => r.key === "hook:Stop").conflict,

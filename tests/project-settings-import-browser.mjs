@@ -213,9 +213,7 @@ try {
       await page.keyboard.press("Escape");
       await message.fill("/import");
       await message.press("Enter");
-      await dialog
-        .getByLabel("迁移来源", { exact: true })
-        .selectOption("cursor");
+      await dialog.getByRole("button", { name: "Cursor", exact: true }).click();
       const cursor = await scan();
       assert.deepEqual(cursor.rows.map((row) => row.key).sort(), [
         "config",

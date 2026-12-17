@@ -4396,3 +4396,46 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 .manage-dialog .defaultsPanel.titleEditor { display: flex; flex-direction: column; }
 .titleEditor > * { flex: none; }
 .titleEditor .tool-footer { margin-top: auto; }
+
+/* Import: source, destination, then the read-only scan and write receipt. */
+.import-providers { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.import-providers button {
+  justify-content: flex-start; gap: 9px; padding: 18px 14px;
+  border: 1px solid var(--line); border-radius: 13px; text-align: start;
+}
+.import-providers button > svg, .import-target > svg { flex: none; }
+.import-providers button span {
+  display: grid; flex: none; place-items: center; margin-inline-start: auto;
+  width: 17px; height: 17px; border: 1px solid var(--line); border-radius: 50%;
+}
+.defaultsPanel .import-providers button[aria-pressed=true] { background: var(--side); border-color: var(--fg); }
+.import-providers button[aria-pressed=true] span { color: var(--bg); background: var(--fg); }
+.import-target { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--side); border-radius: 12px; }
+.import-target > div { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.import-target button { gap: 6px; }
+.import-intro p { font-size: var(--nav-size); color: var(--muted); line-height: 1.55; margin: 0; }
+.import-progress { display: grid; gap: 6px; }
+.import-metrics { display: flex; flex-wrap: wrap; gap: 8px; }
+.import-metrics > * { background: var(--side); border-radius: 8px; padding: 5px 9px; font-size: var(--nav-size); }
+.project-import .import-group h4 { font-size: var(--nav-size); margin: 8px 0; }
+.project-import .import-choice { align-items: flex-start; gap: 10px; padding: 10px; border-radius: 10px; cursor: pointer; }
+.project-import .import-choice:has(:disabled) { opacity: .65; cursor: not-allowed; }
+.project-import .import-choice:has(:checked), .project-import .import-choice:hover { background: var(--side); }
+.project-import .import-choice small { margin-top: 4px; text-align: start; }
+.project-import .import-choice > span { min-width: 0; }
+.project-import > section { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); }
+.project-import section > :is(p,h3) { margin: 0; }
+.project-import details { padding: 10px; margin: 0; border: 1px solid var(--line); border-radius: 10px; }
+.project-import summary { flex-wrap: wrap; gap: 4px; }
+.project-import details[open] summary { margin-bottom: 8px; }
+.project-import section .import-actions { position: sticky; bottom: 0; background: var(--bg); padding-block: 10px; justify-content: flex-end; border-top: 1px solid var(--line); }
+.project-import .import-links small { flex-basis: 100%; }
+.project-import .import-links button { justify-content: center; }
+@media(max-width:520px) {
+  .import-providers button { flex-wrap: wrap; padding: 12px 9px; gap: 5px; font-size: var(--nav-size); }
+  .import-providers button > svg { width: 15px; }
+  .import-target { flex-wrap: wrap; }
+  .import-target button { flex-basis: 100%; }
+  .import-links button { flex: 1 1 44%; }
+  .project-import .import-choice { padding: 7px 2px; }
+}

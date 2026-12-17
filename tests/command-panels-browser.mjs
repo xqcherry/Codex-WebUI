@@ -33,7 +33,7 @@ await localBrowser(
         await dialog.waitFor();
         const ready = {
           init: ".init-guide code",
-          import: ".project-import select",
+          import: ".import-providers",
           hooks: ".extensions-panel strong",
           experimental: ".experimental-panel .tool-search",
           plugins: ".plugin-catalog .tool-search",
