@@ -76,16 +76,21 @@ export function SubagentPanel({
     const controller = new AbortController();
     const { signal } = controller;
     let reading = false;
+    let readingRoots = false;
     function load() {
       if (reading || document.hidden) return;
       reading = true;
-      if (id) {
+      if (id && !readingRoots) {
+        readingRoots = true;
         post("subagents", { rootId }, signal)
           .then((top: View) => {
             if (!signal.aborted) setRoots(top.children);
           })
           .catch(() => {
             if (!signal.aborted) setRoots([]);
+          })
+          .finally(() => {
+            readingRoots = false;
           });
       }
       post("subagents", { rootId, threadId: id || undefined }, signal)
@@ -180,6 +185,7 @@ export function SubagentPanel({
     !!agent &&
     agent.status !== "active" &&
     !run &&
+    !view?.activeTurn &&
     !busy &&
     !unknown &&
     connected;
@@ -315,7 +321,7 @@ export function SubagentPanel({
           )}
         </div>
         <div className="agent-conversation">
-          {!agent && (
+          {!agent && !error && (
             <div className="chat-empty">
               <Network size={26} />
               <b>{tr(id ? "正在读取子代理…" : "选择子代理查看对话")}</b>

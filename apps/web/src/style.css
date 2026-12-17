@@ -4125,7 +4125,7 @@ dialog.side-dialog[open] {
   max-height: min(130px,18dvh); resize: none; outline: none; box-shadow: none;
 }
 .chat-tools button { border-radius: 50%; width: 36px; height: 36px; padding: 0; justify-content: center; flex: none; }
-.chat-tools small { flex: 1; color: var(--muted); font-size: var(--caption); }
+.chat-tools small { flex: 1; min-width: 0; white-space: normal; line-height: 1.45; color: var(--muted); font-size: var(--caption); }
 .saved-side-list { overflow: auto; }
 .saved-side-list .session-status-actions { justify-content: space-between; padding-block: 6px; font-size: var(--nav-size); }
 .saved-side-list .saved-side-item { display: flex; width: 100%; gap: 12px; align-items: center; padding: 14px 8px; }
@@ -4141,7 +4141,7 @@ dialog.subagent-dialog[open] {
 .subagents-panel, .agent-conversation {
   display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 10px;
 }
-.agent-navigation, .agent-navigation nav { display: flex; align-items: center; gap: 4px; }
+.agent-navigation, .agent-navigation nav { min-width: 0; display: flex; align-items: center; gap: 4px; }
 .agent-navigation nav { flex: 1; overflow-x: auto; }
 .agent-navigation button { font-size: var(--nav-size); gap: 5px; flex: none; }
 .agent-navigation span { max-width: 160px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
@@ -4165,4 +4165,30 @@ dialog.subagent-dialog[open] {
   .subagents-panel[data-browse="true"] .agent-conversation,
   .subagents-panel[data-browse="false"] .subagent-list { display: none; }
   .subagents-panel[data-browse="false"] .agent-back { display: flex; }
+}
+
+/* Keep native form defaults out of dialogs and leave room for the soft keyboard. */
+.agent-task-details .agent-task-edit { width: 100%; }
+.agent-tasks-dialog .agent-task-controls > small { white-space: normal; }
+.agent-task-edit .agent-task-controls button { width: auto; margin: 0; }
+.agent-task-details > .task-back, .chat-heading, .side-switch, .agent-navigation { flex: none; }
+.chat-transcript, .task-info, .subagent-list { scrollbar-gutter: stable; }
+.chat-composer .chips button { width: auto; }
+.chat-composer .chips:empty { display: none; }
+.subagent-list button small { white-space: normal; margin: 0; overflow-wrap: anywhere; }
+.subagent-list button span:empty { display: none; }
+@media(max-width:680px){
+  dialog:is(.agent-tasks-dialog,.subagent-dialog,.side-dialog)[open] { padding-inline: 12px; padding-bottom: 12px; }
+  .task-footer .solid { min-width: 0; }
+  .chat-transcript > div { padding-inline: 4px; }
+  .chat-transcript .user { max-width: 94%; }
+  .chat-composer textarea { font-size: 16px; }
+  .subagent-list button { padding-block: 12px; }
+}
+@media(max-height:540px){
+  .chat-composer { max-height: 50%; padding: 6px; }
+  .chat-composer textarea { max-height: 64px; }
+  .chat-heading { padding-bottom: 0; }
+  .side-workspace, .side-panel, .agent-conversation, .subagents-panel { gap: 3px; }
+  .chat-transcript { min-height: 48px; }
 }

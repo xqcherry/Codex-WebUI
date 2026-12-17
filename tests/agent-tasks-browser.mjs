@@ -126,6 +126,20 @@ try {
         await extra("重命名");
         assert.deepEqual(await panel.boundingBox(), size);
         await button(taskDetails, "取消").click();
+        await page.route(
+          "**/api/v1/agent-tasks",
+          (route) =>
+            route.fulfill({
+              status: 503,
+              json: { error: "task-refresh-failed" },
+            }),
+          { times: 1 },
+        );
+        await button(panel, "刷新任务").click();
+        await panel.getByRole("alert").waitFor();
+        assert(await taskList.isVisible());
+        assert.deepEqual(await panel.boundingBox(), size);
+        await button(panel, "刷新任务").click();
         const search = panel.getByLabel("搜索任务", { exact: true });
         await search.fill("missing-query-123");
         await taskList.waitFor({ state: "hidden" });
@@ -136,6 +150,8 @@ try {
           await panel.screenshot({ path: process.env.TASK_SCREENSHOT });
         await page.setViewportSize({ width: 390, height: 844 });
         await byTask("agent task first project").click();
+        await button(taskDetails, "更多操作").click();
+        await page.keyboard.press("Escape");
         await button(panel, "返回列表").click();
         assert(await taskList.isVisible());
         assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
@@ -144,6 +160,33 @@ try {
         for (const key of ["side", "btw", "subagents", "ps", "stop"]) {
           assert(await l("#slash-" + key).isEnabled());
         }
+        await page.evaluate(() => localStorage.setItem("webui-language", "en"));
+        await page.emulateMedia({ colorScheme: "dark" });
+        await page.reload();
+        const englishBox = page.getByLabel("Message", { exact: true });
+        await englishBox.fill("/agents");
+        await englishBox.press("Enter");
+        const englishPanel = page.getByRole("dialog", {
+          name: "Agent command center",
+        });
+        await englishPanel.locator(".agent-task-list button").first().click();
+        const footer = englishPanel.locator(".task-footer");
+        await footer.waitFor();
+        assert(
+          await footer.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth &&
+              new Set(
+                [...el.children]
+                  .filter((b) => b.tagName === "BUTTON")
+                  .map((b) => b.offsetTop),
+              ).size === 1,
+          ),
+        );
+        if (process.env.TASK_SCREENSHOT)
+          await englishPanel.screenshot({
+            path: process.env.TASK_SCREENSHOT + ".mobile.png",
+          });
         console.log(
           "Task activity → center, mobile navigation and contextual commands OK",
         );

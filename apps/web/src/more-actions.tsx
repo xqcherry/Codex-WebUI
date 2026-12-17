@@ -32,14 +32,16 @@ export function MoreActions({
           if (e.newState !== "open" || !trigger.current) return;
           const rect = trigger.current.getBoundingClientRect();
           const menu = e.currentTarget;
-          const above = rect.top > innerHeight - rect.bottom;
+          const top = window.visualViewport?.offsetTop ?? 0;
+          const bottom = top + (window.visualViewport?.height ?? innerHeight);
+          const above = rect.top - top > bottom - rect.bottom;
           menu.style.left = Math.max(8, rect.right - 210) + "px";
           menu.style.top = above ? "auto" : rect.bottom + 5 + "px";
           menu.style.bottom = above
             ? innerHeight - rect.top + 5 + "px"
             : "auto";
           menu.style.maxHeight =
-            Math.max(36, (above ? rect.top : innerHeight - rect.bottom) - 12) +
+            Math.max(36, (above ? rect.top - top : bottom - rect.bottom) - 12) +
             "px";
         }}
         onToggle={(e) => {
