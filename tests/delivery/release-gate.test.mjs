@@ -149,3 +149,31 @@ test("only matching package, complete soak, normal unit exit and valid online re
       JSON.stringify(change),
     );
 });
+
+test("short gate requires the exact package, duration and successful exit", () => {
+  const log = [
+    "candidate: " + app,
+    build,
+    "manifest: " + digest + "  " + app + "/SHA256SUMS",
+    "verified candidate manifest; duration=15s, projects=1000",
+    "short run passed; not a 2h soak",
+    "exit=0",
+  ].join("\n");
+  const data = {
+    short: true,
+    app,
+    log,
+    digest,
+    build,
+    target: revision,
+    targetVersion: "2.0.3",
+  };
+  assert.equal(assess(data).ready, true);
+  for (const change of [
+    { target: "c".repeat(40) },
+    { digest: "0".repeat(64) },
+    { log: log.replace("15s", "2s") },
+    { log: log.replace("exit=0", "exit=1") },
+  ])
+    assert.equal(assess({ ...data, ...change }).ready, false);
+});
