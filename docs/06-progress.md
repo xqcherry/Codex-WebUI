@@ -2,6 +2,10 @@
 
 阶段状态以[总路线](00-roadmap.md)为准。
 
+### S11 · 发布管理 Skill
+
+新增 `$codex-webui-release`，按已验收功能的累计影响选择 PATCH 或 MINOR。格式校验通过；临时仓库验证了提交筛选、版本检查失败时停止、main 回流 dev、原子推送、冲突中止和远端变化检测。下一步按需执行 Docker 正式发布，本次未推送项目远端。
+
 ### S11 · Docker Compose 部署
 
 新增 [Dockerfile](../Dockerfile)、[compose.yaml](../compose.yaml)、`.env.example`、健康检查与 [Docker 部署](12-docker.md)；Web UI 新增仅控制监听地址的 `WEBUI_HOST`，Host/Origin 仍固定为 `http://127.0.0.1:<PORT>`。容器以非 root 丢弃全部 capabilities，只发布宿主机 loopback，数据保存在 `webui-home` 与 `codex-workspace` 卷；为 Codex/Git 的 bubblewrap 嵌套命名空间保留 seccomp、AppArmor 例外。
