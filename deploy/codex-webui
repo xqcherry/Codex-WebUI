@@ -2,17 +2,20 @@
 set -euo pipefail
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
 source "$root/deploy/checks.sh"
-usage() { echo 'codex-webui help | version | doctor | status | logs | start [--foreground] | stop | restart | open'; }
+usage() { echo 'codex-webui help | version | doctor | status | logs | start [--foreground] | stop | restart | open | update [--check] | rollback | uninstall'; }
 die() { echo "$*" >&2; exit 1; }
 cmd=${1:-help}
-if (( $# > 1 )) && [[ ! ( $# == 2 && $cmd == start && $2 == --foreground ) ]]; then usage >&2; exit 2; fi
+if (( $# > 1 )) && [[ ! ( $# == 2 && ( $cmd == start && $2 == --foreground || $cmd == update && $2 == --check ) ) ]]; then usage >&2; exit 2; fi
 case "$cmd" in
   help|--help|-h) usage; exit ;;
   version) awk -F'"' '/^  "version":/ {print $4;exit}' "$root/package.json"; exit ;;
-  start|stop|restart|status|logs|doctor|open) ;;
+  start|stop|restart|status|logs|doctor|open|update|rollback|uninstall) ;;
   *) usage >&2; exit 2 ;;
 esac
 service_state
+case $cmd in
+  update|rollback|uninstall) exec /usr/bin/python3 -I "$root/deploy/maintenance.py" "$state" "$@" ;;
+esac
 case $cmd in
   doctor) preflight "$(detect_mode)"; exit ;;
   status) printf '%s %s http://127.0.0.1:%s\n' "$unit" "$state" "${PORT:-43101}"; [[ $state != failed && $state != unknown ]]; exit ;;

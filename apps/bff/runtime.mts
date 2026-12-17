@@ -71,6 +71,23 @@ export function sameUser(c: Socket) {
     ).status === 0
   );
 }
+// Read-only; maintenance must identify the exact service process before switching.
+export async function maintenanceStatus(idle: () => boolean) {
+  const path = socket + ".status";
+  await unlink(path).catch((e) => {
+    if (e.code !== "ENOENT") throw e;
+  });
+  const server = createServer((client) => {
+    client.on("error", () => {});
+    if (!sameUser(client)) return void client.destroy();
+    client.end(idle() ? "idle" : "busy");
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(path, resolve);
+  });
+  return server;
+}
 export function control(origin: string) {
   const srv = createServer((c) => {
     if (!sameUser(c)) {

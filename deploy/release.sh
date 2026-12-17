@@ -24,7 +24,7 @@ cp apps/bff/*.mts "$dest/apps/bff/"
 cp -r apps/web/dist "$dest/apps/web/"
 cp packages/protocol/src/*.mts "$dest/packages/protocol/src/"
 cp -r packages/protocol/generated "$dest/packages/protocol/"
-cp deploy/{codex-webui,checks.sh,service.mjs,codex-webui.service.in,desktop.py} "$dest/deploy/"
+cp deploy/{codex-webui,checks.sh,maintenance.py,service.mjs,codex-webui.service.in,desktop.py} "$dest/deploy/"
 ln -s deploy/desktop.py "$dest/Codex Web UI"
 cp deploy/START.md "$dest/START.md"
 # Publish only reviewed docs, not internal handoff paths or temporary unit names.

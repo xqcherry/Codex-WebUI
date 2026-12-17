@@ -210,6 +210,7 @@ export function terminals(
     listeners.forEach((set) => set.forEach((fn) => fn()));
   });
   return {
+    busy: () => [...tabs.values()].some((t) => t.exit === undefined),
     using(path: string) {
       return [...tabs.values()].some(
         (t) => t.cwd === path && t.exit === undefined,
