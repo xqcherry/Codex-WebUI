@@ -47,7 +47,6 @@ import { createWarningJournal, warningRequest } from "./warnings.mts";
 import { keymapRequest, keymapSettings } from "./keymap.mts";
 import { sessionPickerRequest, sessionPickerSettings } from "./session-picker.mts";
 import { reasoningSummary, reasoningSummaryRequest } from "./reasoning-summary.mts";
-import { vimRequest, vimSettings } from "./vim-settings.mts";
 import { InvalidCursor } from "../../packages/protocol/src/local-threads.mts";
 const port = z.coerce
   .number()
@@ -143,7 +142,6 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const {
     projects,
     resolveProject,
-    projectTarget,
     change,
     projectDirectories,
     createProjectDirectory,
@@ -267,15 +265,6 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   });
   app.post("/api/v1/preferences", async (r) => settings(r.body));
   app.post("/api/v1/projects", async () => projects());
-  app.post("/api/v1/project-target", async (r) => {
-    const { path, base } = z
-      .strictObject({
-        path: z.string().min(1).max(4096),
-        base: cwd.optional(),
-      })
-      .parse(r.body);
-    return projectTarget(path, base);
-  });
   app.post("/api/v1/project-directories", async (r) =>
     projectDirectories(
       z
@@ -449,13 +438,6 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     return reasoningSummary(native, reasoningSummaryRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
-    });
-  });
-  app.post("/api/v1/vim-settings", async (r, res) => {
-    res.header("Cache-Control", "no-store");
-    const owner = session(r);
-    return vimSettings(native, vimRequest.parse(r.body), () => {
       if (session(r) !== owner) throw new Problem("配对已失效");
     });
   });
