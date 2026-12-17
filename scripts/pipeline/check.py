@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shutil
 import subprocess
 import tempfile
 import uuid
@@ -67,9 +68,16 @@ def run(groups, root, install=False):
         subprocess.run(args, cwd=root, check=True, **kwargs)
 
     call("python3", DOCS)
+    for note in sorted((root / ".github/releases").glob("v*.md")):
+        call("python3", "scripts/pipeline/notes.py", str(note))
     if "automation" in groups:
+        lint = (
+            ["actionlint"]
+            if shutil.which("actionlint")
+            else ["go", "run", "github.com/rhysd/actionlint/cmd/actionlint@v1.7.9"]
+        )
         call(
-            "actionlint",
+            *lint,
             *sorted(
                 str(p.relative_to(root))
                 for p in (root / ".github/workflows").glob("*.yml")
@@ -77,6 +85,7 @@ def run(groups, root, install=False):
         )
         call("python3", "tests/docs-guard.py")
         call("python3", "tests/pipeline.py")
+        call("python3", "tests/pipeline-rehearsal.py")
         for p in sorted((root / "scripts/pipeline").glob("*.sh")):
             call("bash", "-n", str(p))
     if install and groups & {"build", "core", "browser"}:

@@ -15,5 +15,10 @@ jobs:
           persist-credentials: false
       - name: Check public documentation against the checkout
         run: python3 .agents/skills/codex-webui-docs/scripts/check.py
+      - name: Validate numbered release notes
+        run: |
+          for file in .github/releases/v*.md; do
+            python3 scripts/pipeline/notes.py "$file"
+          done
       - name: Test the documentation guard in isolation
         run: python3 tests/docs-guard.py
