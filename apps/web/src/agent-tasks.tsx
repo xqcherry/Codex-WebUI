@@ -1,3 +1,4 @@
+import { MoreActions } from "./more-actions";
 import { ChoiceMenu } from "./select";
 import { Search, RefreshCw, ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -93,7 +94,7 @@ export function AgentTasks({
   const controller = useRef<AbortController>(undefined);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
-    setPage(undefined);
+    if (!connected) setPage(undefined);
     setError("");
     setLoading(connected);
     if (!connected) return;
@@ -126,7 +127,7 @@ export function AgentTasks({
 
   async function more() {
     const request = controller.current;
-    if (!page?.nextCursor || !request || loading) return;
+    if (!page?.nextCursor || !request || loading || error) return;
     setLoading(true);
     setError("");
     try {
@@ -339,7 +340,12 @@ export function AgentTasks({
           disabled={!connected || loading}
           onClick={() => reread((n) => n + 1)}
         >
-          <RefreshCw size={14} aria-hidden /> {tr("刷新任务")}
+          <RefreshCw
+            className={loading ? "task-refreshing" : undefined}
+            size={14}
+            aria-hidden
+          />{" "}
+          {tr("刷新任务")}
         </button>
         <button
           className="solid"
@@ -369,7 +375,17 @@ export function AgentTasks({
           {tr("核对任务操作回执")}
         </button>
       )}
-      {loading && <p role="status">{tr("正在读取任务…")}</p>}
+      {loading && !page && (
+        <div
+          className="task-skeleton"
+          role="status"
+          aria-label={tr("正在读取任务…")}
+        >
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
       {connected && page && !ordered.length && (
         <p role="status">{tr("已加载的任务中没有符合条件的会话")}</p>
       )}
@@ -436,112 +452,120 @@ export function AgentTasks({
               <ArrowLeft size={15} />
               {tr("返回列表")}
             </button>
-            <h3>{label(selected)}</h3>
-            <dl className="session-status-details">
-              <div>
-                <dt>{tr("状态")}</dt>
-                <dd>{filterLabel(status(selected))}</dd>
-              </div>
-              <div>
-                <dt>{tr("项目")}</dt>
-                <dd>{displayPath(selected.cwd, home)}</dd>
-              </div>
-              <div>
-                <dt>{tr("更新时间")}</dt>
-                <dd>{timestamp(selected)}</dd>
-              </div>
-              <div>
-                <dt>{tr("模型")}</dt>
-                <dd>{model ?? tr("未知")}</dd>
-              </div>
-              <div>
-                <dt>{tr("推理强度")}</dt>
-                <dd>{effort ?? tr("未知")}</dd>
-              </div>
-              {selected.preview && (
+            <div className="task-info" key={selected.id}>
+              <h3>{label(selected)}</h3>
+              <dl className="session-status-details">
                 <div>
-                  <dt>{tr("提示语预览")}</dt>
-                  <dd>{selected.preview}</dd>
+                  <dt>{tr("状态")}</dt>
+                  <dd>{filterLabel(status(selected))}</dd>
                 </div>
-              )}
-            </dl>
-            <div className="agent-task-controls">
-              <button className="solid" onClick={() => openTask(selected)}>
-                {tr("打开对话")}
-              </button>
-              <button
-                disabled={!available}
-                onClick={() => worktrees(selected.cwd)}
-              >
-                {tr("打开项目工作树")}
-              </button>
-              {live?.turnId && target ? (
+                <div>
+                  <dt>{tr("项目")}</dt>
+                  <dd>{displayPath(selected.cwd, home)}</dd>
+                </div>
+                <div>
+                  <dt>{tr("更新时间")}</dt>
+                  <dd>{timestamp(selected)}</dd>
+                </div>
+                <div>
+                  <dt>{tr("模型")}</dt>
+                  <dd>{model ?? tr("未知")}</dd>
+                </div>
+                <div>
+                  <dt>{tr("推理强度")}</dt>
+                  <dd>{effort ?? tr("未知")}</dd>
+                </div>
+                {selected.preview && (
+                  <div>
+                    <dt>{tr("提示语预览")}</dt>
+                    <dd>{selected.preview}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+            {!activeEdit && (
+              <div className="task-footer">
+                <button className="solid" onClick={() => openTask(selected)}>
+                  {tr("打开对话")}
+                </button>
                 <button
                   disabled={!available}
-                  onClick={() =>
-                    void execute({
-                      ...target,
-                      op: "interrupt",
-                      turnId: live.turnId!,
-                    })
-                  }
+                  aria-label={tr("打开项目工作树")}
+                  onClick={() => worktrees(selected.cwd)}
                 >
-                  {tr("停止")}
+                  {tr("工作树")}
                 </button>
-              ) : (
-                state !== "working" &&
-                state !== "needsYou" &&
-                target && (
-                  <>
-                    <button
-                      disabled={!editable}
-                      onClick={() =>
-                        setEdit({
-                          kind: "rename",
-                          id: selected.id,
-                          name: label(selected).slice(0, 256),
-                        })
-                      }
-                    >
-                      {tr("重命名")}
-                    </button>
-                    <button
-                      disabled={!editable}
-                      onClick={() =>
-                        setEdit({
-                          kind: "fork",
-                          id: selected.id,
-                          name: label(selected),
-                        })
-                      }
-                    >
-                      {tr("从末尾创建分支")}
-                    </button>
-                    <button
-                      disabled={!editable}
-                      onClick={() => void execute({ ...target, op: "archive" })}
-                    >
-                      {tr("归档")}
-                    </button>
-                    {deleteAvailable && (
+                {live?.turnId && target ? (
+                  <button
+                    disabled={!available}
+                    onClick={() =>
+                      void execute({
+                        ...target,
+                        op: "interrupt",
+                        turnId: live.turnId!,
+                      })
+                    }
+                  >
+                    {tr("停止")}
+                  </button>
+                ) : (
+                  state !== "working" &&
+                  state !== "needsYou" &&
+                  target && (
+                    <MoreActions key={selected.id} disabled={!editable}>
                       <button
                         disabled={!editable}
-                        onClick={() => {
-                          setEdit(undefined);
-                          setActionError("");
-                          setRenamed(false);
-                          setForked(undefined);
-                          setDeleteDone(false);
-                          setDeleteTarget(target.threadId);
-                        }}
+                        onClick={() =>
+                          setEdit({
+                            kind: "rename",
+                            id: selected.id,
+                            name: label(selected).slice(0, 256),
+                          })
+                        }
                       >
-                        {tr("永久删除任务对话")}
+                        {tr("重命名")}
                       </button>
-                    )}
-                  </>
-                )
-              )}
-            </div>
+                      <button
+                        disabled={!editable}
+                        onClick={() =>
+                          setEdit({
+                            kind: "fork",
+                            id: selected.id,
+                            name: label(selected),
+                          })
+                        }
+                      >
+                        {tr("从末尾创建分支")}
+                      </button>
+                      <button
+                        disabled={!editable}
+                        onClick={() =>
+                          void execute({ ...target, op: "archive" })
+                        }
+                      >
+                        {tr("归档")}
+                      </button>
+                      {deleteAvailable && (
+                        <button
+                          className="destructive"
+                          disabled={!editable}
+                          onClick={() => {
+                            setEdit(undefined);
+                            setActionError("");
+                            setRenamed(false);
+                            setForked(undefined);
+                            setDeleteDone(false);
+                            setDeleteTarget(target.threadId);
+                          }}
+                        >
+                          {tr("永久删除任务对话")}
+                        </button>
+                      )}
+                    </MoreActions>
+                  )
+                )}
+              </div>
+            )}
             {activeEdit && target && (
               <form
                 aria-label={tr(
@@ -608,7 +632,7 @@ export function AgentTasks({
       {page?.nextCursor && (
         <div className="agent-task-controls">
           <small>{tr("筛选和计数基于已加载的任务")}</small>
-          <button disabled={loading || !connected} onClick={more}>
+          <button disabled={loading || !connected || !!error} onClick={more}>
             {tr("加载更多")}
           </button>
         </div>

@@ -1,4 +1,5 @@
 export const english: Readonly<Record<string, string>> = {
+  工作树: "Worktree",
   "其他工作树": "Other worktrees",
   "当前工作树": "Current worktree",
   "关联会话": "Related chats",

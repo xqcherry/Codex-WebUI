@@ -4061,3 +4061,43 @@ dialog.review-dialog[open] {
   .review-fields, .review-prompt { margin-left: 12px; }
   .review-mode > label { gap: 8px; }
 }
+
+/* Stable task workspace: only the two panes scroll. */
+dialog.agent-tasks-dialog[open] {
+  display: flex; flex-direction: column; width: min(960px,95vw);
+  height: min(680px,calc(var(--visible-height) - 32px));
+}
+.agent-tasks-dialog > .bar { flex-shrink: 0; }
+.agent-tasks { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.agent-tasks > :not(.agent-task-grid) { flex-shrink: 0; }
+.agent-task-grid { flex: 1; min-height: 0; align-items: stretch; }
+.agent-task-list { max-height: none; scrollbar-gutter: stable; }
+.agent-task-details { display: flex; flex-direction: column; min-height: 0; }
+.task-info { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; }
+.task-footer {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line);
+}
+.task-footer > button { white-space: nowrap; padding-inline: 9px; }
+.task-footer > .solid { flex: 1; }
+.agent-task-details .agent-task-edit { max-height: 70%; overflow: auto; }
+.more-actions {
+  position: fixed; inset: auto; margin: 0; width: min(210px,calc(100vw - 16px));
+  border: 1px solid var(--line); border-radius: 12px; padding: 5px;
+  color: var(--fg); background: var(--bg); box-shadow: 0 8px 28px #0002;
+}
+.more-actions button { width: 100%; justify-content: start; padding: 6px 10px; }
+.more-actions .destructive { color: var(--danger); }
+.task-skeleton i { display: block; background: var(--side); margin: 12px 0; width: 46%; height: 50px; border-radius: 8px; }
+@keyframes task-refresh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .task-refreshing { animation: task-refresh 1s linear infinite; }
+}
+@media(max-width:680px){
+  .agent-task-details { padding: 10px; }
+  .task-footer button { font-size: var(--nav-size); padding-inline: 5px; }
+}
+@media(max-height:540px){
+  .agent-tasks { min-height: auto; }
+  .agent-task-grid { min-height: 240px; }
+}
