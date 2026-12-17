@@ -1,6 +1,6 @@
 # Codex Web UI
 
-**Use your local Codex CLI in the browser to manage chats, edit code, review diffs and commit changes.**
+**An open-source web workspace for Codex CLI.**
 
 [![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-24292f?logo=github)](https://github.com/xqcherry/Codex-WebUI/releases)
 [![Platform: Linux x64](https://img.shields.io/badge/platform-Linux%20x64-2563eb?logo=linux&logoColor=white)](#quick-start)
@@ -8,7 +8,13 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Type `/` to browse 54 commands. Track tasks with `/agents`, isolate branches with `/worktree`, and schedule jobs with `/automations`.
+Codex Web UI brings Codex CLI to the browser on Linux. Chat with Codex, edit files, run tests, review diffs and commit changes without leaving the workspace.
+
+The service runs on the Linux machine that hosts your project and uses its existing Codex CLI login, configuration and conversation history. For remote development, connect through SSH port forwarding while your code and terminal stay on the server.
+
+- **Development tools** — Browse and edit files, run an interactive terminal, review Git diffs and stage individual hunks.
+- **Parallel work** — Manage conversations and subagents, isolate changes with Git worktrees and schedule recurring tasks.
+- **Models and extensions** — Switch models, manage permissions, use Skills and MCP, and browse 54 slash commands.
 
 [Overview](docs/overview.md) · [Features](docs/features.md) · [Commands](docs/commands.md) · [Architecture](docs/architecture.md) (中文)
 
