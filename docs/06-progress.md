@@ -2,6 +2,10 @@
 
 阶段状态以[总路线](00-roadmap.md)为准。
 
+### S11 · dev 恢复全部入口
+
+dev 分支取消发布范围隐藏：`showDeferred` 置为 `true`，恢复 17～57 的命令、侧栏菜单、快捷键设置、会话状态设置入口，以及 `$` 技能引用、输入历史、紧凑间距、Vim 模式与独立窗口等能力。v2.1.0 发行版范围保持不变。`pnpm build` 通过；Chromium 与 Firefox 连续性回归通过。
+
 ### S11 · 2.1.0 发布
 
 标签 `v2.1.0` 指向 `985d654`；`dev`、`main` 与标签已推送到 `origin`。GitHub Actions `Publish Linux release` 成功，Release 已发布 `codex-webui-2.1.0-linux-x64.tar.gz`（SHA-256 `955c8f32…`）、对应 `.sha256` 与 `install-codex-webui.sh`；下载包 `BUILD.txt` 记录同一提交与 2.1.0。本地 `pnpm release` 通过并核对校验和与版本。发布范围保持 01～16；未重跑两小时长测与真实在线回执。

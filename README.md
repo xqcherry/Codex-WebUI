@@ -10,14 +10,22 @@
 
 Codex Web UI is a Linux client for the Codex CLI already installed on your machine. Use a desktop-inspired interface to work with Codex, review changes, and manage projects. The CLI remains the execution engine and manages native conversations under the same `CODEX_HOME`.
 
-The interface defaults to English. Use **Language · 简体中文** in the sidebar to switch languages. Type `/` to see the commands available in the current conversation.
+## Screenshots
+
+Screenshots from the real Web UI using an isolated example project.
+The interface defaults to English. Switch between English and Simplified Chinese in **Settings → Appearance & Interaction → Language**.
+
+![Codex conversation, project sidebar, and composer](docs/screenshots/workspace.png)
+
+![Git review panel showing the changed lines in a project file](docs/screenshots/review.png)
 
 ## What you can do
 
-- **Work with Codex:** start or resume conversations, review plans and respond to approval requests.
+- **Work with Codex:** start or resume conversations, review plans, respond to approval requests, and export conversations as Markdown.
 - **Goals and permissions:** use `/goal` to manage a conversation goal and `/permissions` to choose a preset supported by the installed CLI or restore your project defaults.
-- **Develop locally:** run interactive terminals and edit project files without leaving the browser.
+- **Develop side by side:** create Git worktrees, run interactive terminals, and edit project files without leaving the browser.
 - **Review and ship:** inspect diffs, stage whole files or individual hunks, commit, and push.
+- **Automate recurring tasks:** schedule work and review results in the inbox while the local service is running.
 
 ## Quick start
 
@@ -34,6 +42,20 @@ Run this as the Linux user who runs Codex, without sudo:
 The installer verifies the prebuilt package and adds **Codex Web UI** to your application menu. Open it from there to start the service and pair your browser. No Git clone, pnpm, or build step is needed. Codex CLI and its existing login are reused.
 
 **Manual or offline install:** Download the `.tar.gz`, `.tar.gz.sha256`, and `install-codex-webui.sh` from the same [GitHub Release](https://github.com/xqcherry/Codex-WebUI/releases), then run `bash install-codex-webui.sh --from-dir .` in the download directory. You can also verify and unpack the archive manually and follow its `START.md`. For headless systemd setup, upgrade, or rollback, see the [operations guide](docs/05-operations.md).
+
+### Docker Compose (build from source)
+
+For Linux x86_64 with Docker Engine and Compose v2. The image carries Node.js 24 and the Codex CLI; it does not use the host's Node or Codex installation. Volumes, host directories, SSH forwarding, upgrades, and rollback are covered in the [Docker deployment guide](docs/12-docker.md).
+
+```sh
+cp .env.example .env    # optional
+docker compose build
+docker compose run --rm --entrypoint codex codex-webui login --device-auth
+docker compose up -d
+docker compose exec codex-webui node apps/bff/open.mts --link
+```
+
+Open the printed `http://127.0.0.1:43101/?token=…` URL. The port is published only on `127.0.0.1`; for remote use, forward it over SSH. Data persists in the `webui-home` and `codex-workspace` volumes. The default Codex CLI version is `0.178.0`; set `CODEX_VERSION` to change it.
 
 ### Build from source (development)
 

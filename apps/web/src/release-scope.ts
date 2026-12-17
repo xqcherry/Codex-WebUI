@@ -1,5 +1,5 @@
-// docs/11-command-acceptance.md: sections I–II only. Keep later work dormant.
-export const showDeferred = false;
+// dev branch: every command and deferred UI entry is exposed.
+export const showDeferred = true;
 const core = new Set([
   "project",
   "new",
