@@ -1,6 +1,6 @@
 # 安装与维护
 
-[首页](../README.zh-CN.md) · [Docker 部署](docker.md) · [下载发行包](https://github.com/xqcherry/Codex-WebUI/releases)
+[English](installation.en.md) · **简体中文** · [首页](../README.zh-CN.md) · [Docker 部署](docker.md) · [下载发行包](https://github.com/xqcherry/Codex-WebUI/releases)
 
 Linux x86_64，Node.js 24.12+、已登录的 Codex CLI、系统 Python 3 和 `flock`。在线安装需要 `curl`，桌面安装还需 PyGObject、GTK 3 和浏览器。Git 功能需要 Git、bubblewrap 和非特权用户命名空间。
 

@@ -1,5 +1,7 @@
 # 技术架构
 
+[English](architecture.en.md) · **简体中文**
+
 Codex Web UI 由浏览器前端、本机 Web 服务和 Codex CLI 组成。对话和模型调用由 CLI 执行；文件、Git 和交互式终端由本机服务直接处理。
 
 ```mermaid
