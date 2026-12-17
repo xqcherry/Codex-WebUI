@@ -172,7 +172,9 @@ def probe(root, idle):
 
 def start(root):
     system("start")
-    for _ in range(30):
+    # CLI schema probing and handshake may exceed 15 s on a cold ARM guest.
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
         try:
             probe(root, False)
             conn = http.client.HTTPConnection(
@@ -202,7 +204,7 @@ def apply(record, target):
             )
     atomic(ENTRY, target / CLI)
     if record["unit"]:
-        system("daemon-reload")
+        run("systemctl", "--user", "daemon-reload")
     if record["running"]:
         start(target)
 
