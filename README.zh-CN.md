@@ -1,6 +1,6 @@
 # Codex Web UI
 
-**在浏览器中使用本机 Codex CLI，管理会话、编辑代码、审查并提交改动。**
+**为 Codex CLI 打造的开源 Web 工作区。**
 
 [![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-24292f?logo=github)](https://github.com/xqcherry/Codex-WebUI/releases)
 [![Platform: Linux x64](https://img.shields.io/badge/platform-Linux%20x64-2563eb?logo=linux&logoColor=white)](#快速开始)
@@ -8,7 +8,13 @@
 
 [English](README.md) · **简体中文**
 
-输入 `/` 查看 54 项命令。用 `/agents` 跟踪并行任务，`/worktree` 隔离分支，`/automations` 安排定时任务。
+Codex Web UI 是面向 Linux 的浏览器客户端。你可以在同一个工作区里与 Codex 对话、编辑代码、运行测试，审查并提交变更。
+
+服务运行在项目所在的 Linux 电脑或服务器上，复用该环境中的 Codex CLI 登录、配置和会话历史。远程开发时，通过 SSH 端口转发访问工作区，代码和终端留在远端。
+
+- **开发工作区** — 文件浏览、代码编辑、交互式终端、Git 差异审查与分块暂存。
+- **多任务协作** — 并行会话、子代理、独立 Git 工作树和定时任务。
+- **模型与扩展** — 模型切换、权限管理、Skills、MCP 和 54 项斜杠命令。
 
 [项目介绍](docs/overview.md) · [功能指南](docs/features.md) · [命令参考](docs/commands.md) · [技术架构](docs/architecture.md)
 
