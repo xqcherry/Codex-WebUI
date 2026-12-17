@@ -2,6 +2,9 @@ name: Linux container
 on:
   workflow_call:
     inputs:
+      save:
+        type: boolean
+        default: false
       publish:
         type: boolean
         required: true
@@ -46,6 +49,21 @@ jobs:
           name: candidate-${{ matrix.arch }}
           path: candidate.tar.gz
           retention-days: 1
+      - if: inputs.save
+        shell: bash
+        run: |
+          docker inspect -f '{{.Id}}' codex-webui:candidate > id.txt
+          docker save codex-webui:candidate | gzip -1 > image.tar.gz
+      - if: inputs.save
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: image-${{ matrix.arch }}
+          path: |
+            image.tar.gz
+            id.txt
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
   publish:
     needs: verify
     if: inputs.publish && startsWith(github.ref, 'refs/tags/v') && github.repository == 'xqcherry/Codex-WebUI'
