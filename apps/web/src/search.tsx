@@ -74,7 +74,11 @@ export function Finder({
   if (scope === "recent")
     visible.sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
   const commandMode = query.startsWith(">");
-  const options = matchCommands(commands, query.replace(/^>\s*\/?/, ""));
+  const [expanded, expand] = useState(false);
+  const options = matchCommands(
+    commands.filter((c) => c.available !== false),
+    query.replace(/^>\s*\/?/, ""),
+  );
   useEffect(() => {
     if (commandMode) {
       B(false);
@@ -161,6 +165,7 @@ export function Finder({
           value={query}
           onChange={(e) => {
             Q(e.target.value);
+            expand(false);
             C(undefined);
           }}
         />
@@ -239,11 +244,10 @@ export function Finder({
           </button>
         </footer>
       )}
-      {((!query && !days && scope === "all" && !cwd && !archive) ||
-        commandMode) && (
+      {commandMode && (
         <section className="commands">
           <small>{tr("快捷命令")}</small>
-          {options.map((c) => (
+          {(expanded ? options : options.slice(0, 6)).map((c) => (
             <button
               data-result
               key={c.name}
@@ -254,6 +258,13 @@ export function Finder({
               {tr(c.label)}
             </button>
           ))}
+          {options.length > 6 && (
+            <button onClick={() => expand(!expanded)} aria-expanded={expanded}>
+              {expanded
+                ? tr("收起")
+                : tr("显示全部命令") + " (" + options.length + ")"}
+            </button>
+          )}
           {!options.length && <small>{tr("没有匹配的命令")}</small>}
         </section>
       )}
@@ -268,6 +279,11 @@ export function Finder({
               onClick={() => choose(t.cwd, t.id)}
             >
               <span>
+                {layout === "comfortable" && t.updatedAt && (
+                  <time dateTime={t.updatedAt}>
+                    {new Date(t.updatedAt).toLocaleDateString()}
+                  </time>
+                )}
                 <Highlight
                   value={t.name || t.preview || "新对话"}
                   query={query}

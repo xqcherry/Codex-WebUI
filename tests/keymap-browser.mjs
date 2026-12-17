@@ -141,7 +141,12 @@ await localBrowser(
     assert.equal(await box.inputValue(), "draft remains");
     await box.focus();
     await page.keyboard.press("Control+k");
+    await l(".finder input").waitFor();
+    assert.equal(await l(".commands").count(), 0);
+    await l(".finder input").fill(">");
     await l(".commands").waitFor();
+    assert.equal(await l(".commands [data-result]").count(), 6);
+    await l(".finder input").fill("");
     await page.keyboard.press("Escape");
 
     await box.fill("/keymap");
