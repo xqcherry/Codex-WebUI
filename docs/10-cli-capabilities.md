@@ -7,13 +7,13 @@
 | 用户能力 | 入口及执行方式 | 初始差距 |
 | --- | --- | --- |
 | 创建、恢复、追问 | 新会话 → thread/start 或 thread/resume → turn/start | 0.177.4 实测首轮、追问和刷新重开后续聊通过 |
-| 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享浮层；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
+| 模型、推理 | /model 与工具栏共享 model/list，核对 turn/start 参数 | 输入区与命令共享无聚焦框浮层，保留键盘导航；CLI 0.177.4 项目默认 medium，选择 low 后原生 turn_context 已核实 |
 | 推理摘要默认值 | `/config` → 账号与模型 → 推理摘要设置；原生 `config/read`、`config/batchWrite` | 支持继承、自动、简洁、详细或不请求，区分用户默认与授权项目实际值。隔离真实 CLI 核对模型请求，不读取原始推理内容 |
-| Fast 服务档位 | `/fast` 与输入区快速标识（标准档隐藏）；默认模型与权限保存 `service_tier` | 打开时选中当前会话已应用值，未指定时沿用 CLI；三档说明共用固定区域，沿用 CLI 展示实际默认档位，快速说明取自模型目录；真实 CLI 回环请求验证 Fast 为 priority，标准省略档位；未验证云端加速或计费 |
+| Fast 服务档位 | `/fast` 与模型旁闪电共用档位面板（支持时标准空心、快速实心）；默认模型与权限保存 `service_tier` | 打开时选中当前会话已应用值，未指定时沿用 CLI；三档说明共用固定区域，沿用 CLI 展示实际默认档位，快速说明取自模型目录；真实 CLI 回环请求验证 Fast 为 priority，标准省略档位；未验证云端加速或计费 |
 | 状态、变更 | /status 概览、配置、会话；标题栏复制、刷新状态与额度、打开设置；/diff 本轮变更面板 | 原生状态、用量、权限及根目录已接通；显示项目默认和已观测轮次的区别，未观测的历史数据不猜填 |
 | 计划、权限、审查、压缩、恢复 | /plan、/permissions、/review、/compact、/resume 复用实际原生能力或本地操作 | 已接入 /resume、/plan、/compact、/review（原生 review/start）；/permissions 已接本机四种交互预设及受允许的自定义 profile；默认设置可编辑命名 profile 和审批者 |
-| 窗口标题 | `/title`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 选排浏览器标签及独立窗口的字段并回读原生用户 `tui.terminal_title`；带字段或 `--clear` 是当前标签临时设置。支持 CLI 旧字段名，缺数据字段不渲染，不改原生会话名 |
-| CLI 状态栏 | `/statusline`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 仅显式配置或临时指定时在输入区下方显示按用户 `tui.status_line` 排序的实际会话、Git、模型和用量；`tui.status_line_use_colors` 控制主题色。带参只覆盖当前标签，清空不影响发送和项目入口；保留但不显示未观测字段 |
+| 窗口标题 | `/title`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 通过自定义字段菜单选排并预览浏览器标签及独立窗口的字段并回读原生用户 `tui.terminal_title`；带字段或 `--clear` 是当前标签临时设置。支持 CLI 旧字段名，缺数据字段不渲染，不改原生会话名 |
+| CLI 状态栏 | `/statusline`、设置 → 通知与桌面；`config/read`、`config/batchWrite` | 与标题共用字段菜单、排序和预览；仅显式配置或临时指定时在输入区下方显示按用户 `tui.status_line` 排序的实际会话、Git、模型和用量；`tui.status_line_use_colors` 控制主题色。带参只覆盖当前标签，清空不影响发送和项目入口；保留但不显示未观测字段 |
 | 语法主题 | `/theme`、设置 → 外观与交互；`config/read`、`config/batchWrite` | 六张快捷卡片，可预览 JavaScript、Python、Go。GitHub Dark 仅保存在当前浏览器，不写 CLI；其余使用原生主题。支持 38 个内置配色和本机所有、非链接的 XML `.tmTheme`；浏览器即时预览、取消、确认写入用户 `tui.theme` 并回读，也可清除配置恢复自动配色。不影响整体应用深浅色。发布包包含[配色许可](third-party/syntax-themes.md) |
 | CLI 警告 | `/warnings`、设置 → 本机诊断；原生警告通知 | 有界保留启动与运行诊断，当前会话只显示匹配的授权范围；重复诊断合并并保留次数，跨原生重连可查看。列表可展开，单项菜单复制只包含脱敏文字，隐藏和恢复仅影响当前浏览器标签 |
 | Goal | `/goal [<objective>\|clear\|edit\|pause\|resume]`；原生 `thread/goal/{get,set,clear}` 及 updated/cleared 通知 | 已接 WebUI；隔离 Chromium + 真实 CLI 验证创建、暂停、编辑目标、恢复、原生续跑、完成和清除 |
@@ -35,13 +35,13 @@
 | 查找与输入历史 | `/find`、`/history` | 查找仅高亮结果，跳转不框选消息；输入历史可键盘选择回填，不发送 |
 | 复制回复 | `/copy` → 当前会话最近已结束的原生回复 → 浏览器剪贴板 | 预览后按原始顺序选择完整 Markdown、围栏代码块或外层引文；不启动模型回合 |
 | 导出对话 | `/export`、会话菜单 → 原生历史分页 → 剪贴板或指定文件名下载 | 显示文件信息与读取进度，两种出口共用 Markdown 正文；不包括工具记录、审批、草稿与可识别附件内容 |
-| 原生预设 | `/presets`、侧栏 → `config/read` / `config/batchWrite` | 0–9 用户槽位，按命令分类和搜索，预览后使用 CLI 版本保护写入并回读；数字调用按 WebUI 已支持命令/发送规则执行，不附带当前草稿附件。当前模型、推理强度和服务档位可生成原生 `/model` 命令并按会话调用；当前权限也可生成原生 `/permissions` 命令（profile、完整 granular/常规审批策略和审批者），经会话确认、原生回读后执行。标题和状态栏可按当前字段顺序、空布局及配色生成原生命令，召回仅修改当前标签 |
+| 原生预设 | `/presets`、侧栏 → `config/read` / `config/batchWrite` | 0–9 用户槽位，新建优先空槽，覆盖前可对照原内容，按命令分类和搜索，预览后使用 CLI 版本保护写入并回读；数字调用按 WebUI 已支持命令/发送规则执行，不附带当前草稿附件。当前模型、推理强度和服务档位可生成原生 `/model` 命令并按会话调用；当前权限也可生成原生 `/permissions` 命令（profile、完整 granular/常规审批策略和审批者），经会话确认、原生回读后执行。标题和状态栏可按当前字段顺序、空布局及配色生成原生命令，召回仅修改当前标签 |
 | 生成项目指令 | `/init` → 原生独立只读轮次 → 核对历史预览 → 确认创建 | 不修改已存在的 `AGENTS.md` 或 `AGENTS.override.md`，也不带入原会话的未发送草稿；创建时原子检查目标仍不存在 |
 | 摘要当前对话 | `/recap` → 原生临时只读轮次 → 摘要与可选下一步 | 只取近期消息正文，排除工具记录、附件和草稿；Markdown 阅读、复制、重新生成与取消，不追加或压缩源历史 |
 | 临时旁问 | `/side` / `/btw` → 原生临时 `thread/fork` → 独立问题、追问和停止 | 分段切换临时与保存旁问，独立滚动和输入；沿用原生来源上下文但加旁问边界；支持附件、返回主对话再打开。临时会话不落盘，不发送主输入区未提交内容 |
 | 已保存旁问 | `/side` → 已保存旁问；`thread/fork.attachToSource`、`thread/list.attachedToThreadId`、原生分页与恢复 | 原生侧聊独立保存、刷新续聊，不进入普通会话列表；仅在验证主线程关系和旁问检查点后操作，确认后只删除所选旁问 |
 | 永久删除会话 | `/delete`、会话菜单 → `thread/list`、`thread/read`、`thread/delete` | 已授权本机会话（含归档）；预览级联的已保存旁问和子代理，明确确认后检查原生清单和历史文件。保留依赖其历史的独立分支及原会话，不改项目文件 |
-| 项目迁移 | `/import`、设置 → 项目迁移；`externalAgentConfig/detect`、`externalAgentConfig/import` | 按来源、扫描、分类选择、预览、结果分步操作。隔离 CLI 转换 Claude Code / Cursor 项目指令、技能、命令、子代理和 Hooks；项目设置及 MCP 仅补缺失值并保留注释。迁移预览隐藏凭据，MCP 默认停用；Hooks 按事件导入，保留现有目标，CLI 回读校验仍未信任 |
+| 项目迁移 | `/import`、设置 → 项目迁移；`externalAgentConfig/detect`、`externalAgentConfig/import` | 按来源卡片、扫描、分类选择、预览、结果分步操作。隔离 CLI 转换 Claude Code / Cursor 项目指令、技能、命令、子代理和 Hooks；项目设置及 MCP 仅补缺失值并保留注释。迁移预览隐藏凭据，MCP 默认停用；Hooks 按事件导入，保留现有目标，CLI 回读校验仍未信任 |
 | 用户设置迁移 | `/import` → 用户设置迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`config/read` | 从 Claude Code / Cursor 用户目录隔离转换设置及 MCP。用户 `config.toml` 只补缺失项、保留注释；拒绝把项目 MCP 导成全局，预览隐藏凭据，CLI 回读用户层和实际生效配置，MCP 默认停用 |
 | 用户指令及能力文件迁移 | `/import` → 用户设置迁移；原生发现和转换、`skills/list` | CLI 支持迁移 Claude Code 用户指令及 Claude Code / Cursor 用户技能、命令与子代理。技能和命令写到 `CODEX_HOME` 上级的 `.agents/skills`，子代理写到 `CODEX_HOME/agents`；Claude 同步技能保留目录层级。逐项预览，不替换已有文件或覆盖指令 |
 | 用户 Hooks 迁移 | `/import` → 用户设置迁移；`hooks/list`、`/hooks` → 全局 | Claude Code / Cursor 按事件预览，原生转换用户 `hooks.json` 并复制所需脚本目录；已有目标保留，回读确认未信任。可在 Hooks 页另行确认或撤销用户级信任 |
