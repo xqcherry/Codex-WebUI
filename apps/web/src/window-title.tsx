@@ -346,13 +346,25 @@ export function WindowTitleEditor({
       )}
       {state && (
         <>
-          {status ? (
-            <StatusLine fields={fields} values={live} colors={colors} preview />
-          ) : (
-            <p aria-label={t("标题预览")}>
-              <code>{formatTitle(fields, live)}</code>
-            </p>
-          )}
+          <header className="surface-preview">
+            <small>{t(status ? "状态栏预览" : "标题预览")}</small>
+            {status ? (
+              <StatusLine
+                fields={fields}
+                values={live}
+                colors={colors}
+                preview
+              />
+            ) : (
+              <p aria-label={t("标题预览")}>
+                <code>{formatTitle(fields, live)}</code>
+              </p>
+            )}
+            {!fields.length && <small>{t("尚未选择字段")}</small>}
+          </header>
+          <small>
+            {t("已选字段")} · {fields.length} / {Object.keys(catalog).length}
+          </small>
           <ol aria-label={t(status ? "已选状态栏字段" : "已选标题字段")}>
             {fields.map((key, idx) => (
               <li key={key}>
@@ -434,7 +446,7 @@ export function WindowTitleEditor({
               )}
             </p>
           )}
-          <div className="session-status-actions">
+          <div className="tool-footer sticky-actions">
             <button
               disabled={disabled}
               onClick={() =>
@@ -443,7 +455,11 @@ export function WindowTitleEditor({
             >
               {t("恢复默认字段")}
             </button>
-            <button disabled={busy || !changed} onClick={() => void commit()}>
+            <button
+              className="solid"
+              disabled={busy || !changed}
+              onClick={() => void commit()}
+            >
               {t(status ? "保存状态栏" : "保存标题字段")}
             </button>
           </div>
