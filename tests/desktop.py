@@ -312,6 +312,26 @@ class Desktop(unittest.TestCase):
         self.assertEqual(local.autostart(), "enabled")
         self.assertEqual((prefs / item.name).read_bytes(), item.read_bytes())
 
+    def test_switch_rejects_modified_legacy_template(self):
+        self.offline()
+        self.local.manage("enable")
+        before = self.local.unit.read_bytes()
+        other = self.other_release()
+        deploy = other / "deploy"
+        deploy.unlink()
+        deploy.mkdir()
+        template = "codex-webui.service.in"
+        original = (ROOT / "deploy" / template).read_bytes()
+        legacy = original.replace(b"@DESCRIPTION@", b"Codex Web UI (local)")
+        (deploy / template).write_bytes(legacy.replace(b"UMask=0077", b"UMask=0022"))
+        with self.assertRaisesRegex(RuntimeError, "模板不兼容"):
+            self.local.switch(other)
+        self.assertEqual(self.local.unit.read_bytes(), before)
+        (deploy / template).write_bytes(legacy)
+        self.local.switch(other)
+        self.local.switch(ROOT)
+        self.assertEqual(self.local.unit.read_bytes(), before)
+
     def test_switch_failure(self):
         self.offline()
         local = self.local

@@ -330,9 +330,16 @@ class Local:
                 )
                 render = self.desktop_entry
             else:
+                template = (ROOT / "deploy/codex-webui.service.in").read_bytes()
+                target_template = (target / "deploy/codex-webui.service.in").read_bytes()
+                # Releases through 2.2.0 used the literal default description.
+                description = self.env.get("WEBUI_SERVICE_DESCRIPTION") or "Codex Web UI (local)"
                 require(
-                    (target / "deploy/codex-webui.service.in").read_bytes()
-                    == (ROOT / "deploy/codex-webui.service.in").read_bytes(),
+                    target_template == template
+                    or (
+                        description == "Codex Web UI (local)"
+                        and target_template == template.replace(b"@DESCRIPTION@", description.encode())
+                    ),
                     "目标服务模板不兼容。",
                 )
                 match = re.search(rb"^WorkingDirectory=(/.*)$", old, re.MULTILINE)
