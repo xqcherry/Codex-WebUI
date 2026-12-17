@@ -109,7 +109,13 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   await switcher();
   await row("feature/b").getByRole("button", { name: "更多操作" }).click();
   assert(await row("feature/b").getByText("移除工作树").isDisabled());
-  await row("Local · main").getByText("新对话").click();
+  const search = panel.getByLabel("搜索工作树或分支");
+  await search.fill("feature/b");
+  assert.equal(await l(".trees article").count(), 1);
+  await search.fill("no-match-123");
+  await panel.getByText("没有匹配的工作树").waitFor();
+  await search.fill("");
+  await row("Local · main").getByText("进入").click();
   assert.equal(await box.inputValue(), "main draft");
   await switcher();
   await row("feature/a").getByRole("button", { name: "更多操作" }).click();
@@ -119,7 +125,7 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   assert(!existsSync(a) && existsSync(b));
   assert.equal(git("rev-parse", "feature/a"), git("rev-parse", "main"));
   await switcher();
-  await row("feature/b").getByText("新对话").click();
+  await row("feature/b").getByText("进入").click();
   assert.equal(await box.inputValue(), "worktree draft");
   writeFileSync(b + "/worktree-only.txt", "独立工作树");
   assert(

@@ -99,7 +99,7 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
   await click("工作树与环境");
   await l(".trees article")
     .filter({ hasText: "Local · main" })
-    .getByText("新对话")
+    .getByText("进入")
     .click();
   const b = await tree("feature/b");
   await change(b, 42);
@@ -161,8 +161,8 @@ export async function verifyReopen({ page, cwd, click, l }) {
     .click();
   await click("工作树与环境");
   const tree = (name) => l(".trees article").filter({ hasText: name });
-  await tree("feature/b").getByText("新对话").waitFor();
-  await tree("feature/a").getByText("新对话").click();
+  await tree("feature/b").getByText("进入").waitFor();
+  await tree("feature/a").getByText("进入").click();
   await click("变更");
   await page.getByRole("button", { name: "Git", exact: true }).click();
   await l("[data-panel=right]").getByTitle("value.ts", { exact: true }).click();

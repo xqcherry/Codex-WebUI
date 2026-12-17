@@ -456,7 +456,7 @@ stream_max_retries = 0
     await trees
       .locator("article")
       .filter({ hasText: "Local · main" })
-      .getByText("新对话", { exact: true })
+      .getByText("进入", { exact: true })
       .first()
       .click();
     await task("main-only-task", cwd, 2);

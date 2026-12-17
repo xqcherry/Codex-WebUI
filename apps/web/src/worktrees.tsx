@@ -1,3 +1,4 @@
+import { ToolEmpty, ToolSearch } from "./tool-panel";
 import {
   ArrowLeft,
   GitBranch,
@@ -56,6 +57,8 @@ export function Worktrees({
     [busy, wait] = useState(false),
     [plan, preview] = useState<Plan>(),
     [revision, refresh] = useState(0);
+  const [query, search] = useState("");
+  const [loading, read] = useState(true);
   const [creating, create] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [actions, setActions] = useState("");
@@ -67,6 +70,7 @@ export function Worktrees({
       .then((result: Inventory) => {
         if (ctrl.signal.aborted) return;
         set(result);
+        read(false);
         const current = result.trees.find((t) => t.path === cwd)?.branch;
         base(
           result.refs.find((r) => r.ref === "refs/heads/" + current)?.ref ??
@@ -75,7 +79,10 @@ export function Worktrees({
         );
       })
       .catch((e) => {
-        if (!ctrl.signal.aborted) warn(e.message);
+        if (!ctrl.signal.aborted) {
+          read(false);
+          warn(e.message);
+        }
       });
     return () => {
       alive.current = false;
@@ -152,6 +159,18 @@ export function Worktrees({
             {t.path === data?.main ? "Local" : "Worktree"} ·{" "}
             {t.branch || t.head?.slice(0, 10)}
           </strong>
+          <small data-blocked={!!blocked}>
+            {!t.registered ? tr("尚未添加项目") : tr(blocked || "干净")}
+          </small>
+        </div>
+        <code title={t.path}>{t.path}</code>
+        <div className="tree-actions">
+          <button
+            disabled={busy}
+            onClick={() => (t.registered ? finish(t.path) : register(t.path))}
+          >
+            {t.registered ? tr("进入") : tr("添加项目")}
+          </button>
           {t.managed && (
             <button
               aria-label={tr("更多操作")}
@@ -162,18 +181,6 @@ export function Worktrees({
               <MoreHorizontal size={17} />
             </button>
           )}
-        </div>
-        <code title={t.path}>{t.path}</code>
-        <div className="tree-line">
-          <small data-blocked={!!blocked}>
-            {!t.registered ? tr("尚未添加项目") : tr(blocked || "干净")}
-          </small>
-          <button
-            disabled={busy}
-            onClick={() => (t.registered ? finish(t.path) : register(t.path))}
-          >
-            {t.registered ? tr("新对话") : tr("添加项目")}
-          </button>
         </div>
         {t.managed && actions === t.path && (
           <div className="tree-remove">
@@ -205,8 +212,14 @@ export function Worktrees({
       </article>
     );
   }
-  const current = data?.trees.find((t) => t.path === cwd);
-  const others = data?.trees.filter((t) => t.path !== cwd) ?? [];
+  const visible =
+    data?.trees.filter((t) =>
+      [t.path, t.branch, t.head].some((v) =>
+        v?.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+    ) ?? [];
+  const current = visible.find((t) => t.path === cwd);
+  const others = visible.filter((t) => t.path !== cwd);
   return (
     <section className="trees" aria-busy={busy}>
       {error && <p role="alert">{tr(error)}</p>}
@@ -310,20 +323,27 @@ export function Worktrees({
       ) : (
         <>
           <div className="tree-toolbar">
+            <ToolSearch
+              placeholder={tr("搜索工作树或分支")}
+              aria-label={tr("搜索工作树或分支")}
+              value={query}
+              change={search}
+            />
             <button
-              disabled={busy || (!data && !error)}
+              aria-label={tr("刷新工作树")}
+              title={tr("刷新工作树")}
+              disabled={busy || loading}
               onClick={() => {
-                set(undefined);
+                read(true);
                 setActions("");
                 warn("");
                 refresh((n) => n + 1);
               }}
             >
               <RefreshCw size={15} />
-              {tr("刷新工作树")}
             </button>
             <button
-              disabled={busy || !data?.refs.length}
+              disabled={busy || loading || !data?.refs.length}
               className="solid"
               onClick={() => {
                 create(true);
@@ -335,24 +355,31 @@ export function Worktrees({
               {tr("新建工作树")}
             </button>
           </div>
-          {!data && !error && (
-            <span role="status">{tr("正在读取工作树…")}</span>
-          )}
-          {data && !data.refs.length && <p>{tr("首次提交后可创建工作树")}</p>}
-          {current && (
-            <>
-              <h3>{tr("当前工作树")}</h3>
-              {treeRow(current)}
-            </>
-          )}
-          {!!others.length && (
-            <>
-              <h3>
-                {tr("其他工作树")} · {others.length}
-              </h3>
-              {others.map(treeRow)}
-            </>
-          )}
+          <div className="tree-list tool-body" aria-busy={loading}>
+            {data && !visible.length && (
+              <ToolEmpty title={tr("没有匹配的工作树")}>
+                <button onClick={() => search("")}>{tr("清空搜索")}</button>
+              </ToolEmpty>
+            )}
+            {!data && !error && (
+              <span role="status">{tr("正在读取工作树…")}</span>
+            )}
+            {data && !data.refs.length && <p>{tr("首次提交后可创建工作树")}</p>}
+            {current && (
+              <>
+                <h3>{tr("当前工作树")}</h3>
+                {treeRow(current)}
+              </>
+            )}
+            {!!others.length && (
+              <>
+                <h3>
+                  {tr("其他工作树")} · {others.length}
+                </h3>
+                {others.map(treeRow)}
+              </>
+            )}
+          </div>
         </>
       )}
     </section>
