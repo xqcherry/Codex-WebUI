@@ -1767,8 +1767,24 @@ textarea {
   .layout .editor footer {
     flex-wrap: wrap;
   }
+  /* Keep Send on the same line, but allow extra running-turn actions to wrap. */
+  .layout .editor footer:has(.composer-model + .round) {
+    flex-wrap: nowrap;
+    gap: 1px;
+  }
+  .editor .turn-control {
+    max-width: 20%;
+  }
   .layout .editor footer .model-control {
     font-size: 14px;
+    gap: 3px;
+  }
+  .editor .model-control small {
+    flex-shrink: 0;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .layout :is(.scroll, nav, .compose, pre, table, dialog) {
     overscroll-behavior: contain;
@@ -2208,6 +2224,15 @@ dialog.turn-dialog:lang(en) { height: min(710px, 90dvh); }
   }
   .turn-control svg {
     display: none;
+  }
+}
+@media (max-width: 340px) {
+  .turn-control span,
+  .editor .model-control svg {
+    display: none;
+  }
+  .turn-control svg {
+    display: block;
   }
 }
 .input-history small {
