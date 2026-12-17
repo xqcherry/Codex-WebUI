@@ -10,6 +10,8 @@
 
 输入 `/` 查看 54 项命令。用 `/agents` 跟踪并行任务，`/worktree` 隔离分支，`/automations` 安排定时任务。
 
+[项目介绍](docs/overview.md) · [功能指南](docs/features.md) · [命令参考](docs/commands.md) · [技术架构](docs/architecture.md)
+
 ## 快速开始
 
 **环境要求：** Linux x86_64、Node.js 24.12+、已登录的 Codex CLI、带 PyGObject 和 GTK 3 的系统 Python 3、`flock`、`curl` 和默认浏览器。Git 功能另需 Git、bubblewrap 和非特权用户命名空间。
