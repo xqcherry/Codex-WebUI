@@ -2,6 +2,10 @@
 
 阶段状态以[总路线](00-roadmap.md)为准。
 
+### S11 · 开发版独立部署
+
+dev 分支新增与正式版隔离的开发版部署方式：默认监听 `127.0.0.1:43103`，使用 `~/.codex-webui-dev` 和 `codex-webui-dev.service`，与正式版的 `43101`、`~/.codex` 分开；提供 `pnpm dev:instance`、`pnpm dev:open`、`pnpm dev:service:install/uninstall`。服务生成器支持自定义用户服务名和描述。本机已启用并启动 `codex-webui-dev.service`，开发版和正式版同时返回 200，开发版配对链接按 43103 签发。开发数据目录复制了正式版的 Codex 登录和配置，未复制会话、项目和 Web UI 偏好；完整部署说明见 `docs/05-operations.md`。
+
 ### S11 · dev 恢复全部入口
 
 dev 分支取消发布范围隐藏：`showDeferred` 置为 `true`，恢复 17～57 的命令、侧栏菜单、快捷键设置、会话状态设置入口，以及 `$` 技能引用、输入历史、紧凑间距、Vim 模式与独立窗口等能力。v2.1.0 发行版范围保持不变。`pnpm build` 通过；Chromium 与 Firefox 连续性回归通过。

@@ -57,17 +57,28 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 
 Open the printed `http://127.0.0.1:43101/?token=…` URL. The port is published only on `127.0.0.1`; for remote use, forward it over SSH. Data persists in the `webui-home` and `codex-workspace` volumes. The default Codex CLI version is `0.178.0`; set `CODEX_VERSION` to change it.
 
-### Build from source (development)
+### Build from source (dev branch, isolated from the installed release)
 
-In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1.
+In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1. A development instance uses its own port, data directory, and service name so it can run alongside an installed release:
+
+| Setting | Development | Installed release |
+| --- | --- | --- |
+| Listen port | `43103` | `43101` |
+| Codex data | `~/.codex-webui-dev` | `~/.codex` |
+| User service | `codex-webui-dev.service` | `codex-webui.service` |
+
+Never point the development build at the release port or `CODEX_HOME`: one `CODEX_HOME` allows only one Web UI instance. Sign in the Codex CLI for the development data directory first (or sign in later from the development UI):
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build
-pnpm start
+mkdir -p -m 700 "$HOME/.codex-webui-dev"
+CODEX_HOME="$HOME/.codex-webui-dev" codex login --device-auth
+pnpm dev:instance
 ```
 
-In a second terminal in the same directory, run `pnpm open`. Open the private link it prints (default: `http://127.0.0.1:43101/?token=…`). The link expires 30 days after issue. Use the launcher or `pnpm open --rotate` to revoke it and associated logins. This connects the browser to the local service; it does not sign in to Codex. Add a project and confirm its directory before starting work.
+In a second terminal run `pnpm dev:open` and open the private link it prints (`http://127.0.0.1:43103/?token=…`). The link expires 30 days after issue; use `pnpm dev:open` to issue a new one or reset it in the development build's settings. The development build listens only on loopback; forward `43103` over SSH for remote access. Set `CODEX_WEBUI_DEV_PORT` or `CODEX_WEBUI_DEV_HOME` to override the defaults.
+
+To run it as a user service, stop the foreground development instance, run `pnpm dev:service:install`, then `systemctl --user enable --now codex-webui-dev.service`. After updating the code, run `pnpm build` and `systemctl --user restart codex-webui-dev.service`. Remove the service with `pnpm dev:service:uninstall`; the development data directory is kept. Do not attach the development instance to the release gateway or public hostname. See the [operations guide](docs/05-operations.md#开发版部署) for full details.
 
 ## Documentation and contributing
 

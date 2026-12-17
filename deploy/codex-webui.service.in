@@ -1,5 +1,5 @@
 [Unit]
-Description=Codex Web UI (local)
+Description=@DESCRIPTION@
 StartLimitIntervalSec=120
 StartLimitBurst=3
 

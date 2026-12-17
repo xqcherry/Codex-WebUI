@@ -58,17 +58,28 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 
 打开最后一条命令打印的 `http://127.0.0.1:43101/?token=…`。端口只发布在 `127.0.0.1`；远程使用请通过 SSH 转发该端口。数据保存在 `webui-home` 和 `codex-workspace` 卷中。默认 Codex CLI 版本为 `0.178.0`，可用 `CODEX_VERSION` 调整。
 
-### 从源码启动（开发用）
+### 从源码启动（开发版，与正式版隔离）
 
- 使用日常运行 Codex 的 Linux 用户，在仓库根目录执行。源码启动另需 pnpm 12.9.1。
+适用于 `dev` 分支。使用日常运行 Codex 的 Linux 用户，在仓库根目录执行；源码启动另需 pnpm 12.9.1。开发实例与已安装正式版使用不同的端口、数据目录和服务名，可以同时运行：
+
+| 项目 | 开发版 | 已安装正式版 |
+| --- | --- | --- |
+| 监听端口 | `43103` | `43101` |
+| Codex 数据 | `~/.codex-webui-dev` | `~/.codex` |
+| 用户服务 | `codex-webui-dev.service` | `codex-webui.service` |
+
+不要把开发版指向正式版的端口或 `CODEX_HOME`；同一 `CODEX_HOME` 只允许一个 Web UI 实例。首次使用开发数据目录时，先单独登录 Codex CLI（也可以之后在开发版界面登录）：
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build
-pnpm start
+mkdir -p -m 700 "$HOME/.codex-webui-dev"
+CODEX_HOME="$HOME/.codex-webui-dev" codex login --device-auth
+pnpm dev:instance
 ```
 
-在同目录另开一个终端，运行 `pnpm open`。打开输出的本机链接（默认 `http://127.0.0.1:43101/?token=…`）。密钥自签发起有效 30 天，之后重新打开启动器即可获取新链接。使用「重置密钥」或 `pnpm open --rotate` 撤销旧链接和关联登录。此登录只连接本机服务，不等同于登录 Codex。添加项目并确认目录后即可开始工作。
+在另一个终端运行 `pnpm dev:open`，打开输出的本机链接（`http://127.0.0.1:43103/?token=…`）。密钥自签发起有效 30 天；使用 `pnpm dev:open` 重新签发，或在开发版「设置」中重置。开发版只监听本机回环地址，远程使用请通过 SSH 转发 `43103`。可通过 `CODEX_WEBUI_DEV_PORT`、`CODEX_WEBUI_DEV_HOME` 覆盖默认值。
+
+需要后台运行时，先停止前台开发实例，再执行 `pnpm dev:service:install`，然后执行 `systemctl --user enable --now codex-webui-dev.service`。更新代码后执行 `pnpm build` 和 `systemctl --user restart codex-webui-dev.service`。卸载服务使用 `pnpm dev:service:uninstall`，开发数据目录保留。不要把开发实例接入正式版使用的网关或公网域名。完整说明见[运维指南](docs/05-operations.md#开发版部署)。
 
 ## 文档与贡献
 
