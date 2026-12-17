@@ -149,7 +149,7 @@ export async function readGit(
             "--ro-bind",
             "/lib",
             "/lib",
-            "--ro-bind",
+            "--ro-bind-try",
             "/lib64",
             "/lib64",
             "--dev",

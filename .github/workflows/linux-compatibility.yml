@@ -1,0 +1,33 @@
+name: Linux native compatibility
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-22.04-arm, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify native architecture and management commands
+        run: |
+          uname -sm
+          node -p 'process.arch'
+          python3 tests/deployment.py
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+          pnpm build
+          node tests/production-pty.mjs
+      - name: Verify isolated container on native runner
+        env:
+          CODEX_WEBUI_IMAGE: codex-webui:compatibility
+        run: |
+          docker build -t "$CODEX_WEBUI_IMAGE" .
+          bash tests/container-release.sh

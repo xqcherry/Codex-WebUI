@@ -10,6 +10,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+ARCH = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
+
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "deploy/codex-webui"
 
@@ -63,7 +66,7 @@ class Deployment(unittest.TestCase):
         return path
 
     def archive(self):
-        name = "codex-webui-1.0.0-linux-x64"
+        name = f"codex-webui-1.0.0-linux-{ARCH}"
         src = self.home / name
         src.mkdir()
         (src / "deploy").mkdir()
@@ -101,6 +104,27 @@ class Deployment(unittest.TestCase):
         self.assertEqual(entry.read_text(), "mine")
         archive.write_text("bad")
         self.assertIn("mismatch", self.invoke(*args, exe=installer, code=1))
+
+    def test_architecture(self):
+        for machine, expected in [
+            ("aarch64", "arm64"),
+            ("x86_64", "x64"),
+            ("other", ""),
+        ]:
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    'source deploy/checks.sh; uname() { echo "Linux $machine"; }; linux_arch',
+                ],
+                cwd=ROOT,
+                env={**self.env, "machine": machine},
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.stdout.strip(), expected)
+            self.assertEqual(result.returncode, 0 if expected else 1)
 
     def test_doctor(self):
         self.assertIn("SKIP GTK", self.invoke("doctor"))
@@ -143,7 +167,7 @@ esac
         curl.chmod(0o700)
         self.env["PATH"] = str(self.home) + ":" + self.env["PATH"]
         self.assertIn("Available", self.invoke("update", "--check", exe=entry))
-        name = "codex-webui-1.1.0-linux-x64"
+        name = f"codex-webui-1.1.0-linux-{ARCH}"
         archive = self.home / "archive"
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(root, arcname=name)

@@ -1,4 +1,11 @@
 # Shared with the standalone installer at release build time.
+linux_arch() {
+  case "$(uname -sm)" in
+    "Linux x86_64") echo x64 ;;
+    "Linux aarch64") echo arm64 ;;
+    *) return 1 ;;
+  esac
+}
 detect_mode() {
   if [[ -z ${SSH_CONNECTION:-}${SSH_TTY:-} && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
     echo desktop
@@ -42,7 +49,8 @@ preflight() {
       if [[ $1 == ERROR ]]; then failed=1; fi
     fi
   }
-  check ERROR Linux 'requires Linux x86_64' test "$(uname -sm)" = 'Linux x86_64'
+  check ERROR Linux 'requires Linux x86_64 or aarch64' linux_arch
+  check ERROR architecture 'install matching native Node.js' test "$(linux_arch || :)" = "$(node -p process.arch 2>/dev/null || echo missing)"
   check ERROR user 'run without sudo' test "$EUID" != 0
   check ERROR Node 'install Node.js >=24.12' node -e 'const [m,n]=process.versions.node.split(".").map(Number);process.exit(m>24||m===24&&n>=12?0:1)'
   check ERROR Python 'install system python3' test -x /usr/bin/python3

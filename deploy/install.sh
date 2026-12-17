@@ -35,7 +35,7 @@ if ! preflight "$mode"; then
   fi
 fi
 [[ $EUID != 0 ]] || die 'Install as the Linux user who runs Codex (no sudo).'
-[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die 'This package supports Linux x86_64 only.'
+arch=$(linux_arch) || die 'Expected Linux x86_64 or aarch64'
 for cmd in tar sha256sum flock cmp; do
   command -v "$cmd" >/dev/null || die "Missing dependency: $cmd"
 done
@@ -46,7 +46,7 @@ fi
 
 if [[ $check_only == yes ]]; then [[ $ready == yes ]]; exit; fi
 [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || die 'Use the installer from GitHub Releases'
-name=codex-webui-$version-linux-x64
+name=codex-webui-$version-linux-$arch
 archive=$name.tar.gz
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 [[ $data == /* ]] || die 'XDG_DATA_HOME must be an absolute path.'
