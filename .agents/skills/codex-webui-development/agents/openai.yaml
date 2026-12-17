@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Web UI 开发"
+  short_description: "按改动范围完成开发、分阶段验证、文档检查与隔离提交验收"
+  default_prompt: "使用 $codex-webui-development 完成本次变更并按影响范围验证。"
