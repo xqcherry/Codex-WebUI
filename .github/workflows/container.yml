@@ -1,0 +1,60 @@
+name: Linux container
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        description: Publish a verified version tag to GHCR
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and exercise standalone Compose
+        env:
+          CODEX_WEBUI_IMAGE: codex-webui:candidate
+        run: |
+          docker build -t "$CODEX_WEBUI_IMAGE" .
+          bash tests/container-release.sh
+          docker save "$CODEX_WEBUI_IMAGE" | gzip > candidate.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate
+          path: candidate.tar.gz
+          retention-days: 1
+  publish:
+    needs: verify
+    if: inputs.publish && startsWith(github.ref, 'refs/tags/v') && github.repository == 'xqcherry/Codex-WebUI'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate
+      - name: Upload versioned image and Compose asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
+          gh release view "$GITHUB_REF_NAME" >/dev/null
+          image=ghcr.io/xqcherry/codex-webui
+          docker load -i candidate.tar.gz
+          docker tag codex-webui:candidate "$image:$version"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$version"
+          docker inspect --format '{{index .RepoDigests 0}}' "$image:$version" >> "$GITHUB_STEP_SUMMARY"
+          echo "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sed -E "s|$image:[0-9.]+|$image:$version|" compose.release.yaml > compose.yaml
+          [[ $(docker compose config --images) == "$image:$version" ]]
+          gh release upload "$GITHUB_REF_NAME" compose.yaml
