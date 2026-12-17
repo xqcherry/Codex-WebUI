@@ -50,7 +50,7 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 ## 明确要求发包时
 
 - 在目标提交的干净工作树运行 `pnpm release`，核对压缩包、校验文件、安装脚本和 `BUILD.txt`，用 `--from-dir` 隔离安装。不得覆盖已有产物。
-- 每次发布必须在 `.github/releases/vX.Y.Z.md` 写四条简短的中文用户可见变化，按 `1. ` 至 `4. ` 逐行编号，不用提交列表、占位符或自动生成说明。打包前检查，发布后核对 GitHub Release 正文与文件一致。
+- 每次发布必须在 `.github/releases/vX.Y.Z.md` 写简短的中文用户可见变化，从 `1. ` 开始逐行连续编号，至少一条，按实际内容决定条数，不凑数、不设固定上限，不用提交列表、占位符或自动生成说明。打包前检查，发布后核对 GitHub Release 正文与文件一致。
 - 对同一安装目录运行 `tests/load/candidate.sh "$APP_ROOT" "$CHROMIUM" "$SHORT_LOG" 15`，使用全新日志。打标签前执行 `node tests/delivery/release-gate.mjs "$TARGET_COMMIT" "$APP_ROOT" "$SHORT_LOG"`，要求 ready 为 true 且退出码为 0。长测和专用账号在线对话不属于发布门槛，仅在用户另行要求时执行。
 - 核对远端 main、版本和标签未被占用，推送指向已验提交的 `vX.Y.Z` 标签。检查 GitHub Actions、公开下载、SHA-256 和隔离安装。禁止移动已发布标签。
 

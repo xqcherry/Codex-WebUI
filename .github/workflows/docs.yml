@@ -1,9 +1,6 @@
 name: Documentation consistency
 
 on:
-  pull_request:
-  push:
-    branches: ['**']
   workflow_call:
 
 permissions:
