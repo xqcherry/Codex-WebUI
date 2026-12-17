@@ -30,11 +30,14 @@ jobs:
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
       - name: Build and audit release
-        run: pnpm release
+        run: |
+          pnpm release
+          cp ".github/releases/$GITHUB_REF_NAME.md" release/notes.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-x64-release
           path: |
+            release/notes.md
             release/*.tar.gz
             release/*.tar.gz.sha256
             release/*-install-codex-webui.sh
@@ -62,7 +65,8 @@ jobs:
           sha256sum --strict -c "$base.tar.gz.sha256"
           bash -n "$base-install-codex-webui.sh"
           mv -- "$base-install-codex-webui.sh" install-codex-webui.sh
+          test -s notes.md
           gh release create "$GITHUB_REF_NAME" \
             "$base.tar.gz" "$base.tar.gz.sha256" \
             install-codex-webui.sh \
-            --verify-tag --generate-notes
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md

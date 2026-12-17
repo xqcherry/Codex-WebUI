@@ -7,6 +7,14 @@ source_commit=$(git rev-parse --verify HEAD)
 [[ "$(node -p 'process.platform+"-"+process.arch')" == linux-x64 ]]
 ui_version=$(node -p 'require("./package.json").version')
 [[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+awk '
+  NF != 0 && $0 ~ ("^" NR "[.] [^[:space:]]") { next }
+  { bad = 1 }
+  END { exit (bad || NR != 4) }
+' ".github/releases/v$ui_version.md" || {
+  echo "发行说明须按 1. 至 4. 逐行列出四项更新" >&2
+  exit 1
+}
 version=codex-webui-$ui_version-linux-x64
 installer=install-codex-webui.sh
 for file in "release/$version.tar.gz"{,.sha256} "release/$version-$installer"; do
