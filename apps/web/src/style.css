@@ -4333,3 +4333,43 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 .manage-dialog .defaultsPanel .source { min-height: 128px; }
 .manage-dialog .defaultsPanel .source pre { white-space: pre; }
 .manage-dialog .defaultsPanel .source pre.wrapped { white-space: pre-wrap; }
+
+/* Shared controls in the command editors, including nested settings pages. */
+.defaultsPanel .control-field {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start;
+  gap: 7px; font-size: var(--nav-size); font-weight: 550;
+}
+.control-field :is(input, textarea), .defaultsPanel .choice-trigger {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; margin: 0;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px;
+  color: var(--fg); background: var(--side); font: inherit; font-weight: 400;
+}
+.defaultsPanel .control-field textarea {
+  resize: vertical; min-height: 140px; max-height: min(340px,42vh);
+  font: 400 14px/1.65 ui-monospace, monospace;
+}
+.control-field :is(input,textarea)::placeholder { color: var(--muted); }
+.control-field :is(input,textarea):focus, .defaultsPanel .choice-trigger[aria-expanded=true] {
+  outline: none; border-color: var(--muted);
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--fg) 8%,transparent);
+}
+.control-field [aria-invalid=true] { border-color: var(--danger); }
+.control-field :is(input,textarea):disabled { opacity: .56; cursor: not-allowed; }
+.defaultsPanel .choice-popup { padding: 5px; border-radius: 13px; }
+.defaultsPanel .choice-popup button { white-space: normal; text-align: start; gap: 10px; min-height: 38px; }
+.defaultsPanel .choice-popup [aria-selected=true] { color: var(--fg); background: var(--side); }
+.defaultsPanel .choice-popup button:is(:hover,:focus-visible) { background: var(--hover); }
+.defaultsPanel input:is(.panel-check,.panel-switch)[type=checkbox] {
+  appearance: none; display: inline-grid; align-items: center; flex: none;
+  width: 18px; height: 18px; margin: 0; padding: 0; border-radius: 5px;
+  border: 1px solid var(--muted); background: var(--bg); cursor: pointer;
+}
+.defaultsPanel input:is(.panel-check,.panel-switch):checked { background: var(--fg); border-color: var(--fg); }
+.panel-check:checked::after { content: ""; justify-self: center; width: 4px; height: 9px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.defaultsPanel input.panel-switch[type=checkbox] { width: 36px; height: 21px; padding: 2px; border-radius: 20px; }
+.panel-switch::after { content: ""; width: 15px; height: 15px; border-radius: 50%; background: var(--muted); }
+.panel-switch:checked::after { justify-self: end; background: var(--bg); }
+.defaultsPanel input:is(.panel-switch,.panel-check):disabled { opacity: .5; cursor: not-allowed; }
+@media(max-width:600px) {
+  .defaultsPanel .control-field :is(input,textarea), .preset-filter .tool-search input { font-size: 16px; }
+}

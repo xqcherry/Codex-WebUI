@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -75,6 +76,10 @@ try {
       await box.fill("/presets");
       await box.press("Enter");
       await slot(1, "运行").waitFor();
+      const category = button(dialog, "预设类型");
+      await pickChoice(page, category, { key: "model" });
+      assert.equal(await slot(1, "运行").count(), 0);
+      await pickChoice(page, category, { key: "" });
       const search = dialog.getByLabel("搜索预设");
       await search.pressSequentially("1");
       assert.equal(await search.inputValue(), "1");
