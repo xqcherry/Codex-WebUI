@@ -305,7 +305,27 @@ def resume(v, args):
             and refs["refs/heads/dev"] == upstream,
             "branch changed; re-evaluate",
         )
-        require(refs.get(ref, sha) == sha, "candidate branch conflict")
+        if ref in refs and refs[ref] != sha:
+            previous = refs[ref]
+            require(
+                not args.rebuild and git("rev-parse", sha + "^") == previous,
+                "candidate branch conflict",
+            )
+            failed = candidate(REPO, previous, v)
+            require(
+                failed and failed["conclusion"] == "failure",
+                "only advance a failed candidate",
+            )
+            require(
+                git(
+                    "log",
+                    "-1",
+                    "--format=%(trailers:key=Release-Main,valueonly)",
+                    previous,
+                )
+                == base,
+                "different release lineage",
+            )
         call("git", "merge-base", "--is-ancestor", base, sha)
         require(
             json.loads(git("show", sha + ":package.json"))["version"] == v,
@@ -325,7 +345,7 @@ def resume(v, args):
                 time.sleep(5)
             else:
                 raise ValueError("rebuild did not start")
-        if ref not in refs:
+        if refs.get(ref) != sha:
             call("git", "push", "--no-follow-tags", "origin", f"{sha}:{ref}")
         rid = wait_run(lambda: candidate(REPO, sha, v), args.retry_failed)
         approved = seal(rid, sha, v)

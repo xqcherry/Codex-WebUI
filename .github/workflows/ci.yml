@@ -47,8 +47,7 @@ jobs:
         run: |
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap
+          RUNNER_ENVIRONMENT=${{ runner.environment }} bash scripts/pipeline/runner.sh
           pnpm exec playwright install --with-deps chromium firefox
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
