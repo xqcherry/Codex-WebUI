@@ -1,3 +1,4 @@
+import {githubDark} from "./syntax-theme-context";
 import type {
   SyntaxPalette,
   SyntaxSelection,
@@ -68,6 +69,8 @@ export async function highlight(
   const engine = await highlighter;
   if (!engine.getLoadedLanguages().includes(lang))
     await engine.loadLanguage(languages[lang as keyof typeof languages]());
+  if (selection === githubDark)
+    return engine.codeToTokens(text,{lang,theme:dark.name!}).tokens;
   if (selection && selection.name !== null && selection.palette.bg) {
     const name = "codex-" + selection.fingerprint;
     const rgb = selection.palette.bg
