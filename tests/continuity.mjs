@@ -185,6 +185,12 @@ try {
   await editor.press("Enter");
   await page.locator(".slash-hint").waitFor();
   assert.equal(await editor.inputValue(), "/unavailable");
+  for (const unknown of ["/cd", "/cd docs", "/vim"]) {
+    await editor.fill(unknown);
+    await editor.press("Enter");
+    await page.locator(".slash-hint").waitFor();
+    assert.equal(await editor.inputValue(), unknown);
+  }
   await editor.fill("/mdl");
   await editor.press("Enter");
   await page.locator(".model-picker").waitFor();
@@ -200,6 +206,7 @@ try {
   const names = await choices
     .getByRole("option")
     .evaluateAll((rows) => rows.map((row) => row.id.slice("slash-".length)));
+  assert(!names.includes("cd") && !names.includes("vim"));
   assert(names.includes("model") && names.includes("help"));
   for (const name of ["resume", "config", "logout", "clear", "agents"]) {
     assert(names.includes(name), name);

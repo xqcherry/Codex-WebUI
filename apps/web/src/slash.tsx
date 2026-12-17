@@ -46,6 +46,8 @@ export function matchCommands(commands: AppCommand[], text: string) {
     if (name.startsWith(query) || label.startsWith(query)) return 1;
     const value = name + " " + label.toLowerCase();
     if (value.includes(query)) return 2;
+    // Short ASCII queries must not trigger unrelated commands by scattered letters.
+    if (/^[a-z]{1,2}$/.test(query)) return Infinity;
     let position = 0;
     for (const char of query) {
       const next = value.indexOf(char, position);
