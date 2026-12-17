@@ -12,14 +12,34 @@ DOCS = ".agents/skills/codex-webui-docs/scripts/check.py"
 ALL = {"build", "core", "browser", "deploy", "automation", "docker"}
 
 
+CORE_TESTS = (
+    "core", "project", "access", "chat", "events", "terminal",
+    "delivery/release-gate.test",
+)
+CORE_PATHS = {f"tests/{name}.mjs" for name in CORE_TESTS} | {"tests/production-pty.mjs"}
+BROWSER_PATHS = {
+    f"tests/{name}.mjs" for name in (
+        "appearance", "browser", "chinese-ui", "continuity", "isolated",
+        "linked-delivery", "mobile", "modes", "native-recovery", "orca",
+        "pairing-resilience", "panels", "password-manager", "reading",
+        "readme-screenshots", "sidebar-recovery", "standalone", "startup",
+        "workspace", "workspace-fixture",
+    )
+}
+
+
 def select(paths):
     groups = set()
     for p in paths:
         if p.startswith(("docs/", ".github/releases/")) or p.endswith(".md"):
             continue
-        if p.startswith("apps/web/"):
+        if p.startswith("packages/protocol/"):
+            groups.update(("build", "core", "browser"))
+        elif p.startswith("apps/web/") or p in BROWSER_PATHS or (
+            p.startswith("tests/") and p.endswith("-browser.mjs")
+        ):
             groups.update(("build", "browser"))
-        elif p.startswith("apps/bff/"):
+        elif p.startswith("apps/bff/") or p in CORE_PATHS:
             groups.update(("build", "core"))
         elif p.startswith(
             (
@@ -97,18 +117,7 @@ def run(groups, root, install=False):
             call(
                 "node",
                 "--test",
-                *[
-                    f"tests/{name}.mjs"
-                    for name in (
-                        "core",
-                        "project",
-                        "access",
-                        "chat",
-                        "events",
-                        "terminal",
-                        "delivery/release-gate.test",
-                    )
-                ],
+                *(f"tests/{name}.mjs" for name in CORE_TESTS),
                 env={**os.environ, "CODEX_HOME": home},
             )
         call("node", "tests/production-pty.mjs")
