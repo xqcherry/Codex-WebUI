@@ -1,6 +1,6 @@
 # 从桌面打开 Codex Web UI
 
-适用 Linux x86_64 普通用户。需要 Node.js 24.12+、Codex CLI、系统 Python 3（含 PyGObject 和 GTK 3）、flock 以及默认浏览器。登录自启另需 systemd 用户会话。请用日常运行 Codex 的用户操作。
+适用 Linux x64（x86_64）或 ARM64（aarch64） 普通用户。需要 Node.js 24.12+、Codex CLI、系统 Python 3（含 PyGObject 和 GTK 3）、flock 以及默认浏览器。登录自启另需 systemd 用户会话。请用日常运行 Codex 的用户操作。
 
 1. 核对发布方提供的 SHA-256，将完整压缩包解压到新的个人目录。不要覆盖旧版，也不要移动已注册到应用菜单的目录。
 2. 双击解压目录的 **Codex Web UI**，选择「运行」。若文件管理器默认打开编辑器，请在文件属性中允许执行，或从右键菜单运行。展开「安装与服务管理」，点击「本机诊断」核对版本，再点击「安装菜单入口」。

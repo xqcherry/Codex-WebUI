@@ -2,19 +2,21 @@
 
 **English** · [简体中文](docker.md) · [Home](../README.md) · [Installation and maintenance](installation.en.md)
 
-Install Docker Engine and Compose v2 on Linux x86_64. Build from the source repository. The image includes Node.js and Codex CLI.
+Use Docker Engine and Compose v2 on Linux x64 or ARM64. The image includes Node.js and Codex CLI.
 
 ## Quick start
 
-Run these commands from the repository root containing `compose.yaml`. The first build downloads dependencies from npm and distribution repositories.
+Download the release configuration in an empty directory. It pins the image version and Docker selects the architecture.
 
 ```sh
-cp .env.example .env    # Optional: set port, CLI version or file ownership
-docker compose build
+curl -fL https://github.com/xqcherry/Codex-WebUI/releases/latest/download/compose.yaml -o compose.yaml
+docker compose pull
 docker compose run --rm --entrypoint codex codex-webui login --device-auth
 docker compose up -d
 docker compose exec codex-webui node apps/bff/open.mts --link
 ```
+
+**Build from source:** To customize UID/GID or the CLI version, or if GHCR is unavailable, use the repository root. Optionally copy `.env.example` to `.env`, run `docker compose build`, then continue from the login command above.
 
 If another instance uses port `43101`, set `CODEX_WEBUI_PORT=43102` in `.env`. The container listener, host port, pairing link and browser must use the same port. Don't change only the port mapping.
 
@@ -76,14 +78,14 @@ On the server, run `docker compose exec codex-webui node apps/bff/open.mts --lin
 Wait for tasks and approvals to finish. Keep the old image and stop the service:
 
 ```sh
-docker image tag codex-webui:local codex-webui:previous
+docker image tag "$(docker compose images -q codex-webui)" codex-webui:previous
 docker compose stop codex-webui
 ```
 
-Back up both volumes and any bind-mounted projects. Restrict access to backups: they can include credentials, SSH keys and private conversations. Update the source or change `CODEX_VERSION` in `.env`, then run:
+Back up both volumes and any bind-mounted projects. Restrict access to backups: they can include credentials, SSH keys and private conversations. Back up and replace `compose.yaml` in the same directory, then run the following. For source builds, update the checkout and replace the first command with `docker compose build --pull`.
 
 ```sh
-docker compose build --pull
+docker compose pull
 docker compose up -d --force-recreate
 ```
 
