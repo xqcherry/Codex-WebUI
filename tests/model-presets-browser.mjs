@@ -78,6 +78,7 @@ try {
       await tier.waitFor();
       await box.fill(draft);
       await presets();
+      await dialog.getByText("从当前设置生成", { exact: true }).click();
       await button(dialog, "从当前模型设置生成").click();
       assert.equal(
         await dialog
@@ -85,7 +86,7 @@ try {
           .inputValue(),
         command,
       );
-      await dialog.getByLabel("保存到槽位", { exact: true }).selectOption("4");
+      await button(dialog, "选择槽位 4").click();
       await button(dialog, "预览变更").click();
       await button(dialog, "确认保存").waitFor();
       assert.equal((await config()).tui?.presets?.[4], undefined);

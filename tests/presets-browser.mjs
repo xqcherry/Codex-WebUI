@@ -99,7 +99,9 @@ try {
         .getByRole("alert")
         .getByText("当前 WebUI 不支持此预设命令或参数")
         .waitFor();
-      await slot(0, "编辑").click();
+      await button(dialog, "新建预设").click();
+      assert.equal(await slot(4, "选择").getAttribute("aria-pressed"), "true");
+      await slot(0, "选择").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("多行预设");
       await dialog.getByLabel("提示语或斜杠命令", { exact: true }).fill(text);
       await button(dialog, "预览变更").click();
@@ -131,6 +133,7 @@ try {
       assert.equal(await box.inputValue(), draft);
 
       await open();
+      await slot(0, "管理").click();
       await slot(0, "编辑").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("");
       await button(dialog, "预览变更").click();
@@ -145,6 +148,7 @@ try {
 
       await button(dialog, "取消").click();
       await button(dialog, "重新读取").click();
+      await slot(0, "管理").click();
       await slot(0, "编辑").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("");
       await button(dialog, "预览变更").click();
@@ -157,6 +161,7 @@ try {
       assert(
         (await config()).includes("# Edited independently after preview."),
       );
+      await slot(0, "管理").click();
       await slot(0, "删除").click();
       await button(dialog, "确认保存").click();
       await dialog.getByRole("status").getByText("预设已保存并核对").waitFor();

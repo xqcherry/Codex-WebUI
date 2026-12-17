@@ -52,12 +52,11 @@ await localBrowser(
     });
     async function capture(source, input, slot) {
       const bytes = await raw();
+      await dialog.getByText("从当前设置生成", { exact: true }).click();
       await btn(source).click();
       await inputs.waitFor();
       assert.equal(await inputs.inputValue(), input);
-      await page
-        .getByLabel("保存到槽位", { exact: true })
-        .selectOption(String(slot));
+      await btn("选择槽位 " + slot).click();
       await btn("预览变更").click();
       await btn("确认保存").waitFor();
       await dialog.getByText(input, { exact: true }).waitFor();
@@ -141,6 +140,7 @@ await localBrowser(
     await dialog
       .getByText("当前布局含未识别的字段，已保留原布局", { exact: true })
       .waitFor();
+    await dialog.getByText("从当前设置生成", { exact: true }).click();
     assert.equal(await btn("从当前窗口标题生成").isDisabled(), true);
     assert.equal(await btn("从当前状态栏生成").isEnabled(), true);
     assert.equal(await raw(), unfamiliar);
