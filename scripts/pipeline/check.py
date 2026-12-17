@@ -93,22 +93,24 @@ def run(groups, root, install=False):
     if "build" in groups:
         call("pnpm", "build")
     if "core" in groups:
-        call(
-            "node",
-            "--test",
-            *[
-                f"tests/{name}.mjs"
-                for name in (
-                    "core",
-                    "project",
-                    "access",
-                    "chat",
-                    "events",
-                    "terminal",
-                    "delivery/release-gate.test",
-                )
-            ],
-        )
+        with tempfile.TemporaryDirectory(prefix="webui-core-") as home:
+            call(
+                "node",
+                "--test",
+                *[
+                    f"tests/{name}.mjs"
+                    for name in (
+                        "core",
+                        "project",
+                        "access",
+                        "chat",
+                        "events",
+                        "terminal",
+                        "delivery/release-gate.test",
+                    )
+                ],
+                env={**os.environ, "CODEX_HOME": home},
+            )
         call("node", "tests/production-pty.mjs")
     if "browser" in groups:
         call("pnpm", "test:continuity")

@@ -46,8 +46,7 @@ jobs:
           pnpm release
           if [[ $(node -p process.arch) == x64 ]]; then
             npm install --global "@openai/codex@$(sed -n 's/^ARG CODEX_VERSION=//p' Dockerfile)"
-            sudo apt-get update
-            sudo apt-get install -y bubblewrap
+            RUNNER_ENVIRONMENT=${{ runner.environment }} bash scripts/pipeline/runner.sh
             pnpm exec playwright install --with-deps chromium firefox
             go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
             PATH="$(go env GOPATH)/bin:$PATH" python3 scripts/pipeline/check.py --groups core browser automation
