@@ -128,8 +128,12 @@ def check_links(source, read, expect, package):
                     f"broken anchor {href}",
                 )
 
+    english = {en for en, _ in pairs}
+    chinese = {zh for _, zh in pairs}
     for en, zh in pairs:
-        for path, other in ((en, zh), (zh, en)):
+        for path, other, foreign in ((en, zh, chinese), (zh, en, english)):
+            for target in sorted((links[path] & foreign) - {other}):
+                expect(False, path, f"wrong language for guide link {target}")
             expect(other in links[path], path, f"missing language switch to {other}")
         if list(examples(read(en))) != list(examples(read(zh))):
             print(f"Review: {en} / {zh}: shell examples differ", file=sys.stderr)
@@ -247,6 +251,12 @@ def check_deployment(paths, read, field, expect):
                 path,
                 "expected Linux x64 and ARM64",
             )
+            for version in re.findall(r"\bpnpm (\d+\.\d+\.\d+)", text):
+                expect(
+                    "pnpm@" + version == pkg["packageManager"].split("+")[0],
+                    path,
+                    "pnpm version differs",
+                )
             for minimum in re.findall(r"Node\.js ([\d.]+)\+", text):
                 expect(
                     ">=" + minimum == pkg["engines"]["node"],
