@@ -84,7 +84,6 @@ import { DesktopSettings, notify, useDesktop } from "./desktop";
 import { SyntaxTheme } from "./syntax-theme-context";
 import { SyntaxThemePicker, useSyntaxTheme } from "./syntax-theme";
 import { WarningsPanel } from "./warnings";
-import { KeymapPanel } from "./keymap";
 import { ReasoningSummaryPanel } from "./reasoning-summary";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
@@ -721,6 +720,9 @@ export default function App({
 
   const noticeDeleted = useEffectEvent((threadId: string) => {
     recentHistory.entries.delete(threadId);
+    positions.current.delete(threadId);
+    carets.current.delete(threadId);
+    setStars(old => old.filter(value=>value!==threadId));
     setRecent((old) => old.filter((value) => value !== threadId));
     reload();
     if (id === threadId && modal !== "永久删除对话") {
@@ -2236,12 +2238,6 @@ export default function App({
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
     { name: "warnings", label: tr("CLI 警告"), run: () => M("CLI 警告") },
     {
-      name: "keymap",
-      label: tr("CLI 快捷键"),
-      available: legacySettings,
-      run: () => M("CLI 快捷键"),
-    },
-    {
       name: "theme",
       label: tr("语法主题"),
       available: themeAvailable,
@@ -2733,8 +2729,6 @@ export default function App({
         return <SyntaxThemePicker control={syntaxTheme} back={back} />;
       case "CLI 警告":
         return <WarningsPanel startupFault={status.startupFault} back={back} />;
-      case "CLI 快捷键":
-        return <KeymapPanel key={status.generation} back={back} />;
       case "会话列表布局":
         return <SessionPickerSettings key={status.generation} back={back} />;
       case "推理摘要设置":
@@ -2870,15 +2864,6 @@ export default function App({
                   label={tr("会话列表布局")}
                   description={tr("设置搜索和恢复对话时的结果密度")}
                   action={() => open("会话列表布局")}
-                />
-              </SettingsSection>
-            )}
-            {legacySettings && (
-              <SettingsSection title={tr("CLI 快捷键")}>
-                <SettingLink
-                  label={tr("CLI 快捷键")}
-                  description={tr("设置终端按键，不影响浏览器快捷键")}
-                  action={() => open("CLI 快捷键")}
                 />
               </SettingsSection>
             )}
@@ -4428,7 +4413,6 @@ export default function App({
         {modal === "语法主题" && (
           <SyntaxThemePicker control={syntaxTheme} />
         )}
-        {modal === "CLI 快捷键" && <KeymapPanel key={status.generation} />}
         {modal === "CLI 警告" && (
           <WarningsPanel
             key={id || cwd}

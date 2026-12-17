@@ -3872,25 +3872,6 @@ dialog.status-dialog[open] {
   overflow-wrap: anywhere;
 }
 
-.cliKeymap .keymapInput {
-  grid-template-columns: minmax(0, 1fr);
-}
-.cliKeymap select {
-  min-width: 0;
-}
-.cliKeymap .keymapButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.cliKeymap kbd {
-  margin-inline-end: 6px;
-}
-.cliKeymap .keymapHint {
-  color: var(--muted);
-  margin: 0;
-}
-
 dialog.review-dialog[open] {
   display: flex;
   flex-direction: column;
@@ -4311,3 +4292,10 @@ dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
   .preset-slots li button:first-of-type { grid-column: 2; }
   .automations label:has(input[type=datetime-local]) { grid-template-columns: minmax(0,1fr); }
 }
+.delete-preview header { display: grid; padding: 14px; background: var(--side); gap: 6px; border-radius: 12px; }
+.delete-preview header code { color: var(--muted); font-size: var(--nav-size); }
+.delete-preview .delete-warning { border-inline-start: 3px solid var(--danger); padding: 8px 12px; }
+.delete-preview ul { list-style: none; padding: 0; margin: 0; }
+.delete-preview li { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.delete-preview .tool-footer .deleteThreadButton { background: var(--danger); color: var(--bg); }
+dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
