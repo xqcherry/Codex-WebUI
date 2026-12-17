@@ -1,5 +1,7 @@
 """Run with python3 tests/deployment.py; never address the real user bus."""
+import hashlib
 import os
+import tarfile
 from pathlib import Path
 import socket
 import subprocess
@@ -31,6 +33,51 @@ class Deployment(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stdout)
         self.assertNotIn('secret', result.stdout)
         return result.stdout
+
+    def installer(self):
+        path = self.home / 'install'
+        script = (ROOT / 'deploy/install.sh').read_text()
+        path.write_text(script.replace('@VERSION@', '1.0.0').replace(
+            '# EMBED_CHECKS', (ROOT / 'deploy/checks.sh').read_text()))
+        path.chmod(0o700)
+        return path
+
+    def archive(self):
+        name = 'codex-webui-1.0.0-linux-x64'
+        src = self.home / name
+        src.mkdir()
+        (src / 'deploy').mkdir()
+        (src / 'deploy/codex-webui').write_text('#!/bin/sh')
+        (src / 'deploy/codex-webui').chmod(0o700)
+        (src / 'SHA256SUMS').write_text(subprocess.check_output(
+            ['sha256sum', 'deploy/codex-webui'], cwd=src, text=True))
+        archive = self.home / (name + '.tar.gz')
+        with tarfile.open(archive, 'w:gz') as tar:
+            tar.add(src, arcname=name)
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        Path(str(archive)+'.sha256').write_text(f'{digest}  {archive.name}\n')
+        return archive
+
+    def test_install(self):
+        installer = self.installer()
+        before = list(self.home.iterdir())
+        self.invoke('--check', exe=installer)
+        self.assertEqual(before, list(self.home.iterdir()))
+        self.invoke('--desktop', '--server', exe=installer, code=1)
+        archive = self.archive()
+        args = ['--from-dir', self.home]
+        self.invoke(*args, '--desktop', exe=installer, code=1)
+        entry = self.home / '.local/bin/codex-webui'
+        self.assertFalse(entry.is_symlink())
+        for _ in range(2):
+            self.assertIn('--foreground', self.invoke(*args, exe=installer))
+        self.assertTrue(entry.is_symlink())
+        entry.unlink()
+        entry.write_text('mine')
+        self.invoke(*args, exe=installer, code=1)
+        self.assertEqual(entry.read_text(), 'mine')
+        archive.write_text('bad')
+        self.assertIn('mismatch', self.invoke(*args, exe=installer, code=1))
 
     def test_doctor(self):
         self.assertIn('SKIP GTK', self.invoke('doctor'))
