@@ -48,7 +48,7 @@
 | 历史会话迁移 | `/import` → 历史会话迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`externalAgentConfig/import/readHistories` | Claude Code / Cursor 按当前已授权目录扫描、分项预览和确认。原生去重；只把可验证的后续源记录追加到原导入线程，不覆盖已分叉的历史。原生导入台账、完成记录和本机线程共同确认后才可在网页打开续聊 |
 | 用户插件迁移 | 设置 → 技能与扩展 → 用户插件迁移；`externalAgentConfig/detect`、`externalAgentConfig/import`、`plugin/installed` | 从 Claude Code / Cursor 用户目录扫描，逐个预览市场及安装位置，明确确认安装并启用；不接受项目插件来源，原生结果及已安装状态均须核对。未覆盖一般市场搜索、任意插件安装和卸载 |
 | 子代理 | `/subagents`、会话菜单；按父线程查询原生后代和历史 | 已验证层级导航、只读追问、停止自发轮次及重启恢复。子代理不进入普通会话列表，校验父链、项目和本地环境 |
-| 原生后台终端 | 当前会话 `/ps`、`/stop` → `thread/backgroundTerminals/{list,terminate,clean}` | 0.177.4 经过实验协议探测；会话级清单、确认结束及刷新通过。原生清单不提供历史输出，不用独立 PTY 代替 |
+| 原生后台终端 | 当前会话 `/ps`、`/stop` → `thread/backgroundTerminals/{list,terminate,clean}` | 0.177.4、0.178.0 经过实验协议探测；会话级清单、确认结束及刷新通过。原生清单不提供历史输出，不用独立 PTY 代替 |
 | 自动化和后台任务 | 本地调度并关联原生线程 | 已接入运行记录、收件箱和提醒，重启不重复提交 |
 
 原生服务缺少能力时优先提供本地等效工作流。明确说明不可用原因，保留缺口，禁止伪造成功或默默改变模型、权限及工作目录。
