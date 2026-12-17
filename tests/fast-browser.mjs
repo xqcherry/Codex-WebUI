@@ -83,7 +83,7 @@ try {
       await box.waitFor();
       await trigger.waitFor();
       assert.equal(await trigger.getAttribute("data-fast"), "false");
-      await page.setViewportSize({ width: 390, height: 700 });
+      await page.setViewportSize({ width: 360, height: 700 });
       assert(await trigger.locator("svg").isVisible());
       assert.equal(await trigger.locator("svg").getAttribute("fill"), "none");
       assert(
@@ -92,7 +92,14 @@ try {
             .querySelector(".model-control")
             .getBoundingClientRect();
           const icon = el.getBoundingClientRect();
+          const footer = el.closest("footer");
+          const center = (selector) => {
+            const rect = footer.querySelector(selector).getBoundingClientRect();
+            return rect.y + rect.height / 2;
+          };
           return (
+            Math.abs(center(".turn-control") - center(".round")) < 2 &&
+            footer.scrollWidth <= footer.clientWidth &&
             Math.abs(model.y + model.height / 2 - icon.y - icon.height / 2) <
               2 &&
             icon.left >= model.right - 1 &&
