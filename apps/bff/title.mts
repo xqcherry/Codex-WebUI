@@ -72,7 +72,7 @@ async function surfaceSettings(
         ? "状态栏配置已变化，请刷新后重新保存"
         : "标题配置已变化，请刷新后重新保存",
     );
-  if (native.state().version !== "0.177.4")
+  if (!(status ? native.state().statusLine : native.state().windowTitle))
     throw new Problem(
       status ? "当前 CLI 未验证状态栏配置" : "当前 CLI 未验证标题配置",
     );

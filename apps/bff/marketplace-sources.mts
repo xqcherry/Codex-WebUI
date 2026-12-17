@@ -236,7 +236,7 @@ export async function marketplaceSources(
   a: z.infer<typeof marketSourceRequest>,
   lock: () => () => void,
 ) {
-  if (native.state().version !== "0.177.4")
+  if (!native.state().marketplaceSources)
     throw new Problem("当前 CLI 未验证插件市场功能");
 
   async function snapshot() {

@@ -249,7 +249,22 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
             return false;
           }
         }
+        // Configuration paths are not described by the RPC schema.
+        const verifiedConfig = ["0.177.4", "0.178.0"].includes(version) &&
+          names.has("config/read") && await supports("config/batchWrite", "ConfigBatchWrite", "edits", "expectedVersion");
+        const pluginCatalog = verifiedConfig &&
+          ["list", "read", "installed", "install", "uninstall"].every(op => names.has("plugin/" + op));
         return {
+          projectImport: names.has("externalAgentConfig/import/readHistories") &&
+            await supports("externalAgentConfig/detect", "ExternalAgentConfigDetect", "cwds", "includeHome") &&
+            await supports("externalAgentConfig/import", "ExternalAgentConfigImport", "migrationItems"),
+          threadDeletion: await supports("thread/delete", "ThreadDelete", "threadId", "savedSideChatIds"),
+          memories: verifiedConfig && names.has("memory/status") && names.has("memory/reset"),
+          pluginCatalog,
+          marketplaceSources: pluginCatalog && ["add", "upgrade", "remove"].every(op => names.has("marketplace/" + op)),
+          windowTitle: verifiedConfig,
+          statusLine: verifiedConfig,
+          syntaxTheme: verifiedConfig,
           temporarySide:
             names.has("thread/delete") &&
             (await supports("thread/list", "ThreadList", "attachedToThreadId")) &&
@@ -304,6 +319,14 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       .catch(() => null);
     return {
       version,
+      projectImport: !!experimental?.projectImport,
+      threadDeletion: !!experimental?.threadDeletion,
+      memories: !!experimental?.memories,
+      pluginCatalog: !!experimental?.pluginCatalog,
+      marketplaceSources: !!experimental?.marketplaceSources,
+      windowTitle: !!experimental?.windowTitle,
+      statusLine: !!experimental?.statusLine,
+      syntaxTheme: !!experimental?.syntaxTheme,
       temporarySide: !!experimental?.temporarySide,
       backgroundTerminals: !!experimental && experimental.backgroundTerminals,
       subagents: !!experimental && experimental.subagents,
