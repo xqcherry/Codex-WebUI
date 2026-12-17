@@ -1,4 +1,10 @@
 export const english: Readonly<Record<string, string>> = {
+  "查看全部任务": "View all tasks",
+  "按名称": "By name",
+  "最早更新": "Oldest update",
+  "最近更新": "Recently updated",
+  "任务排序": "Sort tasks",
+  "按项目筛选": "Filter by project",
   "审查期间不可旁问": "Unavailable during review",
   "请先登录": "Sign in first",
   "请打开未归档的对话": "Open an unarchived conversation",

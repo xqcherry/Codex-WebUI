@@ -1,3 +1,5 @@
+import { ChoiceMenu } from "./select";
+import { Search, RefreshCw, ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { lookupReceipt, post, ReceiptUnknown, writeAction } from "./api";
 import { displayPath, type Project } from "./dialogs";
@@ -74,6 +76,9 @@ export function AgentTasks({
   const [error, setError] = useState("");
   const [retry, reread] = useState(0);
   const [group, setGroup] = useState("project");
+  const [project, setProject] = useState("");
+  const [sort, setSort] = useState("recent");
+  const [details, showDetails] = useState(false);
   const [query, search] = useState("");
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [preferred, setPreferred] = useState("");
@@ -157,7 +162,16 @@ export function AgentTasks({
   }
   const label = (row: Task) =>
     row.name || row.preview.split("\n")[0] || tr("未命名任务");
-  const rows = (page?.items ?? []).filter((row) => paths.has(row.cwd));
+  const rows = (page?.items ?? [])
+    .filter(
+      (row) =>
+        paths.has(row.cwd) && (!paths.has(project) || row.cwd === project),
+    )
+    .sort((a, b) =>
+      sort === "name"
+        ? label(a).localeCompare(label(b), locale)
+        : (sort === "recent" ? 1 : -1) * b.updatedAt.localeCompare(a.updatedAt),
+    );
   function taskModel(row: Task) {
     const active = running[row.id];
     return active?.actualModel ?? active?.model ?? row.model;
@@ -204,6 +218,7 @@ export function AgentTasks({
   function chooseTask(id: string) {
     if (id !== selected?.id) setEdit(undefined);
     setPreferred(id);
+    showDetails(true);
   }
   async function execute(action?: TaskWrite) {
     if (!connected || writing || inFlight.current || (!receipt && !action))
@@ -262,7 +277,7 @@ export function AgentTasks({
       </section>
     );
   return (
-    <section className="agent-tasks">
+    <section className="agent-tasks" data-detail={details && !!selected}>
       <div className="agent-task-controls">
         <div role="group" aria-label={tr("按任务状态筛选")}>
           {filters.map((key) => (
@@ -275,33 +290,56 @@ export function AgentTasks({
             </button>
           ))}
         </div>
-        <label>
-          {tr("搜索任务")}
+        <label className="task-search">
+          <Search size={15} aria-hidden />
           <input
             type="search"
+            aria-label={tr("搜索任务")}
+            placeholder={tr("搜索任务")}
             value={query}
             maxLength={512}
-            onChange={(event) => search(event.currentTarget.value)}
+            onChange={(e) => search(e.currentTarget.value)}
           />
         </label>
-        <label>
-          {tr("分组")}
-          <select
-            aria-label={tr("分组")}
-            value={group}
-            onChange={(event) => setGroup(event.currentTarget.value)}
-          >
-            <option value="project">{tr("项目")}</option>
-            <option value="directory">{tr("目录")}</option>
-            <option value="status">{tr("状态")}</option>
-            <option value="model">{tr("模型")}</option>
-          </select>
-        </label>
+        <ChoiceMenu
+          label={tr("按项目筛选")}
+          value={paths.has(project) ? project : ""}
+          change={setProject}
+          choices={[
+            ["", tr("所有项目")],
+            ...Array.from(
+              paths.keys(),
+              (path) => [path, displayPath(path, home)] as const,
+            ),
+          ]}
+        />
+        <ChoiceMenu
+          label={tr("分组")}
+          value={group}
+          change={setGroup}
+          renderValue={(text) => tr("分组") + " · " + text}
+          choices={[
+            ["project", tr("项目")],
+            ["directory", tr("目录")],
+            ["status", tr("状态")],
+            ["model", tr("模型")],
+          ]}
+        />
+        <ChoiceMenu
+          label={tr("任务排序")}
+          value={sort}
+          change={setSort}
+          choices={[
+            ["recent", tr("最近更新")],
+            ["early", tr("最早更新")],
+            ["name", tr("按名称")],
+          ]}
+        />
         <button
           disabled={!connected || loading}
           onClick={() => reread((n) => n + 1)}
         >
-          {tr("刷新任务")}
+          <RefreshCw size={14} aria-hidden /> {tr("刷新任务")}
         </button>
         <button
           className="solid"
@@ -336,7 +374,7 @@ export function AgentTasks({
         <p role="status">{tr("已加载的任务中没有符合条件的会话")}</p>
       )}
       {!!ordered.length && selected && (
-        <div className="agent-task-grid">
+        <div className="agent-task-grid" data-detail={details}>
           <div className="agent-task-list">
             {[...groups].map(([key, items]) => (
               <section key={key}>
@@ -350,6 +388,7 @@ export function AgentTasks({
                 {items.map((row) => (
                   <button
                     key={row.id}
+                    data-state={status(row)}
                     ref={(button) => {
                       if (button) buttons.current.set(row.id, button);
                       else buttons.current.delete(row.id);
@@ -385,6 +424,18 @@ export function AgentTasks({
             ))}
           </div>
           <section className="agent-task-details" aria-label={tr("任务详情")}>
+            <button
+              className="task-back"
+              onClick={() => {
+                showDetails(false);
+                requestAnimationFrame(() =>
+                  buttons.current.get(selected.id)?.focus(),
+                );
+              }}
+            >
+              <ArrowLeft size={15} />
+              {tr("返回列表")}
+            </button>
             <h3>{label(selected)}</h3>
             <dl className="session-status-details">
               <div>
