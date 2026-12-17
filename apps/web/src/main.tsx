@@ -1,3 +1,4 @@
+import { ExecutionStatus } from "./execution-status";
 import { toolDialog } from "./tool-panel";
 import { released } from "./release-scope";
 import { AgentTasks, type TaskTransaction } from "./agent-tasks";
@@ -3601,23 +3602,12 @@ export default function App({
                   {run?.issue && (
                     <ConnectionNotice issue={run.issue} open={released("config") ? openProxy : undefined} />
                   )}
-                  {run && !run.issue && (
-                    <small className="execution" role="status">
-                      {requests.some((q) => q.params.threadId === id)
-                        ? tr("等待处理")
-                        : run.reviewing
-                          ? tr("正在审查…")
-                          : run.compacting
-                            ? tr("正在压缩上下文…")
-                            : tr("正在执行…")}{" "}
-                      {run.mode === "plan" && "· Plan "} ·{" "}
-                      {tr(sandboxLabel(run.sandbox))}
-                      {run.profile && " · " + run.profile}
-                      {run.reviewer === "auto_review" &&
-                        " · " + tr("自动判断审批")}{" "}
-                      · {run.policy}
-                      {run.serviceTier === "priority" && " · " + tr("快速")}
-                    </small>
+                  {!run?.issue && (
+                    <ExecutionStatus
+                      key={id}
+                      run={run}
+                      request={requests.find((q) => q.params.threadId === id)?.kind}
+                    />
                   )}
                 </>
               )}

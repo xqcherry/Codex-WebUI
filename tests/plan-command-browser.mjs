@@ -85,7 +85,19 @@ try {
       assert.equal(action.text, cmd);
       assert.equal(action.files.length, 1);
       await capsule.waitFor();
-      await l(".execution").waitFor();
+      const label = l(".execution [role=status]");
+      await label.filter({ hasText: "正在规划" }).waitFor();
+      const animation = () =>
+        label.evaluate((el) => getComputedStyle(el).animationName);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      assert.equal(await animation(), "execution-sweep");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await animation(), "none");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const time = l(".execution-time");
+      await time.waitFor();
+      assert.match(await time.innerText(), /^([5-9]|[1-9]\d+)s$/);
+      assert.equal(await time.getAttribute("aria-hidden"), "true");
       assert.equal(await input.inputValue(), "");
       const stillDraft = "/plan This cannot be sent mid-turn.";
       await input.fill(stillDraft);

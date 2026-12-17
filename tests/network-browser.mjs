@@ -118,14 +118,14 @@ stream_max_retries = 0
   await page.getByText("proxy-transport-reply", { exact: true }).waitFor();
   assert.equal(requests, 1);
   await page
-    .getByText("正在执行…", { exact: false })
+    .locator(".execution")
     .waitFor({ state: "hidden" });
   failure = true;
   await box.fill("Exercise proxy authentication failure");
   await page.getByTitle("发送", { exact: true }).click();
   await page.getByText("代理要求认证（HTTP 407）", { exact: true }).waitFor();
   await page
-    .getByText("正在执行…", { exact: false })
+    .locator(".execution")
     .waitFor({ state: "hidden" });
   assert.equal(
     await page.getByText("SECRET_ERROR_FIXTURE", { exact: false }).count(),

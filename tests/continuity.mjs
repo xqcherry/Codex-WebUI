@@ -425,7 +425,22 @@ try {
         JSON.stringify({ seq, type, generation: "1", payload }) +
         "\n\n",
     );
-  frame(1, "request", {
+  const execution = page.locator(".execution");
+  const run = { threadId: "one", turnId: "active", cwd, items: [] };
+  frame(1, "run", run);
+  await execution.getByText("正在处理").waitFor();
+  assert.equal(await execution.locator(".execution-time").count(), 0);
+  const startedAtMs = Date.now() - 81000;
+  const command = { id: "cmd", type: "commandExecution", status: "inProgress", command: "cat demo" };
+  frame(2, "run", {
+    ...run, startedAtMs,
+    items: [{ ...command, commandActions: [{ type: "read", name: "demo" }] }],
+  });
+  await execution.getByText("正在读取文件").waitFor();
+  assert.match(await execution.locator(".execution-time").innerText(), /^1m 2\ds$/);
+  frame(3, "run", { ...run, startedAtMs, items: [command] });
+  await execution.getByText("正在运行命令").waitFor();
+  frame(4, "request", {
     key: "stale",
     kind: "command",
     params: { threadId: "one", cwd, command: "echo test" },
@@ -434,7 +449,7 @@ try {
   const before = reads;
   await more.click();
   await page.getByText("正在加载历史…").waitFor();
-  frame(3, "refresh", {});
+  frame(6, "refresh", {});
   await page.locator(".approval").waitFor({ state: "hidden" });
   await page
     .getByText(/正在重连/)

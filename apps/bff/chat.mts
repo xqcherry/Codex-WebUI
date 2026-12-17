@@ -73,6 +73,7 @@ import {
   importedRoot,
 } from "../../packages/protocol/src/origin.mts";
 type Run = {
+  startedAtMs?: number;
   threadId: string;
   cwd: string;
   turnId: string;
@@ -459,7 +460,10 @@ export function chat(
     // A native inline review can announce a nested turn under the same thread.
     // Its receipt, items and completion all use the outer review ID.
     if (method === "turn/started" && !run.reviewing) {
-      if (run.turnId !== p.turn.id) delete run.issue;
+      if (run.turnId !== p.turn.id) {
+        delete run.issue;
+        if (run.turnId || !run.startedAtMs) run.startedAtMs = Date.now();
+      }
       run.turnId = p.turn.id;
     }
     if (
@@ -519,6 +523,7 @@ export function chat(
       if ((run.queued || run.goalActive) && p.turn.status === "completed") {
         const next: Run = {
           ...run,
+          startedAtMs: undefined,
           turnId: "",
           items: [],
           queued: Math.max(0, (run.queued ?? 0) - 1),
@@ -1495,6 +1500,7 @@ export function chat(
       threadId,
       cwd,
       turnId: "",
+      startedAtMs: Date.now(),
       items: [],
       compacting,
       reviewing,

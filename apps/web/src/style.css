@@ -1147,16 +1147,45 @@ article :is(th, td) {
   font-size: var(--caption);
 }
 .execution {
+  display: flex;
+  flex-wrap: wrap;
   white-space: normal;
-  color: var(--accent);
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
 }
-.execution::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
+.execution-time {
+  white-space: nowrap;
+  font-size: var(--caption);
+  font-variant-numeric: tabular-nums;
+}
+.execution[data-waiting="true"] {
+  color: var(--accent);
+  font-weight: 500;
+}
+@keyframes execution-sweep {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .execution {
+    transition: opacity 150ms ease-out;
+  }
+  .execution[data-ending="true"] {
+    opacity: 0;
+  }
+  @supports (background-clip: text) {
+    @media (forced-colors: none) {
+      .execution[data-waiting="false"] [role="status"] {
+        background: linear-gradient(100deg, var(--muted) 36%, var(--fg) 50%, var(--muted) 64%) 100% 0 / 280% 100%;
+        background-clip: text;
+        color: transparent;
+        animation: execution-sweep 2s linear infinite;
+      }
+    }
+  }
 }
 .approval {
   border-radius: var(--radius-panel);
