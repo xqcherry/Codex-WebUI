@@ -1390,15 +1390,6 @@ dialog :is(button, summary) {
 .templates p {
   margin: 4px 0 0;
 }
-[data-search-hit] .located {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: 10px;
-}
-[data-search-hit] .short-history.located {
-  display: flow-root;
-  padding-inline: 10px;
-}
 @media (prefers-reduced-motion: no-preference) {
   @keyframes revealDialog {
     from {
@@ -2188,15 +2179,6 @@ dialog.turn-dialog:lang(en) { height: min(710px, 90dvh); }
 .input-history small {
   white-space: normal;
   margin-block: 6px;
-}
-.input-history button {
-  width: 100%;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .public-summary p,
 .steps p {
@@ -3742,20 +3724,6 @@ dialog.status-dialog[open] {
 }
 .mcp-inventory-service ul { margin-top: 4px; padding-inline-start: 24px; }
 
-.copy-response ol { padding-inline-start: 24px; }
-.copy-response li + li { margin-top: 4px; }
-.copy-response li button {
-  display: grid;
-  padding: 6px 9px;
-  width: 100%;
-  text-align: start;
-}
-.copy-response li small {
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .copy-response [role="status"] { min-height: 1.5em; }
 
 .preset-panel form { display: grid; gap: 8px; }
@@ -4250,3 +4218,36 @@ dialog.tool-dialog[open] {
   .tree-line small { width: 100%; max-width: none; }
   .tree-list article { padding-inline: 6px; gap: 4px; }
 }
+
+.copy-response, .input-history, .recap-panel, .library {
+  display: flex; flex-direction: column; gap: 10px;
+}
+.copy-response ol { margin: 0; list-style: none; padding: 0; }
+.copy-response button, .history-item, .library .entry {
+  display: flex; width: 100%; text-align: start; align-items: center; gap: 12px;
+  padding: 12px 10px; border-bottom: 1px solid var(--line); font-size: var(--nav-size);
+}
+.copy-response button span, .history-item span, .library .entry span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.copy-response button small, .history-item span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.copy-response button small { margin-top: 4px; }
+.history-item span { white-space: pre-wrap; }
+.history-item svg, .copy-response button svg { color: var(--muted); }
+.history-item:not(:hover,:focus-visible) svg { opacity: 0; }
+.find-controls { display: flex; align-items: center; gap: 3px; }
+.find-controls .tool-search { flex: 1; min-width: 0; margin-right: 6px; }
+.find-controls > button { padding-inline: 7px; }
+.library .entry[aria-current="true"] { background: var(--tint); }
+.library .entry span { white-space: normal; }
+.library .entry mark { background: light-dark(#ffeca3,#755814); color: var(--fg); }
+.library .tool-footer .solid { width: auto; order: 2; }
+.library .tool-footer, .library footer { margin-top: auto; }
+.tool-footer button { gap: 6px; font-size: var(--nav-size); }
+.export-summary { display: flex; gap: 10px; align-items: center; padding: 12px; background: var(--side); border-radius: 10px; }
+.export-dialog .library label { display: grid; grid-template-columns: minmax(0,1fr); font-size: var(--nav-size); }
+.export-dialog input, .export-dialog textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--line); }
+.recap-next { background: var(--side); border-radius: 10px; padding: 14px; overflow-wrap: anywhere; margin-bottom: 12px; }
+.recap-next p { margin: 5px 0 0; white-space: pre-wrap; }
+.recap-result { white-space: normal; }
+.recap-panel .tool-empty, .library .tool-empty { height: 100%; }

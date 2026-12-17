@@ -264,7 +264,7 @@ export default function App({
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [compact, setCompact] = useState(showDeferred && localStorage.density === "compact");
   const [focus, setFocus] = useState(false);
-  const [seek, setSeek] = useState<{ key: string; highlight: boolean }>();
+  const [seek, setSeek] = useState<{ key: string }>();
   const [recent, setRecent] = useState<string[]>([]);
   const [stars, setStars] = useState<string[]>([]);
   const [leftOpen, S] = useState(innerWidth >= 760),
@@ -465,11 +465,11 @@ export default function App({
     setCopySource(latestResponse(visibleTurns, run?.turnId) ?? "");
     M("复制到剪贴板");
   }
-  function goToRow(key: string, highlight = false) {
+  function goToRow(key: string) {
     follow.current = false;
     reading.current = undefined;
     anchor.current = undefined;
-    setSeek({ key, highlight });
+    setSeek({ key });
     showJump(true);
   }
   useLayoutEffect(() => {
@@ -3564,7 +3564,6 @@ export default function App({
         )}
         <div
           className="chat-viewport"
-          data-search-hit={seek?.highlight || undefined}
         >
           {id && (
             <TurnRail
@@ -4644,7 +4643,7 @@ export default function App({
                   nextCursor: null,
                 });
               }
-              goToRow(key, true);
+              goToRow(key);
               M("");
               if (narrow) S(false);
             }}

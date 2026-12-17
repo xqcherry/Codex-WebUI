@@ -1,10 +1,12 @@
+import { ToolEmpty, ToolSearch } from "./tool-panel";
 import { useLocale } from "./i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
   Copy,
   ArrowUpRight,
-  Search,
+  ArrowUp,
+  ArrowDown,
   FileText,
   ListChecks,
   Bug,
@@ -160,6 +162,20 @@ export function Library({
         : entries,
     [entries, needle],
   );
+  const [index, highlight] = useState(0);
+  const results = useRef<HTMLDivElement>(null);
+  const current = Math.min(index, Math.max(0, matches.length - 1));
+  function move(delta: number) {
+    if (!matches.length) return;
+    const next = (current + delta + matches.length) % matches.length;
+    highlight(next);
+    setLimit((old) => Math.max(old, next + 1));
+    requestAnimationFrame(() =>
+      results.current
+        ?.querySelector('[aria-current="true"]')
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  }
   async function copyMarkdown(md: string, signal?: AbortSignal) {
     try {
       await navigator.clipboard.writeText(md);
@@ -207,6 +223,10 @@ export function Library({
     <div className="library">
       {exporting ? (
         <>
+          <div className="export-summary">
+            <FileText />
+            <b>Markdown</b>
+          </div>
           <p>
             {tr(
               "导出全部已保存轮次中的提问、回复和计划。图片和可识别的附件用占位符表示，不导出工具记录、审批或草稿。已合并到正文中的附件和敏感信息可能被保留，请妥善保存",
@@ -216,6 +236,7 @@ export function Library({
             {tr("Markdown 文件名")}
             <input
               aria-label={tr("Markdown 文件名")}
+              autoFocus
               value={filename}
               disabled={progress !== undefined}
               onChange={(event) => setFilename(event.currentTarget.value)}
@@ -224,28 +245,50 @@ export function Library({
         </>
       ) : (
         <>
-          <label>
-            <Search />
-            <input
-              type="search"
+          <div className="find-controls">
+            <ToolSearch
+              autoFocus
               aria-label={tr("查找对话正文")}
               placeholder={tr("搜索提问、回复和计划")}
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
+              change={(v) => {
+                setQuery(v);
+                highlight(0);
                 setLimit(40);
+                if (results.current) results.current.scrollTop = 0;
               }}
               onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.nativeEvent.isComposing &&
-                  matches[0] &&
-                  progress === undefined
-                )
-                  go(matches[0].key, all);
+                if (e.nativeEvent.isComposing || progress !== undefined) return;
+                if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  move(e.key === "ArrowUp" ? -1 : 1);
+                }
+                if (e.key === "Enter" && matches[current]) {
+                  e.preventDefault();
+                  go(matches[current].key, all);
+                }
               }}
             />
-          </label>
+            <small>
+              {matches.length ? current + 1 : 0}/{matches.length}
+            </small>
+            <button
+              aria-label={tr("上一处")}
+              title={tr("上一处")}
+              disabled={!matches.length}
+              onClick={() => move(-1)}
+            >
+              <ArrowUp />
+            </button>
+            <button
+              aria-label={tr("下一处")}
+              title={tr("下一处")}
+              disabled={!matches.length}
+              onClick={() => move(1)}
+            >
+              <ArrowDown />
+            </button>
+          </div>
           <small role="status">
             {more ? tr("已加载部分") : tr("已保存消息")} · {matches.length}{" "}
             {tr("条")} {active ? tr(" · 不含正在生成的轮次") : ""}
@@ -263,7 +306,7 @@ export function Library({
         </footer>
       ) : exporting ? (
         <>
-          <div className="session-status-actions">
+          <div className="tool-footer">
             <button className="solid" onClick={() => void load("download")}>
               <Download />
               {tr("下载 Markdown")}
@@ -299,31 +342,36 @@ export function Library({
           {tr("读取全部历史并搜索")}
         </button>
       ) : null}
-      {!exporting &&
-        matches.slice(0, limit).map((e) => {
-          const i = needle ? e.text.toLowerCase().indexOf(needle) : 0;
-          return (
-            <button
-              className="entry"
-              disabled={progress !== undefined}
-              key={e.key}
-              onClick={() => go(e.key, all)}
-            >
-              <small>{tr(e.author)}</small>
-              <span>
-                {i > 22 ? "…" : ""}
-                {e.text.slice(Math.max(0, i - 22), i)}
-                {needle && <mark>{e.text.slice(i, i + needle.length)}</mark>}
-                {e.text.slice(i + needle.length, i + needle.length + 100)}
-              </span>
-              <ArrowUpRight />
+      {!exporting && (
+        <div className="tool-body" ref={results}>
+          {!matches.length && <ToolEmpty title={tr("没有匹配的消息")} />}
+          {matches.slice(0, limit).map((e, n) => {
+            const i = needle ? e.text.toLowerCase().indexOf(needle) : 0;
+            return (
+              <button
+                className="entry"
+                aria-current={current === n ? "true" : undefined}
+                disabled={progress !== undefined}
+                key={e.key}
+                onClick={() => go(e.key, all)}
+              >
+                <small>{tr(e.author)}</small>
+                <span>
+                  {i > 22 ? "…" : ""}
+                  {e.text.slice(Math.max(0, i - 22), i)}
+                  {needle && <mark>{e.text.slice(i, i + needle.length)}</mark>}
+                  {e.text.slice(i + needle.length, i + needle.length + 100)}
+                </span>
+                <ArrowUpRight />
+              </button>
+            );
+          })}
+          {matches.length > limit && (
+            <button onClick={() => setLimit((n) => n + 40)}>
+              {tr("显示更多结果")}
             </button>
-          );
-        })}
-      {!exporting && matches.length > limit && (
-        <button onClick={() => setLimit((n) => n + 40)}>
-          {tr("显示更多结果")}
-        </button>
+          )}
+        </div>
       )}
     </div>
   );

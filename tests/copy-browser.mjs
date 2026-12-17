@@ -89,6 +89,7 @@ try {
       await l(".execution").waitFor({ state: "hidden" });
       await submit("/copy");
       assert.equal(await dialog.locator("li").count(), 4);
+      if(process.env.TOOL_SHOTS) await dialog.screenshot({path:join(process.env.TOOL_SHOTS,"copy.png")});
       await clipboard(/^完整回复/, first);
       await clipboard(/^js · 代码块/, "const first = 1;\n", true);
       await clipboard(/^引文/, "A quoted line.\nA second line.\n");
@@ -114,6 +115,14 @@ try {
         .waitFor();
       await submit("/copy");
       await clipboard(/^完整回复/, first);
+      await page.keyboard.press("Escape");
+      await submit("/history");
+      const search=page.getByLabel("搜索已发送的输入");
+      await search.fill("clipboard");
+      if(process.env.TOOL_SHOTS) await l("dialog[open]").screenshot({path:join(process.env.TOOL_SHOTS,"history.png")});
+      await search.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      assert.equal(await box.inputValue(),"Request the first clipboard response");
       assert.equal(replies, 2);
       console.log(
         "CLI /copy: exact Chromium clipboard bytes for whole response, fenced code and quotes; empty and cross-chat isolation OK",
