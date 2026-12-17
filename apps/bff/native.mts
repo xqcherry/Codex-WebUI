@@ -54,12 +54,11 @@ async function start(
     temporarySide,
     backgroundTerminals,
     subagents,
+    collaborationModes,
+    nativeQueue,
     planApproval,
     mcpInventory,
   } = await probe(exe, env);
-  // Only this protocol revision has been verified for collaborationMode and thread/queue.
-  // Stable request, event and approval allowlists remain unchanged.
-  const probeModes = version === "0.177.4";
   const route = await proxyEnvironment(env, proxy);
   const child = spawn(exe, ["app-server", "--stdio"], {
     cwd: home,
@@ -159,7 +158,7 @@ async function start(
     const info = await call(
       "initialize",
       {
-        capabilities: probeModes || temporarySide || subagents || backgroundTerminals || projectImport || threadDeletion || permissionProfiles || memories || pluginCatalog ? { experimentalApi: true } : undefined,
+        capabilities: collaborationModes || nativeQueue || temporarySide || subagents || backgroundTerminals || projectImport || threadDeletion || permissionProfiles || memories || pluginCatalog ? { experimentalApi: true } : undefined,
         clientInfo: { name: WEB_ORIGIN, version: "1.5.1" },
       },
       10000,
@@ -188,7 +187,7 @@ async function start(
             )
             .catch(() => null)
         : null;
-    const modes = probeModes
+    const modes = collaborationModes
       ? await call("collaborationMode/list", {}, 5000)
           .then((r) => r?.data)
           .catch(() => null)
@@ -235,10 +234,10 @@ async function start(
       experimentalFeatures,
       backgroundTerminals,
       subagents,
-      planApproval: probeModes && planApproval,
+      planApproval: planMode && planApproval,
       mcpInventory,
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
-      nativeQueue: probeModes,
+      nativeQueue,
       temporarySide,
       permissionProfiles,
       threads,
