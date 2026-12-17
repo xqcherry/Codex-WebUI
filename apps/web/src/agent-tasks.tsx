@@ -1,3 +1,4 @@
+import { ToolEmpty } from "./tool-panel";
 import { MoreActions } from "./more-actions";
 import { ChoiceMenu } from "./select";
 import { Search, RefreshCw, ArrowLeft } from "lucide-react";
@@ -357,8 +358,18 @@ export function AgentTasks({
         </button>
         <button onClick={history}>{tr("恢复历史对话")}</button>
       </div>
-      {!connected && <p role="status">{tr("等待本机连接，请检查连接状态")}</p>}
-      {error && <p role="alert">{tr(error)}</p>}
+      {!connected && <ToolEmpty title={tr("等待本机连接，请检查连接状态")} />}
+      {error &&
+        (page ? (
+          <p role="alert">{tr(error)}</p>
+        ) : (
+          <div className="tool-empty" role="alert">
+            {tr(error)}
+            <button onClick={() => reread((n) => n + 1)}>
+              {tr("重新读取")}
+            </button>
+          </div>
+        ))}
       {actionError && <p role="alert">{tr(actionError)}</p>}
       {renamed && <p role="status">{tr("任务已重命名")}</p>}
       {deleteDone && <p role="status">{tr("对话已永久删除")}</p>}
@@ -387,7 +398,34 @@ export function AgentTasks({
         </div>
       )}
       {connected && page && !ordered.length && (
-        <p role="status">{tr("已加载的任务中没有符合条件的会话")}</p>
+        <ToolEmpty
+          title={
+            loading
+              ? tr("正在读取任务…")
+              : query || project || filter !== "all" || page.nextCursor
+                ? tr("已加载的任务中没有符合条件的会话")
+                : tr("暂无任务")
+          }
+          hint={page.nextCursor ? tr("筛选和计数基于已加载的任务") : undefined}
+        >
+          {(query || project || filter !== "all") && (
+            <button
+              onClick={() => {
+                search("");
+                setProject("");
+                setFilter("all");
+                showDetails(false);
+              }}
+            >
+              {tr("清除筛选")}
+            </button>
+          )}
+          {page.nextCursor && (
+            <button disabled={loading || !!error} onClick={more}>
+              {tr("加载更多")}
+            </button>
+          )}
+        </ToolEmpty>
       )}
       {!!ordered.length && selected && (
         <div className="agent-task-grid" data-detail={details}>
@@ -629,7 +667,7 @@ export function AgentTasks({
           </section>
         </div>
       )}
-      {page?.nextCursor && (
+      {!!ordered.length && page?.nextCursor && (
         <div className="agent-task-controls">
           <small>{tr("筛选和计数基于已加载的任务")}</small>
           <button disabled={loading || !connected || !!error} onClick={more}>

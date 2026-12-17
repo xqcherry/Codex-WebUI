@@ -4251,3 +4251,4 @@ dialog.tool-dialog[open] {
 .recap-next p { margin: 5px 0 0; white-space: pre-wrap; }
 .recap-result { white-space: normal; }
 .recap-panel .tool-empty, .library .tool-empty { height: 100%; }
+.finderThread time { float: right; margin-inline-start: 10px; color: var(--muted); font-size: var(--nav-size); }

@@ -144,7 +144,8 @@ try {
         await search.fill("missing-query-123");
         await taskList.waitFor({ state: "hidden" });
         assert.deepEqual(await panel.boundingBox(), size);
-        await search.fill("");
+        await button(panel, "清除筛选").click();
+        assert.equal(await search.inputValue(), "");
         await byTask("agent task first project").waitFor();
         if (process.env.TASK_SCREENSHOT)
           await panel.screenshot({ path: process.env.TASK_SCREENSHOT });
