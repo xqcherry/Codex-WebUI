@@ -2727,9 +2727,9 @@ export default function App({
       case "本机记忆":
         return <Memories back={back} />;
       case "窗口标题":
-        return <WindowTitleEditor key={cwd} control={windowTitle} back={back} />;
+        return <WindowTitleEditor cancel={back} key={cwd} control={windowTitle} back={back} />;
       case "CLI 状态栏":
-        return <WindowTitleEditor key={cwd} control={statusLine} back={back} />;
+        return <WindowTitleEditor cancel={back} key={cwd} control={statusLine} back={back} />;
       case "语法主题":
         return <SyntaxThemePicker control={syntaxTheme} back={back} />;
       case "CLI 警告":
@@ -4410,10 +4410,10 @@ export default function App({
           <Memories key={id} threadId={id || undefined} />
         )}
         {modal === "窗口标题" && (
-          <WindowTitleEditor key={cwd} control={windowTitle} />
+          <WindowTitleEditor cancel={dismissModal} key={cwd} control={windowTitle} />
         )}
         {modal === "CLI 状态栏" && (
-          <WindowTitleEditor key={cwd} control={statusLine} />
+          <WindowTitleEditor cancel={dismissModal} key={cwd} control={statusLine} />
         )}
         {modal === "语法主题" && (
           <SyntaxThemePicker control={syntaxTheme} />
