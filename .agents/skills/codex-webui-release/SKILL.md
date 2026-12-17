@@ -5,7 +5,7 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 
 # Codex Web UI 发布
 
-先读 AGENTS.md、总路线、当前阶段和 docs/04-delivery.md。以用户本次指定的范围为准。只问版本或要求演练时不修改实际仓库或远端。标准发布包含推送 main、dev；未明确要求时，不推其他分支、不打标签、不创建 GitHub Release、不打包或部署。测试远端写入只用临时仓库。
+先读 AGENTS.md、中英文 README 与相关安装部署指南。以用户本次指定的范围为准。只问版本或要求演练时不修改实际仓库或远端。标准发布包含推送 main、dev；未明确要求时，不推其他分支、不打标签、不创建 GitHub Release、不打包或部署。测试远端写入只用临时仓库。
 
 ## 1. 划定范围
 
@@ -28,7 +28,7 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 ## 3. 集成并验收
 
 1. 从核对后的 main 创建 feature/<短名>，按依赖顺序 git cherry-pick -x 已验收提交；多个功能分别建分支。从同一 main 创建 release/<版本号>，依次合入功能分支。单功能 PATCH 可直接挑入发行分支。禁止将 dev 整体合入 main。
-2. 核对候选相对 main 的完整差异，排除开发开关和无关改动。更新根 package.json 的 version，保留历史版本示例，更新发布说明、阶段清单、进度和受影响的能力对照。按仓库约定独立提交版本变更。
+2. 核对候选相对 main 的完整差异，排除开发开关和无关改动。更新根 package.json 的 version，保留历史版本示例，按需更新中英文 README 和安装部署指南，发布说明写入 GitHub Release。按仓库约定独立提交版本变更。
 3. 检查 apps/web/src/release-scope.ts 和实际界面，保留对应分支的 tests/continuity.mjs 断言，不为通过测试放宽要求。按当前发布范围验证：
 
 | 项目 | main / 发行候选 | dev |
@@ -46,6 +46,13 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 - 用 git merge-base --is-ancestor main dev、git diff main dev 和两侧版本声明检查回流。只允许预期的开发差异。检查工作树及待推提交，记录已测 SHA。
 - 再查 git ls-remote origin refs/heads/main refs/heads/dev。与起始远端记录不同则停止，获取并复核变化、重新验证。确认本地仍是已测提交后执行 git push --atomic --no-follow-tags origin main:main dev:dev。远端不支持原子推送时先征求分步推送确认；不得强推。
 - 再次读取远端两个 SHA，分别与本地比较，不要求 main 和 dev 彼此同 SHA。最终停在 dev。报告版本理由、纳入和排除项、验证结果、剩余差异、本地及远端 SHA 和阻塞。
+
+## 明确要求发包时
+
+- 在目标提交的干净工作树运行 `pnpm release`，核对压缩包、校验文件、安装脚本和 `BUILD.txt`，用 `--from-dir` 隔离安装。不得覆盖已有产物。
+- 对同一安装目录运行 `tests/load/candidate.sh "$APP_ROOT" "$CHROMIUM" "$SHORT_LOG" 15`。两小时长测使用独立用户单元、全新日志和参数 7200，保留单元退出状态。真实模型验收用 `tests/m0/live.py` 的专用登录，先执行 webui-check，获得额度授权后再执行 webui-run。
+- 打标签前执行 `node tests/delivery/release-gate.mjs "$TARGET_COMMIT" "$APP_ROOT" "$SOAK_LOG" "$SOAK_UNIT" "$ONLINE_RECEIPT"`。要求 ready 为 true 且退出码为 0；仅用户明确豁免的检查可跳过，注明未验证项，不沿用其他版本的回执。
+- 核对远端 main、版本和标签未被占用，推送指向已验提交的 `vX.Y.Z` 标签。检查 GitHub Actions、公开下载、SHA-256 和隔离安装。禁止移动已发布标签。
 
 ## 中断与恢复
 
