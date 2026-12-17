@@ -1,0 +1,61 @@
+name: Development checks
+on:
+  pull_request:
+  push:
+    branches-ignore: ['release/**']
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  docs:
+    uses: ./.github/workflows/docs.yml
+  impact:
+    runs-on: ubuntu-24.04
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            groups=$(python3 scripts/pipeline/check.py --base "$BASE" --plan)
+          else
+            groups=$(python3 scripts/pipeline/check.py --full --plan)
+          fi
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+          echo "Selected: $groups" >> "$GITHUB_STEP_SUMMARY"
+  verify:
+    needs: impact
+    if: needs.impact.outputs.groups != 'docs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install pinned tools
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium firefox
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Core checks and impacted integrations
+        env:
+          CHECKS: ${{ needs.impact.outputs.groups }}
+        run: |
+          extra=()
+          for group in deploy docker; do
+            if [[ " $CHECKS " == *" $group "* ]]; then extra+=("$group"); fi
+          done
+          python3 scripts/pipeline/check.py --groups build core browser automation "${extra[@]}"
