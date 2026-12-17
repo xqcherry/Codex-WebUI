@@ -10,7 +10,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'xqcherry/Codex-WebUI'
+    if: github.repository == 'xqcherry/Codex-WebUI' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    outputs:
+      tag: ${{ steps.promote.outputs.tag }}
+      commit: ${{ steps.promote.outputs.commit }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -25,6 +28,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Promote exact tested archives and images
+        id: promote
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           python3 -B scripts/pipeline/promote.py
@@ -41,4 +45,7 @@ jobs:
         with:
           node-version: '24'
       - name: Anonymous download, installation and registry check
+        env:
+          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.publish.outputs.commit }}
         run: bash scripts/pipeline/public.sh
