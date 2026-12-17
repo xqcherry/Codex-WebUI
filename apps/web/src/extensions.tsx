@@ -1,3 +1,4 @@
+import { ToolSearch } from "./tool-panel";
 import { useLocale } from "./i18n";
 import { lazy, Suspense, useState, useEffect } from "react";
 import { post } from "./api";
@@ -48,6 +49,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
   const { t: tr } = useLocale();
   const [project, chooseProject] = useState(true);
   const activeCwd = project ? cwd : undefined;
+  const [query, search] = useState("");
   const [expanded, expand] = useState("");
   const [data, set] = useState<{ entries: Entry[]; errors: string[] }>(),
     [error, warn] = useState(""),
@@ -101,7 +103,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
     }
   }
   return (
-    <section className="defaultsPanel">
+    <section className="defaultsPanel extensions-panel">
       {cwd && !plan && (
         <div className="settingIndex">
           <button
@@ -169,13 +171,25 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
         </>
       ) : (
         <>
+          <ToolSearch
+            aria-label={tr("搜索事件、扩展或来源")}
+            placeholder={tr("搜索事件、扩展或来源")}
+            value={query}
+            change={search}
+          />
           {data?.errors.map((e) => (
             <small key={e}>{e}</small>
           ))}
           {data
             ? (["hook", "plugin"] as const).map((kind) => {
                 const items = data.entries
-                  .filter((i) => i.kind === kind)
+                  .filter(
+                    (i) =>
+                      i.kind === kind &&
+                      [i.label, i.source, i.detail].some((v) =>
+                        v.toLowerCase().includes(query.trim().toLowerCase()),
+                      ),
+                  )
                   .sort((a, b) => a.label.localeCompare(b.label));
                 const groups = new Map<string, Entry[]>();
                 for (const item of items) {

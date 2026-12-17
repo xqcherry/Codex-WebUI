@@ -1,3 +1,4 @@
+import { ToolSearch, ToolEmpty } from "./tool-panel";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
@@ -40,7 +41,7 @@ export function PluginCatalog({
   cwd?: string;
   back: () => void;
   extensions: () => void;
-  sources: () => void;
+  sources?: () => void;
 }) {
   const { t } = useLocale();
   const [project, setProject] = useState(false);
@@ -272,8 +273,7 @@ export function PluginCatalog({
                               ([value]) => value === configured,
                             )![1],
                           )}{" "}
-                          ·{" "}
-                          {t("仅修改当前项目配置；CLI 可能更新本机插件缓存")}
+                          · {t("仅修改当前项目配置；CLI 可能更新本机插件缓存")}
                         </p>
                         <button
                           className="solid"
@@ -332,43 +332,48 @@ export function PluginCatalog({
         </>
       ) : (
         <>
-          <button onClick={extensions}>{t("查看 Hooks 与已安装扩展")}</button>
-          {!scope && <button onClick={sources}>{t("管理市场来源")}</button>}
-
-          <label>
-            {t("搜索插件")}
-            <input
-              type="search"
-              value={query}
-              maxLength={200}
-              onChange={(event) => {
-                search(event.currentTarget.value);
-                more(30);
-              }}
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={installed}
-              onChange={(event) => {
-                onlyInstalled(event.currentTarget.checked);
-                more(30);
-              }}
-            />
-            {t(scope ? "仅显示项目已启用插件" : "仅显示已安装插件")}
-          </label>
-          <button
-            onClick={() => {
-              fail("");
-              refresh((n) => n + 1);
+          <div className="session-status-actions">
+            {" "}
+            <button onClick={extensions}>{t("查看 Hooks 与已安装扩展")}</button>
+            {!scope && sources && (
+              <button onClick={sources}>{t("管理市场来源")}</button>
+            )}
+          </div>
+          <ToolSearch
+            aria-label={t("搜索插件")}
+            placeholder={t("搜索插件")}
+            value={query}
+            maxLength={200}
+            change={(v) => {
+              search(v);
+              more(30);
             }}
-          >
-            {t("刷新插件市场")}
-          </button>
+          />
+          <div className="session-status-actions">
+            <label>
+              <input
+                type="checkbox"
+                checked={installed}
+                onChange={(event) => {
+                  onlyInstalled(event.currentTarget.checked);
+                  more(30);
+                }}
+              />
+              {t(scope ? "仅显示项目已启用插件" : "仅显示已安装插件")}
+            </label>
+            <button
+              onClick={() => {
+                fail("");
+                refresh((n) => n + 1);
+              }}
+            >
+              {t("刷新插件市场")}
+            </button>
+            {found && <small>{found.length}</small>}
+          </div>
           {found ? (
             found.length ? (
-              <ul>
+              <ul className="catalog-results">
                 {found.slice(0, limit).map((row) => (
                   <li key={row.id}>
                     <button
@@ -381,8 +386,7 @@ export function PluginCatalog({
                     >
                       {row.name} · {row.marketplace}
                     </button>
-                    {" · "}
-                    <span>
+                    <span data-active={scope ? row.enabled : row.installed}>
                       {t(
                         scope
                           ? row.enabled
@@ -398,7 +402,7 @@ export function PluginCatalog({
                 ))}
               </ul>
             ) : (
-              <p role="status">{t("没有匹配的本机插件")}</p>
+              <ToolEmpty title={t("没有匹配的本机插件")} />
             )
           ) : (
             !error && <p role="status">{t("正在读取插件市场…")}</p>

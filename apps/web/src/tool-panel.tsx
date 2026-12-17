@@ -18,6 +18,10 @@ const panels: Record<string, string> = {
   项目记忆迁移: "manage-dialog",
   用户插件迁移: "manage-dialog",
   历史会话迁移: "manage-dialog",
+  "Hooks 与扩展": "manage-dialog",
+  "插件市场": "manage-dialog",
+  "管理市场来源": "manage-dialog",
+  "实验选项": "manage-dialog",
   后台终端: "background-dialog",
 };
 export function toolDialog(modal: string) {

@@ -1,3 +1,4 @@
+import { ToolSearch, ToolEmpty } from "./tool-panel";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
@@ -25,6 +26,7 @@ type Preview = {
 export function ExperimentalSettings({ back }: { back: () => void }) {
   const { t: tr } = useLocale();
   const [view, show] = useState<View>();
+  const [query, search] = useState("");
   const [draft, setDraft] = useState<Record<string, boolean>>({});
   const [preview, confirm] = useState<Preview>();
   const [busy, setBusy] = useState(false);
@@ -78,6 +80,12 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
       setBusy(false);
     }
   }
+  const visible =
+    view?.features.filter((row) =>
+      [row.name, row.displayName, row.description].some((v) =>
+        v?.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+    ) ?? [];
   const state = (enabled: boolean) => (enabled ? tr("已启用") : tr("已停用"));
   return (
     <section className="defaultsPanel experimental-panel">
@@ -120,47 +128,80 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
               {!view.features.length && (
                 <p>{tr("当前 CLI 没有可显示的实验选项")}</p>
               )}
-              {view.features.map((row) => (
-                <div className="experimental-row" key={row.name}>
-                  <input
-                    type="checkbox"
-                    aria-label={row.displayName ?? row.name}
-                    checked={draft[row.name] ?? row.enabled}
-                    disabled={row.managed || busy}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setDraft((old) => {
-                        const next = { ...old };
-                        if (checked === row.enabled) delete next[row.name];
-                        else next[row.name] = checked;
-                        return next;
-                      });
-                      notify(false);
-                    }}
-                  />
-                  <div>
-                    <b>{row.displayName ?? row.name}</b>
-                    <small>
-                      {row.name} · {state(row.enabled)}
-                    </small>
-                    {row.description && <small>{row.description}</small>}
-                    {row.managed && (
-                      <small>{tr("此选项由 CLI 策略管理")}</small>
-                    )}
-                    {row.configured !== null &&
-                      row.configured !== row.enabled && (
-                        <small>{tr("用户配置与当前生效值不同")}</small>
-                      )}
-                  </div>
-                </div>
-              ))}
-              <button
-                className="solid"
-                disabled={busy || !pending.length}
-                onClick={save}
-              >
-                {tr("预览更改")}
-              </button>
+              {!!view.features.length && (
+                <ToolSearch
+                  aria-label={tr("搜索实验选项")}
+                  placeholder={tr("搜索实验选项")}
+                  value={query}
+                  change={search}
+                />
+              )}
+              {query && !visible.length && (
+                <ToolEmpty title={tr("没有匹配的选项")} />
+              )}
+              {[false, true].map((managed) => {
+                const rows = visible.filter((row) => row.managed === managed);
+                return rows.length ? (
+                  <section key={String(managed)}>
+                    <strong>
+                      {tr(managed ? "策略管理" : "可调整")} · {rows.length}
+                    </strong>
+                    {rows.map((row) => (
+                      <div
+                        className="experimental-row"
+                        data-changed={draft[row.name] !== undefined}
+                        key={row.name}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={row.displayName ?? row.name}
+                          checked={draft[row.name] ?? row.enabled}
+                          disabled={row.managed || busy}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setDraft((old) => {
+                              const next = { ...old };
+                              if (checked === row.enabled)
+                                delete next[row.name];
+                              else next[row.name] = checked;
+                              return next;
+                            });
+                            notify(false);
+                          }}
+                        />
+                        <div>
+                          <b>{row.displayName ?? row.name}</b>
+                          <small>
+                            {row.name} · {state(row.enabled)}{" "}
+                            {draft[row.name] !== undefined &&
+                              " → " + state(draft[row.name])}
+                          </small>
+                          {row.description && <small>{row.description}</small>}
+                          {row.managed && (
+                            <small>{tr("此选项由 CLI 策略管理")}</small>
+                          )}
+                          {row.configured !== null &&
+                            row.configured !== row.enabled && (
+                              <small>{tr("用户配置与当前生效值不同")}</small>
+                            )}
+                        </div>
+                      </div>
+                    ))}
+                  </section>
+                ) : null;
+              })}
+              <div className="tool-footer sticky-actions">
+                <small>
+                  {tr("待保存")} · {pending.length}
+                </small>
+                <button
+                  className="solid"
+                  disabled={busy || !pending.length}
+                  onClick={save}
+                >
+                  {tr("预览更改")}
+                </button>
+              </div>
             </>
           ) : (
             !error && <p role="status">{tr("正在读取 CLI 实验选项…")}</p>
