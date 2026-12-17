@@ -4192,3 +4192,36 @@ dialog.subagent-dialog[open] {
   .side-workspace, .side-panel, .agent-conversation, .subagents-panel { gap: 3px; }
   .chat-transcript { min-height: 48px; }
 }
+
+/* Tools use one scrollable body below the title, even while data is loading. */
+dialog.tool-dialog[open] {
+  display: flex; flex-direction: column; gap: 10px;
+  width: min(640px, 95vw);
+  height: min(var(--panel-height, 560px), calc(var(--visible-height) - 32px));
+}
+.tool-dialog > .bar { flex: none; border-bottom: 1px solid var(--line); padding-block: 4px 8px; }
+.tool-dialog > :last-child:not(.bar) { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.tool-dialog:is(.worktree-dialog,.finder-dialog) { --panel-height: 620px; }
+.tool-dialog:is(.copy-dialog,.export-dialog) { --panel-height: 420px; }
+.tool-dialog small { white-space: normal; }
+.tool-search {
+  display: flex; align-items: center; gap: 8px; padding-inline: 12px 4px;
+  background: var(--side); color: var(--muted); border-radius: 10px; min-height: 42px;
+}
+.tool-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.tool-search input { flex: 1; width: 0; border: none; margin: 0; padding: 6px 0; outline: none; box-shadow: none; background: transparent; color: var(--fg); }
+.tool-search input::-webkit-search-cancel-button { display: none; }
+.tool-empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; text-align: center; color: var(--muted);
+  padding: 24px; gap: 8px; font-size: var(--nav-size); min-height: 160px;
+}
+.tool-empty > svg { width: 30px; height: 30px; margin-bottom: 6px; }
+.tool-empty > b { color: var(--fg); font-size: var(--body-size); }
+.tool-empty > button { margin-top: 6px; background: var(--side); color: var(--fg); }
+.tool-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.tool-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+@media (max-width: 600px) {
+  dialog.tool-dialog[open] { padding-inline: 12px; padding-bottom: 12px; }
+  .tool-search input { font-size: 16px; }
+}

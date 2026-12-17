@@ -1,3 +1,4 @@
+import { toolDialog } from "./tool-panel";
 import { released, showDeferred } from "./release-scope";
 import { AgentTasks, type TaskTransaction } from "./agent-tasks";
 import { CopyResponse } from "./copy-response";
@@ -4258,12 +4259,11 @@ export default function App({
             : modal === "旁问" ? "side-dialog"
             : modal === "任务中心"
               ? "agent-tasks-dialog"
-              : modal === "工作树与环境" || modal === "任务工作树" ? "worktree-dialog"
               : modal === "模式与权限" && !run
                 ? "turn-dialog"
                 : modal === "目标" ? "goal-dialog"
                 : modal === "代码审查" ? "review-dialog"
-                : modal === "会话状态" ? "status-dialog" : undefined
+                : modal === "会话状态" ? "status-dialog" : toolDialog(modal)
         }
         ref={dialog}
         onCancel={(event) => {
