@@ -1,4 +1,8 @@
 export const english: Readonly<Record<string, string>> = {
+  "其他工作树": "Other worktrees",
+  "当前工作树": "Current worktree",
+  "关联会话": "Related chats",
+  "高级选项": "Advanced options",
   "查看全部任务": "View all tasks",
   "按名称": "By name",
   "最早更新": "Oldest update",

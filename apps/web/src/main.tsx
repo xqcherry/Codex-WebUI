@@ -4256,6 +4256,7 @@ export default function App({
             ? "settings-dialog"
             : modal === "任务中心"
               ? "agent-tasks-dialog"
+              : modal === "工作树与环境" || modal === "任务工作树" ? "worktree-dialog"
               : modal === "模式与权限" && !run
                 ? "turn-dialog"
                 : modal === "目标" ? "goal-dialog"

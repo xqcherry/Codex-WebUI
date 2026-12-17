@@ -2493,32 +2493,43 @@ header .treeToggle {
   flex-shrink: 0;
   font-size: 12px;
 }
-.trees,
-.trees article,
-.trees label {
+dialog.worktree-dialog { width: min(580px, 95vw); }
+.trees, .trees article, .trees label, .tree-confirm, .tree-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   overflow-wrap: anywhere;
 }
+.trees h3 { font-size: var(--nav-size); color: var(--muted); margin: 8px 0 0; }
+.tree-toolbar, .tree-line, .tree-remove { display: flex; align-items: center; gap: 8px; }
+.tree-toolbar { justify-content: space-between; flex-wrap: wrap; }
+.trees button { gap: 6px; font-size: var(--nav-size); }
 .trees article {
-  border-bottom: 1px solid currentColor;
-  padding-bottom: 10px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  gap: 4px;
 }
-.trees article > div {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.trees code,
-.trees pre {
-  white-space: pre-wrap;
-  font-size: 12px;
-}
-.trees input {
-  width: 100%;
-  min-width: 0;
-}
+.trees article[data-current="true"] { background: var(--side); }
+.trees article code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-line strong { font-size: 14px; min-width: 0; }
+.tree-line button { margin-inline-start: auto; flex-shrink: 0; background: var(--bg); }
+.tree-line button:hover { background: var(--hover); }
+.tree-line small { color: var(--accent); }
+.tree-line small[data-blocked="true"] { color: var(--muted); }
+.tree-remove button { color: var(--danger); }
+.tree-remove { justify-content: end; border-top: 1px solid var(--line); color: var(--danger); }
+.trees code, .trees pre { font-size: var(--caption); color: var(--muted); white-space: pre-wrap; }
+.trees summary { cursor: pointer; color: var(--muted); font-size: var(--nav-size); padding: 6px 0; }
+.trees article details button { display: block; text-align: start; width: 100%; overflow-wrap: anywhere; }
+.trees input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px; }
+.tree-form, .tree-confirm { gap: 14px; padding-block: 8px; }
+.tree-form > button:first-child { justify-self: start; color: var(--muted); }
+.tree-form details { border-top: 1px solid var(--line); }
+.tree-form .choice-field { display: grid; gap: 6px; grid-template-columns: minmax(0,1fr); }
+.tree-confirm code, .tree-confirm pre { background: var(--side); border-radius: 8px; padding: 12px; }
+
 .settingIndex {
   display: flex;
   flex-wrap: wrap;
