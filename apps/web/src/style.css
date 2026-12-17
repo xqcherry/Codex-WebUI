@@ -4225,3 +4225,28 @@ dialog.tool-dialog[open] {
   dialog.tool-dialog[open] { padding-inline: 12px; padding-bottom: 12px; }
   .tool-search input { font-size: 16px; }
 }
+
+.worktree-dialog .trees { display: flex; flex-direction: column; gap: 12px; }
+.tree-toolbar .tool-search { flex: 1; min-width: 130px; }
+.tree-toolbar .tool-search input { width: 0; border: 0; padding-inline: 0; }
+.tree-list { display: flex; flex-direction: column; }
+.tree-list h3 { padding: 8px 10px; margin: 0; }
+.tree-list article {
+  grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  gap: 4px 12px; border: none; border-bottom: 1px solid var(--line);
+  padding: 12px 10px; border-radius: 0;
+}
+.tree-list article[data-current="true"] { border-radius: 10px; border-bottom: 0; }
+.tree-list article code { grid-column: 1; background: transparent; padding: 0; }
+.tree-line strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-line small { margin-left: auto; max-width: 48%; }
+.tree-list .tree-actions { grid-column: 2; grid-row: 1 / 3; display: flex; gap: 3px; }
+.tree-actions button:first-child { background: var(--tint); color: var(--accent); }
+.tree-list details, .tree-list .tree-remove { grid-column: 1 / -1; }
+.tree-list article summary { min-height: 28px; padding-block: 2px; }
+@media(max-width: 520px){
+  .tree-toolbar .tool-search { flex-basis: 100%; }
+  .tree-line { flex-wrap: wrap; }
+  .tree-line small { width: 100%; max-width: none; }
+  .tree-list article { padding-inline: 6px; gap: 4px; }
+}

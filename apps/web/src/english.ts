@@ -1,4 +1,7 @@
 export const english: Readonly<Record<string, string>> = {
+  进入: "Open",
+  搜索工作树或分支: "Search worktrees or branches",
+  没有匹配的工作树: "No matching worktrees",
   清空搜索: "Clear search",
   "选择子代理查看对话": "Select a subagent to view its conversation",
   "请启动两个只读子代理，分别检查代码质量和测试覆盖率，最后汇总结论。": "Launch two read-only subagents to review code quality and test coverage separately, then summarize the findings.",
