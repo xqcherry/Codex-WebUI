@@ -169,7 +169,13 @@ test("short gate requires the exact package, duration and successful exit", () =
     targetVersion: "2.0.3",
   };
   assert.equal(assess(data).ready, true);
+  const stopped = log.replace(
+    "exit=0",
+    "停止接收任务，运行中：0，待处理：0\nexit=0",
+  );
+  assert.equal(assess({ ...data, log: stopped }).ready, true);
   for (const change of [
+    { log: stopped.replace("运行中：0", "运行中：1") },
     { target: "c".repeat(40) },
     { digest: "0".repeat(64) },
     { log: log.replace("15s", "2s") },
