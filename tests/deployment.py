@@ -107,6 +107,17 @@ class Deployment(unittest.TestCase):
         archive.write_text("bad")
         self.assertIn("mismatch", self.invoke(*args, exe=installer, code=1))
 
+    def test_display_detection(self):
+        for display in ("DISPLAY", "WAYLAND_DISPLAY", "BROADWAY_DISPLAY"):
+            for ssh, mode in [("", "desktop"), ("remote", "server")]:
+                result = subprocess.check_output(
+                    ["bash", "-c", "source deploy/checks.sh; detect_mode"],
+                    cwd=ROOT,
+                    env={**self.env, display: ":87", "SSH_CONNECTION": ssh},
+                    text=True,
+                )
+                self.assertEqual(result.strip(), mode)
+
     def test_architecture(self):
         for machine, expected in [
             ("aarch64", "arm64"),
