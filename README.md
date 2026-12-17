@@ -10,6 +10,8 @@
 
 Type `/` to browse 54 commands. Track tasks with `/agents`, isolate branches with `/worktree`, and schedule jobs with `/automations`.
 
+[Overview](docs/overview.md) · [Features](docs/features.md) · [Commands](docs/commands.md) · [Architecture](docs/architecture.md) (中文)
+
 ## Quick start
 
 **Requirements:** Linux x86_64, Node.js 24.12+, an authenticated Codex CLI, system Python 3 with PyGObject and GTK 3, `flock`, `curl`, and a default browser. Git integration also needs Git, bubblewrap, and unprivileged user namespaces.
