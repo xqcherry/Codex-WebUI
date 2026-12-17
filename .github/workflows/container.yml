@@ -33,7 +33,7 @@ jobs:
           CODEX_WEBUI_IMAGE: codex-webui:candidate
         run: |
           version=$(node -p 'require("./package.json").version')
-          [[ $(docker compose -f compose.release.yaml config --images) == "$IMAGE:$version" ]]
+          [[ $(env -u CODEX_WEBUI_IMAGE docker compose -f compose.release.yaml config --images) == "$IMAGE:$version" ]]
           docker buildx build --load --provenance=false --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$CODEX_WEBUI_IMAGE" .
           [[ $(docker inspect -f '{{.Architecture}}' "$CODEX_WEBUI_IMAGE") == '${{ matrix.arch }}' ]]
           bash tests/container-release.sh
