@@ -26,6 +26,9 @@
     "test:mobile": "node tests/mobile.mjs",
     "test:recovery": "node tests/native-recovery.mjs",
     "test:load": "node tests/load/run.mjs",
+    "release:prepare": "python3 -B scripts/pipeline/release.py prepare",
+    "release:status": "python3 -B scripts/pipeline/release.py status",
+    "release:resume": "python3 -B scripts/pipeline/release.py resume",
     "release": "pnpm build && bash deploy/release.sh"
   },
   "dependencies": {
