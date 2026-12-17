@@ -4280,3 +4280,16 @@ dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
 .experimental-panel .experimental-row { padding: 12px; border-radius: 10px; gap: 12px; }
 .experimental-panel .experimental-row[data-changed=true] { background: var(--side); box-shadow: inset 3px 0 var(--accent); }
 .experimental-panel .experimental-row small { line-height: 1.55; }
+.memory-settings header, .surface-preview, .memory-confirm {
+  display: grid; gap: 6px; padding: 14px; background: var(--side); border-radius: 12px;
+}
+.memory-settings article label { font-weight: 600; }
+.memory-settings article p { margin: 6px 0; color: var(--muted); font-size: var(--nav-size); }
+.memory-settings .session-status-actions { justify-content: space-between; }
+.surface-preview { position: sticky; top: 0; z-index: 1; }
+.surface-preview p { margin: 0; font-size: var(--body-size); }
+.surface-preview .native-statusline { flex-wrap: wrap; font-size: var(--nav-size); }
+.titleEditor ol > li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.titleEditor ol code { display: block; color: var(--muted); font-size: var(--caption); }
+.titleEditor .titleMove button { background: var(--side); justify-content: center; }
+.titleEditor label:has(select) { grid-template-columns: minmax(0,1fr); }

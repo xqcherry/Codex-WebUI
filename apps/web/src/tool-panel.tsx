@@ -22,6 +22,9 @@ const panels: Record<string, string> = {
   "插件市场": "manage-dialog",
   "管理市场来源": "manage-dialog",
   "实验选项": "manage-dialog",
+  "本机记忆": "manage-dialog",
+  "窗口标题": "manage-dialog",
+  "CLI 状态栏": "manage-dialog",
   后台终端: "background-dialog",
 };
 export function toolDialog(modal: string) {
