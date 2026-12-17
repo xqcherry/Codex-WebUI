@@ -1,4 +1,4 @@
-import { showDeferred } from "./release-scope";
+import { released } from "./release-scope";
 import { useLocale } from "./i18n";
 import { useState, useRef, useEffect } from "react";
 import { Paperclip, X, Sparkles } from "lucide-react";
@@ -114,7 +114,7 @@ export function Picker({
           e.target.value = "";
         }}
       />
-      {showDeferred && (
+      {released("skills") && (
         <button disabled={busy} title={tr("Skills 与 MCP")} onClick={open}>
           <Sparkles />
         </button>

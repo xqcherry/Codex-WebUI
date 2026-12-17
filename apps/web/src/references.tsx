@@ -1,4 +1,4 @@
-import { showDeferred } from "./release-scope";
+import { released } from "./release-scope";
 import { useLocale } from "./i18n";
 import {
   useEffect,
@@ -52,7 +52,7 @@ export function useReferences(
       .match(/(?:^|\s)([@$])([^\s"@$]*)$/u);
     if (
       !match ||
-      (!showDeferred && match[1] === "$") ||
+      (!released("skills") && match[1] === "$") ||
       !enabled ||
       end !== input.selectionEnd ||
       /\S/.test(input.value.charAt(end))

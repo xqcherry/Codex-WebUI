@@ -248,6 +248,10 @@ try {
       !names.includes("vim") &&
       !names.includes("keymap"),
   );
+  const reviewed = new Set(
+    "project new rename pwd cwd status model fast usage warnings help permissions plan goal diff review side btw agents subagents tasks ps stop worktree resume copy find history templates export recap compact fork clear init import skills mcp hooks plugins experimental memories config presets automations title statusline theme focus density window archive delete logout".split(" "),
+  );
+  assert(names.every((name) => reviewed.has(name)), "unexpected release command");
   assert(names.includes("model") && names.includes("help"));
   for (const name of ["resume", "config", "logout", "clear", "agents"]) {
     assert(names.includes(name), name);

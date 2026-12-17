@@ -1,5 +1,5 @@
 import { toolDialog } from "./tool-panel";
-import { released, showDeferred } from "./release-scope";
+import { released } from "./release-scope";
 import { AgentTasks, type TaskTransaction } from "./agent-tasks";
 import { CopyResponse } from "./copy-response";
 import { latestResponse } from "./copy-options";
@@ -255,7 +255,7 @@ export default function App({
     [busy, U] = useState(false);
   const [menu, setMenu] = useState<MenuTarget>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
-  const [compact, setCompact] = useState(showDeferred && localStorage.density === "compact");
+  const [compact, setCompact] = useState(released("density") && localStorage.density === "compact");
   const [focus, setFocus] = useState(false);
   const [seek, setSeek] = useState<{ key: string }>();
   const [recent, setRecent] = useState<string[]>([]);
@@ -1123,7 +1123,7 @@ export default function App({
     } else {
       remember();
       const target = out.threadId;
-      if (showDeferred) inputs.record(target || key, sent.value);
+      if (released("history")) inputs.record(target || key, sent.value);
       if (!id && target) {
         moveModel(target);
         setModes((old) => {
@@ -1508,7 +1508,7 @@ export default function App({
     const threadId = sessionStorage.getItem("openThread");
     if (!threadId) return;
     sessionStorage.removeItem("openThread");
-    if (!showDeferred) return;
+    if (!released("window")) return;
     const at = view.current;
     const c = new AbortController();
     post("locate", { threadId }, c.signal)
@@ -1740,7 +1740,7 @@ export default function App({
             fail,
           ),
       },
-      ...(showDeferred ? [
+      ...(released("window") ? [
         {
           label: tr("在独立窗口打开"),
           icon: <AppWindow />,
@@ -1761,7 +1761,7 @@ export default function App({
       });
     else
       result.push(
-        ...(showDeferred ? [
+        ...(released("find") ? [
           {
             label: tr("对话内查找"),
             icon: <TextSearch />,
@@ -1821,7 +1821,7 @@ export default function App({
           disabled: !canModifyThread || !!current?.archived,
           run: sessionCommands.rename,
         },
-        ...(showDeferred ? [
+        ...(released("fork") ? [
           {
             label: tr("从末尾创建分支"),
             icon: <GitFork />,
@@ -1956,10 +1956,10 @@ export default function App({
           ? tr("1.5 倍速度")
           : fastDescription || tr("快速模式会增加用量"),
   };
-  const legacySettings = showDeferred && connected && status.version === "0.177.4";
-  const titleAvailable = showDeferred && connected && !!status.windowTitle;
-  const lineAvailable = showDeferred && connected && !!status.statusLine;
-  const themeAvailable = showDeferred && connected && !!status.syntaxTheme;
+  const legacySettings = released("config") && connected && status.version === "0.177.4";
+  const titleAvailable = released("title") && connected && !!status.windowTitle;
+  const lineAvailable = released("statusline") && connected && !!status.statusLine;
+  const themeAvailable = released("theme") && connected && !!status.syntaxTheme;
   const syntaxTheme = useSyntaxTheme(themeAvailable, status.generation);
   const titleUsage = run?.usage ?? history.usage;
   const titleContextUsed =
@@ -3144,7 +3144,7 @@ export default function App({
               <SquarePen />
               {tr("新对话")}
             </button>
-            {showDeferred && (
+            {released("templates") && (
               <>
                 <button
                   title={tr("新建窗口")}
@@ -3164,7 +3164,7 @@ export default function App({
               </>
             )}
           </div>
-          {showDeferred && (
+          {released("resume") && (
             <>
               <button
                 onClick={() => M("搜索")}
@@ -3336,7 +3336,7 @@ export default function App({
               </button>
             )}
           </nav>
-          {showDeferred && (
+          {released("archive") && (
             <button onClick={() => A(!archive)}>
               <Archive />
               {archive ? tr("返回最近对话") : tr("已归档")}
@@ -3346,7 +3346,7 @@ export default function App({
             <Gauge />
             {tr("使用额度")}
           </button>
-          {showDeferred && (
+          {released("config") && (
             <button onClick={() => M("设置")}>
               <Settings />
               {tr("设置")}{" "}
@@ -3361,7 +3361,7 @@ export default function App({
               </small>
             </button>
           )}
-          {!showDeferred && (
+          {!released("config") && (
             <>
               <button onClick={() => setLocale(locale === "en" ? "zh-CN" : "en")}>
                 {tr("语言")} · {locale === "en" ? "简体中文" : "English"}
@@ -3415,7 +3415,7 @@ export default function App({
               <MoreHorizontal />
             </button>
           )}
-          {showDeferred && registered && connected ? (
+          {released("worktree") && registered && connected ? (
             <button
               className="treeToggle"
               title={tr("工作树与环境")}
@@ -3438,7 +3438,7 @@ export default function App({
                   : tr("正在重连 · 暂停发送")}
             </small>
           )}
-          {showDeferred && (running.length > 0 ||
+          {released("tasks") && (running.length > 0 ||
             finished.length > 0 ||
             requests.length > 0) && (
             <button
@@ -3570,7 +3570,7 @@ export default function App({
                   )}
                   <OpenResource.Provider value={openResource}>
                     <Timeline
-                      openProxy={showDeferred ? openProxy : undefined}
+                      openProxy={released("config") ? openProxy : undefined}
                       key={id}
                       turns={visibleTurns}
                       active={displayed?.turnId}
@@ -3599,7 +3599,7 @@ export default function App({
                       )}
                   </OpenResource.Provider>
                   {run?.issue && (
-                    <ConnectionNotice issue={run.issue} open={showDeferred ? openProxy : undefined} />
+                    <ConnectionNotice issue={run.issue} open={released("config") ? openProxy : undefined} />
                   )}
                   {run && !run.issue && (
                     <small className="execution" role="status">
@@ -3648,7 +3648,7 @@ export default function App({
           )}
         </div>
         <div className="column compose">
-          {showDeferred && mayPreviewGuide && (
+          {released("init") && mayPreviewGuide && (
             <button
               className="turn-control"
               onClick={() => {
@@ -3696,7 +3696,7 @@ export default function App({
           {!connected && (
             <div role="status" className="bar">
               <small>{tr("连接中断 · 草稿保留，暂停发送")}</small>
-              {showDeferred && (
+              {released("config") && (
                 <button
                   onClick={() => {
                     setSettingsCategory("diagnostics");
@@ -3816,7 +3816,7 @@ export default function App({
           )}
           <Plan steps={run?.plan} explanation={run?.explanation} />
           {current?.archived ? (
-            showDeferred && <button disabled={external} onClick={() => action("unarchive")}>
+            released("archive") && <button disabled={external} onClick={() => action("unarchive")}>
               {tr("恢复归档")}
             </button>
           ) : (
@@ -3838,7 +3838,7 @@ export default function App({
                 <button
                   onClick={() => {
                     setSettingsCategory("account");
-                    M(showDeferred ? "设置" : "登录 Codex");
+                    M(released("config") ? "设置" : "登录 Codex");
                   }}
                 >
                   {tr("登录 Codex · 历史仍可查看")}
@@ -3957,7 +3957,7 @@ export default function App({
                     if (
                       slash.keydown(e) ||
                       refs.keyDown(e) ||
-                      (showDeferred && inputs.keyDown(e))
+                      (released("history") && inputs.keyDown(e))
                     )
                       return;
                     if (e.key === "Enter" && !e.shiftKey) {
@@ -4340,7 +4340,7 @@ export default function App({
             connected={connected}
             activeTurnId={run?.turnId}
             revision={refresh}
-            settings={showDeferred ? () => M("设置") : undefined}
+            settings={released("config") ? () => M("设置") : undefined}
           />
         )}
         {modal === "会话摘要" && id && (
@@ -4767,7 +4767,7 @@ export default function App({
             >
               {tr("应用到当前对话")}
             </button>
-            {showDeferred && (
+            {released("config") && (
               <button onClick={() => M("默认模型与权限")}>
                 {tr("设置 CLI 默认档位")}
               </button>
