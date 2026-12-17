@@ -125,8 +125,20 @@ class Selection(unittest.TestCase):
             {"build", "core", "browser", "deploy"},
         )
 
+    def test_incremental(self):
+        fix = ["apps/bff/compat.mts", "apps/bff/native.mts", "tests/core.mjs"]
+        self.assertEqual(select(fix), {"build", "core"})
+        for path in checks["CORE_PATHS"]:
+            self.assertEqual(select([path]), {"build", "core"})
+        for path in ("tests/modes.mjs", "tests/network-browser.mjs"):
+            self.assertEqual(select([path]), {"build", "browser"})
+        self.assertEqual(select(["packages/protocol/src/types.mts"]), {"build", "browser", "core"})
+        self.assertEqual(select(fix + ["tests/container-release.sh"]),
+                         {"build", "core", "deploy", "docker"})
+        self.assertEqual(select(fix + ["tests/unknown.xyz"]), checks["ALL"])
+
     def test_expansion(self):
-        for name in ("packages/protocol/src/types.mts", "pnpm-lock.yaml", "unknown"):
+        for name in ("package.json", "pnpm-lock.yaml", "unknown"):
             self.assertEqual(select([name]), checks["ALL"])
         self.assertIn("docker", select(["compose.release.yaml"]))
         self.assertIn("automation", select([".github/workflows/release.yml"]))
