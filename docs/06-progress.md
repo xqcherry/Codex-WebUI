@@ -36,7 +36,7 @@ dev：任务中心固定尺寸、保留刷新内容并收纳低频操作（8d571
 
 ### S11 · 第三组命令与并行工作界面
 
-按 [bug.md](bug.md) 分阶段完成：五个命令独立探测与不可用提示（1f34737）、任务筛选与动态分组（14befdf）、工作树分步操作（28c11db）。构建通过，开发服务 43103 重启前无进行中轮次和待处理请求；重启后实测 HTTP 200，CLI 0.178.0 在线，temporarySide、subagents、backgroundTerminals 均从 false 变为 true。未重启 43101。
+按问题清单分阶段完成：五个命令独立探测与不可用提示（1f34737）、任务筛选与动态分组（14befdf）、工作树分步操作（28c11db）。构建通过，开发服务 43103 重启前无进行中轮次和待处理请求；重启后实测 HTTP 200，CLI 0.178.0 在线，temporarySide、subagents、backgroundTerminals 均从 false 变为 true。未重启 43101。
 
 隔离 Chromium + CLI 和本机模型响应夹具验证旁问及保存恢复、子代理、原生后台进程、任务入口与移动端导航；任务动态通过合成事件回归。完整任务中心用例依赖计划模式和永久删除，在 0.177.4 上通过，未放宽 0.178.0 的其他实验能力。临时计数器仓库验证真实 Git 工作树、PTY、草稿与文件隔离、移除保护和暗色窄屏。下一步用真实账号按 11 清单人工验收 17～24，未将夹具结果算作在线验收。
 
@@ -54,7 +54,7 @@ dev：任务中心固定尺寸、保留刷新内容并收纳低频操作（8d571
 
 ### S11 · Docker Compose 部署
 
-新增 [Dockerfile](../Dockerfile)、[compose.yaml](../compose.yaml)、`.env.example`、健康检查与 [Docker 部署](12-docker.md)；Web UI 新增仅控制监听地址的 `WEBUI_HOST`，Host/Origin 仍固定为 `http://127.0.0.1:<PORT>`。容器以非 root 丢弃全部 capabilities，只发布宿主机 loopback，数据保存在 `webui-home` 与 `codex-workspace` 卷；为 Codex/Git 的 bubblewrap 嵌套命名空间保留 seccomp、AppArmor 例外。
+新增 `Dockerfile`、`compose.yaml`、`.env.example`、健康检查与 [Docker 部署](12-docker.md)；Web UI 新增仅控制监听地址的 `WEBUI_HOST`，Host/Origin 仍固定为 `http://127.0.0.1:<PORT>`。容器以非 root 丢弃全部 capabilities，只发布宿主机 loopback，数据保存在 `webui-home` 与 `codex-workspace` 卷；为 Codex/Git 的 bubblewrap 嵌套命名空间保留 seccomp、AppArmor 例外。
 
 本机镜像 `codex-webui:local` 构建成功，`pnpm build` 与 `docker compose config` 通过。用隔离项目和 43871 端口启动后容器健康；配对交换、状态接口（CLI 0.178.0，在线）、工作区可见与授权、Git workflow、终端 API、容器内 bubblewrap 和 node-pty 均通过。`down` 后重新创建容器，配对链接和项目注册保留。验证后已移除隔离容器与卷；未操作 43101 正式实例。未完成容器内设备登录（`login status` 为未登录，设备登录参数可用）和真实模型调用，浏览器界面未在容器实例上单独渲染验收。
 
