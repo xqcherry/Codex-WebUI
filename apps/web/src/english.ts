@@ -1542,6 +1542,7 @@ export const english: Readonly<Record<string, string>> = {
   "项目与扩展": "Projects and extensions",
   "设置与帮助": "Settings and help",
   "模糊匹配，请按 Tab 或点选命令": "Fuzzy match. Press Tab or click to choose.",
+  "全部": "All",
   暂无任务: "No tasks yet",
   加载更多历史: "Load older messages",
   原生线程异常: "Native thread error",

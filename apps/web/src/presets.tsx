@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "./select";
 import { ToolSearch, ToolEmpty } from "./tool-panel";
 import { useEffect, useState } from "react";
 import { post } from "./api";
@@ -146,7 +147,9 @@ export function Presets({
       onKeyDown={(event) => {
         if (
           event.target instanceof HTMLInputElement ||
-          event.target instanceof HTMLSelectElement ||
+          (event.target as HTMLElement).closest(
+            ".choice-trigger,.choice-popup,.more-actions",
+          ) ||
           !visible.includes(event.key) ||
           form ||
           proposal ||
@@ -326,18 +329,17 @@ export function Presets({
                   aria-label={tr("搜索预设")}
                   placeholder={tr("搜索预设")}
                 />
-                <select
-                  aria-label={tr("预设类型")}
+                <ChoiceMenu
+                  label={tr("预设类型")}
                   value={category}
-                  onChange={(e) => filter(e.target.value)}
-                >
-                  <option value="">{tr("全部")}</option>
-                  {Object.entries(types).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {tr(label)}
-                    </option>
-                  ))}
-                </select>
+                  change={filter}
+                  choices={[
+                    ["", tr("全部")],
+                    ...Object.entries(types).map(
+                      ([key, label]): [string, string] => [key, tr(label)],
+                    ),
+                  ]}
+                />
               </div>
               {!visible.length && <ToolEmpty title={tr("没有匹配的预设")} />}
               <ol className="preset-slots">
