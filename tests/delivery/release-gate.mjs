@@ -71,7 +71,9 @@ export function assess({
       log
         .split("\n")
         .includes("verified candidate manifest; duration=15s, projects=1000") &&
-      log.trimEnd().endsWith("\nshort run passed; not a 2h soak\nexit=0");
+      /\nshort run passed; not a 2h soak\n(?:停止接收任务，运行中：0，待处理：0\n)?exit=0$/.test(
+        log.trimEnd(),
+      );
     return {
       ready: Object.values(gates).every(Boolean),
       candidate: {
