@@ -219,39 +219,92 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       timeout: 15000,
     });
     const stable = await checkSchema(dir);
-    const experimental =
-      version === "0.177.4" &&
-      (await run(
-        exe,
-        ["app-server", "generate-json-schema", "--experimental", "--out", dir],
-        {
-          ...options,
-          timeout: 15000,
-        },
-      )
-        .then(async () => {
-          const schema = JSON.parse(
-            await readFile(join(dir!, "ClientRequest.json"), "utf8"),
-          );
-          const names = new Set(
-            schema.oneOf.map((v: any) => v?.properties?.method?.enum?.[0]),
-          );
-          const list = JSON.parse(
-            await readFile(join(dir!, "v2/ThreadListParams.json"), "utf8"),
-          );
-          return {
-            backgroundTerminals: ["list", "terminate", "clean"].every((op) =>
-              names.has("thread/backgroundTerminals/" + op),
-            ),
-            planApproval: names.has("thread/prepareApprovedPlan"),
-            subagents:
-              !!list.properties?.parentThreadId &&
-              names.has("thread/settings/update"),
-          };
-        })
-        .catch(() => null));
+    const experimental = await run(
+      exe,
+      ["app-server", "generate-json-schema", "--experimental", "--out", dir],
+      {
+        ...options,
+        timeout: 15000,
+      },
+    )
+      .then(async () => {
+        const schema = JSON.parse(
+          await readFile(join(dir!, "ClientRequest.json"), "utf8"),
+        );
+        const names = new Set(
+          schema.oneOf.map((v: any) => v?.properties?.method?.enum?.[0]),
+        );
+        async function supports(
+          method: string,
+          type: string,
+          ...keys: string[]
+        ) {
+          if (!names.has(method)) return false;
+          try {
+            const schema = JSON.parse(
+              await readFile(join(dir!, "v2", type + "Params.json"), "utf8"),
+            );
+            return keys.every((key) => Object.hasOwn(schema.properties, key));
+          } catch {
+            return false;
+          }
+        }
+        return {
+          temporarySide:
+            names.has("thread/delete") &&
+            (await supports("thread/list", "ThreadList", "attachedToThreadId")) &&
+            (await supports(
+              "thread/fork",
+              "ThreadFork",
+              "ephemeral",
+              "attachToSource",
+              "excludeTurns",
+              "threadId",
+              "sandbox",
+              "approvalPolicy",
+            )) &&
+            (await supports(
+              "thread/inject_items",
+              "ThreadInjectItems",
+              "threadId",
+              "items",
+            )),
+          backgroundTerminals:
+            (await supports(
+              "thread/backgroundTerminals/list",
+              "ThreadBackgroundTerminalsList",
+              "threadId",
+              "cursor",
+              "limit",
+            )) &&
+            (await supports(
+              "thread/backgroundTerminals/terminate",
+              "ThreadBackgroundTerminalsTerminate",
+              "threadId",
+              "processId",
+            )) &&
+            (await supports(
+              "thread/backgroundTerminals/clean",
+              "ThreadBackgroundTerminalsClean",
+              "threadId",
+            )),
+          planApproval:
+            version === "0.177.4" && names.has("thread/prepareApprovedPlan"),
+          subagents:
+            (await supports("thread/list", "ThreadList", "parentThreadId")) &&
+            (await supports(
+              "thread/settings/update",
+              "ThreadSettingsUpdate",
+              "threadId",
+              "approvalPolicy",
+              "sandboxPolicy",
+            )),
+        };
+      })
+      .catch(() => null);
     return {
       version,
+      temporarySide: !!experimental?.temporarySide,
       backgroundTerminals: !!experimental && experimental.backgroundTerminals,
       subagents: !!experimental && experimental.subagents,
       planApproval: !!experimental && experimental.planApproval,

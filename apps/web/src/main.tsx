@@ -2193,6 +2193,14 @@ export default function App({
     !current?.archived &&
     !run?.reviewing &&
     !account.loginRequired;
+  function commandReason(supported: boolean, side = false) {
+    if (!connected) return tr("等待 CLI 连接");
+    if (!supported) return tr("当前 CLI 缺少所需协议");
+    if (!registered) return tr("请先添加项目");
+    if (!id || current?.archived) return tr("请打开未归档的对话");
+    if (side && account.loginRequired) return tr("请先登录");
+    if (side && run?.reviewing) return tr("审查期间不可旁问");
+  }
   function updateSideDraft(
     draftId: string,
     change: (old: SideDraft) => SideDraft,
@@ -2523,6 +2531,7 @@ export default function App({
       argument: tr("旁问消息"),
       inlineSubmission: true,
       available: sideAvailable,
+      disabledReason: commandReason(!!status.temporarySide, true),
       run: openSide,
     })),
     {
@@ -2569,18 +2578,21 @@ export default function App({
       name: "subagents",
       label: tr("子代理"),
       available: subagentsAvailable,
+      disabledReason: commandReason(!!status.subagents),
       run: () => openSubagents(),
     },
     {
       name: "ps",
       label: tr("后台终端"),
       available: backgroundAvailable,
+      disabledReason: commandReason(!!status.backgroundTerminals),
       run: () => openBackground(false),
     },
     {
       name: "stop",
       label: tr("结束全部后台终端"),
       available: backgroundAvailable,
+      disabledReason: commandReason(!!status.backgroundTerminals),
       run: () => openBackground(true),
     },
     {

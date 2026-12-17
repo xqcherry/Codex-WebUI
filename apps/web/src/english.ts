@@ -1,4 +1,9 @@
 export const english: Readonly<Record<string, string>> = {
+  "审查期间不可旁问": "Unavailable during review",
+  "请先登录": "Sign in first",
+  "请打开未归档的对话": "Open an unarchived conversation",
+  "当前 CLI 缺少所需协议": "Required CLI protocol unavailable",
+  "等待 CLI 连接": "Waiting for CLI",
   "新建文件夹": "New folder",
   "文件夹名称": "Folder name",
   "文件夹名称无效": "Invalid folder name",
