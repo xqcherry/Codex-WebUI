@@ -43,7 +43,12 @@ def manifest(root, sha, run):
     require(
         report["ready"] is True
         and report["target"] == sha
-        and report["candidate"]["version"] == v,
+        and report["candidate"]["version"] == v
+        and report["candidate"]["commit"] == sha
+        and all(
+            report["gates"].get(k) is True
+            for k in ("revision", "loadIdentity", "shortRun")
+        ),
         "failed candidate gate",
     )
     files.append(gate)

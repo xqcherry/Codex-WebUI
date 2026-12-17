@@ -1,0 +1,149 @@
+"""Exercise candidate sealing and interrupted promotion with no network or actual registry."""
+
+import io
+import json
+import os
+import sys
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path("scripts/pipeline").resolve()))
+import bundle
+import promote
+
+
+class Rehearsal(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        self.sha = "a" * 40
+        self.tag = "v9.8.7"
+        self.notes = "1. 更新安装流程。\n2. 提供独立镜像。\n"
+        Path("package.json").write_text('{"version":"9.8.7"}')
+        Path("compose.release.yaml").write_text("image: test:9.8.7")
+        Path(".github/releases").mkdir(parents=True)
+        Path(".github/releases/v9.8.7.md").write_text(self.notes)
+        self.artifacts = self.root / "artifacts"
+        for arch in bundle.NATIVE:
+            dest = self.artifacts / ("native-" + arch)
+            dest.mkdir(parents=True)
+            name = "codex-webui-9.8.7-linux-" + arch
+            archive = dest / (name + ".tar.gz")
+            with tarfile.open(archive, "w:gz") as tar:
+                body = f"Version: 9.8.7\nCommit: {self.sha}\n".encode()
+                entry = tarfile.TarInfo(name + "/BUILD.txt")
+                entry.size = len(body)
+                tar.addfile(entry, io.BytesIO(body))
+            (dest / (archive.name + ".sha256")).write_text(
+                bundle.digest(archive) + "  " + archive.name + "\n"
+            )
+            (dest / "install-codex-webui.sh").write_text("installer")
+        report = {
+            "ready": True,
+            "target": self.sha,
+            "candidate": {"version": "9.8.7", "commit": self.sha},
+            "gates": {"shortRun": True, "revision": True, "loadIdentity": True},
+        }
+        (self.artifacts / "native-x64/gate.json").write_text(json.dumps(report))
+        for arch in bundle.IMAGES:
+            dest = self.artifacts / ("image-" + arch)
+            dest.mkdir()
+            (dest / "image.tar.gz").write_text(arch)
+            (dest / "id.txt").write_text(
+                "sha256:" + bundle.digest(dest / "image.tar.gz")
+            )
+        self.data = bundle.manifest(self.artifacts, self.sha, "123")
+
+    def test_seal_and_mutations(self):
+        self.assertEqual(len(promote.assets(self.artifacts, "9.8.7")), 6)
+        self.assertEqual(self.data, bundle.manifest(self.artifacts, self.sha, "123"))
+        self.assertNotEqual(self.data, bundle.manifest(self.artifacts, self.sha, "124"))
+        (self.artifacts / "image-amd64/image.tar.gz").write_text("changed")
+        self.assertNotEqual(self.data, bundle.manifest(self.artifacts, self.sha, "123"))
+        with self.assertRaises(ValueError):
+            bundle.manifest(self.artifacts, "b" * 40, "123")
+        (self.artifacts / "native-arm64/install-codex-webui.sh").write_text("other")
+        with self.assertRaisesRegex(ValueError, "installer mismatch"):
+            bundle.manifest(self.artifacts, self.sha, "123")
+
+    def test_partial_draft_then_replay(self):
+        state = {}
+        files = promote.assets(self.artifacts, "9.8.7")
+
+        def gh(cmd, check):
+            self.assertEqual(cmd[:2], ["gh", "release"])
+            if cmd[2] == "create":
+                state.update(draft=True, prerelease=False, body=self.notes, assets=[])
+            elif cmd[2] == "upload":
+                path = cmd[-1]
+                state["assets"].append(
+                    {
+                        "name": path.name,
+                        "digest": "sha256:" + bundle.digest(path),
+                        "state": "uploaded",
+                    }
+                )
+                if len(state["assets"]) == 2:
+                    raise ConnectionError("interrupted after server accepted upload")
+            elif cmd[2] == "edit":
+                self.assertEqual(len(state["assets"]), 6)
+                state["draft"] = False
+            else:
+                self.fail(cmd)
+
+        with (
+            patch.object(promote, "release", lambda tag: state or None),
+            patch.object(promote.subprocess, "run", gh),
+        ):
+            with self.assertRaises(ConnectionError):
+                promote.publish_release(self.tag, self.notes, files)
+            self.assertTrue(state["draft"])
+            promote.publish_release(self.tag, self.notes, files)
+            promote.publish_release(self.tag, self.notes, files)
+            self.assertFalse(state["draft"])
+            self.assertEqual(len(state["assets"]), 6)
+
+    def test_registry_recovery(self):
+        prefix = "ghcr.io/fixture/project"
+        tag = prefix + ":9.8.7"
+        images = {tag + "-amd64": {"config": {"digest": self.data["images"]["amd64"]}}}
+        calls = []
+
+        def docker(cmd, check):
+            self.assertEqual(cmd[0], "docker")
+            calls.append(cmd[1])
+            if cmd[1] == "push":
+                self.assertEqual(cmd[2], tag + "-arm64")
+                images[cmd[2]] = {"config": {"digest": self.data["images"]["arm64"]}}
+            elif cmd[1] == "buildx":
+                images[tag] = {"manifests": []}
+                for arch in bundle.IMAGES:
+                    images[tag]["manifests"].append(
+                        {
+                            "platform": {"architecture": arch, "os": "linux"},
+                            "digest": arch,
+                        }
+                    )
+                    images[prefix + "@" + arch] = images[tag + "-" + arch]
+
+        with (
+            patch.dict(os.environ, GITHUB_REPOSITORY="fixture/project"),
+            patch.object(promote, "registry", images.get),
+            patch.object(promote.subprocess, "run", docker),
+        ):
+            promote.publish_images(self.artifacts, self.data)
+            promote.publish_images(self.artifacts, self.data)
+            self.assertEqual(calls, ["load", "tag", "push", "buildx"])
+            images[tag + "-amd64"]["config"]["digest"] = "changed"
+            with self.assertRaisesRegex(ValueError, "image conflict"):
+                promote.publish_images(self.artifacts, self.data)
+
+
+if __name__ == "__main__":
+    unittest.main()
