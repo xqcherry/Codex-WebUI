@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Web UI 发布管理"
+  short_description: "筛选已验收功能，自动判断补丁或功能版本，验证并同步正式与开发分支"
+  default_prompt: "使用 $codex-webui-release 按标准流程发布本次已确认的功能并同步 main 和 dev。"
