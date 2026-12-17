@@ -67,7 +67,6 @@ jobs:
     needs: docs
     uses: ./.github/workflows/container.yml
     with:
-      publish: false
       save: true
 
   seal:

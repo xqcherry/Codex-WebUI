@@ -1,10 +1,59 @@
 """Pipeline regression tests, isolated from production credentials and services."""
 
 import runpy
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 checks = runpy.run_path("scripts/pipeline/check.py")
 select = checks["select"]
+
+
+sys.path.insert(0, str(Path("scripts/pipeline").resolve()))
+promotion = runpy.run_path("scripts/pipeline/promote.py")
+
+
+class Delivery(unittest.TestCase):
+    def test_partial_and_conflicting_upload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "one"
+            f.write_text("test")
+            files = {"one": f, "two": f}
+            asset = {
+                "name": "one",
+                "digest": "sha256:" + promotion["digest"](f),
+                "state": "uploaded",
+            }
+            item = {"body": "1. 更新", "prerelease": False, "assets": [asset]}
+            self.assertEqual(
+                promotion["pending"](item, item["body"], files), {"two": f}
+            )
+            asset["digest"] = "wrong"
+            with self.assertRaises(ValueError):
+                promotion["pending"](item, item["body"], files)
+
+    def test_candidate_identity(self):
+        run = {
+            "event": "push",
+            "head_repository": {"full_name": "owner/project"},
+            "head_sha": "a",
+            "head_branch": "release/1.0.0",
+        }
+        find = promotion["candidate"]
+        with patch.dict(find.__globals__, api=lambda *args: {"workflow_runs": [run]}):
+            self.assertIs(find("owner/project", "a", "1.0.0"), run)
+            for key in ("event", "head_repository", "head_sha", "head_branch"):
+                with patch.dict(
+                    run,
+                    {
+                        key: {"full_name": "fork/proj"}
+                        if key == "head_repository"
+                        else "other"
+                    },
+                ):
+                    self.assertIsNone(find("owner/project", "a", "1.0.0"))
 
 
 class Notes(unittest.TestCase):

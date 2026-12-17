@@ -5,15 +5,7 @@ on:
       save:
         type: boolean
         default: false
-      publish:
-        type: boolean
-        required: true
   workflow_dispatch:
-    inputs:
-      publish:
-        type: boolean
-        description: Publish a verified version tag to GHCR
-        default: false
 permissions:
   contents: read
 env:
@@ -37,23 +29,15 @@ jobs:
         run: |
           version=$(node -p 'require("./package.json").version')
           [[ $(env -u CODEX_WEBUI_IMAGE docker compose -f compose.release.yaml config --images) == "$IMAGE:$version" ]]
-          docker buildx build --load --provenance=false --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$CODEX_WEBUI_IMAGE" .
+          docker buildx build --metadata-file "$RUNNER_TEMP/image.json" --load --provenance=false --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$CODEX_WEBUI_IMAGE" .
           [[ $(docker inspect -f '{{.Architecture}}' "$CODEX_WEBUI_IMAGE") == '${{ matrix.arch }}' ]]
           bash tests/container-release.sh
-      - if: inputs.publish
-        shell: bash
-        run: docker save codex-webui:candidate | gzip > candidate.tar.gz
-      - if: inputs.publish
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: candidate-${{ matrix.arch }}
-          path: candidate.tar.gz
-          retention-days: 1
       - if: inputs.save
         shell: bash
         run: |
-          docker inspect -f '{{.Id}}' codex-webui:candidate > id.txt
-          docker save codex-webui:candidate | gzip -1 > image.tar.gz
+          jq -er '."containerimage.config.digest"' "$RUNNER_TEMP/image.json" > id.txt
+          docker tag codex-webui:candidate codex-webui:candidate-${{ matrix.arch }}
+          docker save codex-webui:candidate-${{ matrix.arch }} | gzip -1 > image.tar.gz
       - if: inputs.save
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -64,36 +48,3 @@ jobs:
           overwrite: true
           retention-days: 7
           compression-level: 0
-  publish:
-    needs: verify
-    if: inputs.publish && startsWith(github.ref, 'refs/tags/v') && github.repository == 'xqcherry/Codex-WebUI'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: candidate-*
-      - name: Publish verified native images as a multi-platform index
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(node -p 'require("./package.json").version')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          sources=()
-          for arch in amd64 arm64; do
-            docker load -i "candidate-$arch/candidate.tar.gz"
-            tag="$IMAGE:$version-$arch"
-            docker tag codex-webui:candidate "$tag"
-            docker push "$tag"
-            sources+=("$tag")
-          done
-          docker buildx imagetools create -t "$IMAGE:$version" "${sources[@]}"
-          docker buildx imagetools inspect --raw "$IMAGE:$version" |
-            jq -e '[.manifests[].platform | select(.os == "linux").architecture] | sort == ["amd64","arm64"]'

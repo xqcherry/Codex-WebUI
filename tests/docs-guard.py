@@ -29,6 +29,7 @@ class DocsGuard(unittest.TestCase):
             "apps/web/src/release-scope.ts",
             "apps/bff/main.mts",
             ".github/workflows/*.yml",
+            "scripts/pipeline/bundle.py",
         ):
             for src in ROOT.glob(pattern):
                 dst = self.root / src.relative_to(ROOT)
@@ -88,15 +89,15 @@ class DocsGuard(unittest.TestCase):
                 "compose.release.yaml",
             ),
             (
-                ".github/workflows/release.yml",
+                ".github/workflows/candidate.yml",
                 "arch: arm64",
                 "arch: x64",
                 "build matrix",
             ),
             (
-                ".github/workflows/container.yml",
-                "amd64 arm64;",
-                "amd64;",
+                "scripts/pipeline/bundle.py",
+                '"amd64", "arm64"',
+                '"amd64",',
                 "publish needs",
             ),
             (

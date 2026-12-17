@@ -199,7 +199,7 @@ def check_deployment(paths, read, field, expect):
         )
     )
     for workflow, expected in (
-        ("release", set(native.values())),
+        ("candidate", set(native.values())),
         ("container", {"amd64", "arm64"}),
     ):
         path = f".github/workflows/{workflow}.yml"
@@ -217,9 +217,13 @@ def check_deployment(paths, read, field, expect):
                 path,
                 f"{arch} runner {runner}",
             )
-        publish = field(path, r"^\s*for arch in (.+?); do")
+        constants = "scripts/pipeline/bundle.py"
+        name = "NATIVE" if workflow == "candidate" else "IMAGES"
+        publish = field(constants, rf"^{name} = (.+)$")
         expect(
-            set(publish.split()) == expected, path, f"publish needs {sorted(expected)}"
+            set(re.findall(r'"(\w+)"', publish)) == expected,
+            constants,
+            f"publish needs {sorted(expected)}",
         )
 
     for path in paths:
