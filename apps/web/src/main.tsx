@@ -2045,6 +2045,7 @@ export default function App({
     !current?.archived;
   const supportsFast =
     !!speedModel?.fastTier && defaults?.fastEnabled !== false;
+  const fastActive = (run?.serviceTier ?? currentTier) === "priority";
   const fastAvailable =
     canChangeSpeed && (supportsFast || currentTier === "priority");
   const [tierDraft, setTierDraft] = useState<ServiceTier | "inherit">(
@@ -3978,30 +3979,34 @@ export default function App({
                     run={run}
                     open={() => openPermissionSettings()}
                   />
-                  <ModelControl
-                    shortcut={
-                      bindings.keys.model
-                        ? shortcutText(bindings.keys.model)
-                        : ""
-                    }
-                    {...{ models, model, effort, defaults }}
-                    request={modelRequest}
-                    disabled={!!run || busy}
-                    apply={updateModel}
-                  />
-                  {(run?.serviceTier ?? currentTier) === "priority" &&
-                    status.serviceTiers && (
+                  <div className="composer-model">
+                    <ModelControl
+                      shortcut={
+                        bindings.keys.model
+                          ? shortcutText(bindings.keys.model)
+                          : ""
+                      }
+                      {...{ models, model, effort, defaults }}
+                      request={modelRequest}
+                      disabled={!!run || busy}
+                      apply={updateModel}
+                    />
+                    {status.serviceTiers && (supportsFast || fastActive) && (
                       <button
-                        className="turn-control"
-                        title={tr("服务档位")}
+                        type="button"
+                        className="fast-trigger"
                         aria-label={tr("服务档位")}
+                        aria-description={tr(fastActive ? "快速" : "标准")}
+                        title={tr("服务档位") + " · " + tr(fastActive ? "快速" : "标准") + "  /fast"}
                         aria-haspopup="dialog"
-                        disabled={!canChangeSpeed}
+                        data-fast={fastActive}
+                        disabled={!fastAvailable}
                         onClick={openSpeed}
                       >
-                        <Zap aria-hidden="true" />
+                        <Zap aria-hidden size={15} fill={fastActive ? "currentColor" : "none"} />
                       </button>
                     )}
+                  </div>
                   {run &&
                     !run.compacting &&
                     !run.reviewing &&

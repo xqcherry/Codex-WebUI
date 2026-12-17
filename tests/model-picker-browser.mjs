@@ -57,6 +57,17 @@ try {
         name: "模型与推理强度",
         exact: true,
       });
+      const composer = page.getByLabel("消息", { exact: true });
+      await composer.fill("/model");
+      await composer.press("Enter");
+      await popover.waitFor();
+      const heading = popover.locator(".model-name");
+      await heading.waitFor();
+      assert.equal(
+        await heading.evaluate((el) => getComputedStyle(el).outlineStyle),
+        "none",
+      );
+      await page.keyboard.press("Escape");
       await capsule.click();
       await popover.waitFor();
       if (process.env.MODEL_PICKER_BASELINE === "1") {

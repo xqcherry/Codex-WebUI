@@ -81,7 +81,29 @@ try {
         await modal.getByRole("button", { name: "应用到当前对话" }).click();
       }
       await box.waitFor();
-      assert.equal(await trigger.count(), 0);
+      await trigger.waitFor();
+      assert.equal(await trigger.getAttribute("data-fast"), "false");
+      await page.setViewportSize({ width: 390, height: 700 });
+      assert(await trigger.locator("svg").isVisible());
+      assert.equal(await trigger.locator("svg").getAttribute("fill"), "none");
+      assert(
+        await trigger.evaluate((el) => {
+          const model = el.parentElement
+            .querySelector(".model-control")
+            .getBoundingClientRect();
+          const icon = el.getBoundingClientRect();
+          return (
+            Math.abs(model.y + model.height / 2 - icon.y - icon.height / 2) <
+              2 &&
+            icon.left >= model.right - 1 &&
+            icon.right <= innerWidth
+          );
+        }),
+      );
+      await trigger.click();
+      await modal.waitFor();
+      await page.keyboard.press("Escape");
+      await page.setViewportSize({ width: 1280, height: 800 });
       async function openFast(expected) {
         await box.fill("/fast");
         await box.press("Enter");
@@ -121,6 +143,10 @@ try {
       await modal.getByRole("button", { name: "快速", exact: true }).click();
       await modal.getByRole("button", { name: "应用到当前对话" }).click();
       await trigger.waitFor();
+      assert.equal(
+        await trigger.locator("svg").getAttribute("fill"),
+        "currentColor",
+      );
       await send("turn with fast", "priority");
       await openFast("快速");
       await modal.getByRole("button", { name: "标准", exact: true }).click();
@@ -130,7 +156,8 @@ try {
       await chooseSpeed("标准");
       await openFast("标准");
       await page.keyboard.press("Escape");
-      assert.equal(await trigger.count(), 0);
+      await trigger.waitFor();
+      assert.equal(await trigger.getAttribute("data-fast"), "false");
       await send("turn with standard", null);
       await chooseSpeed("快速");
       const catalog = l(".editor .model-control");
@@ -155,6 +182,7 @@ try {
       await page.getByText("所选模型不支持快速档位", { exact: true }).waitFor();
       assert.equal(calls.length, before);
       await chooseSpeed("标准");
+      assert.equal(await trigger.count(), 0);
       await send("unsupported can still run standard", null, unsupported.slug);
       await selectModel(supported);
       assert.equal(await readFile(config, "utf8"), original);
