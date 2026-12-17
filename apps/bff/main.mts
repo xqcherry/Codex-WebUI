@@ -55,6 +55,11 @@ const port = z.coerce
   .min(1024)
   .max(65535)
   .parse(process.env.PORT || 43101);
+// Keep the browser origin on loopback even when the HTTP server is published
+// from a container. Host, Origin, and forwarded-header checks stay unchanged.
+const listenHost = z
+  .enum(["127.0.0.1", "0.0.0.0"])
+  .parse(process.env.WEBUI_HOST || "127.0.0.1");
 const origin = "http://127.0.0.1:" + port;
 await exclusive();
 const app = Fastify();
@@ -690,7 +695,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   };
 }
 try {
-  await app.listen({ host: "127.0.0.1", port });
+  await app.listen({ host: listenHost, port });
 } catch (e) {
   active?.stop();
   throw e;
@@ -701,7 +706,7 @@ const desktop =
   process.argv[2] === "--desktop"
     ? await desktopControl(() => shutdown("SIGTERM"))
     : undefined;
-console.log(origin + "  •  请另开终端运行 pnpm open 获取访问链接");
+console.log(origin + "  •  请另开终端运行 node apps/bff/open.mts --link 获取访问链接");
 let stopping = false;
 async function shutdown(signal: string) {
   if (stopping) return;

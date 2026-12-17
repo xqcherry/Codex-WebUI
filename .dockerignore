@@ -1,0 +1,15 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+**/node_modules
+release
+tests
+docs
+*.log
+apps/web/dist
+webui-m0-*
+codex-webui-*.bundle
+workspace

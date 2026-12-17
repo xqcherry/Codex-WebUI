@@ -2,6 +2,12 @@
 
 阶段状态以[总路线](00-roadmap.md)为准。
 
+### S11 · Docker Compose 部署
+
+新增 [Dockerfile](../Dockerfile)、[compose.yaml](../compose.yaml)、`.env.example`、健康检查与 [Docker 部署](12-docker.md)；Web UI 新增仅控制监听地址的 `WEBUI_HOST`，Host/Origin 仍固定为 `http://127.0.0.1:<PORT>`。容器以非 root 丢弃全部 capabilities，只发布宿主机 loopback，数据保存在 `webui-home` 与 `codex-workspace` 卷；为 Codex/Git 的 bubblewrap 嵌套命名空间保留 seccomp、AppArmor 例外。
+
+本机镜像 `codex-webui:local` 构建成功，`pnpm build` 与 `docker compose config` 通过。用隔离项目和 43871 端口启动后容器健康；配对交换、状态接口（CLI 0.178.0，在线）、工作区可见与授权、Git workflow、终端 API、容器内 bubblewrap 和 node-pty 均通过。`down` 后重新创建容器，配对链接和项目注册保留。验证后已移除隔离容器与卷；未操作 43101 正式实例。未完成容器内设备登录（`login status` 为未登录，设备登录参数可用）和真实模型调用，浏览器界面未在容器实例上单独渲染验收。
+
 ### S11 · 2.1.0 发布
 
 标签 `v2.1.0` 指向 `985d654`；`dev`、`main` 与标签已推送到 `origin`。GitHub Actions `Publish Linux release` 成功，Release 已发布 `codex-webui-2.1.0-linux-x64.tar.gz`（SHA-256 `955c8f32…`）、对应 `.sha256` 与 `install-codex-webui.sh`；下载包 `BUILD.txt` 记录同一提交与 2.1.0。本地 `pnpm release` 通过并核对校验和与版本。发布范围保持 01～16；未重跑两小时长测与真实在线回执。

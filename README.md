@@ -35,6 +35,22 @@ The installer verifies the prebuilt package and adds **Codex Web UI** to your ap
 
 **Manual or offline install:** Download the `.tar.gz`, `.tar.gz.sha256`, and `install-codex-webui.sh` from the same [GitHub Release](https://github.com/xqcherry/Codex-WebUI/releases), then run `bash install-codex-webui.sh --from-dir .` in the download directory. You can also verify and unpack the archive manually and follow its `START.md`. For headless systemd setup, upgrade, or rollback, see the [operations guide](docs/05-operations.md).
 
+### Docker Compose (build from source)
+
+For Linux x86_64 with Docker Engine and Compose v2. The image carries Node.js 24 and the Codex CLI; it does not use the host's Node or Codex installation. Volumes, host directories, SSH forwarding, upgrades, and rollback are covered in the [Docker deployment guide](docs/12-docker.md).
+
+```sh
+cp .env.example .env    # optional
+docker compose build
+docker compose run --rm --entrypoint codex codex-webui login --device-auth
+docker compose up -d
+docker compose exec codex-webui node apps/bff/open.mts --link
+```
+
+Open the printed `http://127.0.0.1:43101/?token=…` URL. The port is published only on `127.0.0.1`; for remote use, forward it over SSH. Data persists in the `webui-home` and `codex-workspace` volumes. The default Codex CLI version is `0.178.0`; set `CODEX_VERSION` to change it.
+
+If another instance already uses `43101`, set `CODEX_WEBUI_PORT` in `.env` (for example, `43102`) before starting; use that same port for pairing and browser access.
+
 ### Build from source (development build, isolated from the installed release)
 
 Development happens on the `dev` branch; only verified changes are migrated to the release branch. In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1. When an installed release already uses port `43101` and `~/.codex`, give the development build its own port and `CODEX_HOME`:

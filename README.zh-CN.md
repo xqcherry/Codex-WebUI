@@ -35,6 +35,22 @@ Codex Web UI 是一个 Linux 客户端，直接连接你已安装的 Codex CLI�
 
 **手动或离线安装：** 在同一个 [GitHub Release](https://github.com/xqcherry/Codex-WebUI/releases) 下载 `.tar.gz`、`.tar.gz.sha256` 与 `install-codex-webui.sh`，在下载目录运行 `bash install-codex-webui.sh --from-dir .`。也可手动校验并解压，按随包的 `START.md` 操作。无桌面环境的 systemd 部署、升级和回滚见[运维指南](docs/05-operations.md)。
 
+### Docker Compose（从源码构建）
+
+适用于 Linux x86_64、Docker Engine 和 Compose v2。镜像内包含 Node.js 24 和 Codex CLI，不占用宿主机的 Node 或 Codex 环境。数据卷、宿主机目录、SSH 转发和升级回滚见 [Docker 部署](docs/12-docker.md)。
+
+```sh
+cp .env.example .env    # 可选
+docker compose build
+docker compose run --rm --entrypoint codex codex-webui login --device-auth
+docker compose up -d
+docker compose exec codex-webui node apps/bff/open.mts --link
+```
+
+打开最后一条命令打印的 `http://127.0.0.1:43101/?token=…`。端口只发布在 `127.0.0.1`；远程使用请通过 SSH 转发该端口。数据保存在 `webui-home` 和 `codex-workspace` 卷中。默认 Codex CLI 版本为 `0.178.0`，可用 `CODEX_VERSION` 调整。
+
+若本机 `43101` 已被其他实例占用，先在 `.env` 中设置 `CODEX_WEBUI_PORT`（例如 `43102`）；构建后的启动、配对和浏览器访问都使用该端口。
+
 ### 从源码启动（开发版，与正式版隔离）
 
 开发工作从 `dev` 分支进行，验证通过的功能才迁移到发布分支。使用日常运行 Codex 的 Linux 用户，在仓库根目录执行；源码启动另需 pnpm 12.9.1。若本机已安装正式版，端口 `43101` 和 `~/.codex` 已被占用，开发版必须使用独立的端口和 `CODEX_HOME`：
