@@ -75,7 +75,7 @@ try {
         name: "服务档位",
         exact: true,
       });
-      await tier.waitFor();
+      await tier.and(l('[data-fast="true"]')).waitFor();
       await box.fill(draft);
       await presets();
       await dialog.getByText("从当前设置生成", { exact: true }).click();
@@ -104,14 +104,14 @@ try {
 
       // The new conversation uses CLI defaults until this slot is explicitly recalled.
       await button(page, "新对话").click();
-      await tier.waitFor({ state: "hidden" });
+      await tier.and(l('[data-fast="true"]')).waitFor({ state: "hidden" });
       const defaultTurn = await send("Separate native default turn");
       assert.equal(defaultTurn.model, cliDefault.slug);
       assert.equal(defaultTurn.service_tier ?? null, null);
       await box.fill(draft);
       await presets();
       await button(dialog, "运行槽位 4").press("4");
-      await tier.waitFor();
+      await tier.and(l('[data-fast="true"]')).waitFor();
       assert.equal(await box.inputValue(), draft);
       assert.equal(calls.length, 2);
       await box.fill(
@@ -123,7 +123,7 @@ try {
       await page
         .getByText("所选模型不支持该推理强度", { exact: true })
         .waitFor();
-      await tier.waitFor();
+      await tier.and(l('[data-fast="true"]')).waitFor();
       const recalled = await send("Recalled model turn");
       assert.equal(recalled.model, selected.slug);
       assert.equal(recalled.service_tier, "priority");

@@ -509,6 +509,11 @@ h1 {
   gap: 6px;
   color: var(--fg);
 }
+.composer-model { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.editor .fast-trigger { width: 29px; height: 29px; border-radius: 50%; padding: 0; justify-content: center; color: var(--muted); }
+.editor .fast-trigger svg { width: 15px; height: 15px; }
+.editor .fast-trigger[data-fast=true] { color: var(--fg); background: var(--side); }
+.editor .fast-trigger:enabled:hover { background: var(--hover); color: var(--fg); }
 .model-control svg {
   width: 14px;
   color: var(--muted);
@@ -2756,7 +2761,7 @@ form details {
 }
 .project-actions button.copy { width: auto; }
 @media (min-width: 760px) {
-  .editor .model-control {
+  .editor .composer-model {
     margin-left: auto;
   }
   .editor footer .round {
@@ -3150,6 +3155,12 @@ article.service-row {
   background: #1684eb;
   justify-content: flex-end;
 }
+.editor:has(.model-popover:popover-open) { border-color: var(--line); box-shadow: 0 2px 6px #00000009; }
+.model-popover .model-picker button:focus-visible { outline: none; background: var(--hover); }
+.model-popover .model-name:focus-visible { background: transparent; }
+.model-popover .model-name:focus-visible strong { text-decoration: underline; text-underline-offset: 4px; }
+.model-popover .effort-rail input:focus-visible { outline: none; }
+.model-popover .effort-rail:focus-within .effort-points { filter: brightness(.91); }
 .model-picker input[type="search"]:focus {
   outline: none;
   box-shadow: none;
