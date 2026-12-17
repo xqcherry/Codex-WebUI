@@ -8,6 +8,10 @@
     "node": ">=24.12"
   },
   "scripts": {
+    "check": "python3 scripts/pipeline/check.py",
+    "check:docs": "python3 .agents/skills/codex-webui-docs/scripts/check.py",
+    "check:staged": "python3 scripts/pipeline/check.py --staged",
+    "check:full": "python3 scripts/pipeline/check.py --full",
     "build": "tsc --noEmit && vite build apps/web",
     "start": "node apps/bff/main.mts",
     "open": "node apps/bff/open.mts --link",
