@@ -111,7 +111,7 @@ export async function pluginCatalog(
   checkSession: () => void,
   lockIdle: () => () => void,
 ) {
-  if (native.state().version !== "0.177.4")
+  if (!native.state().pluginCatalog)
     throw new Problem("当前 CLI 未验证插件市场功能");
   const scope = "cwd" in a && a.cwd ? await authorized(a.cwd) : undefined;
   const folder = scope && join(scope, ".codex");

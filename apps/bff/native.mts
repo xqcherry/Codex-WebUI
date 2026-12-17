@@ -36,6 +36,14 @@ async function start(
   ])
     Reflect.deleteProperty(env, k);
   const {
+    projectImport,
+    threadDeletion,
+    memories,
+    pluginCatalog,
+    marketplaceSources,
+    windowTitle,
+    statusLine,
+    syntaxTheme,
     version,
     compact,
     review,
@@ -208,6 +216,14 @@ async function start(
     )
       throw new SetupProblem("thread/loaded/list 响应不兼容");
     return {
+      projectImport,
+      threadDeletion,
+      memories,
+      pluginCatalog,
+      marketplaceSources,
+      windowTitle,
+      statusLine,
+      syntaxTheme,
       version,
       proxySource: route.source,
       planMode,
@@ -223,9 +239,6 @@ async function start(
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue: probeModes,
       temporarySide,
-      projectImport: probeModes,
-      threadDeletion: probeModes,
-      memories: probeModes,
       permissionProfiles: probeModes,
       threads,
       call,
@@ -297,6 +310,11 @@ export async function connectNative(
       planMode: !!child?.planMode,
       nativeQueue: !!child?.nativeQueue,
       temporarySide: !!child?.temporarySide,
+      pluginCatalog: !!child?.pluginCatalog,
+      marketplaceSources: !!child?.marketplaceSources,
+      windowTitle: !!child?.windowTitle,
+      statusLine: !!child?.statusLine,
+      syntaxTheme: !!child?.syntaxTheme,
       projectImport: !!child?.projectImport,
       threadDeletion: !!child?.threadDeletion,
       memories: !!child?.memories,

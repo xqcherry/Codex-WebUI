@@ -1530,6 +1530,7 @@ export const english: Readonly<Record<string, string>> = {
   子代理: "Subagents",
   显示全部命令: "Show all commands",
   清除筛选: "Clear filters",
+  请打开空闲的对话: "Open an idle conversation",
   暂无任务: "No tasks yet",
   加载更多历史: "Load older messages",
   原生线程异常: "Native thread error",
