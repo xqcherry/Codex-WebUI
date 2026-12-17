@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 ARCH = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
 
@@ -168,6 +168,28 @@ class Deployment(unittest.TestCase):
             run.assert_called_once_with("systemctl", "--user", "daemon-reload")
             atomic.assert_any_call(api["UNIT"], f"WorkingDirectory={b}\n")
             start.assert_called_once_with(b)
+
+    def test_failed_unit_recovery(self):
+        recover = runpy.run_path(str(ROOT / "deploy/maintenance.py"))["recover"]
+        events = MagicMock()
+        record = {"old": "1.0.0", "running": True, "previous": None}
+        with patch.dict(
+            recover.__globals__,
+            system=events.system,
+            apply=events.apply,
+            verify=MagicMock(),
+            atomic=MagicMock(),
+            JOURNAL=MagicMock(),
+        ):
+            recover(record)
+        self.assertEqual(
+            events.mock_calls,
+            [
+                call.system("stop"),
+                call.system("reset-failed"),
+                call.apply(record, recover.__globals__["VERSIONS"] / "1.0.0"),
+            ],
+        )
 
     def test_slow_start(self):
         start = runpy.run_path(str(ROOT / "deploy/maintenance.py"))["start"]
