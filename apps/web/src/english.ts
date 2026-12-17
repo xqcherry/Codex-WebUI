@@ -1,4 +1,6 @@
 export const english: Readonly<Record<string, string>> = {
+  "选择子代理查看对话": "Select a subagent to view its conversation",
+  "请启动两个只读子代理，分别检查代码质量和测试覆盖率，最后汇总结论。": "Launch two read-only subagents to review code quality and test coverage separately, then summarize the findings.",
   "旁问引用主对话上下文，不打断主任务": "Ask about the main chat without interrupting it.",
   "保存在主对话下，可刷新后继续": "Saved under the main chat",
   "只读 · 不写入主对话": "Read-only · Separate from the main chat",
