@@ -1,3 +1,13 @@
+import {
+  ArrowUp,
+  Square,
+  Plus,
+  ArrowLeft,
+  MessageSquare,
+  ChevronRight,
+} from "lucide-react";
+import { MoreActions } from "./more-actions";
+import { ChatInput, Transcript } from "./conversation-pane";
 import { useEffect, useRef, useState } from "react";
 import { post } from "./api";
 import { attach, Chips, encodeFiles } from "./attachments";
@@ -57,6 +67,7 @@ function SidePanel({
   const [olderCursor, setOlderCursor] = useState<string | null>();
   const [paging, setPaging] = useState(false);
   const [revision, refresh] = useState(0);
+  const upload = useRef<HTMLInputElement>(null);
   const working = useRef(false);
   const version = useRef(0);
   function accept(next: Snapshot, statusOnly = false) {
@@ -190,28 +201,21 @@ function SidePanel({
       fail,
     );
   return (
-    <section className="defaultsPanel side-panel">
-      <p>
-        {savedId
-          ? tr("此旁问保存在主对话下，可刷新后继续。消息不写入主对话")
-          : tr(
-              "临时旁问引用主对话，在独立只读会话中作答，不接管主任务，也不写入主对话",
-            )}
-      </p>
-      <div className="session-status-actions">
-        <button onClick={close}>{tr("返回主对话")}</button>
-        {state.canStop && (
-          <button disabled={pending} onClick={() => void control("stop")}>
-            {tr("停止旁问")}
-          </button>
-        )}
+    <section className="side-panel">
+      <div className="chat-heading">
+        <button onClick={close}>
+          <ArrowLeft size={15} />
+          {tr("返回主对话")}
+        </button>
         {(savedId || !!state.turns.length) &&
           loaded &&
           !state.busy &&
           !confirm && (
-            <button disabled={pending} onClick={() => ask(true)}>
-              {tr(savedId ? "删除已保存旁问" : "结束临时旁问")}
-            </button>
+            <MoreActions disabled={pending}>
+              <button className="destructive" onClick={() => ask(true)}>
+                {tr(savedId ? "删除已保存旁问" : "结束临时旁问")}
+              </button>
+            </MoreActions>
           )}
       </div>
       {confirm && (
@@ -231,45 +235,58 @@ function SidePanel({
           </button>
         </div>
       )}
-      {nextOlder && (
-        <button disabled={paging} onClick={() => void loadPrevious()}>
-          {tr("加载更早旁问消息")}
-        </button>
-      )}
-      {[...older, ...state.turns]
-        .filter(
-          (turn, i, all) =>
-            all.findLastIndex((row) => row.key === turn.key) === i,
-        )
-        .map((turn) => (
-          <section className="side-turn" key={turn.key}>
-            <Item
-              item={{
-                type: "userMessage",
-                content: [
-                  { type: "text", text: turn.text },
-                  ...turn.attachments.map((name) => ({ name })),
-                ],
-              }}
-            />
-            {turn.answer && (
-              <Item item={{ type: "agentMessage", text: turn.answer }} />
-            )}
-            {turn.status !== "completed" && (
-              <small role="status">
-                {tr(
-                  turn.status === "failed"
-                    ? "旁问未完成"
-                    : turn.status === "interrupted"
-                      ? "旁问已停止"
-                      : turn.status === "starting"
-                        ? "正在启动旁问…"
-                        : "正在回答旁问…",
-                )}
-              </small>
-            )}
-          </section>
-        ))}
+      <Transcript
+        thread={savedId ?? parentId}
+        label={tr("旁问")}
+        className="side-history"
+      >
+        {loaded && !state.turns.length && !older.length && (
+          <div className="chat-empty">
+            <MessageSquare size={24} />
+            <b>{tr(savedId ? "已保存旁问" : "临时旁问")}</b>
+            <span>{tr("旁问引用主对话上下文，不打断主任务")}</span>
+          </div>
+        )}
+        {nextOlder && (
+          <button disabled={paging} onClick={() => void loadPrevious()}>
+            {tr("加载更早旁问消息")}
+          </button>
+        )}
+        {[...older, ...state.turns]
+          .filter(
+            (turn, i, all) =>
+              all.findLastIndex((row) => row.key === turn.key) === i,
+          )
+          .map((turn) => (
+            <section className="side-turn" key={turn.key}>
+              <Item
+                item={{
+                  type: "userMessage",
+                  content: [
+                    { type: "text", text: turn.text },
+                    ...turn.attachments.map((name) => ({ name })),
+                  ],
+                }}
+              />
+              {turn.answer && (
+                <Item item={{ type: "agentMessage", text: turn.answer }} />
+              )}
+              {turn.status !== "completed" && (
+                <small role="status">
+                  {tr(
+                    turn.status === "failed"
+                      ? "旁问未完成"
+                      : turn.status === "interrupted"
+                        ? "旁问已停止"
+                        : turn.status === "starting"
+                          ? "正在启动旁问…"
+                          : "正在回答旁问…",
+                  )}
+                </small>
+              )}
+            </section>
+          ))}
+      </Transcript>
       {error && <p role="alert">{tr(error)}</p>}
       {!loaded && (
         <button
@@ -283,15 +300,16 @@ function SidePanel({
         </button>
       )}
       <form
+        className="chat-composer"
         onSubmit={(e) => {
           e.preventDefault();
           void send();
         }}
       >
-        <textarea
+        <ChatInput
+          placeholder={tr("旁问消息")}
           aria-label={tr("旁问消息")}
           autoFocus
-          rows={3}
           maxLength={120000}
           value={draft.text}
           disabled={pending}
@@ -313,25 +331,56 @@ function SidePanel({
           }
           busy={pending}
         />
-        <div className="session-status-actions">
-          <label>
-            {tr("添加图片或 UTF-8 文本")}
-            <input
-              type="file"
-              multiple
-              disabled={pending}
-              onChange={(e) => {
-                add(Array.from(e.target.files ?? []));
-                e.currentTarget.value = "";
-              }}
-            />
-          </label>
+        <div className="chat-tools">
           <button
-            className="solid"
-            disabled={!loaded || pending || state.busy || !draft.text.trim()}
+            type="button"
+            title={tr("添加图片或 UTF-8 文本")}
+            aria-label={tr("添加图片或 UTF-8 文本")}
+            disabled={pending}
+            onClick={() => upload.current?.click()}
           >
-            {tr("发送旁问")}
+            <Plus size={18} />
           </button>
+          <input
+            hidden
+            ref={upload}
+            type="file"
+            multiple
+            disabled={pending}
+            onChange={(e) => {
+              add(Array.from(e.target.files ?? []));
+              e.currentTarget.value = "";
+            }}
+          />
+          <small>
+            {tr(
+              savedId ? "保存在主对话下，可刷新后继续" : "只读 · 不写入主对话",
+            )}
+          </small>
+          {state.canStop ? (
+            <button
+              className="solid"
+              key="stop"
+              type="button"
+              aria-label={tr("停止旁问")}
+              title={tr("停止旁问")}
+              disabled={pending}
+              onClick={() => void control("stop")}
+            >
+              <Square size={14} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              key="send"
+              type="submit"
+              className="solid"
+              aria-label={tr("发送旁问")}
+              title={tr("发送旁问")}
+              disabled={!loaded || pending || state.busy || !draft.text.trim()}
+            >
+              <ArrowUp size={18} />
+            </button>
+          )}
         </div>
       </form>
     </section>
@@ -449,7 +498,7 @@ export function SideWorkspace({
   const draftId = mode === "saved" && selected ? "saved:" + selected : parentId;
   return (
     <div className="side-workspace">
-      <div className="session-status-actions">
+      <div className="side-switch">
         <button
           aria-pressed={mode === "temporary"}
           disabled={creating}
@@ -463,7 +512,8 @@ export function SideWorkspace({
       </div>
       {mode === "saved" && (
         <section
-          className="defaultsPanel saved-side-list"
+          className="saved-side-list"
+          data-selected={!!selected}
           aria-label={tr("已保存旁问")}
         >
           <div className="session-status-actions">
@@ -498,7 +548,9 @@ export function SideWorkspace({
                     select(row.id);
                   }}
                 >
-                  {row.title || tr("未提问的旁问")}
+                  <MessageSquare size={16} />
+                  <span>{row.title || tr("未提问的旁问")}</span>
+                  <ChevronRight size={15} />
                 </button>
               ))}
               {!rows.length && !loading && !error && (

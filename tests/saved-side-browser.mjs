@@ -84,9 +84,7 @@ try {
       assert.equal(Object.keys(root).length, 1);
       const parentFile = Object.keys(root)[0];
       await open();
-      await dialog
-        .getByText("此对话没有已保存旁问", { exact: true })
-        .waitFor();
+      await dialog.getByText("此对话没有已保存旁问", { exact: true }).waitFor();
       const created = page.waitForResponse((r) => matches(r, "createSaved"));
       await btn("新建已保存旁问").click();
       const createdResponse = await created;
@@ -167,18 +165,18 @@ try {
       const beforeDelete = await snapshots();
       assert.equal(beforeDelete[parentFile], root[parentFile]);
       assert(beforeDelete[childFile].includes(followup));
+      await btn("更多操作").click();
       await btn("删除已保存旁问").click();
       await btn("取消").click();
       await result(followup).waitFor();
       assert.deepEqual(await snapshots(), beforeDelete);
+      await btn("更多操作").click();
       await btn("删除已保存旁问").click();
       const deleting = page.waitForResponse((r) => matches(r, "discard"));
       await btn("确认删除旁问").click();
       const removed = await deleting;
       assert.equal(removed.status(), 200, await removed.text());
-      await dialog
-        .getByText("此对话没有已保存旁问", { exact: true })
-        .waitFor();
+      await dialog.getByText("此对话没有已保存旁问", { exact: true }).waitFor();
       assert.deepEqual(await snapshots(), root);
       await btn("返回主对话").click();
       await primaryResult.waitFor();
