@@ -2,19 +2,21 @@
 
 [English](docker.en.md) · **简体中文** · [首页](../README.zh-CN.md) · [安装与维护](installation.md)
 
-在 Linux x86_64 上安装 Docker Engine 和 Compose v2。请从源码仓库构建，镜像已包含 Node.js 和 Codex CLI。
+Linux x64 和 ARM64 均可使用 Docker Engine 和 Compose v2。镜像已包含 Node.js 和 Codex CLI。
 
 ## 快速开始
 
-在包含 `compose.yaml` 的仓库根目录执行。首次构建需要从 npm 和发行版软件源下载依赖，耗时取决于网络。
+在空目录下载发行版配置。文件固定镜像版本，Docker 自动选择架构。
 
 ```sh
-cp .env.example .env    # 可选，用于修改端口、CLI 版本或文件属主
-docker compose build
+curl -fL https://github.com/xqcherry/Codex-WebUI/releases/latest/download/compose.yaml -o compose.yaml
+docker compose pull
 docker compose run --rm --entrypoint codex codex-webui login --device-auth
 docker compose up -d
 docker compose exec codex-webui node apps/bff/open.mts --link
 ```
+
+**源码构建**：如需自定义 UID/GID、CLI 版本或无法访问 GHCR，在源码根目录按需复制 `.env.example` 为 `.env`，执行 `docker compose build`，再从上面的登录命令继续。
 
 若本机 `43101` 已被其他实例占用，在 `.env` 中设置 `CODEX_WEBUI_PORT=43102`；容器监听、宿主机发布、配对链接和浏览器访问统一使用该端口，不要只改端口映射。
 
@@ -76,14 +78,14 @@ ssh -N -L 127.0.0.1:43101:127.0.0.1:43101 user@server
 等待任务和审批结束，保留旧镜像，停止服务：
 
 ```sh
-docker image tag codex-webui:local codex-webui:previous
+docker image tag "$(docker compose images -q codex-webui)" codex-webui:previous
 docker compose stop codex-webui
 ```
 
-备份两个数据卷和绑定的项目目录。备份可能包含凭据、SSH 密钥及私人会话，请限制读取权限。更新源码或在 `.env` 中调整 `CODEX_VERSION` 后执行：
+备份两个数据卷和绑定的项目目录。备份可能包含凭据、SSH 密钥及私人会话，请限制读取权限。发行版用户在原目录备份并替换 `compose.yaml`，执行以下命令。源码用户更新源码后，将第一条命令换成 `docker compose build --pull`。
 
 ```sh
-docker compose build --pull
+docker compose pull
 docker compose up -d --force-recreate
 ```
 

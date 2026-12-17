@@ -2,7 +2,7 @@
 
 [English](installation.en.md) · **简体中文** · [首页](../README.zh-CN.md) · [Docker 部署](docker.md) · [下载发行包](https://github.com/xqcherry/Codex-WebUI/releases)
 
-Linux x86_64，Node.js 24.12+、已登录的 Codex CLI、系统 Python 3 和 `flock`。在线安装需要 `curl`，桌面安装还需 PyGObject、GTK 3 和浏览器。Git 功能需要 Git、bubblewrap 和非特权用户命名空间。
+Linux x64（x86_64）或 ARM64（aarch64），Node.js 24.12+、已登录的 Codex CLI、系统 Python 3 和 `flock`。在线安装需要 `curl`，桌面安装还需 PyGObject、GTK 3 和浏览器。Git 功能需要 Git、bubblewrap 和非特权用户命名空间。
 
 ## 桌面安装
 
@@ -28,8 +28,9 @@ bash install-codex-webui.sh --server
 **旧版脚本或手动安装**：下载 Linux 压缩包及同名的 `.sha256` 文件。将版本号换成下载的版本，在下载目录执行：
 
 ```sh
-version=2.2.0
-name="codex-webui-$version-linux-x64"
+version=2.3.1
+arch=x64    # ARM64: arch=arm64
+name="codex-webui-$version-linux-$arch"
 sha256sum --strict -c "$name.tar.gz.sha256" &&
   dir=$(mktemp -d "$HOME/codex-webui.XXXXXXXX") &&
   tar -xzf "$name.tar.gz" -C "$dir" &&

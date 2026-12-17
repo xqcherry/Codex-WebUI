@@ -2,7 +2,7 @@
 
 **English** · [简体中文](installation.md) · [Home](../README.md) · [Docker deployment](docker.en.md) · [Downloads](https://github.com/xqcherry/Codex-WebUI/releases)
 
-Use Linux x86_64, Node.js 24.12+, an authenticated Codex CLI, system Python 3 and `flock`. Online installation requires `curl`. Desktop installation also requires PyGObject, GTK 3 and a browser. Git integration needs Git, bubblewrap and unprivileged user namespaces.
+Use Linux x64 (x86_64) or ARM64 (aarch64), Node.js 24.12+, an authenticated Codex CLI, system Python 3 and `flock`. Online installation requires `curl`. Desktop installation also requires PyGObject, GTK 3 and a browser. Git integration needs Git, bubblewrap and unprivileged user namespaces.
 
 ## Desktop installation
 
@@ -28,8 +28,9 @@ On first install, the script starts the systemd user service if the environment 
 **Older installers or manual installation:** Download the Linux archive and its matching `.sha256` file. Substitute the version you downloaded and run these commands in the download directory:
 
 ```sh
-version=2.2.0
-name="codex-webui-$version-linux-x64"
+version=2.3.1
+arch=x64    # ARM64: arch=arm64
+name="codex-webui-$version-linux-$arch"
 sha256sum --strict -c "$name.tar.gz.sha256" &&
   dir=$(mktemp -d "$HOME/codex-webui.XXXXXXXX") &&
   tar -xzf "$name.tar.gz" -C "$dir" &&
