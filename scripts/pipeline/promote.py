@@ -21,12 +21,13 @@ def api(path, *args):
 
 def candidate(repo, sha, v):
     query = urlencode({"branch": "release/" + v, "head_sha": sha, "per_page": 100})
-    rows = api("actions/workflows/candidate.yml/runs?" + query)["workflow_runs"]
+    rows = api("actions/runs?" + query)["workflow_runs"]
     return next(
         (
             r
             for r in rows
-            if r["event"] in ("push", "workflow_dispatch")
+            if r["path"] == ".github/workflows/candidate.yml"
+            and r["event"] in ("push", "workflow_dispatch")
             and r["head_repository"]["full_name"] == repo
             and r["head_sha"] == sha
             and r["head_branch"] == "release/" + v

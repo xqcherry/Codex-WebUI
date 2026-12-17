@@ -15,6 +15,26 @@ sys.path.insert(0, str(Path("scripts/pipeline").resolve()))
 promotion = runpy.run_path("scripts/pipeline/promote.py")
 
 
+coordinator = runpy.run_path("scripts/pipeline/release.py")
+
+
+class Coordinator(unittest.TestCase):
+    def test_version(self):
+        for kind, v in {"major": "3.0.0", "minor": "2.4.0", "patch": "2.3.2"}.items():
+            self.assertEqual(coordinator["bump"]("2.3.1", kind), v)
+
+    def test_expired(self):
+        seal = coordinator["seal"]
+        with (
+            patch.dict(
+                seal.__globals__,
+                api=lambda *a: {"artifacts": [{"name": "seal", "expired": True}]},
+            ),
+            self.assertRaisesRegex(ValueError, "expired"),
+        ):
+            seal("42", "a" * 40, "2.3.2")
+
+
 class Delivery(unittest.TestCase):
     def test_partial_and_conflicting_upload(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -37,6 +57,7 @@ class Delivery(unittest.TestCase):
     def test_candidate_identity(self):
         run = {
             "event": "push",
+            "path": ".github/workflows/candidate.yml",
             "head_repository": {"full_name": "owner/project"},
             "head_sha": "a",
             "head_branch": "release/1.0.0",
@@ -44,7 +65,7 @@ class Delivery(unittest.TestCase):
         find = promotion["candidate"]
         with patch.dict(find.__globals__, api=lambda *args: {"workflow_runs": [run]}):
             self.assertIs(find("owner/project", "a", "1.0.0"), run)
-            for key in ("event", "head_repository", "head_sha", "head_branch"):
+            for key in ("event", "path", "head_repository", "head_sha", "head_branch"):
                 with patch.dict(
                     run,
                     {
