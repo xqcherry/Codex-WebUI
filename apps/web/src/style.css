@@ -4216,14 +4216,14 @@ dialog.tool-dialog[open] {
 
 /* Multi-step command and settings panels */
 dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
-.manage-dialog .defaultsPanel { align-content: start; gap: 14px; padding: 2px 4px 8px; min-width: 0; }
+.manage-dialog .defaultsPanel { grid-auto-rows: max-content; align-content: start; gap: 14px; padding: 2px 4px 8px; min-width: 0; }
 .manage-dialog .defaultsPanel > p { margin: 0; line-height: 1.55; }
 .manage-dialog .defaultsPanel > code, .manage-dialog .defaultsPanel > p > code:only-child {
   display: block; background: var(--side); padding: 9px 12px; border-radius: 9px; font-size: var(--nav-size); overflow-wrap: anywhere;
 }
 .manage-dialog .defaultsPanel :is(article, fieldset) { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .manage-dialog .defaultsPanel .tool-footer { justify-content: flex-start; gap: 6px; }
-.manage-dialog .tool-footer button, .manage-dialog .session-status-actions button:not(.solid) { background: var(--side); }
+.manage-dialog .tool-footer button:not(.solid):not(.deleteThreadButton), .manage-dialog .session-status-actions button:not(.solid) { background: var(--side); }
 .manage-dialog :is(input,select,textarea) { min-width: 0; max-width: 100%; }
 .manage-dialog button { white-space: normal; overflow-wrap: anywhere; }
 .manage-dialog .session-status-actions { flex-wrap: wrap; gap: 8px; }
@@ -4320,3 +4320,16 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
   .slash button kbd { display: none; }
   .slash button b { min-width: 7em; }
 }
+.manage-dialog .defaultsPanel select {
+  border: 1px solid var(--line); border-radius: 9px; background: var(--side);
+  color: var(--fg); padding: 7px 10px; font: inherit;
+}
+.manage-dialog select[size] option { padding: 4px 8px; border-radius: 5px; }
+.manage-dialog .syntaxThemePicker select[size] { height: 8rem; }
+.manage-dialog .defaultsPanel input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+.manage-dialog .defaultsPanel header small { margin-inline-start: 0; }
+.manage-dialog .defaultsPanel .sticky-actions { align-self: start; }
+.manage-dialog:has(.init-guide), .manage-dialog:has(.memory-settings), .manage-dialog:has(.extensions-panel) { --panel-height: 450px; }
+.manage-dialog .defaultsPanel .source { min-height: 128px; }
+.manage-dialog .defaultsPanel .source pre { white-space: pre; }
+.manage-dialog .defaultsPanel .source pre.wrapped { white-space: pre-wrap; }
