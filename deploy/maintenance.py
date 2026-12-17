@@ -187,7 +187,8 @@ def start(root):
             finally:
                 conn.close()
         except (OSError, ValueError, http.client.HTTPException):
-            pass
+            if system("show", "-p", "ActiveState", "--value") == "failed":
+                break
         time.sleep(0.5)
     raise ValueError("New service failed health check")
 
@@ -214,6 +215,9 @@ def recover(record):
     verify(old)
     if record["running"]:
         system("stop")
+        # A broken candidate can exhaust StartLimitBurst for the same unit.
+        # Clear its failure counter before starting the verified previous version.
+        system("reset-failed")
     apply(record, old)
     atomic(PREVIOUS, record["previous"])
     JOURNAL.unlink()
