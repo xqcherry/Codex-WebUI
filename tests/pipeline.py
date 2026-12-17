@@ -36,6 +36,26 @@ class Coordinator(unittest.TestCase):
 
 
 class Delivery(unittest.TestCase):
+    def test_remote_annotated_tag(self):
+        resolve = promotion["tagged_commit"]
+        obj = {"type": "tag", "sha": "annotation"}
+        annotation = {
+            "tag": "v1.0.0",
+            "message": "1. 实测\n",
+            "object": {"type": "commit", "sha": "abc"},
+        }
+        replies = {
+            "git/ref/tags/v1.0.0": {"object": obj},
+            "git/tags/annotation": annotation,
+        }
+        with patch.dict(resolve.__globals__, api=replies.__getitem__):
+            self.assertEqual(resolve("v1.0.0", "1. 实测"), "abc")
+            with self.assertRaises(ValueError):
+                resolve("v1.0.0", "1. 不一致")
+            obj["type"] = "commit"
+            with self.assertRaises(ValueError):
+                resolve("v1.0.0", "1. 实测")
+
     def test_partial_and_conflicting_upload(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "one"

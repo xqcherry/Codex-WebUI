@@ -199,24 +199,59 @@ def publish_release(tag, notes, files):
     )
 
 
+def check_recovery_tree(sha, head):
+    # A manual recovery may repair delivery tooling, never change product inputs.
+    subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], check=True)
+    changed = set(
+        output("git", "diff", "--name-only", "--no-renames", sha, head).splitlines()
+    )
+    require(
+        changed
+        <= {
+            ".github/workflows/release.yml",
+            "scripts/pipeline/promote.py",
+            "scripts/pipeline/release.py",
+            "scripts/pipeline/public.sh",
+            "tests/pipeline.py",
+        },
+        "main differs from the tagged release outside delivery tooling",
+    )
+
+
+def tagged_commit(tag, notes):
+    # actions/checkout can replace the local annotated ref with its peeled commit.
+    obj = api("git/ref/tags/" + tag)["object"]
+    require(obj["type"] == "tag", "expected annotated release tag")
+    annotation = api("git/tags/" + obj["sha"])
+    require(
+        annotation["tag"] == tag
+        and annotation["object"]["type"] == "commit"
+        and annotation["message"].strip() == notes.strip(),
+        "tag identity or notes differ",
+    )
+    return annotation["object"]["sha"]
+
+
 def promote():
     repo = os.environ["GITHUB_REPOSITORY"]
-    sha = output("git", "rev-parse", "HEAD")
+    head = output("git", "rev-parse", "HEAD")
     tag = "v" + version()
-    require(
-        os.environ["GITHUB_REF"] == "refs/tags/" + tag
-        and api("commits/main")["sha"] == sha,
-        "not the tagged main commit",
-    )
-    require(
-        output("git", "rev-parse", f"refs/tags/{tag}^{{commit}}") == sha, "tag moved"
-    )
     notes = validate(Path(f".github/releases/{tag}.md").read_text())
-    require(
-        output("git", "for-each-ref", "--format=%(contents)", f"refs/tags/{tag}")
-        == notes.strip(),
-        "tag notes differ",
-    )
+    sha = tagged_commit(tag, notes)
+    require(api("commits/main")["sha"] == head, "main changed")
+    if os.environ["GITHUB_REF"] == "refs/heads/main":
+        require(
+            os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch",
+            "manual recovery only",
+        )
+        check_recovery_tree(sha, head)
+    else:
+        require(
+            os.environ["GITHUB_REF"] == "refs/tags/" + tag and sha == head,
+            "not the tagged main commit",
+        )
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as outputs:
+        print(f"tag={tag}\ncommit={sha}", file=outputs)
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         data = download(repo, root, sha, version())

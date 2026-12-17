@@ -11,7 +11,7 @@ from pathlib import Path
 
 from bundle import require
 from notes import validate
-from promote import api, candidate, output
+from promote import api, candidate, check_recovery_tree, output
 
 REPO = "xqcherry/Codex-WebUI"
 DOCS = ".agents/skills/codex-webui-docs/scripts/check.py"
@@ -281,13 +281,23 @@ def resume(v, args):
     refs = remote()
     tagged = refs.get("refs/tags/" + tag + "^{}")
     require(tagged or "refs/tags/" + tag not in refs, "unexpected lightweight tag")
+    recovery = None
     if tagged:
         require(not args.rebuild, "published tags cannot be rebuilt in place")
         sha = tagged
-        require(
-            refs["refs/heads/main"] == sha and refs.get(ref, sha) == sha,
-            "tag conflict or historical release",
-        )
+        require(refs.get(ref, sha) == sha, "tag conflict")
+        if refs["refs/heads/main"] != sha:
+            recovery = refs["refs/heads/main"]
+            require(git("rev-parse", "main") == recovery, "fetch main and verify")
+            check_recovery_tree(sha, recovery)
+            if not published_run("main", recovery):
+                require(
+                    args.retry_failed
+                    and refs.get(ref) == sha
+                    and published_run(tag, sha)["conclusion"] == "failure",
+                    "manual recovery requires a failed tagged run and its candidate",
+                )
+                call("gh", "workflow", "run", "release.yml", "--ref", "main")
     else:
         if ref in refs and not git("branch", "--list", branch):
             call("git", "fetch", "origin", ref + ":" + ref)
@@ -350,7 +360,12 @@ def resume(v, args):
         rid = wait_run(lambda: candidate(REPO, sha, v), args.retry_failed)
         approved = seal(rid, sha, v)
         integrate(sha, tag, branch, base, dev, upstream, rid, approved)
-    wait_run(lambda: published_run(tag, sha), args.retry_failed)
+    wait_run(
+        lambda: (
+            published_run("main", recovery) if recovery else published_run(tag, sha)
+        ),
+        args.retry_failed,
+    )
     item = api("releases/tags/" + tag)
     require(not item["draft"] and len(item["assets"]) == 6, "release incomplete")
     if remote().get(ref) == sha:

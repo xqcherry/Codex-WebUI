@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 v=$(node -p 'require("./package.json").version')
-[[ $GITHUB_REF_NAME == "v$v" ]]
+[[ ${RELEASE_TAG:-$GITHUB_REF_NAME} == "v$v" ]]
+commit=${RELEASE_COMMIT:-$GITHUB_SHA}
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
 mkdir -m700 "$tmp/home" "$tmp/home/.codex"
@@ -19,7 +20,7 @@ for name in install-codex-webui.sh compose.yaml; do
 done
 env -i PATH="$PATH" HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/home" DBUS_SESSION_BUS_ADDRESS="unix:path=$tmp/bus" \
   bash install-codex-webui.sh --server --from-dir .
-(cd "home/.local/share/codex-webui/versions/$v" && grep -Fx "Commit: $GITHUB_SHA" BUILD.txt && node "$root/tests/production-pty.mjs")
+(cd "home/.local/share/codex-webui/versions/$v" && grep -Fx "Commit: $commit" BUILD.txt && node "$root/tests/production-pty.mjs")
 image=$(docker compose config --images)
 [[ $image == "ghcr.io/${GITHUB_REPOSITORY,,}:$v" ]]
 repo=${GITHUB_REPOSITORY,,}
@@ -29,4 +30,4 @@ printf 'Authorization: Bearer %s\n' "$(jq -er .token auth.json)" |
     -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
     "https://ghcr.io/v2/$repo/manifests/$v" |
   jq -e '[.manifests[].platform | select(.os == "linux").architecture] | sort == ["amd64","arm64"]'
-echo "Verified v$v ($GITHUB_SHA): 6 public assets, isolated installation, amd64 + arm64" >> "$GITHUB_STEP_SUMMARY"
+echo "Verified v$v ($commit): 6 public assets, isolated installation, amd64 + arm64" >> "$GITHUB_STEP_SUMMARY"
