@@ -153,7 +153,9 @@ try {
         itemId: other.itemId,
         processId: other.processId,
       });
+      await panel.getByText(/确认结束当前对话的全部后台终端/).waitFor();
       await waitRow("second-one");
+      await panel.getByRole("button", { name: "取消", exact: true }).click();
       await waitRow("second-two");
       assert.equal(await terminals.count(), 2);
       await panel

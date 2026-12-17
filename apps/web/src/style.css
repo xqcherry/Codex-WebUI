@@ -3493,6 +3493,11 @@ dialog.goal-dialog[open] {
   color: var(--muted);
 }
 
+.background-terminals-panel { display: flex; flex-direction: column; gap: 12px; }
+.background-terminals-panel header { display: flex; align-items: center; gap: 8px; }
+.background-terminals-panel header button { margin-inline-start: auto; flex: none; font-size: var(--nav-size); }
+.background-terminal-row button, .background-terminals-panel footer button:last-child { color: var(--danger); }
+.background-terminals-panel footer button.solid { background: var(--danger); color: var(--bg); }
 .background-terminal-row {
   display: grid;
   gap: var(--gap);
@@ -3500,8 +3505,8 @@ dialog.goal-dialog[open] {
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-.background-terminal-row pre { white-space: pre-wrap; }
-.background-terminal-row button { justify-self: start; }
+.background-terminal-row code, .background-terminal-row pre { white-space: pre-wrap; min-width: 0; }
+.background-terminal-row pre { max-height: 9em; overflow: auto; background: var(--side); padding: 10px; border-radius: 8px; }
 
 
 dialog.status-dialog[open] {
