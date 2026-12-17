@@ -57,6 +57,8 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 
 Open the printed `http://127.0.0.1:43101/?token=…` URL. The port is published only on `127.0.0.1`; for remote use, forward it over SSH. Data persists in the `webui-home` and `codex-workspace` volumes. The default Codex CLI version is `0.178.0`; set `CODEX_VERSION` to change it.
 
+If another instance already uses `43101`, set `CODEX_WEBUI_PORT` in `.env` (for example, `43102`) before starting; use that same port for pairing and browser access.
+
 ### Build from source (dev branch, isolated from the installed release)
 
 In the repository root, run as the same Linux user who runs Codex. This path also requires pnpm 12.9.1. A development instance uses its own port, data directory, and service name so it can run alongside an installed release:

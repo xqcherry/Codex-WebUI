@@ -1,6 +1,8 @@
 # 05 · 运维、升级与回滚
 
 > 图形启动优先使用 README 的预构建安装入口，详情见解压包根目录 `START.md`。本页也覆盖无桌面环境的部署和维护。
+>
+> Docker Compose 部署见 [12 · Docker Compose 部署](12-docker.md)。
 
 [总览](../README.md) · [安全边界](03-security.md) · [发布验收](04-delivery.md)
 

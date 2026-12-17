@@ -58,6 +58,8 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 
 打开最后一条命令打印的 `http://127.0.0.1:43101/?token=…`。端口只发布在 `127.0.0.1`；远程使用请通过 SSH 转发该端口。数据保存在 `webui-home` 和 `codex-workspace` 卷中。默认 Codex CLI 版本为 `0.178.0`，可用 `CODEX_VERSION` 调整。
 
+若本机 `43101` 已被其他实例占用，先在 `.env` 中设置 `CODEX_WEBUI_PORT`（例如 `43102`）；构建后的启动、配对和浏览器访问都使用该端口。
+
 ### 从源码启动（开发版，与正式版隔离）
 
 适用于 `dev` 分支。使用日常运行 Codex 的 Linux 用户，在仓库根目录执行；源码启动另需 pnpm 12.9.1。开发实例与已安装正式版使用不同的端口、数据目录和服务名，可以同时运行：
