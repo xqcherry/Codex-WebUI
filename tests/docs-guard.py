@@ -65,6 +65,8 @@ class DocsGuard(unittest.TestCase):
             ("README.zh-CN.md", "x64 或 ARM64", "x64", "Linux x64 and ARM64"),
             ("docs/commands.en.md", "`/new`", "`/other`", "missing ['new']"),
             ("docs/features.md", "features.en.md", "overview.en.md", "language switch"),
+            ("README.md", "docs/features.en.md", "docs/features.md", "wrong language"),
+            ("package.json", "pnpm@", "pnpm@999.", "pnpm version differs"),
             ("README.md", "#headless-server", "#missing", "broken anchor"),
             (
                 "docs/installation.md",
