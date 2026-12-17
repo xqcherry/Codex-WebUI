@@ -1,6 +1,7 @@
 name: Publish Linux release
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - 'v*'
@@ -14,7 +15,13 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -26,25 +33,39 @@ jobs:
         shell: bash
         run: |
           version=$(node -p 'require("./package.json").version')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == "v$version" ]]
+          [[ $(node -p process.arch) == '${{ matrix.arch }}' ]]
+          python3 tests/deployment.py
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
       - name: Build and audit release
         run: |
           pnpm release
-          cp ".github/releases/$GITHUB_REF_NAME.md" release/notes.md
+          base=codex-webui-$(node -p 'require("./package.json").version')-linux-${{ matrix.arch }}
+          (cd release && sha256sum --strict -c "$base.tar.gz.sha256")
+          mv "release/$base-install-codex-webui.sh" release/install-codex-webui.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux-x64-release
+          name: linux-${{ matrix.arch }}-release
           path: |
-            release/notes.md
             release/*.tar.gz
             release/*.tar.gz.sha256
-            release/*-install-codex-webui.sh
+            release/install-codex-webui.sh
           if-no-files-found: error
 
-  publish:
+  containers:
     needs: build
+    uses: ./.github/workflows/container.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      publish: ${{ github.event_name == 'push' }}
+
+  publish:
+    needs: containers
+    if: github.event_name == 'push' && github.repository == 'xqcherry/Codex-WebUI'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -52,21 +73,25 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: linux-x64-release
+          pattern: linux-*-release
           path: assets
       - name: Check assets and publish
-        shell: bash
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          cd assets
-          base=codex-webui-${GITHUB_REF_NAME#v}-linux-x64
-          sha256sum --strict -c "$base.tar.gz.sha256"
-          bash -n "$base-install-codex-webui.sh"
-          mv -- "$base-install-codex-webui.sh" install-codex-webui.sh
-          test -s notes.md
-          gh release create "$GITHUB_REF_NAME" \
-            "$base.tar.gz" "$base.tar.gz.sha256" \
-            install-codex-webui.sh \
-            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+          cmp assets/linux-{x64,arm64}-release/install-codex-webui.sh
+          cp assets/linux-x64-release/install-codex-webui.sh .
+          bash -n install-codex-webui.sh
+          cp compose.release.yaml compose.yaml
+          files=()
+          for arch in x64 arm64; do
+            dir=assets/linux-$arch-release
+            base=codex-webui-${GITHUB_REF_NAME#v}-linux-$arch
+            (cd "$dir" && sha256sum --strict -c "$base.tar.gz.sha256")
+            files+=("$dir/$base.tar.gz" "$dir/$base.tar.gz.sha256")
+          done
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" install-codex-webui.sh compose.yaml \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file ".github/releases/$GITHUB_REF_NAME.md"
