@@ -425,6 +425,7 @@ export function TaskList({
   names,
   open,
   clear,
+  center,
 }: {
   running: Task[];
   waiting: string[];
@@ -432,6 +433,7 @@ export function TaskList({
   names: Map<string, string>;
   open: (cwd: string, id: string) => void;
   clear: () => void;
+  center: () => void;
 }) {
   const { t: tr } = useLocale();
   function item(task: Task, state: string) {
@@ -442,45 +444,54 @@ export function TaskList({
         onClick={() => open(task.cwd, task.threadId)}
       >
         <span>
+          {task.subagentRoot && tr("子代理") + " · "}
           {names.get(task.threadId) || task.title || tr("新对话")}
-          <small>{task.cwd}</small>
+          <small title={task.cwd}>{task.cwd}</small>
         </span>
         <strong data-waiting={state === "待处理"}>{tr(state)}</strong>
       </button>
     );
   }
-  const ended = finished.filter(
-    (t) => !running.some((r) => r.threadId === t.threadId),
+  const active = new Map(running.map((t) => [t.threadId, t]));
+  const ended = [
+    ...new Map(
+      finished
+        .filter((t) => !active.has(t.threadId))
+        .map((t) => [t.threadId, t]),
+    ).values(),
+  ].reverse();
+  const pending = [...active.values()].filter((t) =>
+    waiting.includes(t.threadId),
   );
+  const working = [...active.values()].filter(
+    (t) => !waiting.includes(t.threadId),
+  );
+  function group(title: string, rows: Task[], state?: string) {
+    if (!rows.length) return null;
+    return (
+      <section>
+        <div className="bar">
+          <h3>
+            {tr(title)} · {rows.length}
+          </h3>
+          {!state && <button onClick={clear}>{tr("全部标为已读")}</button>}
+        </div>
+        {rows.map((t) => item(t, state ?? outcome(t.status)))}
+      </section>
+    );
+  }
   return (
     <section className="tasks">
-      {running.length > 0 && (
-        <small>
-          {tr("当前任务 ·")} {running.length}
-        </small>
-      )}
-      {running
-        .filter((t) => waiting.includes(t.threadId))
-        .map((t) => item(t, "待处理"))}
-      {running
-        .filter((t) => !waiting.includes(t.threadId))
-        .map((t) => item(t, "执行中"))}
-      {ended.length > 0 && (
-        <>
-          <div className="bar">
-            <small>
-              {tr("未读结果 ·")} {ended.length}
-            </small>
-            <button onClick={clear}>{tr("全部标为已读")}</button>
-          </div>
-          {ended
-            .slice()
-            .reverse()
-            .map((t) => item(t, outcome(t.status)))}
-        </>
-      )}
-      {!running.length && !ended.length && (
+      {group("待处理", pending, "待处理")}
+      {group("执行中", working, "执行中")}
+      {group("未读结果", ended)}
+      {!active.size && !ended.length && (
         <p role="status">{tr("当前没有运行中的任务或未读结果")}</p>
+      )}
+      {released("agents") && (
+        <button className="task-center-link" onClick={center}>
+          {tr("查看全部任务")} →
+        </button>
       )}
     </section>
   );

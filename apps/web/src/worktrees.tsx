@@ -1,3 +1,11 @@
+import { ToolEmpty, ToolSearch } from "./tool-panel";
+import {
+  ArrowLeft,
+  GitBranch,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { Presets, initialize } from "./environments";
@@ -49,6 +57,11 @@ export function Worktrees({
     [busy, wait] = useState(false),
     [plan, preview] = useState<Plan>(),
     [revision, refresh] = useState(0);
+  const [query, search] = useState("");
+  const [loading, read] = useState(true);
+  const [creating, create] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [actions, setActions] = useState("");
   const alive = useRef(false);
   useEffect(() => {
     const ctrl = new AbortController();
@@ -57,6 +70,7 @@ export function Worktrees({
       .then((result: Inventory) => {
         if (ctrl.signal.aborted) return;
         set(result);
+        read(false);
         const current = result.trees.find((t) => t.path === cwd)?.branch;
         base(
           result.refs.find((r) => r.ref === "refs/heads/" + current)?.ref ??
@@ -65,7 +79,10 @@ export function Worktrees({
         );
       })
       .catch((e) => {
-        if (!ctrl.signal.aborted) warn(e.message);
+        if (!ctrl.signal.aborted) {
+          read(false);
+          warn(e.message);
+        }
       });
     return () => {
       alive.current = false;
@@ -131,11 +148,83 @@ export function Worktrees({
   const target = plan?.remove
     ? data?.trees.find((t) => t.path === plan.path)
     : undefined;
+  function treeRow(t: Tree) {
+    const related = threads.filter((item) => item.cwd === t.path);
+    const blocked = reason(t);
+    return (
+      <article key={t.path} data-current={t.path === cwd}>
+        <div className="tree-line">
+          <GitBranch size={16} aria-hidden />
+          <strong>
+            {t.path === data?.main ? "Local" : "Worktree"} ·{" "}
+            {t.branch || t.head?.slice(0, 10)}
+          </strong>
+          <small data-blocked={!!blocked}>
+            {!t.registered ? tr("尚未添加项目") : tr(blocked || "干净")}
+          </small>
+        </div>
+        <code title={t.path}>{t.path}</code>
+        <div className="tree-actions">
+          <button
+            disabled={busy}
+            onClick={() => (t.registered ? finish(t.path) : register(t.path))}
+          >
+            {t.registered ? tr("进入") : tr("添加项目")}
+          </button>
+          {t.managed && (
+            <button
+              aria-label={tr("更多操作")}
+              aria-expanded={actions === t.path}
+              disabled={busy}
+              onClick={() => setActions(actions === t.path ? "" : t.path)}
+            >
+              <MoreHorizontal size={17} />
+            </button>
+          )}
+        </div>
+        {t.managed && actions === t.path && (
+          <div className="tree-remove">
+            <button
+              disabled={busy || !!blocked}
+              title={tr(blocked || "移除工作树")}
+              onClick={() => submit(t.path)}
+            >
+              {tr("移除工作树")}
+            </button>
+          </div>
+        )}
+        {t.registered && related.length > 0 && (
+          <details>
+            <summary>
+              {tr("关联会话")} · {related.length}
+            </summary>
+            {related.map((item) => (
+              <button
+                key={item.id}
+                disabled={busy}
+                onClick={() => finish(t.path, item.id)}
+              >
+                {item.title}
+              </button>
+            ))}
+          </details>
+        )}
+      </article>
+    );
+  }
+  const visible =
+    data?.trees.filter((t) =>
+      [t.path, t.branch, t.head].some((v) =>
+        v?.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+    ) ?? [];
+  const current = visible.find((t) => t.path === cwd);
+  const others = visible.filter((t) => t.path !== cwd);
   return (
     <section className="trees" aria-busy={busy}>
       {error && <p role="alert">{tr(error)}</p>}
       {plan ? (
-        <>
+        <div className="tree-confirm">
           <b>
             {plan.remove
               ? tr("移除目录，保留分支和会话记录")
@@ -154,8 +243,8 @@ export function Worktrees({
           {target && reason(target) && <p>{tr(reason(target) || "")}</p>}
           <button
             className="solid"
-            disabled={busy || !!(target && reason(target))}
-            onClick={() => submit(target?.path)}
+            disabled={busy || (plan.remove && (!target || !!reason(target)))}
+            onClick={() => submit(plan.remove ? plan.path : undefined)}
           >
             {plan.remove
               ? tr("确认移除")
@@ -166,124 +255,131 @@ export function Worktrees({
           <button disabled={busy} onClick={() => preview(undefined)}>
             {tr("返回")}
           </button>
-        </>
-      ) : (
-        <>
-          {!data && !error && <span>{tr("正在读取工作树…")}</span>}
-          {data?.trees.map((t) => (
-            <article key={t.path}>
-              <strong>
-                {t.path === data.main ? "Local" : "Worktree"} ·{" "}
-                {t.branch || t.head?.slice(0, 10)}
-                {t.path === cwd ? tr(" · 当前") : ""}
-              </strong>
-              <code>{t.path}</code>
-              <small>
-                {!t.registered
-                  ? tr("尚未添加项目")
-                  : t.dirty === undefined
-                    ? tr("状态未知")
-                    : t.dirty
-                      ? tr("含改动或忽略文件")
-                      : tr("干净")}{" "}
-                {t.locked && tr(" · 已锁定")} {t.reason}{" "}
-                {unsaved(t.path) && tr(" · 有未保存的编辑或草稿")}
-              </small>
-              <div>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    t.registered ? finish(t.path) : register(t.path)
-                  }
-                >
-                  {t.registered ? tr("新对话") : tr("添加项目")}
-                </button>
-                {t.managed && (
-                  <button
-                    disabled={busy || !!reason(t)}
-                    title={reason(t) || tr("移除工作树")}
-                    onClick={() => submit(t.path)}
-                  >
-                    {tr("移除工作树")}
-                  </button>
-                )}
-              </div>
-              {t.registered &&
-                threads
-                  .filter((i) => i.cwd === t.path)
-                  .map((i) => (
-                    <button
-                      key={i.id}
-                      disabled={busy}
-                      onClick={() => finish(t.path, i.id)}
-                    >
-                      {tr(i.title)}
-                    </button>
-                  ))}
-            </article>
-          ))}
-          {data &&
-            (data.refs.length ? (
-              <>
-                <b>{tr("新建工作树")}</b>
-                <div className="choice-field">
-                  {tr("基线分支")}{" "}
-                  <ChoiceMenu
-                    label={tr("基线分支")}
-                    value={source}
-                    change={base}
-                    disabled={busy}
-                    choices={data.refs.map((r) => [
-                      r.ref,
-                      r.ref.replace(/^refs\/heads\//, "") +
-                        " · " +
-                        r.id.slice(0, 10),
-                    ])}
-                  />
-                </div>
-                <label>
-                  {tr("新分支名")}{" "}
-                  <input
-                    value={branch}
-                    maxLength={180}
-                    onChange={(e) => name(e.target.value)}
-                  />
-                </label>
-                <Presets cwd={cwd} choose={init} />
-                <label>
-                  {tr("初始化命令（可选，仅本次）")}{" "}
-                  <input
-                    value={command}
-                    maxLength={4000}
-                    onChange={(e) => init(e.target.value)}
-                  />
-                </label>
-                <button
-                  className="solid"
-                  disabled={
-                    busy ||
-                    !branch ||
-                    !source ||
-                    /[\x00-\x1f\x7f]/.test(command)
-                  }
-                  onClick={() => submit()}
-                >
-                  {tr("预览创建")}
-                </button>
-              </>
-            ) : (
-              <p>{tr("首次提交后可创建工作树")}</p>
-            ))}
+        </div>
+      ) : creating && data ? (
+        <div className="tree-form">
           <button
             disabled={busy}
             onClick={() => {
-              set(undefined);
+              create(false);
+              init("");
+              name("");
+              setAdvanced(false);
               warn("");
-              refresh((n) => n + 1);
             }}
           >
-            {tr("刷新工作树")}
+            <ArrowLeft size={15} />
+            {tr("返回列表")}
           </button>
+          <b>{tr("新建工作树")}</b>
+          <div className="choice-field">
+            {tr("基线分支")}{" "}
+            <ChoiceMenu
+              label={tr("基线分支")}
+              value={source}
+              change={base}
+              disabled={busy}
+              choices={data.refs.map((r) => [
+                r.ref,
+                r.ref.replace(/^refs\/heads\//, "") + " · " + r.id.slice(0, 10),
+              ])}
+            />
+          </div>
+          <label>
+            {tr("新分支名")}{" "}
+            <input
+              disabled={busy}
+              value={branch}
+              maxLength={180}
+              onChange={(e) => name(e.target.value)}
+            />
+          </label>
+          <details
+            open={advanced}
+            onToggle={(e) => setAdvanced(e.currentTarget.open)}
+          >
+            <summary>{tr("高级选项")}</summary>
+            <Presets cwd={cwd} choose={init} />
+            <label>
+              {tr("初始化命令（可选，仅本次）")}{" "}
+              <input
+                disabled={busy}
+                value={command}
+                maxLength={4000}
+                onChange={(e) => init(e.target.value)}
+              />
+            </label>
+          </details>
+          <button
+            className="solid"
+            disabled={
+              busy || !branch || !source || /[\x00-\x1f\x7f]/.test(command)
+            }
+            onClick={() => submit()}
+          >
+            {tr("预览创建")}
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="tree-toolbar">
+            <ToolSearch
+              placeholder={tr("搜索工作树或分支")}
+              aria-label={tr("搜索工作树或分支")}
+              value={query}
+              change={search}
+            />
+            <button
+              aria-label={tr("刷新工作树")}
+              title={tr("刷新工作树")}
+              disabled={busy || loading}
+              onClick={() => {
+                read(true);
+                setActions("");
+                warn("");
+                refresh((n) => n + 1);
+              }}
+            >
+              <RefreshCw size={15} />
+            </button>
+            <button
+              disabled={busy || loading || !data?.refs.length}
+              className="solid"
+              onClick={() => {
+                create(true);
+                setActions("");
+                warn("");
+              }}
+            >
+              <Plus size={16} />
+              {tr("新建工作树")}
+            </button>
+          </div>
+          <div className="tree-list tool-body" aria-busy={loading}>
+            {data && !visible.length && (
+              <ToolEmpty title={tr("没有匹配的工作树")}>
+                <button onClick={() => search("")}>{tr("清空搜索")}</button>
+              </ToolEmpty>
+            )}
+            {!data && !error && (
+              <span role="status">{tr("正在读取工作树…")}</span>
+            )}
+            {data && !data.refs.length && <p>{tr("首次提交后可创建工作树")}</p>}
+            {current && (
+              <>
+                <h3>{tr("当前工作树")}</h3>
+                {treeRow(current)}
+              </>
+            )}
+            {!!others.length && (
+              <>
+                <h3>
+                  {tr("其他工作树")} · {others.length}
+                </h3>
+                {others.map(treeRow)}
+              </>
+            )}
+          </div>
         </>
       )}
     </section>

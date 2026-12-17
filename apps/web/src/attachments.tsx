@@ -145,7 +145,7 @@ export function Chips({
         </button>
       )}
       {extras.files?.map((file, i) => (
-        <button
+        <button type="button"
           key={i}
           title={tr("移除附件")}
           disabled={busy}

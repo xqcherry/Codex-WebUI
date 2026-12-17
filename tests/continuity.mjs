@@ -185,6 +185,12 @@ try {
   await editor.press("Enter");
   await page.locator(".slash-hint").waitFor();
   assert.equal(await editor.inputValue(), "/unavailable");
+  for (const unknown of ["/cd", "/cd docs", "/vim"]) {
+    await editor.fill(unknown);
+    await editor.press("Enter");
+    await page.locator(".slash-hint").waitFor();
+    assert.equal(await editor.inputValue(), unknown);
+  }
   await editor.fill("/mdl");
   await editor.press("Enter");
   await page.locator(".model-picker").waitFor();
@@ -196,53 +202,35 @@ try {
   await page.locator(".model-picker").waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".model-picker").waitFor({ state: "detached" });
-  const core = new Set(
-    "project new rename pwd cwd status model fast usage warnings help permissions plan goal diff review".split(
-      " ",
-    ),
-  );
   await editor.fill("/");
   const names = await choices
     .getByRole("option")
     .evaluateAll((rows) => rows.map((row) => row.id.slice("slash-".length)));
+  assert(!names.includes("cd") && !names.includes("vim"));
   assert(names.includes("model") && names.includes("help"));
-  assert(names.every((name) => core.has(name)));
-  for (const label of [
-    "任务中心",
-    "预设",
-    "搜索对话",
-    "自动化",
-    "设置",
-    "已归档",
-  ]) {
-    assert.equal(await page.getByText(label, { exact: true }).count(), 0);
+  for (const name of ["resume", "config", "logout", "clear", "agents"]) {
+    assert(names.includes(name), name);
   }
-  for (const draft of [
-    "/resume one",
-    "/SIDE hello\nworld",
-    "/config",
-    "/logout",
-    "/clear",
-    "/agents",
-  ]) {
-    await editor.fill(draft);
-    await editor.press("Enter");
-    await page.locator(".slash-hint").waitFor();
-    assert.equal(await editor.inputValue(), draft);
+  await page.keyboard.press("Escape");
+  await choices.waitFor({ state: "detached" });
+  for (const label of ["任务中心", "预设", "搜索对话", "自动化", "已归档"]) {
+    assert(
+      (await page.getByRole("button", { name: new RegExp(label) }).count()) > 0,
+      label,
+    );
   }
-  await page.keyboard.press("Control+k");
-  assert.equal(await page.locator("dialog[open]").count(), 0);
-  await page.getByText("语言 · English", { exact: true }).click();
-  await page.getByText("Language · 简体中文", { exact: true }).click();
+  assert(
+    (await page.getByRole("button", { name: /^设置/ }).count()) > 0,
+  );
   await editor.fill("/status");
   await editor.press("Enter");
   await page.locator(".session-status-panel").waitFor();
-  assert.equal(await page.getByTitle("打开设置").count(), 0);
+  assert((await page.getByTitle("打开设置").count()) > 0);
   await page.keyboard.press("Escape");
   await editor.fill("/help");
   await editor.press("Enter");
   await page.locator(".shortcuts").waitFor();
-  assert.doesNotMatch(
+  assert.match(
     await page.locator(".shortcuts").innerText(),
     /专注|搜索与命令|对话内查找/,
   );
@@ -264,10 +252,7 @@ try {
   await page.getByTitle("对话操作").click();
   const menu = page.locator(".thread-menu");
   assert.match(await menu.innerText(), /重命名/);
-  assert.doesNotMatch(
-    await menu.innerText(),
-    /查找|导出|分支|归档|删除|独立窗口|压缩/,
-  );
+  assert.match(await menu.innerText(), /查找|导出|分支|归档|压缩/);
   await page.keyboard.press("Escape");
   await scroll.evaluate((el) => (el.scrollTop = 0));
   await page.waitForTimeout(150);

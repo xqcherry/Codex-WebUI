@@ -80,6 +80,10 @@ try {
         taskList.getByRole("button", { name: new RegExp(s) });
       const button = (root, name) =>
         root.getByRole("button", { name, exact: true });
+      const extra = async (name) => {
+        await button(taskDetails, "更多操作").click();
+        await button(taskDetails, name).click();
+      };
       const openAgents = () => button(page, "任务中心").click();
       const close = () => page.keyboard.press("Escape");
       async function send(text) {
@@ -93,6 +97,14 @@ try {
         await l(".execution").waitFor({ state: "hidden" });
       }
 
+      if (process.env.TASK_SMOKE) {
+        await box.fill("/");
+        for (const key of ["side", "btw", "subagents", "ps", "stop"]) {
+          const command = l("#slash-" + key);
+          await command.waitFor();
+          assert(await command.isDisabled());
+        }
+      }
       await send("agent task first project");
       await finished(1);
       await send("/agents");
@@ -101,6 +113,86 @@ try {
       assert.equal(requests.length, 1, "/agents must not reach the model");
       await close();
 
+      // The full workflow below also needs plan mode and permanent deletion.
+      if (process.env.TASK_SMOKE) {
+        await send("/tasks");
+        await page.getByRole("button", { name: /查看全部任务/ }).click();
+        await byTask("agent task first project").waitFor();
+        const size = await panel.boundingBox();
+        await button(panel, "刷新任务").click();
+        assert(await taskList.isVisible());
+        assert.deepEqual(await panel.boundingBox(), size);
+        await button(panel, "刷新任务").click();
+        await extra("重命名");
+        assert.deepEqual(await panel.boundingBox(), size);
+        await button(taskDetails, "取消").click();
+        await page.route(
+          "**/api/v1/agent-tasks",
+          (route) =>
+            route.fulfill({
+              status: 503,
+              json: { error: "task-refresh-failed" },
+            }),
+          { times: 1 },
+        );
+        await button(panel, "刷新任务").click();
+        await panel.getByRole("alert").waitFor();
+        assert(await taskList.isVisible());
+        assert.deepEqual(await panel.boundingBox(), size);
+        await button(panel, "刷新任务").click();
+        const search = panel.getByLabel("搜索任务", { exact: true });
+        await search.fill("missing-query-123");
+        await taskList.waitFor({ state: "hidden" });
+        assert.deepEqual(await panel.boundingBox(), size);
+        await button(panel, "清除筛选").click();
+        assert.equal(await search.inputValue(), "");
+        await byTask("agent task first project").waitFor();
+        if (process.env.TASK_SCREENSHOT)
+          await panel.screenshot({ path: process.env.TASK_SCREENSHOT });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await byTask("agent task first project").click();
+        await button(taskDetails, "更多操作").click();
+        await page.keyboard.press("Escape");
+        await button(panel, "返回列表").click();
+        assert(await taskList.isVisible());
+        assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        await close();
+        await box.fill("/");
+        for (const key of ["side", "btw", "subagents", "ps", "stop"]) {
+          assert(await l("#slash-" + key).isEnabled());
+        }
+        await page.evaluate(() => localStorage.setItem("webui-language", "en"));
+        await page.emulateMedia({ colorScheme: "dark" });
+        await page.reload();
+        const englishBox = page.getByLabel("Message", { exact: true });
+        await englishBox.fill("/agents");
+        await englishBox.press("Enter");
+        const englishPanel = page.getByRole("dialog", {
+          name: "Agent command center",
+        });
+        await englishPanel.locator(".agent-task-list button").first().click();
+        const footer = englishPanel.locator(".task-footer");
+        await footer.waitFor();
+        assert(
+          await footer.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth &&
+              new Set(
+                [...el.children]
+                  .filter((b) => b.tagName === "BUTTON")
+                  .map((b) => b.offsetTop),
+              ).size === 1,
+          ),
+        );
+        if (process.env.TASK_SCREENSHOT)
+          await englishPanel.screenshot({
+            path: process.env.TASK_SCREENSHOT + ".mobile.png",
+          });
+        console.log(
+          "Task activity → center, mobile navigation and contextual commands OK",
+        );
+        return;
+      }
       await page.getByTitle("添加项目", { exact: true }).click();
       await button(page, "project-other").click();
       await button(page, "选择此文件夹").click();
@@ -108,7 +200,14 @@ try {
       await l(".projectForm").waitFor({ state: "detached" });
 
       await send("/plan agent task second project");
-      await secondStarted.promise;
+      await Promise.race([
+        secondStarted.promise,
+        page.waitForTimeout(10000).then(() => {
+          throw Error(
+            "Plan mode required; run TASK_SMOKE=1 for CLI without /plan",
+          );
+        }),
+      ]);
       const loaded = page.waitForResponse(
         (r) => r.ok() && r.url().endsWith("/agent-tasks"),
       );
@@ -138,9 +237,16 @@ try {
       await byTask("agent task first project").waitFor();
       await byTask("agent task second project").waitFor();
       assert.equal(await taskList.getByRole("heading").count(), 2);
-      await panel.getByLabel("分组", { exact: true }).selectOption("directory");
+      assert.equal(await panel.locator("select").count(), 0);
+      await pickChoice(page, button(panel, "任务排序"), { key: "name" });
+      await pickChoice(page, button(panel, "按项目筛选"), { key: cwd });
+      await byTask("agent task second project").waitFor({ state: "hidden" });
+      await pickChoice(page, button(panel, "按项目筛选"), {
+        label: "所有项目",
+      });
+      await pickChoice(page, button(panel, "分组"), { key: "directory" });
       assert.equal(await taskList.getByRole("heading").count(), 2);
-      await panel.getByLabel("分组", { exact: true }).selectOption("model");
+      await pickChoice(page, button(panel, "分组"), { key: "model" });
       await taskList
         .getByRole("heading", { name: "m0-offline", exact: true })
         .waitFor();
@@ -179,7 +285,7 @@ try {
           r.url().endsWith("/api/v1/action") &&
           r.request().postDataJSON()?.op === "archive",
       );
-      await button(taskDetails, "归档").click();
+      await extra("归档");
       assert.equal((await archiving).status(), 200);
       await byTask("agent task first project").waitFor({ state: "hidden" });
       await close();
@@ -220,12 +326,12 @@ try {
       // native title alone; confirming affects only that selected task.
       const reloadTitle = "Renamed task in native history";
       await byTask("agent task to interrupt").click();
-      await button(taskDetails, "重命名").click();
+      await extra("重命名");
       const rename = taskDetails.getByRole("form", { name: "重命名任务" });
       await rename.getByLabel("任务新标题").fill("discard this edit");
       await button(rename, "取消").click();
       assert.equal(await byTask("discard this edit").count(), 0);
-      await button(taskDetails, "重命名").click();
+      await extra("重命名");
       await rename.getByLabel("任务新标题").fill(reloadTitle);
       const savedName = page.waitForResponse(
         (r) =>
@@ -240,11 +346,11 @@ try {
       assert.equal(source.cwd, cwd);
       await byTask(reloadTitle).click();
 
-      await button(taskDetails, "从末尾创建分支").click();
+      await extra("从末尾创建分支");
       const fork = taskDetails.getByRole("form", { name: "创建会话分支" });
       await button(fork, "取消").click();
       assert.equal(await button(panel, "打开新分支").count(), 0);
-      await button(taskDetails, "从末尾创建分支").click();
+      await extra("从末尾创建分支");
       const receiptRoute = "**/api/v1/receipt";
       let forkWrites = 0;
       const countForks = (r) => {
@@ -317,6 +423,7 @@ try {
       await button(taskDetails, "打开项目工作树").click();
       assert.equal((await treeInventory).request().postDataJSON().cwd, cwd);
       const tree = page.getByRole("dialog", { name: "任务工作树" });
+      await button(tree, "新建工作树").click();
       await tree.getByLabel("新分支名").waitFor();
       await pickChoice(page, button(tree, "基线分支"), {
         key: "refs/heads/main",
@@ -350,7 +457,7 @@ try {
       );
       assert(items.some((item) => item.id === branchId && item.cwd === cwd));
       const removing = panel.getByRole("region", { name: "永久删除任务对话" });
-      const openDelete = () => button(taskDetails, "永久删除任务对话").click();
+      const openDelete = () => extra("永久删除任务对话");
       const confirmDelete = button(removing, "确认永久删除");
       const deletedCall = (op) =>
         page.waitForResponse(

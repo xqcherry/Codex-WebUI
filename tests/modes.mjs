@@ -427,6 +427,7 @@ stream_max_retries = 0
     const openTrees = () =>
       page.getByTitle("工作树与环境", { exact: true }).click();
     await openTrees();
+    await trees.getByRole("button",{name:"新建工作树"}).click();
     await trees.getByLabel("新分支名").fill("parallel");
     await trees.getByText("预览创建").click();
     await trees.getByText("确认创建").waitFor();
@@ -455,7 +456,7 @@ stream_max_retries = 0
     await trees
       .locator("article")
       .filter({ hasText: "Local · main" })
-      .getByText("新对话", { exact: true })
+      .getByText("进入", { exact: true })
       .first()
       .click();
     await task("main-only-task", cwd, 2);
@@ -465,6 +466,7 @@ stream_max_retries = 0
       l(".scroll article").filter({ hasText: "mode-reply-" + (before + n) });
     await reply(2).first().waitFor();
     await openTrees();
+    await trees.locator("article").filter({hasText:"Worktree · parallel"}).locator("summary").click();
     await trees
       .locator("article")
       .filter({ hasText: "Worktree · parallel" })

@@ -42,6 +42,7 @@ async function start(
     goals,
     serviceTiers,
     experimentalFeatures,
+    temporarySide,
     backgroundTerminals,
     subagents,
     planApproval,
@@ -107,11 +108,17 @@ async function start(
           failure = /active writer/.test(m)
             ? "线程占用"
             : method + " (" + msg.error.code + ")";
+          // Do not return the native message: it includes the configured path.
+          const instructionsUnreadable =
+            msg.error.code === -32603 &&
+            /(?:^|: )failed to read model instructions file /i.test(m);
           return fail(
             new NativeRejection(
               /active writer/.test(m)
                 ? "线程由其他客户端占用"
-                : (networkIssue(msg.error.data ?? msg.error)?.message ??
+                : instructionsUnreadable
+                  ? "Codex 无法读取模型指令文件，请检查当前实例 config.toml 中的 model_instructions_file"
+                  : (networkIssue(msg.error.data ?? msg.error)?.message ??
                     method + " 失败 (" + msg.error.code + ")"),
             ),
           );
@@ -143,7 +150,7 @@ async function start(
     const info = await call(
       "initialize",
       {
-        capabilities: probeModes ? { experimentalApi: true } : undefined,
+        capabilities: probeModes || temporarySide || subagents || backgroundTerminals ? { experimentalApi: true } : undefined,
         clientInfo: { name: WEB_ORIGIN, version: "1.5.1" },
       },
       10000,
@@ -209,13 +216,13 @@ async function start(
       goals: goals && features?.get("goals") !== false,
       serviceTiers,
       experimentalFeatures,
-      backgroundTerminals: probeModes && backgroundTerminals,
-      subagents: probeModes && subagents,
+      backgroundTerminals,
+      subagents,
       planApproval: probeModes && planApproval,
       mcpInventory,
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue: probeModes,
-      temporarySide: probeModes,
+      temporarySide,
       projectImport: probeModes,
       threadDeletion: probeModes,
       memories: probeModes,

@@ -9,6 +9,7 @@ export type AppCommand = {
   inlineSubmission?: boolean;
   shortcut?: string;
   available?: boolean;
+  disabledReason?: string;
   run: (argument?: string, source?: "preset") => void;
 };
 
@@ -45,6 +46,8 @@ export function matchCommands(commands: AppCommand[], text: string) {
     if (name.startsWith(query) || label.startsWith(query)) return 1;
     const value = name + " " + label.toLowerCase();
     if (value.includes(query)) return 2;
+    // Short ASCII queries must not trigger unrelated commands by scattered letters.
+    if (/^[a-z]{1,2}$/.test(query)) return Infinity;
     let position = 0;
     for (const char of query) {
       const next = value.indexOf(char, position);
@@ -54,7 +57,7 @@ export function matchCommands(commands: AppCommand[], text: string) {
     return 3;
   }
   return commands
-    .filter((c) => c.available !== false && score(c) < Infinity)
+    .filter((c) => (c.available !== false || !!c.disabledReason) && score(c) < Infinity)
     .sort((a, b) => score(a) - score(b));
 }
 
@@ -91,6 +94,7 @@ export function useSlash(
         ?.scrollIntoView({ block: "nearest" });
   }, [active?.name, draft]);
   function choose(command: AppCommand) {
+    if (command.available === false) return;
     reset();
     if (!command.inlineSubmission || !argument) clear();
     command.run(argument);
@@ -118,7 +122,7 @@ export function useSlash(
     reset,
     keydown,
     reserved: !!parsed || !!deferred,
-    run: active ? () => choose(active) : undefined,
+    run: active && active.available !== false ? () => choose(active) : undefined,
     menu:
       (parsed || deferred) &&
       index >= 0 &&
@@ -134,6 +138,7 @@ export function useSlash(
               key={command.name}
               id={"slash-" + command.name}
               role="option"
+              disabled={command.available === false}
               tabIndex={-1}
               aria-selected={index === i}
               onMouseDown={(e) => e.preventDefault()}
@@ -141,7 +146,7 @@ export function useSlash(
             >
               /{command.name}
               {command.argument && <span>[{command.argument}]</span>}
-              <small>{tr(command.label)}</small>
+              <small>{command.disabledReason || tr(command.label)}</small>
             </button>
           ))}
         </div>

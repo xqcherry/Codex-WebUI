@@ -14,7 +14,15 @@ await localBrowser(async ({ cwd, page, click, l }) => {
     }).trim();
   git("init", "-b", "main");
   writeFileSync(cwd + "/notes", "base");
-  git("add", "notes");
+  writeFileSync(
+    cwd + "/index.html",
+    '<button id="count">0</button><script src="app.js"></script>',
+  );
+  writeFileSync(
+    cwd + "/app.js",
+    'const b = document.querySelector("#count"); b.onclick = () => b.textContent = Number(b.textContent) + 1;',
+  );
+  git("add", "notes", "index.html", "app.js");
   git(
     "-c",
     "user.name=Test",
@@ -33,6 +41,8 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   const row = (name) => l(".trees article").filter({ hasText: name });
   async function create(name, command = "") {
     await switcher();
+    await act("新建工作树");
+    await panel.getByText("高级选项").click();
     await pickChoice(
       page,
       panel.getByRole("button", { name: "基线分支", exact: true }),
@@ -82,6 +92,7 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   await row("feature/a")
     .getByText(/请先结束/)
     .waitFor();
+  await row("feature/a").getByRole("button", { name: "更多操作" }).click();
   assert(await row("feature/a").getByText("移除工作树").isDisabled());
   await click("关闭");
   await click("结束终端");
@@ -90,20 +101,37 @@ await localBrowser(async ({ cwd, page, click, l }) => {
     .getByText("确认结束", { exact: true })
     .waitFor({ state: "hidden" });
   const b = await create("feature/b");
+  assert.equal(
+    readFileSync(b + "/app.js", "utf8"),
+    readFileSync(cwd + "/app.js", "utf8"),
+  );
   await box.fill("worktree draft");
   await switcher();
+  await row("feature/b").getByRole("button", { name: "更多操作" }).click();
   assert(await row("feature/b").getByText("移除工作树").isDisabled());
-  await row("Local · main").getByText("新对话").click();
+  const search = panel.getByLabel("搜索工作树或分支");
+  await search.fill("feature/b");
+  assert.equal(await l(".trees article").count(), 1);
+  await search.fill("no-match-123");
+  await panel.getByText("没有匹配的工作树").waitFor();
+  await search.fill("");
+  await row("Local · main").getByText("进入").click();
   assert.equal(await box.inputValue(), "main draft");
   await switcher();
+  await row("feature/a").getByRole("button", { name: "更多操作" }).click();
   await row("feature/a").getByText("移除工作树").click();
   await act("确认移除");
   await panel.waitFor({ state: "detached" });
   assert(!existsSync(a) && existsSync(b));
   assert.equal(git("rev-parse", "feature/a"), git("rev-parse", "main"));
   await switcher();
-  await row("feature/b").getByText("新对话").click();
+  await row("feature/b").getByText("进入").click();
   assert.equal(await box.inputValue(), "worktree draft");
+  writeFileSync(b + "/worktree-only.txt", "独立工作树");
+  assert(
+    !existsSync(cwd + "/worktree-only.txt") &&
+      !existsSync(a + "/worktree-only.txt"),
+  );
   await settings();
   await button("在当前目录运行");
   await l(".defaultsPanel").getByText(b, { exact: true }).waitFor();
@@ -118,6 +146,18 @@ await localBrowser(async ({ cwd, page, click, l }) => {
   await button("确认删除");
   await l(".defaultsPanel article").waitFor({ state: "detached" });
   await click("关闭");
+  await switcher();
+  await row("feature/b").getByRole("button", { name: "更多操作" }).click();
+  assert(await row("feature/b").getByText("移除工作树").isDisabled());
+  const dialog = page.locator("dialog[open]");
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  if (process.env.TREE_SCREENSHOT)
+    await dialog.screenshot({ path: process.env.TREE_SCREENSHOT });
+  await page.setViewportSize(size);
+  await page.emulateMedia({ colorScheme: "light" });
   console.log(
     "Worktree: two linked checkouts, real PTY init, removal guards, branch retention and draft isolation passed",
   );

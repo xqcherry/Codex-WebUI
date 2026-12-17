@@ -184,6 +184,15 @@ try {
         await button("发送旁问").click();
         await result(followup).waitFor();
         request = requests.get(followup);
+        assert(
+          await side
+            .locator("form")
+            .evaluate(
+              (el) => el.clientWidth > el.parentElement.clientWidth * 0.9,
+            ),
+        );
+        if (process.env.SIDE_SCREENSHOT)
+          await side.screenshot({ path: process.env.SIDE_SCREENSHOT });
         const continued = JSON.stringify(request?.input);
         assert(continued.includes("Answer to " + firstSide));
         assert(continued.includes("side attachment only"));
@@ -191,6 +200,32 @@ try {
         assert.equal(mcpCalls, mcpBefore);
         assert.deepEqual(await snapshots(), original);
 
+        const viewport = page.viewportSize();
+        await page.setViewportSize({ width: 390, height: 720 });
+        await page.emulateMedia({ colorScheme: "dark" });
+        await sideBox.fill("first line");
+        assert(
+          await side.locator(".chat-composer").evaluate((form) => {
+            const rect = form.getBoundingClientRect();
+            const action = form
+              .querySelector(".chat-tools .solid")
+              .getBoundingClientRect();
+            return (
+              action.right <= rect.right &&
+              action.bottom <= rect.bottom &&
+              form.scrollWidth <= form.clientWidth
+            );
+          }),
+          "composer action must stay visible",
+        );
+        await sideBox.press("Shift+Enter");
+        assert.equal(await sideBox.inputValue(), "first line\n");
+        assert(await side.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        if (process.env.SIDE_SCREENSHOT)
+          await side.screenshot({
+            path: process.env.SIDE_SCREENSHOT + ".mobile.png",
+          });
+        await page.setViewportSize(viewport);
         await sideBox.fill(cancel);
         await button("发送旁问").click();
         await within(sideStarted.promise, "side turn did not start");
@@ -205,6 +240,7 @@ try {
         await side.getByText("旁问已停止", { exact: true }).waitFor();
         assert(!mainClosed);
         assert.deepEqual(await snapshots(), original);
+        await button("更多操作").click();
         await button("结束临时旁问").click();
         await button("确认结束旁问").click();
         await result(firstSide).waitFor({ state: "detached" });

@@ -1,3 +1,5 @@
+import { ToolEmpty, ToolSearch } from "./tool-panel";
+import { CornerDownLeft } from "lucide-react";
 import { useLocale } from "./i18n";
 import {
   useLayoutEffect,
@@ -89,21 +91,52 @@ export function InputHistory({
     row.value.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   return (
-    <section className="input-history">
-      <input
-        type="search"
+    <section
+      className="input-history"
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        const targets = Array.from(
+          e.currentTarget.querySelectorAll<HTMLElement>("input,.history-item"),
+        );
+        const index = targets.indexOf(e.target as HTMLElement);
+        if (index < 0) return;
+        if (e.key === "Enter" && index === 0 && matches.length) {
+          e.preventDefault();
+          insert(matches[0].value);
+        }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          targets[
+            (index + (e.key === "ArrowDown" ? 1 : -1) + targets.length) %
+              targets.length
+          ].focus();
+        }
+      }}
+    >
+      <ToolSearch
+        autoFocus
         aria-label={tr("搜索已发送的输入")}
         placeholder={tr("搜索当前对话已发送的文字")}
         value={filter}
-        onChange={(e) => set(e.target.value)}
+        change={set}
       />
       <small>{tr("仅本标签页 · 点击插入文字，不重复添加附件或技能")}</small>
-      {!matches.length && <p>{tr("没有匹配的输入")}</p>}
-      {matches.map(({ value }, i) => (
-        <button key={i} onClick={() => insert(value)}>
-          {value}
-        </button>
-      ))}
+      {!matches.length ? (
+        <ToolEmpty title={tr("没有匹配的输入")} />
+      ) : (
+        <div className="tool-body">
+          {matches.map(({ value }, i) => (
+            <button
+              className="history-item"
+              key={i}
+              onClick={() => insert(value)}
+            >
+              <span>{value}</span>
+              <CornerDownLeft />
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

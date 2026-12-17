@@ -1,4 +1,14 @@
-import { useEffect, useState } from "react";
+import {
+  ArrowUp,
+  Square,
+  RefreshCw,
+  Network,
+  ChevronRight,
+  ArrowLeft,
+} from "lucide-react";
+import { CopyButton } from "./code";
+import { ChatInput, Transcript } from "./conversation-pane";
+import { useEffect, useState, useRef } from "react";
 import { post, ReceiptUnknown, writeAction } from "./api";
 import { useLocale } from "./i18n";
 import { Item, Request } from "./messages";
@@ -42,6 +52,9 @@ export function SubagentPanel({
   requests: { key: string; params: { threadId: string } }[];
 }) {
   const { t: tr } = useLocale();
+  const positions = useRef(new Map<string, number>());
+  const [roots, setRoots] = useState<Agent[]>([]);
+  const [browsing, browse] = useState(!initialChild);
   const [id, select] = useState(initialChild ?? "");
   const [loaded, show] = useState<{ id: string; view: View }>();
   const [older, addOlder] = useState<Turn[]>([]);
@@ -63,12 +76,29 @@ export function SubagentPanel({
     const controller = new AbortController();
     const { signal } = controller;
     let reading = false;
+    let readingRoots = false;
     function load() {
       if (reading || document.hidden) return;
       reading = true;
+      if (id && !readingRoots) {
+        readingRoots = true;
+        post("subagents", { rootId }, signal)
+          .then((top: View) => {
+            if (!signal.aborted) setRoots(top.children);
+          })
+          .catch(() => {
+            if (!signal.aborted) setRoots([]);
+          })
+          .finally(() => {
+            readingRoots = false;
+          });
+      }
       post("subagents", { rootId, threadId: id || undefined }, signal)
         .then((data: View) => {
-          if (!signal.aborted) show({ id, view: data });
+          if (!signal.aborted) {
+            show({ id, view: data });
+            if (!id) setRoots(data.children);
+          }
         })
         .catch((error: Error) => {
           if (!signal.aborted) fail(error.message);
@@ -86,6 +116,8 @@ export function SubagentPanel({
   }, [rootId, id, connected, revision, signature]);
 
   function open(threadId: string) {
+    browse(!threadId);
+    if (id === threadId) return;
     select(threadId);
     show(undefined);
     fail("");
@@ -153,6 +185,7 @@ export function SubagentPanel({
     !!agent &&
     agent.status !== "active" &&
     !run &&
+    !view?.activeTurn &&
     !busy &&
     !unknown &&
     connected;
@@ -171,149 +204,232 @@ export function SubagentPanel({
     });
   const label = (row: Agent) => row.nickname || row.title || row.id.slice(0, 8);
 
+  const statusName = (row: Agent) =>
+    tr(
+      runs[row.id]?.subagentRoot === rootId || row.status === "active"
+        ? "执行中"
+        : row.status === "systemError"
+          ? "原生线程异常"
+          : row.status === "notLoaded"
+            ? "尚未加载"
+            : "当前未运行",
+    );
+  const trail = view?.trail ?? [];
+  const merged = (rows: Agent[]) => [
+    ...new Map(rows.map((row) => [row.id, row])).values(),
+  ];
+  const top = merged([
+    ...roots,
+    ...(!id ? children : []),
+    ...trail.slice(0, 1),
+  ]);
+  const branch = merged([...(view?.children ?? []), ...children]);
+  function rowButton(row: Agent, depth = 0) {
+    return (
+      <button
+        key={row.id}
+        disabled={busy || paging}
+        aria-pressed={id === row.id}
+        style={{ paddingInlineStart: 10 + Math.min(depth, 4) * 12 }}
+        onClick={() => open(row.id)}
+      >
+        <b>{label(row)}</b>
+        <span>{row.title !== label(row) ? row.title : row.role}</span>
+        <small data-state={row.status}>
+          {statusName(row)}
+          {row.role && row.title !== label(row) ? " · " + row.role : ""}
+        </small>
+      </button>
+    );
+  }
+  const example = tr(
+    "请启动两个只读子代理，分别检查代码质量和测试覆盖率，最后汇总结论。",
+  );
+  const canStop = !!(run?.turnId || view?.activeTurn);
   return (
-    <section className="defaultsPanel subagents-panel">
-      <nav className="goal-actions" aria-label={tr("子代理路径")}>
-        <button disabled={!id || busy || paging} onClick={() => open("")}>
-          {tr("主对话")}
+    <section className="subagents-panel" data-browse={browsing}>
+      <div className="agent-navigation">
+        <button
+          className="agent-back"
+          disabled={busy || paging}
+          onClick={() => browse(true)}
+          aria-label={tr("返回列表")}
+        >
+          <ArrowLeft size={16} />
         </button>
-        {view?.trail.map((row) => (
-          <button
-            key={row.id}
-            disabled={row.id === id || busy || paging}
-            onClick={() => open(row.id)}
-          >
-            {label(row)}
+        <nav aria-label={tr("子代理路径")}>
+          <button disabled={!id || busy || paging} onClick={() => open("")}>
+            {tr("主对话")}
           </button>
-        ))}
-      </nav>
-      {error && <p role="alert">{tr(error)}</p>}
-      {!view && !error && <p role="status">{tr("正在读取子代理…")}</p>}
-      {view && !id && !view.children.length && (
-        <p>{tr("当前对话没有已发现的子代理")}</p>
-      )}
-      <div className="subagent-list">
-        {[
-          ...new Map(
-            [...(view?.children ?? []), ...children].map((row) => [
-              row.id,
-              row,
-            ]),
-          ).values(),
-        ].map((row) => (
-          <button
-            key={row.id}
-            disabled={busy || paging}
-            onClick={() => open(row.id)}
-          >
-            <b>{label(row)}</b> <small>{row.role}</small>
-            <span>{row.title}</span>
-          </button>
-        ))}
-      </div>
-      {branchCursor && (
-        <button disabled={busy || paging} onClick={() => paginate("children")}>
-          {tr("加载更多子代理")}
-        </button>
-      )}
-      {agent && (
-        <>
-          <strong>{label(agent)}</strong>
-          <small>
-            {agent.status === "active"
-              ? tr("执行中")
-              : agent.status === "systemError"
-                ? tr("原生线程异常")
-                : agent.status === "notLoaded"
-                  ? tr("尚未加载")
-                  : tr("当前未运行")}
-          </small>
-          {historyCursor && (
+          {trail.map((row) => (
             <button
-              disabled={busy || paging}
-              onClick={() => paginate("history")}
+              key={row.id}
+              disabled={row.id === id || busy || paging}
+              onClick={() => open(row.id)}
             >
-              {tr("加载更多历史")}
+              <ChevronRight size={14} />
+              <span>{label(row)}</span>
             </button>
-          )}
-          <section className="subagent-history" aria-label={tr("子代理对话")}>
-            {[...turnsById.values()].map((turn) => (
-              <article key={turn.id}>
-                <small>
-                  {turn.status === "inProgress"
-                    ? tr("执行中")
-                    : tr(outcome(turn.status))}
-                </small>
-                {turn.error?.message && (
-                  <p role="alert">{turn.error.message}</p>
-                )}
-                {turn.items.map((item) => (
-                  <Item key={item.id} item={item} />
-                ))}
-              </article>
-            ))}
-          </section>
-          {requests
-            .filter((req) => req.params.threadId === id)
-            .map((req) => (
-              <Request
-                key={req.key}
-                req={req}
-                cwd={cwd}
-                title={label(agent)}
-                fail={(e: Error) => fail(e.message)}
-              />
-            ))}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void action("send");
-            }}
-          >
-            <textarea
-              aria-label={tr("子代理追问")}
-              rows={3}
-              maxLength={120000}
-              value={draft[id] ?? ""}
-              onChange={(event) =>
-                type((old) => ({ ...old, [id]: event.target.value }))
-              }
-            />
-            <small>
-              {tr("追问在此子代理中以只读方式执行，不会向主对话发送消息")}
-            </small>
-            {unknown && <p>{tr("请先核对历史，再决定是否重新发送")}</p>}
-            <div className="goal-actions">
-              <button
-                className="solid"
-                disabled={!canSend || !draft[id]?.trim()}
-              >
-                {tr("发送只读追问")}
-              </button>
-              {(run?.turnId || view?.activeTurn) && (
-                <button
-                  type="button"
-                  disabled={!connected || busy}
-                  onClick={() => action("interrupt")}
-                >
-                  {tr("停止子轮次")}
-                </button>
+          ))}
+        </nav>
+        <button
+          aria-label={tr("重新读取")}
+          title={tr("重新读取")}
+          disabled={!connected || paging || busy}
+          onClick={() => {
+            fail("");
+            if (unknown) show(undefined);
+            check(false);
+            refresh((n) => n + 1);
+          }}
+        >
+          <RefreshCw size={16} />
+        </button>
+      </div>
+      {error && <p role="alert">{tr(error)}</p>}
+      <div className="agent-split">
+        <div className="subagent-list">
+          {top.map((row) => (
+            <div key={row.id}>
+              {rowButton(row)}
+              {id && row.id === trail[0]?.id && (
+                <>
+                  {trail.slice(1).map((child, i) => rowButton(child, i + 1))}
+                  {branch.map((child) => rowButton(child, trail.length))}
+                </>
               )}
             </div>
-          </form>
-        </>
-      )}
-      <button
-        disabled={!connected || paging || busy}
-        onClick={() => {
-          fail("");
-          if (unknown) show(undefined);
-          check(false);
-          refresh((n) => n + 1);
-        }}
-      >
-        {tr("重新读取")}
-      </button>
+          ))}
+          {branchCursor && (
+            <button
+              disabled={busy || paging}
+              onClick={() => paginate("children")}
+            >
+              {tr("加载更多子代理")}
+            </button>
+          )}
+          {view && !id && !top.length && (
+            <div className="chat-empty">
+              <Network size={24} />
+              <b>{tr("当前对话没有已发现的子代理")}</b>
+              <span>{example}</span>
+              <CopyButton text={example} />
+            </div>
+          )}
+          {!view && !error && browsing && (
+            <p role="status">{tr("正在读取子代理…")}</p>
+          )}
+        </div>
+        <div className="agent-conversation">
+          {!agent && !error && (
+            <div className="chat-empty">
+              <Network size={26} />
+              <b>{tr(id ? "正在读取子代理…" : "选择子代理查看对话")}</b>
+              <span>
+                {tr("追问在此子代理中以只读方式执行，不会向主对话发送消息")}
+              </span>
+            </div>
+          )}
+          {agent && (
+            <>
+              <div className="chat-heading">
+                <strong>{label(agent)}</strong>
+                <small>{statusName(agent)}</small>
+              </div>
+              <Transcript
+                key={id}
+                thread={id}
+                memory={positions.current}
+                label={tr("子代理对话")}
+                className="subagent-history"
+              >
+                {historyCursor && (
+                  <button
+                    disabled={busy || paging}
+                    onClick={() => paginate("history")}
+                  >
+                    {tr("加载更多历史")}
+                  </button>
+                )}
+                {[...turnsById.values()].map((turn) => (
+                  <div className="agent-turn" key={turn.id}>
+                    <small>
+                      {turn.status === "inProgress"
+                        ? tr("执行中")
+                        : tr(outcome(turn.status))}
+                    </small>
+                    {turn.error?.message && (
+                      <p role="alert">{turn.error.message}</p>
+                    )}
+                    {turn.items.map((item) => (
+                      <Item key={item.id} item={item} />
+                    ))}
+                  </div>
+                ))}
+                {requests
+                  .filter((req) => req.params.threadId === id)
+                  .map((req) => (
+                    <Request
+                      key={req.key}
+                      req={req}
+                      cwd={cwd}
+                      title={label(agent)}
+                      fail={(e: Error) => fail(e.message)}
+                    />
+                  ))}
+              </Transcript>
+              <form
+                className="chat-composer"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void action("send");
+                }}
+              >
+                <ChatInput
+                  aria-label={tr("子代理追问")}
+                  placeholder={tr("子代理追问")}
+                  maxLength={120000}
+                  value={draft[id] ?? ""}
+                  onChange={(e) => {
+                    const value = e.currentTarget.value;
+                    type((old) => ({ ...old, [id]: value }));
+                  }}
+                />
+                {unknown && <p>{tr("请先核对历史，再决定是否重新发送")}</p>}
+                <div className="chat-tools">
+                  <small>
+                    {tr("追问在此子代理中以只读方式执行，不会向主对话发送消息")}
+                  </small>
+                  {canStop ? (
+                    <button
+                      key="stop"
+                      className="solid"
+                      type="button"
+                      aria-label={tr("停止子轮次")}
+                      title={tr("停止子轮次")}
+                      disabled={!connected || busy}
+                      onClick={() => action("interrupt")}
+                    >
+                      <Square size={14} fill="currentColor" />
+                    </button>
+                  ) : (
+                    <button
+                      key="send"
+                      type="submit"
+                      className="solid"
+                      aria-label={tr("发送只读追问")}
+                      title={tr("发送只读追问")}
+                      disabled={!canSend || !draft[id]?.trim()}
+                    >
+                      <ArrowUp size={18} />
+                    </button>
+                  )}
+                </div>
+              </form>
+            </>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

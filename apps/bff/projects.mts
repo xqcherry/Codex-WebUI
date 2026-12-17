@@ -1,7 +1,7 @@
 import { mkdir, open, realpath, stat, access, readdir } from "node:fs/promises";
 import { store } from "./settings.mts";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { home, profile } from "./runtime.mts";
 import { Problem } from "./native.mts";
@@ -127,27 +127,6 @@ export async function resolveProject(path: string) {
   return { cwd, dev: s.dev, ino: s.ino };
 }
 
-export async function projectTarget(value: string, base?: string) {
-  let path = value.trim();
-  if (
-    (path.startsWith('"') && path.endsWith('"')) ||
-    (path.startsWith("'") && path.endsWith("'"))
-  )
-    path = path.slice(1, -1);
-  if (!path || /[\0\r\n]/.test(path)) throw new Problem("请输入有效的目标目录");
-  if (path === "~" || path.startsWith("~/"))
-    path = profile.homeDirectory + path.slice(1);
-  if (!isAbsolute(path)) {
-    if (!base) throw new Problem("相对路径需要已授权的当前项目");
-    path = resolve(await authorized(base), path);
-  }
-  const { cwd } = await resolveProject(path);
-  const available = await authorized(cwd).then(
-    () => true,
-    () => false,
-  );
-  return { cwd, available };
-}
 const suspended = new Set<string>();
 export function suspend(path: string) {
   if (suspended.has(path)) throw new Problem("该项目正在移除");

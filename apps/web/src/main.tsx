@@ -1,3 +1,4 @@
+import { toolDialog } from "./tool-panel";
 import { released, showDeferred } from "./release-scope";
 import { AgentTasks, type TaskTransaction } from "./agent-tasks";
 import { CopyResponse } from "./copy-response";
@@ -83,12 +84,6 @@ import { DesktopSettings, notify, useDesktop } from "./desktop";
 import { SyntaxTheme } from "./syntax-theme-context";
 import { SyntaxThemePicker, useSyntaxTheme } from "./syntax-theme";
 import { WarningsPanel } from "./warnings";
-import {
-  useComposerVim,
-  useVimPreference,
-  VimControls,
-  VimSettingsPanel,
-} from "./composer-vim";
 import { KeymapPanel } from "./keymap";
 import { ReasoningSummaryPanel } from "./reasoning-summary";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
@@ -263,7 +258,7 @@ export default function App({
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [compact, setCompact] = useState(showDeferred && localStorage.density === "compact");
   const [focus, setFocus] = useState(false);
-  const [seek, setSeek] = useState<{ key: string; highlight: boolean }>();
+  const [seek, setSeek] = useState<{ key: string }>();
   const [recent, setRecent] = useState<string[]>([]);
   const [stars, setStars] = useState<string[]>([]);
   const [leftOpen, S] = useState(innerWidth >= 760),
@@ -464,11 +459,11 @@ export default function App({
     setCopySource(latestResponse(visibleTurns, run?.turnId) ?? "");
     M("复制到剪贴板");
   }
-  function goToRow(key: string, highlight = false) {
+  function goToRow(key: string) {
     follow.current = false;
     reading.current = undefined;
     anchor.current = undefined;
-    setSeek({ key, highlight });
+    setSeek({ key });
     showJump(true);
   }
   useLayoutEffect(() => {
@@ -603,18 +598,6 @@ export default function App({
     inlineCaret.current = [start, end];
     carets.current.set(key, [start, end]);
     B((old) => ({ ...old, [key]: value }));
-  });
-  const vimSupported = showDeferred && connected && status.version === "0.177.4";
-  const vimPreference = useVimPreference(vimSupported, status.generation);
-  const vim = useComposerVim(vimPreference.effective, key, editor, (next) => {
-    carets.current.set(key, [next.at, next.at]);
-    if (text !== next.text) {
-      inlineCaret.current = [next.at, next.at];
-      edit(next.text);
-    } else {
-      editor.current?.focus({ preventScroll: true });
-      editor.current?.setSelectionRange(next.at, next.at);
-    }
   });
   useLayoutEffect(() => {
     const pos = inlineCaret.current;
@@ -1116,31 +1099,6 @@ export default function App({
       fail(e as Error);
     }
   }
-  const projectLookup = useRef(0);
-  async function changeDirectory(path = "") {
-    const request = ++projectLookup.current;
-    const at = view.current;
-    E("");
-    if (!path) {
-      M("选择项目");
-      return;
-    }
-    try {
-      const target = await post("project-target", {
-        path,
-        base: registered ? cwd : undefined,
-      });
-      if (view.current !== at || request !== projectLookup.current) return;
-      if (!target.available) {
-        await project(target.cwd);
-      } else {
-        select(target.cwd);
-      }
-    } catch (e) {
-      if (view.current === at && request === projectLookup.current)
-        fail(e as Error);
-    }
-  }
   const writing = useRef(false);
   // A first turn may allocate an ID without confirming the write. Never
   // move its draft into another editor until the outcome is known.
@@ -1174,11 +1132,6 @@ export default function App({
         });
       }
       if (!sent.preserveDraft) {
-        if (
-          at === view.current &&
-          editor.current?.value === (sent.source ?? sent.value)
-        )
-          vim.resetDraft(true);
         B((old) =>
           old[key] === (sent.source ?? sent.value)
             ? { ...old, [key]: "" }
@@ -2193,6 +2146,14 @@ export default function App({
     !current?.archived &&
     !run?.reviewing &&
     !account.loginRequired;
+  function commandReason(supported: boolean, side = false) {
+    if (!connected) return tr("等待 CLI 连接");
+    if (!supported) return tr("当前 CLI 缺少所需协议");
+    if (!registered) return tr("请先添加项目");
+    if (!id || current?.archived) return tr("请打开未归档的对话");
+    if (side && account.loginRequired) return tr("请先登录");
+    if (side && run?.reviewing) return tr("审查期间不可旁问");
+  }
   function updateSideDraft(
     draftId: string,
     change: (old: SideDraft) => SideDraft,
@@ -2267,18 +2228,6 @@ export default function App({
     },
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
     { name: "warnings", label: tr("CLI 警告"), run: () => M("CLI 警告") },
-    {
-      name: "vim",
-      label: tr("切换 Vim 模式"),
-      available: !current?.archived,
-      run: () => {
-        if (!vimPreference.effective) vim.startNormal();
-        vimPreference.toggle();
-        M("");
-        E("");
-        editor.current?.focus({ preventScroll: true });
-      },
-    },
     {
       name: "keymap",
       label: tr("CLI 快捷键"),
@@ -2523,6 +2472,7 @@ export default function App({
       argument: tr("旁问消息"),
       inlineSubmission: true,
       available: sideAvailable,
+      disabledReason: commandReason(!!status.temporarySide, true),
       run: openSide,
     })),
     {
@@ -2530,12 +2480,6 @@ export default function App({
       label: tr("当前目录"),
       available: !!cwd,
       run: () => M("当前目录"),
-    },
-    {
-      name: "cd",
-      label: tr("切换工作目录"),
-      argument: tr("目标目录"),
-      run: changeDirectory,
     },
     {
       name: "cwd",
@@ -2569,18 +2513,21 @@ export default function App({
       name: "subagents",
       label: tr("子代理"),
       available: subagentsAvailable,
+      disabledReason: commandReason(!!status.subagents),
       run: () => openSubagents(),
     },
     {
       name: "ps",
       label: tr("后台终端"),
       available: backgroundAvailable,
+      disabledReason: commandReason(!!status.backgroundTerminals),
       run: () => openBackground(false),
     },
     {
       name: "stop",
       label: tr("结束全部后台终端"),
       available: backgroundAvailable,
+      disabledReason: commandReason(!!status.backgroundTerminals),
       run: () => openBackground(true),
     },
     {
@@ -2777,8 +2724,6 @@ export default function App({
         return <SessionPickerSettings key={status.generation} back={back} />;
       case "推理摘要设置":
         return <ReasoningSummaryPanel key={String(scope) + status.generation} cwd={scope} back={back} />;
-      case "Vim 输入模式":
-        return <VimSettingsPanel preference={vimPreference} back={back} />;
       case "管理本地技能":
         return <SkillManager key={cwd} cwd={cwd} back={back} />;
       case "MCP 服务配置":
@@ -2910,15 +2855,6 @@ export default function App({
                   label={tr("会话列表布局")}
                   description={tr("设置搜索和恢复对话时的结果密度")}
                   action={() => open("会话列表布局")}
-                />
-              </SettingsSection>
-            )}
-            {vimSupported && (
-              <SettingsSection title={tr("Vim 输入模式")}>
-                <SettingLink
-                  label={tr("Vim 输入模式")}
-                  description={tr("设置新会话的 Vim 编辑默认值")}
-                  action={() => open("Vim 输入模式")}
                 />
               </SettingsSection>
             )}
@@ -3551,7 +3487,6 @@ export default function App({
         )}
         <div
           className="chat-viewport"
-          data-search-hit={seek?.highlight || undefined}
         >
           {id && (
             <TurnRail
@@ -3956,10 +3891,8 @@ export default function App({
                 {slash.menu}
                 {refs.menu}
                 <Chips {...{ extras, update, busy }} />
-                <VimControls vim={vim} />
                 <textarea
                   ref={editor}
-                  data-vim-mode={vim.enabled ? vim.mode : undefined}
                   aria-controls={
                     slash.selected
                       ? "slash-list"
@@ -4006,24 +3939,19 @@ export default function App({
                           : tr("向 Codex 提问，输入 / 查看命令")
                   }
                   onChange={(e) => {
-                    vim.externalInput(text);
                     slash.reset();
                     refs.track(e.currentTarget);
                     edit(e.target.value);
                   }}
-                  onBlur={vim.blur}
                   onKeyDown={(e) => {
                     if (
                       e.nativeEvent.isComposing ||
                       e.nativeEvent.keyCode === 229
                     ) return;
-                    if (e.key === "Escape" && vim.keyDown(e)) return;
-                    if (vim.pending && e.key === "Enter" && vim.keyDown(e)) return;
                     if (
                       slash.keydown(e) ||
                       refs.keyDown(e) ||
-                      (showDeferred && inputs.keyDown(e)) ||
-                      vim.keyDown(e)
+                      (showDeferred && inputs.keyDown(e))
                     )
                       return;
                     if (e.key === "Enter" && !e.shiftKey) {
@@ -4242,13 +4170,15 @@ export default function App({
         className={
           modal === "设置"
             ? "settings-dialog"
+            : modal === "子代理" ? "subagent-dialog"
+            : modal === "旁问" ? "side-dialog"
             : modal === "任务中心"
               ? "agent-tasks-dialog"
               : modal === "模式与权限" && !run
                 ? "turn-dialog"
                 : modal === "目标" ? "goal-dialog"
                 : modal === "代码审查" ? "review-dialog"
-                : modal === "会话状态" ? "status-dialog" : undefined
+                : modal === "会话状态" ? "status-dialog" : toolDialog(modal)
         }
         ref={dialog}
         onCancel={(event) => {
@@ -4629,7 +4559,7 @@ export default function App({
                   nextCursor: null,
                 });
               }
-              goToRow(key, true);
+              goToRow(key);
               M("");
               if (narrow) S(false);
             }}
@@ -4678,6 +4608,7 @@ export default function App({
         )}
         {modal === "任务动态" && (
           <TaskList
+            center={() => M("任务中心")}
             running={Object.values(runs)}
             waiting={waiting}
             finished={finished}
