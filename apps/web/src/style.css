@@ -4254,9 +4254,7 @@ dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
 .surface-preview p { margin: 0; font-size: var(--body-size); }
 .surface-preview .native-statusline { flex-wrap: wrap; font-size: var(--nav-size); }
 .titleEditor ol > li { padding: 6px 0; border-bottom: 1px solid var(--line); }
-.titleEditor ol code { display: block; color: var(--muted); font-size: var(--caption); }
 .titleEditor .titleMove button { background: var(--side); justify-content: center; }
-.titleEditor label:has(select) { grid-template-columns: minmax(0,1fr); }
 .preset-capture, .preset-filter { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
 .preset-capture button { background: var(--side); font-size: var(--nav-size); justify-content: center; }
 .preset-filter { grid-template-columns: minmax(0,1fr) minmax(95px,30%); }
@@ -4372,3 +4370,29 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 .slot-picker button[aria-pressed=true] { border-color: var(--fg); background: var(--fg); color: var(--bg); }
 .slot-picker button[aria-pressed=true] small { color: inherit; }
 .slot-warning { color: var(--danger); }
+.titleEditor .surface-preview {
+  border: 1px solid var(--line); gap: 10px; padding: 16px;
+  max-height: min(155px, 26vh); overflow: auto;
+}
+.surface-preview > small { gap: 7px; }
+.surface-preview > small span { margin-inline-start: auto; }
+.surface-preview p code { font-family: inherit; font-weight: 550; font-size: var(--body-size); line-height: 1.55; overflow-wrap: anywhere; }
+.titleEditor .field-options { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.titleEditor .field-options .choice-trigger { width: auto; gap: 12px; }
+.titleEditor ol { gap: 0; }
+.titleEditor ol > li { gap: 4px; padding: 8px 0; }
+.titleEditor ol > li > span { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.titleEditor ol b { min-width: 24px; color: var(--muted); font: 500 12px/24px monospace; text-align: center; background: var(--side); border-radius: 7px; }
+.titleEditor .titleMove button { width: 32px; height: 32px; padding: 0; background: transparent; }
+.titleEditor .titleMove button:enabled:hover { background: var(--hover); }
+.titleEditor .titleMove button:last-child:enabled:hover { color: var(--danger); }
+.defaultsPanel.titleEditor .color-option { gap: 10px; cursor: pointer; }
+.manage-dialog .titleEditor .tool-footer { justify-content: end; }
+.titleEditor .tool-footer button:first-child { margin-inline-end: auto; }
+@media(max-width:480px) {
+  .titleEditor .field-options { flex-wrap: wrap; }
+  .titleEditor .tool-footer button { padding-inline: 7px; }
+}
+.manage-dialog .defaultsPanel.titleEditor { display: flex; flex-direction: column; }
+.titleEditor > * { flex: none; }
+.titleEditor .tool-footer { margin-top: auto; }
