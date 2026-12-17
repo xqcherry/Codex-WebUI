@@ -12,13 +12,31 @@ Codex Web UI 是一个 Linux 客户端，直接连接你已安装的 Codex CLI�
 
 ## 界面截图
 
-以下是在隔离示例项目中实拍的正式界面。
+在一个独立的示例仓库中，先请 Codex 检查阅读进度的边界条件，再打开 Git 面板审查修改。以下是 2.2.0 的实际界面，示例回复由本地回环服务提供。点击图片可查看大图。
 
-界面默认使用英文，可在 **Settings → Appearance & Interaction → Language** 中选择简体中文。
+![项目侧栏、对话与模型选择](docs/screenshots/workspace.png)
 
-![Codex 对话、项目侧栏与消息输入区](docs/screenshots/workspace.png)
+| Git 逐行审查 | 输入 `/` 浏览命令 |
+| :---: | :---: |
+| ![Git 逐行审查](docs/screenshots/review.png) | ![输入 `/` 浏览命令](docs/screenshots/commands.png) |
 
-![Git 审查面板展示项目文件的变更行](docs/screenshots/review.png)
+### 任务与项目工具
+
+| 任务中心 · `/agents` | 代码配色预览 · `/theme` |
+| :---: | :---: |
+| ![任务中心 · `/agents`](docs/screenshots/agents.png) | ![代码配色预览 · `/theme`](docs/screenshots/theme.png) |
+
+| 迁移来源 · `/import` | 新建预设 · `/presets` |
+| :---: | :---: |
+| ![迁移来源 · `/import`](docs/screenshots/import.png) | ![新建预设 · `/presets`](docs/screenshots/presets.png) |
+
+### 移动端 · 深色模式
+
+| 标题字段排序 | 分步迁移 | 代码主题 |
+| :---: | :---: | :---: |
+| ![标题字段排序](docs/screenshots/title-mobile.png) | ![分步迁移](docs/screenshots/import-mobile.png) | ![代码主题](docs/screenshots/theme-mobile.png) |
+
+界面默认使用英文。在 **Settings → Appearance & Interaction → Language** 中选择简体中文。
 
 ## 主要功能
 

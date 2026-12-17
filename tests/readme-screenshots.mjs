@@ -68,7 +68,48 @@ try {
         .getByText("Suggested changes", { exact: true })
         .waitFor();
       await l(".execution").waitFor({ state: "hidden" });
+      await l(".editor .model-control").filter({ hasText: "example-model" }).waitFor();
+      await l("aside nav").getByText(/Review the reading/).first().waitFor();
       await capture("workspace");
+      const editor = page.getByLabel("Message", { exact: true });
+      const desktop = page.viewportSize();
+      await editor.fill("/");
+      await l(".slash-group").first().waitFor();
+      await capture("commands");
+      await editor.press("Escape");
+      for (const [name, ready, mobile] of [
+        ["agents", ".task-info", false],
+        ["import", ".import-providers", false],
+        ["theme", ".theme-cards", false],
+        ["presets", ".preset-toolbar", false],
+        ["title", ".surface-preview", true],
+        ["import", ".import-providers", true],
+        ["theme", ".theme-cards", true],
+      ]) {
+        await page.setViewportSize(mobile ? { width: 412, height: 860 } : desktop);
+        const dark = mobile || name === "theme";
+        await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+        await editor.fill("/" + name);
+        await editor.press("Enter");
+        const panel = l("dialog[open]").last();
+        await panel.locator(ready).first().waitFor();
+        if (name === "presets") {
+          await panel.locator(".preset-toolbar .solid").click();
+          await panel.getByLabel("Prompt or slash command").fill(
+            "Review the current diff for edge cases and suggest focused tests.",
+          );
+        }
+        await page.mouse.move(0, 0);
+        await page.evaluate(() => document.fonts.ready);
+        await panel.screenshot({
+          path: join(out, name + (mobile ? "-mobile" : "") + ".png"),
+          animations: "disabled",
+        });
+        await page.keyboard.press("Escape");
+        await panel.waitFor({ state: "hidden" });
+      }
+      await page.setViewportSize(desktop);
+      await page.emulateMedia({ colorScheme: "light" });
       await click("Changes");
       await page.getByRole("button", { name: "Git", exact: true }).click();
       const divider = page.getByRole("separator", { name: "Panel width" });
@@ -76,7 +117,7 @@ try {
       await click("progress.ts");
       await l(".patch .plus").filter({ hasText: "Math.min" }).waitFor();
       await capture("review");
-      console.log("Captured workspace and Git diff from isolated Chromium.");
+      console.log("Captured the README gallery from isolated Chromium.");
     },
     async ({ root, cwd, home }) => {
       const git = (...args) =>
