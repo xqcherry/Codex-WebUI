@@ -14,6 +14,9 @@ from pathlib import Path
 from hashlib import sha256
 
 
+ARCH = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
+
+
 def run():
     with tempfile.TemporaryDirectory() as temp, socket.socket() as port:
         # Keep the accessibility tree scoped to this test, never the login session.
@@ -63,7 +66,7 @@ def exercise(home):
     from_installer = "TEST_INSTALL_ASSETS" in os.environ
     if from_installer:
         version = json.loads((root / "package.json").read_text())["version"]
-        filename = f"codex-webui-{version}-linux-x64.tar.gz"
+        filename = f"codex-webui-{version}-linux-{ARCH}.tar.gz"
         assets = Path(os.environ["TEST_INSTALL_ASSETS"])
         installer = assets / filename.replace(".tar.gz", "-install-codex-webui.sh")
         used = home / ".local/share"

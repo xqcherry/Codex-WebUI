@@ -4,10 +4,12 @@ cd "$(dirname "$0")/.."
 source_root=$PWD
 source_commit=$(git rev-parse --verify HEAD)
 [[ -z "$(git status --porcelain)" ]] || { echo "发行包要求干净的 Git 工作树" >&2; exit 1; }
-[[ "$(node -p 'process.platform+"-"+process.arch')" == linux-x64 ]]
+source deploy/checks.sh
+arch=$(linux_arch)
+[[ "$(node -p 'process.platform+"-"+process.arch')" == "linux-$arch" ]]
 ui_version=$(node -p 'require("./package.json").version')
 [[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-version=codex-webui-$ui_version-linux-x64
+version=codex-webui-$ui_version-linux-$arch
 installer=install-codex-webui.sh
 for file in "release/$version.tar.gz"{,.sha256} "release/$version-$installer"; do
   if [[ -e "$file" || -L "$file" ]]; then

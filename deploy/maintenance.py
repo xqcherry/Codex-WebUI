@@ -94,7 +94,8 @@ def fetch(url, dest=None):
 
 
 def download(tag):
-    name = f"codex-webui-{tag}-linux-x64"
+    arch = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
+    name = f"codex-webui-{tag}-linux-{arch}"
     archive = name + ".tar.gz"
     target = VERSIONS / tag
     with tempfile.TemporaryDirectory(dir=VERSIONS) as directory:

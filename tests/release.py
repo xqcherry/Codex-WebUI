@@ -1,10 +1,14 @@
 """Check a local candidate archive and its clean extract against both manifests."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
 import tarfile
+
+
+ARCH = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
 
 
 def require(ok, reason):
@@ -43,7 +47,7 @@ def audit(archive, root):
             'external digest mismatch')
     require(archive.name == root.name + '.tar.gz', 'extract directory mismatch')
     version = json.loads((root / 'package.json').read_text())['version']
-    require(root.name == f'codex-webui-{version}-linux-x64', 'version mismatch')
+    require(root.name == f'codex-webui-{version}-linux-{ARCH}', 'version mismatch')
     require((root / 'BUILD.txt').read_text().splitlines()[0] == 'Version: ' + version,
             'BUILD.txt version mismatch')
     desktop = int(version.split('.')[0]) >= 2
