@@ -1,8 +1,8 @@
+import { ImportWizard, type Operation, type Source } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
-type Source = "claude-code" | "cursor";
 type Row = { marketplace: string; plugin: string };
 type Plan = Row & { destination: string; expected: string };
 
@@ -17,13 +17,14 @@ export function PluginImport({
   const [migrationSource, source] = useState<Source>("claude-code");
   const [rows, list] = useState<Row[]>();
   const [plan, preview] = useState<Plan>();
-  const [busy, wait] = useState(false);
+  const [pending, wait] = useState<Operation>();
+  const busy = !!pending;
   const [done, receipt] = useState("");
   const [error, fail] = useState("");
 
-  async function request(op: "scan" | "preview" | "apply", row?: Row) {
+  async function request(op: Operation, row?: Row) {
     if (busy) return;
-    wait(true);
+    wait(op);
     fail("");
     receipt("");
     try {
@@ -54,41 +55,36 @@ export function PluginImport({
     } catch (e) {
       fail((e as Error).message);
     } finally {
-      wait(false);
+      wait(undefined);
     }
   }
 
   return (
-    <section className="defaultsPanel">
-      <p>
-        {tr(
-          "从用户目录发现插件。此操作安装到当前 Codex 用户，不读取项目插件配置",
-        )}
-      </p>
-      {!plan && (
-        <div className="session-status-actions">
-          <label>
-            {tr("迁移来源")}{" "}
-            <select
-              aria-label={tr("迁移来源")}
-              value={migrationSource}
-              disabled={busy}
-              onChange={(e) => {
-                source(e.target.value as Source);
-                list(undefined);
-                receipt("");
-                fail("");
-              }}
-            >
-              <option value="claude-code">Claude Code</option>
-              <option value="cursor">Cursor</option>
-            </select>
-          </label>
-          <button disabled={busy} onClick={() => void request("scan")}>
-            {tr("扫描用户插件")}
-          </button>
-        </div>
-      )}
+    <section className="defaultsPanel project-import">
+      <ImportWizard
+        source={migrationSource}
+        change={(value) => {
+          source(value);
+          list(undefined);
+          receipt("");
+          fail("");
+        }}
+        target="$CODEX_HOME"
+        count={rows?.length}
+        preview={!!plan}
+        done={!!done}
+        pending={pending}
+        action="扫描用户插件"
+        scan={() => void request("scan")}
+      />
+      <div className="import-intro">
+        <p>
+          {tr(
+            "从用户目录发现插件。此操作安装到当前 Codex 用户，不读取项目插件配置",
+          )}
+        </p>
+      </div>
+      {error && <p role="alert">{tr(error)}</p>}
       {!plan &&
         rows?.map((row) => (
           <article
@@ -122,7 +118,7 @@ export function PluginImport({
               "CLI 将从此市场安装并启用所选插件，可能需要联网，也会影响其他项目",
             )}
           </p>
-          <div className="session-status-actions">
+          <div className="session-status-actions import-actions">
             <button disabled={busy} onClick={() => preview(undefined)}>
               {tr("取消预览")}
             </button>
@@ -136,14 +132,12 @@ export function PluginImport({
           </div>
         </section>
       )}
-      {busy && <p role="status">{tr("正在等待本机 CLI…")}</p>}
       {done && (
         <p role="status">
           <code>{done}</code> · {tr("CLI 已确认安装并启用")}
         </p>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
-      <div className="session-status-actions">
+      <div className="session-status-actions import-actions">
         <button disabled={busy} onClick={back}>
           {tr("返回设置")}
         </button>

@@ -1,3 +1,4 @@
+import { ImportWizard, type Operation } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
@@ -20,10 +21,11 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
   const [plan, preview] = useState<Preview>();
   const [outcome, finish] = useState<Outcome>();
   const [error, fail] = useState("");
-  const [busy, wait] = useState(false);
-  async function request(op: "scan" | "preview" | "apply", key?: string) {
+  const [pending, wait] = useState<Operation>();
+  const busy = !!pending;
+  async function request(op: Operation, key?: string) {
     if (busy) return;
-    wait(true);
+    wait(op);
     fail("");
     finish(undefined);
     try {
@@ -48,29 +50,34 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
     } catch (e) {
       fail((e as Error).message);
     } finally {
-      wait(false);
+      wait(undefined);
     }
   }
   return (
     <section className="defaultsPanel project-import">
-      <p>
-        {tr(
-          "从 Claude Code 迁移当前项目的记忆。只迁移 Markdown 资源，不导入历史会话",
-        )}
-      </p>
-      <code>{cwd}</code>
-      {!plan && (
-        <button disabled={busy} onClick={() => void request("scan")}>
-          {tr("扫描项目记忆")}
-        </button>
-      )}
+      <ImportWizard
+        source="claude-code"
+        target={cwd}
+        count={data?.rows.length}
+        preview={!!plan}
+        done={!!outcome}
+        pending={pending}
+        action="扫描项目记忆"
+        scan={() => void request("scan")}
+      />
+      <div className="import-intro">
+        <p>
+          {tr(
+            "从 Claude Code 迁移当前项目的记忆。只迁移 Markdown 资源，不导入历史会话",
+          )}
+        </p>
+      </div>
+      {error && <p role="alert">{tr(error)}</p>}
       {!plan && data?.incomplete && (
         <p role="status">{tr("部分来源未通过校验，未列入可迁移清单")}</p>
       )}
       {!plan && data?.rows.length === 0 && (
-        <p role="status">
-          {tr("未找到能确认归属当前项目的 Claude Code 记忆")}
-        </p>
+        <p role="status">{tr("未找到能确认归属当前项目的 Claude Code 记忆")}</p>
       )}
       {!plan &&
         data?.rows.map(({ key, count }) => (
@@ -119,7 +126,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
               "本次临时启用 CLI 迁移功能，不启动模型或更改记忆设置。资源会进入原生整合队列",
             )}
           </p>
-          <div className="session-status-actions">
+          <div className="session-status-actions import-actions">
             <button disabled={busy} onClick={() => preview(undefined)}>
               {tr("取消预览")}
             </button>
@@ -145,8 +152,6 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
           )}
         </p>
       )}
-      {busy && <p role="status">{tr("正在等待本机 CLI…")}</p>}
-      {error && <p role="alert">{tr(error)}</p>}
       <button disabled={busy} onClick={back}>
         {tr("返回设置")}
       </button>

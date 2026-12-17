@@ -146,7 +146,7 @@ await localBrowser(
       code: "ENOENT",
     });
 
-    await panel.getByLabel("迁移来源", { exact: true }).selectOption("cursor");
+    await panel.getByRole("button", { name: "Cursor", exact: true }).click();
     await scan();
     await checkbox(".cursor/commands/cursor-check.md").check();
     await checkbox(".cursor/agents/cursor-check.md").check();

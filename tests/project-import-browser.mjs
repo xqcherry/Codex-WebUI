@@ -23,7 +23,7 @@ await localBrowser(
     const button = (name) => dialog.getByRole("button", { name, exact: true });
     const choose = (name) =>
       dialog.getByRole("checkbox", { name: new RegExp(name) });
-    const select = dialog.getByLabel("迁移来源", { exact: true });
+    const select = dialog.getByRole("button", { name: "Cursor", exact: true });
     const mainDraft = page.getByLabel("消息", { exact: true });
     const targetGuide = path("AGENTS.md");
     const targetSkill = path(".agents/skills/selected/SKILL.md");
@@ -131,7 +131,7 @@ await localBrowser(
       "# user configuration remains unchanged\n",
     );
 
-    await select.selectOption("cursor");
+    await select.click();
     await button("扫描迁移项").click();
     await choose("项目指令").waitFor();
     assert(await choose("项目指令").isDisabled());
