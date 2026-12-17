@@ -12,12 +12,31 @@ Codex Web UI is a Linux client for the Codex CLI already installed on your machi
 
 ## Screenshots
 
-Screenshots from the real Web UI using an isolated example project.
-The interface defaults to English. Switch between English and Simplified Chinese in **Settings → Appearance & Interaction → Language**.
+Follow a reading-progress review from chat to the Git diff. These are real 2.2.0 screens from an isolated project with a local example response. Click any image to enlarge it.
 
-![Codex conversation, project sidebar, and composer](docs/screenshots/workspace.png)
+![Project sidebar, conversation and model picker](docs/screenshots/workspace.png)
 
-![Git review panel showing the changed lines in a project file](docs/screenshots/review.png)
+| Review the Git diff | Browse commands with `/` |
+| :---: | :---: |
+| ![Review the Git diff](docs/screenshots/review.png) | ![Browse commands with `/`](docs/screenshots/commands.png) |
+
+### Tasks and project tools
+
+| Task center · `/agents` | Syntax preview · `/theme` |
+| :---: | :---: |
+| ![Task center · `/agents`](docs/screenshots/agents.png) | ![Syntax preview · `/theme`](docs/screenshots/theme.png) |
+
+| Migration sources · `/import` | Create a preset · `/presets` |
+| :---: | :---: |
+| ![Migration sources · `/import`](docs/screenshots/import.png) | ![Create a preset · `/presets`](docs/screenshots/presets.png) |
+
+### Mobile · Dark mode
+
+| Arrange title fields | Migration steps | Code themes |
+| :---: | :---: | :---: |
+| ![Arrange title fields](docs/screenshots/title-mobile.png) | ![Migration steps](docs/screenshots/import-mobile.png) | ![Code themes](docs/screenshots/theme-mobile.png) |
+
+The interface defaults to English. Choose Simplified Chinese under **Settings → Appearance & Interaction → Language**.
 
 ## What you can do
 
