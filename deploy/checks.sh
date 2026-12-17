@@ -7,7 +7,7 @@ linux_arch() {
   esac
 }
 detect_mode() {
-  if [[ -z ${SSH_CONNECTION:-}${SSH_TTY:-} && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+  if [[ -z ${SSH_CONNECTION:-}${SSH_TTY:-} && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-}${BROADWAY_DISPLAY:-} ]]; then
     echo desktop
   else
     echo server
