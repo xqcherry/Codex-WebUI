@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import runpy
 import shutil
 import socket
 import subprocess
@@ -9,6 +10,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 ARCH = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
 
@@ -135,6 +137,43 @@ class Deployment(unittest.TestCase):
             self.assertIn("ERROR port", self.invoke("doctor", code=1))
         self.env["CODEX_HOME"] = "/"
         self.assertIn("ERROR CODEX_HOME", self.invoke("doctor", code=1))
+
+    def test_systemd_switch(self):
+        api = runpy.run_path(str(ROOT / "deploy/maintenance.py"))
+        apply = api["apply"]
+        a = api["VERSIONS"] / "1.0.0"
+        b = api["VERSIONS"] / "1.1.0"
+        record = {
+            "old": a.name,
+            "unit": f"WorkingDirectory={a}\n",
+            "menu": None,
+            "running": True,
+        }
+        run = MagicMock()
+        atomic = MagicMock()
+        start = MagicMock()
+        with patch.dict(apply.__globals__, run=run, atomic=atomic, start=start):
+            apply(record, b)
+            run.assert_called_once_with("systemctl", "--user", "daemon-reload")
+            atomic.assert_any_call(api["UNIT"], f"WorkingDirectory={b}\n")
+            start.assert_called_once_with(b)
+
+    def test_slow_start(self):
+        start = runpy.run_path(str(ROOT / "deploy/maintenance.py"))["start"]
+        clock = MagicMock()
+        clock.monotonic.side_effect = [0, 1, 21]
+        probe = MagicMock(side_effect=[ConnectionRefusedError(), None])
+        with (
+            patch.dict(start.__globals__, system=MagicMock(), time=clock, probe=probe),
+            patch("http.client.HTTPConnection") as connection,
+        ):
+            connection.return_value.getresponse.return_value.status = 200
+            start(ROOT)
+            self.assertEqual(probe.call_count, 2)
+            clock.monotonic.side_effect = [0, 1, 91]
+            probe.side_effect = ValueError("fault")
+            with self.assertRaisesRegex(ValueError, "health check"):
+                start(ROOT)
 
     def test_version_switch(self):
         base = self.home / ".local/share/codex-webui"

@@ -683,7 +683,10 @@ try {
 }
 const linkLauncher = await links(origin, session.invalidateLinks);
 const launcher = control(origin);
-const maintenance = await maintenanceStatus(() => !!tasks?.idle());
+const maintenance = await maintenanceStatus(() => {
+  if (!tasks) return "fault";
+  return tasks.idle() ? "idle" : "busy";
+});
 const desktop =
   process.argv[2] === "--desktop"
     ? await desktopControl(() => shutdown("SIGTERM"))
