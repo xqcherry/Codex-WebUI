@@ -70,9 +70,16 @@ try {
       const text = "Write from preset.\nKeep the second line.";
       const draft = "Unsaved composer draft";
 
+      await box.fill("/plan");
+      const planAvailable=await l("#slash-plan").count()>0;
       await box.fill("/presets");
       await box.press("Enter");
       await slot(1, "运行").waitFor();
+      const search=dialog.getByLabel("搜索预设");
+      await search.pressSequentially("1");
+      assert.equal(await search.inputValue(),"1");
+      assert.equal(await slot(3,"运行").count(),0);
+      await search.fill("");
       await slot(1, "运行").press("1");
       await page
         .getByRole("dialog", { name: "会话状态", exact: true })
@@ -153,6 +160,14 @@ try {
       assert.equal(parse(await config()).tui.presets[1].input, "/status");
       assert.equal(requests.length, 1);
       await slot(3, "运行").click();
+      if (!planAvailable) {
+        await dialog.getByText("当前 WebUI 不支持此预设命令或参数").waitFor();
+        assert.equal(requests.length,1);
+        await close();
+        assert.equal(await box.inputValue(),draft);
+        console.log("Preset CRUD, search, stale conflict and unsupported plan rejection OK");
+        return;
+      }
       await l(".scroll")
         .getByText("Preset fixture response", { exact: true })
         .waitFor();

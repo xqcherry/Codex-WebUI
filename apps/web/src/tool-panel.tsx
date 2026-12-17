@@ -25,6 +25,8 @@ const panels: Record<string, string> = {
   "本机记忆": "manage-dialog",
   "窗口标题": "manage-dialog",
   "CLI 状态栏": "manage-dialog",
+  "预设": "manage-dialog",
+  "自动化与收件箱": "manage-dialog",
   后台终端: "background-dialog",
 };
 export function toolDialog(modal: string) {

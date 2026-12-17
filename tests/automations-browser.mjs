@@ -68,6 +68,12 @@ try {
       await create("periodic", true);
       await button("暂停计划");
       await panel.getByText("periodic · 已暂停").waitFor();
+      await button("编辑计划");
+      await page.getByLabel("计划名称").fill("edited");
+      await button("预览计划");
+      await button("确认修改");
+      await panel.getByText("edited · 已暂停").waitFor();
+      assert.equal(await panel.locator("article").count(),1);
       const idle = connect(Number(new URL(page.url()).port), "127.0.0.1");
       await once(idle, "connect");
       idle.on("error", () => {});
@@ -76,7 +82,7 @@ try {
       await open();
       await button("恢复计划");
       await button("确认恢复");
-      await panel.getByText("periodic · 已安排").waitFor();
+      await panel.getByText("edited · 已安排").waitFor();
       await button("取消计划");
       await button("确认取消");
       await panel.getByText(/暂无计划/).waitFor();
