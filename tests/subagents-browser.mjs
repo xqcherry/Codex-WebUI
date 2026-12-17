@@ -239,6 +239,31 @@ try {
       await transcript
         .getByText("native child reply to follow-up", { exact: true })
         .waitFor();
+      await page.setViewportSize({ width: 390, height: 720 });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await followup.fill("mobile draft");
+      assert(
+        await panel.locator(".chat-composer").evaluate((form) => {
+          const rect = form.getBoundingClientRect();
+          const action = form
+            .querySelector(".chat-tools .solid")
+            .getBoundingClientRect();
+          return (
+            action.right <= rect.right &&
+            action.bottom <= rect.bottom &&
+            form.scrollWidth <= form.clientWidth
+          );
+        }),
+        "composer action must stay visible",
+      );
+      assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      if (process.env.AGENT_SCREENSHOT)
+        await panel.screenshot({
+          path: process.env.AGENT_SCREENSHOT + ".mobile.png",
+        });
+      await panel.getByRole("button", { name: "返回列表" }).click();
+      await findChild().click();
+      assert.equal(await followup.inputValue(), "mobile draft");
       console.log(
         "Native subagents: parent-scoped discovery, nested navigation, child history, read-only follow-up, interrupt, cross-root rejection and reopen after restart OK",
       );

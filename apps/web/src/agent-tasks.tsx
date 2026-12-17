@@ -213,7 +213,7 @@ export function AgentTasks({
   const openTask = (row: Task) => open(row.cwd, row.id, pending.has(row.id));
   const target = selected && { threadId: selected.id, cwd: selected.cwd };
   const state = selected && status(selected);
-  const available = connected && !loading && !writing && !receipt;
+  const available = connected && !loading && !error && !writing && !receipt;
   const editable = available && state !== "working" && state !== "needsYou";
   const activeEdit = edit && edit.id === selected?.id ? edit : undefined;
   function chooseTask(id: string) {

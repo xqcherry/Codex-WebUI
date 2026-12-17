@@ -27,7 +27,9 @@ export function ChatInput(props: ComponentProps<"textarea">) {
           !e.altKey
         ) {
           e.preventDefault();
-          e.currentTarget.form?.requestSubmit();
+          const form = e.currentTarget.form;
+          if (form?.querySelector('button[type="submit"]:enabled'))
+            form.requestSubmit();
         }
       }}
     />
@@ -60,7 +62,7 @@ export function Transcript({
       else memory?.set(thread, el.scrollTop);
     };
     const observer = new ResizeObserver(() => {
-      if (follow) el.scrollTop = el.scrollHeight;
+      if (follow && el.clientHeight) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     observer.observe(el.firstElementChild!);
