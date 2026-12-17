@@ -1,6 +1,6 @@
 # Docker Compose 部署
 
-[首页](../README.zh-CN.md) · [安装与维护](installation.md)
+[English](docker.en.md) · **简体中文** · [首页](../README.zh-CN.md) · [安装与维护](installation.md)
 
 在 Linux x86_64 上安装 Docker Engine 和 Compose v2。请从源码仓库构建，镜像已包含 Node.js 和 Codex CLI。
 

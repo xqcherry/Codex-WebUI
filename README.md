@@ -16,7 +16,7 @@ The service runs on the Linux machine that hosts your project and uses its exist
 - **Parallel work** — Manage conversations and subagents, isolate changes with Git worktrees and schedule recurring tasks.
 - **Models and extensions** — Switch models, manage permissions, use Skills and MCP, and browse 54 slash commands.
 
-[Overview](docs/overview.md) · [Features](docs/features.md) · [Commands](docs/commands.md) · [Architecture](docs/architecture.md) (中文)
+[Overview](docs/overview.en.md) · [Features](docs/features.en.md) · [Commands](docs/commands.en.md) · [Architecture](docs/architecture.en.md)
 
 ## Quick start
 
@@ -30,7 +30,7 @@ Install as your regular user, without sudo:
 
 On desktop, open **Codex Web UI** from the application menu. Change the language in **Settings → Appearance & Interaction → Language**.
 
-**Headless server:** Follow the [server setup guide](docs/installation.md#无桌面环境) (中文).
+**Headless server:** Follow the [server setup guide](docs/installation.en.md#headless-server).
 
 **Offline:** Download the archive, SHA-256 file and installer from [one release](https://github.com/xqcherry/Codex-WebUI/releases/latest). Run `bash install-codex-webui.sh --from-dir .` in the download directory.
 
@@ -74,4 +74,4 @@ Open the local URL printed by the last command. Set `CODEX_WEBUI_PORT` in `.env`
 
 ---
 
-[Docker](docs/docker.md) · [Installation and maintenance](docs/installation.md) · [MIT License](LICENSE)
+[Docker](docs/docker.en.md) · [Installation and maintenance](docs/installation.en.md) · [MIT License](LICENSE)

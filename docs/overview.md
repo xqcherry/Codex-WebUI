@@ -1,5 +1,7 @@
 # Codex Web UI 是什么？
 
+[English](overview.en.md) · **简体中文**
+
 Codex Web UI 是面向 Linux 的开源浏览器客户端。它把 Codex 对话、项目文件、终端和 Git 放在同一个工作区。浏览器负责交互，运行项目的机器负责执行任务。
 
 ![项目侧栏、对话和输入区](screenshots/workspace.png)
