@@ -2348,6 +2348,7 @@ export default function App({
       label:
         options.mode === "plan" ? tr("退出 Plan 模式") : tr("进入 Plan 模式"),
       available: !!status.planMode && !run && !busy && !current?.archived,
+      disabledReason: capabilityReason(!!status.planMode) ?? tr("线程正在执行或已归档"),
       run: (argument = "", source) => {
         if (argument && (roundBlocked || writing.current)) {
           E(roundBlocked || "正在提交，请稍候");
@@ -2373,6 +2374,7 @@ export default function App({
       label: tr("目标"),
       argument: tr("目标内容"),
       available: !!status.goals,
+      disabledReason: capabilityReason(!!status.goals),
       run: (argument = "") => {
         if (argument === "pause" && goalState.goal && canWriteGoal)
           void applyGoal({ kind: "pause" });
@@ -2424,6 +2426,7 @@ export default function App({
       label: tr("重命名"),
       argument: tr("标题"),
       available: canModifyThread && !current?.archived,
+      disabledReason: commandReason(true) ?? tr("请打开空闲的对话"),
       run: (value = "") => {
         if (value) {
           if (value.length > 256) {
@@ -2438,12 +2441,14 @@ export default function App({
       name: "fork",
       label: tr("从末尾创建分支"),
       available: canModifyThread && !current?.archived,
+      disabledReason: commandReason(true) ?? tr("请打开空闲的对话"),
       run: sessionCommands.fork,
     },
     {
       name: "archive",
       label: tr("归档"),
       available: canModifyThread && !current?.archived,
+      disabledReason: commandReason(true) ?? tr("请打开空闲的对话"),
       run: sessionCommands.archive,
     },
     {

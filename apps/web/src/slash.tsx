@@ -1,6 +1,6 @@
 import { released } from "./release-scope";
 import { useLocale } from "./i18n";
-import { useLayoutEffect, useState, type KeyboardEvent } from "react";
+import { Fragment, useLayoutEffect, useState, type KeyboardEvent } from "react";
 
 export type AppCommand = {
   name: string;
@@ -57,9 +57,36 @@ export function matchCommands(commands: AppCommand[], text: string) {
     return 3;
   }
   return commands
-    .filter((c) => (c.available !== false || !!c.disabledReason) && score(c) < Infinity)
+    .filter(
+      (c) =>
+        (c.available !== false || !!c.disabledReason) && score(c) < Infinity,
+    )
     .sort((a, b) => score(a) - score(b));
 }
+
+const groups = [
+  [
+    "会话工具",
+    "new resume rename fork clear copy find history templates export recap compact archive delete",
+  ],
+  ["模型与执行", "model fast permissions plan goal review diff"],
+  ["任务与代理", "agents tasks subagents side btw ps stop automations"],
+  [
+    "项目与扩展",
+    "project worktree pwd cwd init import skills mcp hooks plugins experimental memories",
+  ],
+  ["外观与交互", "title statusline theme focus density window"],
+  ["设置与帮助", "status usage warnings config presets help logout"],
+] as const;
+const groupOf = new Map(
+  groups.flatMap(([, names], index) =>
+    names.split(" ").map((name) => [name, index] as const),
+  ),
+);
+const group = (name: string) => groupOf.get(name) ?? groups.length - 1;
+const order = new Map(
+  Array.from(groupOf.keys(), (name, index) => [name, index]),
+);
 
 export function useSlash(
   text: string,
@@ -68,7 +95,12 @@ export function useSlash(
   clear: () => void,
 ) {
   const { t: tr } = useLocale();
-  const [cursor, setCursor] = useState({ draft, index: 0 });
+  // A command may become unavailable between renders. Keep identity, not a row number.
+  const [cursor, setCursor] = useState<{
+    draft: string;
+    name?: string;
+    closed?: boolean;
+  }>({ draft });
   // Most commands remain single-line. Only a command that explicitly submits
   // its argument as a prompt may preserve line breaks from pasted text.
   // Reserve deferred names even with multiline arguments: never send them as chat.
@@ -80,19 +112,43 @@ export function useSlash(
   const argument = parsed?.[2]?.trim() || "";
   const matches = parsed
     ? matchCommands(
-        commands.filter((c) => released(c.name)),
+        commands
+          .filter((c) => released(c.name))
+          .map((c) =>
+            c.available === false && !c.disabledReason
+              ? { ...c, disabledReason: tr("暂不可用") }
+              : c,
+          ),
         query,
       ).filter((c) => !argument || (c.argument && c.name === query))
     : [];
-  const index = cursor.draft === draft ? cursor.index : 0;
+  if (!query)
+    matches.sort(
+      (a, b) =>
+        (order.get(a.name) ?? Infinity) - (order.get(b.name) ?? Infinity),
+    );
+  const closed = cursor.draft === draft && cursor.closed;
+  const explicit = cursor.draft === draft && cursor.name;
+  const index = closed
+    ? -1
+    : explicit
+      ? matches.findIndex((c) => c.name === explicit)
+      : 0;
   const active = matches[index];
-  const reset = () => setCursor({ draft, index: 0 });
+  const reset = () => setCursor({ draft });
+  const direct =
+    !!active &&
+    (explicit ||
+      !query ||
+      active.name.startsWith(query) ||
+      active.label.toLowerCase().includes(query));
+  const reserved = !!parsed || !!deferred || /^\/[\p{L}\d_-]+\s/u.test(text);
   useLayoutEffect(() => {
     if (active)
       document
         .getElementById("slash-" + active.name)
         ?.scrollIntoView({ block: "nearest" });
-  }, [active?.name, draft]);
+  }, [active?.name, draft, query]);
   function choose(command: AppCommand) {
     if (command.available === false) return;
     reset();
@@ -100,19 +156,30 @@ export function useSlash(
     command.run(argument);
   }
   function keydown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!parsed || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey)
+    if (
+      !reserved ||
+      closed ||
+      e.shiftKey ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.nativeEvent.isComposing
+    )
       return false;
-    if (e.key === "Escape" && index >= 0) {
-      setCursor({ draft, index: -1 });
-    } else if (active && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      setCursor({
-        draft,
-        index:
-          (index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
-          matches.length,
-      });
-    } else if (active && (e.key === "Tab" || e.key === "Enter")) {
-      choose(active);
+    if (e.key === "Escape") setCursor({ draft, closed: true });
+    else if (matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      const direction = e.key === "ArrowDown" ? 1 : -1;
+      let next = index;
+      for (let n = 0; n < matches.length; n++) {
+        next = (next + direction + matches.length) % matches.length;
+        if (matches[next].available !== false) {
+          setCursor({ draft, name: matches[next].name });
+          break;
+        }
+      }
+    } else if (e.key === "Enter" || e.key === "Tab") {
+      if (!active && e.key === "Tab") return false;
+      if (active && !e.repeat && (direct || e.key === "Tab")) choose(active);
     } else return false;
     e.preventDefault();
     e.stopPropagation();
@@ -121,11 +188,14 @@ export function useSlash(
   return {
     reset,
     keydown,
-    reserved: !!parsed || !!deferred,
-    run: active && active.available !== false ? () => choose(active) : undefined,
+    reserved,
+    run:
+      direct && active && active.available !== false
+        ? () => choose(active)
+        : undefined,
     menu:
-      (parsed || deferred) &&
-      index >= 0 &&
+      reserved &&
+      !closed &&
       (matches.length ? (
         <div
           className="slash"
@@ -134,21 +204,42 @@ export function useSlash(
           id="slash-list"
         >
           {matches.map((command, i) => (
-            <button
-              key={command.name}
-              id={"slash-" + command.name}
-              role="option"
-              disabled={command.available === false}
-              tabIndex={-1}
-              aria-selected={index === i}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(command)}
-            >
-              /{command.name}
-              {command.argument && <span>[{command.argument}]</span>}
-              <small>{command.disabledReason || tr(command.label)}</small>
-            </button>
+            <Fragment key={command.name}>
+              {!query &&
+                (!i || group(matches[i - 1].name) !== group(command.name)) && (
+                  <div role="presentation" className="slash-group">
+                    {tr(groups[group(command.name)][0])}
+                  </div>
+                )}
+              <button
+                id={"slash-" + command.name}
+                role="option"
+                disabled={command.available === false}
+                tabIndex={-1}
+                aria-selected={index === i}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(command)}
+              >
+                <b>/{command.name}</b>
+                <small>
+                  {command.label}
+                  {command.argument && <span> · {command.argument}</span>}
+                  {command.available === false && (
+                    <span className="slash-hint">
+                      {" "}
+                      · {command.disabledReason}
+                    </span>
+                  )}
+                </small>
+                {command.shortcut && <kbd>{command.shortcut}</kbd>}
+              </button>
+            </Fragment>
           ))}
+          {active && !direct && (
+            <small className="slash-confirm">
+              {tr("模糊匹配，请按 Tab 或点选命令")}
+            </small>
+          )}
         </div>
       ) : (
         <small className="slash-hint" role="status">

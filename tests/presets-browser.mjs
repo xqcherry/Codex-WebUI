@@ -71,14 +71,14 @@ try {
       const draft = "Unsaved composer draft";
 
       await box.fill("/plan");
-      const planAvailable=await l("#slash-plan").count()>0;
+      const planAvailable = await l("#slash-plan").isEnabled();
       await box.fill("/presets");
       await box.press("Enter");
       await slot(1, "运行").waitFor();
-      const search=dialog.getByLabel("搜索预设");
+      const search = dialog.getByLabel("搜索预设");
       await search.pressSequentially("1");
-      assert.equal(await search.inputValue(),"1");
-      assert.equal(await slot(3,"运行").count(),0);
+      assert.equal(await search.inputValue(), "1");
+      assert.equal(await slot(3, "运行").count(), 0);
       await search.fill("");
       await slot(1, "运行").press("1");
       await page
@@ -162,10 +162,12 @@ try {
       await slot(3, "运行").click();
       if (!planAvailable) {
         await dialog.getByText("当前 WebUI 不支持此预设命令或参数").waitFor();
-        assert.equal(requests.length,1);
+        assert.equal(requests.length, 1);
         await close();
-        assert.equal(await box.inputValue(),draft);
-        console.log("Preset CRUD, search, stale conflict and unsupported plan rejection OK");
+        assert.equal(await box.inputValue(), draft);
+        console.log(
+          "Preset CRUD, search, stale conflict and unsupported plan rejection OK",
+        );
         return;
       }
       await l(".scroll")

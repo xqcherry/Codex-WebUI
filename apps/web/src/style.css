@@ -4306,3 +4306,17 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 .theme-cards i { float: right; }
 .syntaxThemePicker .source pre { max-height: 10rem; }
 @media(max-width:480px) { .theme-cards { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+.slash { max-height: min(320px, calc(var(--visible-height) * .34)); scroll-padding: 4px; }
+.slash-group { color: var(--muted); padding: 10px 9px 5px; font-weight: 600; font-size: var(--caption); }
+.editor .slash button { min-height: 36px; padding: 7px 10px; border-radius: 8px; text-align: start; white-space: normal; }
+.slash button b { min-width: 8em; font-size: var(--nav-size); font-weight: 550; }
+.slash button small { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.slash button .slash-hint { margin: 0; }
+.slash button[aria-selected=true] { box-shadow: inset 3px 0 var(--accent); }
+.slash-confirm { display: block; padding: 6px 10px; }
+@media(max-width:600px) {
+  .editor .slash button { min-height: 42px; padding-inline: 7px; }
+  .slash button kbd { display: none; }
+  .slash button b { min-width: 7em; }
+}
