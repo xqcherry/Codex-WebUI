@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
   desktopControl,
+  maintenanceStatus,
   exclusive,
   control,
   secret,
@@ -665,6 +666,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   return {
     ...tasks,
     canReload: () => tasks.canReload() && !loggingIn(),
+    idle: () =>
+      tasks.canReload() &&
+      !loggingIn() &&
+      !shells.busy() &&
+      !writes.size &&
+      !migrations.size,
     stopSchedule: scheduler.stop,
   };
 }
@@ -676,6 +683,7 @@ try {
 }
 const linkLauncher = await links(origin, session.invalidateLinks);
 const launcher = control(origin);
+const maintenance = await maintenanceStatus(() => !!tasks?.idle());
 const desktop =
   process.argv[2] === "--desktop"
     ? await desktopControl(() => shutdown("SIGTERM"))
@@ -687,6 +695,7 @@ async function shutdown(signal: string) {
   stopping = true;
   tasks?.stopSchedule();
   linkLauncher.close();
+  maintenance.close();
   launcher.close();
   desktop?.close();
   await tasks?.drain(signal === "SIGINT");
