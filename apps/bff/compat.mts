@@ -255,6 +255,10 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
         const pluginCatalog = verifiedConfig &&
           ["list", "read", "installed", "install", "uninstall"].every(op => names.has("plugin/" + op));
         return {
+          permissionProfiles: verifiedConfig &&
+            await supports("permissionProfile/list","PermissionProfileList","cwd") &&
+            await supports("turn/start","TurnStart","permissions") &&
+            await supports("thread/start","ThreadStart","permissions"),
           projectImport: names.has("externalAgentConfig/import/readHistories") &&
             await supports("externalAgentConfig/detect", "ExternalAgentConfigDetect", "cwds", "includeHome") &&
             await supports("externalAgentConfig/import", "ExternalAgentConfigImport", "migrationItems"),
@@ -319,6 +323,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       .catch(() => null);
     return {
       version,
+      permissionProfiles: !!experimental?.permissionProfiles,
       projectImport: !!experimental?.projectImport,
       threadDeletion: !!experimental?.threadDeletion,
       memories: !!experimental?.memories,

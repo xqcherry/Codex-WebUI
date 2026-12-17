@@ -1,3 +1,4 @@
+import { ToolSearch, ToolEmpty } from "./tool-panel";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
@@ -30,7 +31,31 @@ export function Presets({
   layoutBlocked?: boolean;
 }) {
   const { t: tr } = useLocale();
+  const [query, search] = useState("");
+  const [category, filter] = useState("");
   const [view, show] = useState<View>();
+  const types: Record<string, string> = {
+    model: "模型",
+    permissions: "权限",
+    title: "窗口标题",
+    statusline: "CLI 状态栏",
+    other: "其他",
+  };
+  const kind = (row: Row) => {
+    const key = /^\/(\w+)/.exec(row.input)?.[1] ?? "";
+    return Object.hasOwn(types, key) ? key : "other";
+  };
+  const visible = slots.filter((slot) => {
+    const row = view?.rows.find((r) => r.slot === slot);
+    return (
+      (!category || (row && kind(row) === category)) &&
+      (!query.trim() ||
+        (row &&
+          [slot, row.label, row.input].some((v) =>
+            v?.toLowerCase().includes(query.trim().toLowerCase()),
+          )))
+    );
+  });
   const [form, setForm] = useState<{
     slot: string;
     input: string;
@@ -120,6 +145,9 @@ export function Presets({
       className="defaultsPanel preset-panel"
       onKeyDown={(event) => {
         if (
+          event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLSelectElement ||
+          !visible.includes(event.key) ||
           form ||
           proposal ||
           busy ||
@@ -255,54 +283,81 @@ export function Presets({
           {view && (
             <>
               <code>{view.path}</code>
-              <p>
-                {tr("点击运行或按槽位数字，使用当前会话的发送与命令规则")}
-              </p>
-              <button
-                disabled={!modelInput || !writable.length || busy}
-                onClick={() =>
-                  modelInput && capture(modelInput, "当前模型设置")
-                }
-              >
-                {tr("从当前模型设置生成")}
-              </button>
-              <button
-                disabled={!permissionInput || !writable.length || busy}
-                onClick={() => void capturePermissions()}
-              >
-                {tr("从当前权限设置生成")}
-              </button>
-              <button
-                disabled={!titleInput || !writable.length || busy}
-                onClick={() =>
-                  titleInput && capture(titleInput, "当前窗口标题")
-                }
-              >
-                {tr("从当前窗口标题生成")}
-              </button>
-              <button
-                disabled={!statusLineInput || !writable.length || busy}
-                onClick={() =>
-                  statusLineInput && capture(statusLineInput, "当前状态栏")
-                }
-              >
-                {tr("从当前状态栏生成")}
-              </button>
+              <p>{tr("点击运行或按槽位数字，使用当前会话的发送与命令规则")}</p>
+              <div className="preset-capture">
+                <button
+                  disabled={!modelInput || !writable.length || busy}
+                  onClick={() =>
+                    modelInput && capture(modelInput, "当前模型设置")
+                  }
+                >
+                  {tr("从当前模型设置生成")}
+                </button>
+                <button
+                  disabled={!permissionInput || !writable.length || busy}
+                  onClick={() => void capturePermissions()}
+                >
+                  {tr("从当前权限设置生成")}
+                </button>
+                <button
+                  disabled={!titleInput || !writable.length || busy}
+                  onClick={() =>
+                    titleInput && capture(titleInput, "当前窗口标题")
+                  }
+                >
+                  {tr("从当前窗口标题生成")}
+                </button>
+                <button
+                  disabled={!statusLineInput || !writable.length || busy}
+                  onClick={() =>
+                    statusLineInput && capture(statusLineInput, "当前状态栏")
+                  }
+                >
+                  {tr("从当前状态栏生成")}
+                </button>
+              </div>
               {layoutBlocked && (
                 <p>{tr("当前布局含未识别的字段，已保留原布局")}</p>
               )}
+              <div className="preset-filter">
+                <ToolSearch
+                  value={query}
+                  change={search}
+                  aria-label={tr("搜索预设")}
+                  placeholder={tr("搜索预设")}
+                />
+                <select
+                  aria-label={tr("预设类型")}
+                  value={category}
+                  onChange={(e) => filter(e.target.value)}
+                >
+                  <option value="">{tr("全部")}</option>
+                  {Object.entries(types).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {tr(label)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {!visible.length && <ToolEmpty title={tr("没有匹配的预设")} />}
               <ol className="preset-slots">
-                {slots.map((slot, index) => {
+                {visible.map((slot, index) => {
                   const row = view.rows.find((entry) => entry.slot === slot);
                   return (
                     <li key={slot}>
                       <b>{slot}</b>
                       <span title={row?.input}>
                         {row ? row.label || row.input : tr("空槽位")}
+                        {row && (
+                          <small>
+                            {tr(types[kind(row)])}
+                            {row.label ? " · " + row.input : ""}
+                          </small>
+                        )}
                       </span>
                       {row && (
                         <button
-                          autoFocus={index === 0}
+                          autoFocus={!query && !category && index === 0}
                           disabled={busy}
                           aria-label={tr("运行槽位") + " " + slot}
                           onClick={() => execute(row)}
@@ -312,7 +367,7 @@ export function Presets({
                       )}
                       {row?.editable !== false && (
                         <button
-                          autoFocus={!row && index === 0}
+                          autoFocus={!query && !category && !row && index === 0}
                           disabled={busy}
                           aria-label={tr("编辑槽位") + " " + slot}
                           onClick={() =>

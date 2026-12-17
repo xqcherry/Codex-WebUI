@@ -4293,3 +4293,21 @@ dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
 .titleEditor ol code { display: block; color: var(--muted); font-size: var(--caption); }
 .titleEditor .titleMove button { background: var(--side); justify-content: center; }
 .titleEditor label:has(select) { grid-template-columns: minmax(0,1fr); }
+.preset-capture, .preset-filter { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.preset-capture button { background: var(--side); font-size: var(--nav-size); justify-content: center; }
+.preset-filter { grid-template-columns: minmax(0,1fr) minmax(95px,30%); }
+.preset-filter .tool-search input { width: 0; }
+.manage-dialog .preset-slots { margin: 0; }
+.preset-slots li { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.preset-slots li b { text-align: center; font-variant-numeric: tabular-nums; }
+.preset-slots li small { display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.automations article[data-paused=false], .automations article[data-unread=true] { border-inline-start: 3px solid var(--accent); }
+.automations article > div { flex-wrap: wrap; }
+.automations article button { background: var(--side); }
+.automations article code { font-size: var(--nav-size); overflow-wrap: anywhere; }
+@media(max-width:540px) {
+  .preset-slots li { display: grid; grid-template-columns: auto 1fr 1fr 1fr; }
+  .preset-slots li span { grid-column: 2/-1; }
+  .preset-slots li button:first-of-type { grid-column: 2; }
+  .automations label:has(input[type=datetime-local]) { grid-template-columns: minmax(0,1fr); }
+}

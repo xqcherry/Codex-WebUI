@@ -36,6 +36,7 @@ async function start(
   ])
     Reflect.deleteProperty(env, k);
   const {
+    permissionProfiles,
     projectImport,
     threadDeletion,
     memories,
@@ -158,7 +159,7 @@ async function start(
     const info = await call(
       "initialize",
       {
-        capabilities: probeModes || temporarySide || subagents || backgroundTerminals ? { experimentalApi: true } : undefined,
+        capabilities: probeModes || temporarySide || subagents || backgroundTerminals || projectImport || threadDeletion || permissionProfiles || memories || pluginCatalog ? { experimentalApi: true } : undefined,
         clientInfo: { name: WEB_ORIGIN, version: "1.5.1" },
       },
       10000,
@@ -195,7 +196,7 @@ async function start(
     const planMode =
       Array.isArray(modes) &&
       ["default", "plan"].every((name) => modes.some((m) => m?.mode === name));
-    const attestImport = probeModes
+    const attestImport = projectImport
       ? importedSessionOrigin(() =>
           call("externalAgentConfig/import/readHistories", {}),
         )
@@ -239,7 +240,7 @@ async function start(
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue: probeModes,
       temporarySide,
-      permissionProfiles: probeModes,
+      permissionProfiles,
       threads,
       call,
       stop,

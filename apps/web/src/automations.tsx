@@ -1,3 +1,4 @@
+import { ToolEmpty } from "./tool-panel";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
@@ -39,6 +40,7 @@ type View = {
 };
 type Request =
   | { op: "create"; job: Job }
+  | { op: "edit"; job: Job; expected: Job }
   | { op: "pause" | "resume" | "cancel" | "read"; id: string };
 export function Automations({
   projects,
@@ -66,6 +68,7 @@ export function Automations({
     [busy, wait] = useState(false),
     [nonce, refresh] = useState(0);
   const [panel, tab] = useState<"计划" | "收件箱" | "新建">("计划");
+  const [editing, setEditing] = useState<Job>();
   const [proposal, preview] = useState<Request>();
   const [path, choose] = useState(
     projects.find((p) => p.cwd === cwd && p.available)?.cwd ||
@@ -87,6 +90,23 @@ export function Automations({
       });
     return () => c.abort();
   }, [rev, nonce]);
+  function populate(job?: Job) {
+    setEditing(job);
+    warn("");
+    title(job?.title ?? "");
+    edit(job?.text ?? "");
+    repeat(job?.minutes ?? 0);
+    if (job) choose(job.cwd);
+    const date = job?.next ? new Date(job.next) : null;
+    schedule(
+      date
+        ? new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+            .toISOString()
+            .slice(0, 16)
+        : "",
+    );
+    tab(job ? "新建" : "计划");
+  }
   function plan() {
     const next = time ? new Date(time).getTime() : 0;
     if (time && (!Number.isFinite(next) || next <= Date.now())) {
@@ -95,9 +115,11 @@ export function Automations({
     }
     warn("");
     preview({
-      op: "create",
+      ...(editing
+        ? { op: "edit" as const, expected: editing }
+        : { op: "create" as const }),
       job: {
-        id: crypto.randomUUID(),
+        id: editing?.id ?? crypto.randomUUID(),
         cwd: path,
         title: name.trim(),
         text: text.trim(),
@@ -114,8 +136,13 @@ export function Automations({
       const result = await post("automations", req);
       set(result);
       preview(undefined);
-      if (req.op === "create") {
-        tab(req.job.next ? "计划" : "收件箱");
+      if (req.op === "create" || req.op === "edit") {
+        setEditing(undefined);
+        tab(
+          req.job.next || (req.op === "edit" && req.expected.paused)
+            ? "计划"
+            : "收件箱",
+        );
         title("");
         edit("");
         schedule("");
@@ -129,10 +156,10 @@ export function Automations({
     }
   }
   const item =
-    proposal && proposal.op !== "create"
+    proposal && !("job" in proposal)
       ? data?.jobs.find((j) => j.id === proposal.id)
       : undefined;
-  const active = proposal?.op === "create" ? proposal.job : item;
+  const active = proposal && "job" in proposal ? proposal.job : item;
   const available = projects.filter((p) => p.available);
   return (
     <section className="defaultsPanel automations">
@@ -143,11 +170,13 @@ export function Automations({
       {proposal ? (
         <>
           <strong>
-            {proposal.op === "create"
-              ? tr("确认自动化")
-              : proposal.op === "cancel"
-                ? tr("取消后续运行")
-                : tr("恢复调度")}{" "}
+            {proposal.op === "edit"
+              ? tr("确认修改计划")
+              : proposal.op === "create"
+                ? tr("确认自动化")
+                : proposal.op === "cancel"
+                  ? tr("取消后续运行")
+                  : tr("恢复调度")}{" "}
             · {active?.title}
           </strong>
           {active && (
@@ -158,6 +187,9 @@ export function Automations({
                 {interval(active.minutes)}
               </p>
               <pre>{active.text}</pre>
+              {proposal.op === "edit" && proposal.expected.paused && (
+                <small>{tr("已暂停，保存后仍保持暂停")}</small>
+              )}
             </>
           )}
           <p>
@@ -172,11 +204,13 @@ export function Automations({
             disabled={busy || !active}
             onClick={() => submit(proposal)}
           >
-            {proposal.op === "create"
-              ? tr("确认创建")
-              : proposal.op === "cancel"
-                ? tr("确认取消")
-                : tr("确认恢复")}
+            {proposal.op === "edit"
+              ? tr("确认修改")
+              : proposal.op === "create"
+                ? tr("确认创建")
+                : proposal.op === "cancel"
+                  ? tr("确认取消")
+                  : tr("确认恢复")}
           </button>
           <button disabled={busy} onClick={() => preview(undefined)}>
             {tr("返回")}
@@ -195,7 +229,7 @@ export function Automations({
                   warn("");
                 }}
               >
-                {tr(name)}
+                {tr(name === "新建" && editing ? "编辑计划" : name)}
                 {name === "收件箱" && !!data?.unread && (
                   <small>{data.unread}</small>
                 )}
@@ -205,6 +239,9 @@ export function Automations({
           {panel === "新建" ? (
             available.length ? (
               <>
+                {editing && (
+                  <button onClick={() => populate()}>{tr("取消编辑")}</button>
+                )}
                 <div className="choice-field">
                   {tr("项目")}{" "}
                   <ChoiceMenu
@@ -267,7 +304,7 @@ export function Automations({
                     data.locked ||
                     !name.trim() ||
                     !text.trim() ||
-                    !path
+                    !available.some((p) => p.cwd === path)
                   }
                   onClick={plan}
                 >
@@ -280,10 +317,10 @@ export function Automations({
           ) : !data ? null : panel === "计划" ? (
             <>
               {!data.jobs.length && (
-                <p>{tr("暂无计划。选择「新建」设置只读任务")}</p>
+                <ToolEmpty title={tr("暂无计划。选择「新建」设置只读任务")} />
               )}
               {data.jobs.map((j) => (
-                <article key={j.id}>
+                <article key={j.id} data-paused={j.paused}>
                   <strong>
                     {j.title} · {j.paused ? tr("已暂停") : tr("已安排")}
                   </strong>
@@ -297,6 +334,12 @@ export function Automations({
                     <pre>{j.text}</pre>
                   </details>
                   <div>
+                    <button
+                      disabled={busy || data.locked}
+                      onClick={() => populate(j)}
+                    >
+                      {tr("编辑计划")}
+                    </button>
                     <button
                       disabled={busy}
                       onClick={() =>
@@ -319,9 +362,9 @@ export function Automations({
             </>
           ) : (
             <>
-              {!data.history.length && <p>{tr("暂无运行记录")}</p>}
+              {!data.history.length && <ToolEmpty title={tr("暂无运行记录")} />}
               {data.history.map((r) => (
-                <article key={r.id}>
+                <article key={r.id} data-unread={!r.read && !!r.ended}>
                   <strong>
                     {r.title} · {tr(status[r.status])}
                   </strong>
@@ -331,6 +374,9 @@ export function Automations({
                     {r.ended && " → " + stamp(r.ended)}
                   </small>
                   <div>
+                    {r.status === "failed" && r.threadId && (
+                      <small>{tr("未完成，请打开会话查看详情")}</small>
+                    )}
                     {r.threadId && (
                       <button
                         onClick={() => {
