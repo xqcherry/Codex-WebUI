@@ -175,7 +175,15 @@ try {
   const choices = page.getByRole("listbox", { name: "斜杠命令" });
   await editor.fill("/");
   assert((await choices.getByRole("option").count()) > 3);
-  assert.equal(await choices.getByText("/skills").count(), 0);
+  assert.equal(await choices.locator(".slash-group").count(), 6);
+  assert(await choices.locator("#slash-skills").isDisabled());
+  await editor.press("ArrowDown");
+  assert.equal(
+    await editor.getAttribute("aria-activedescendant"),
+    "slash-resume",
+  );
+  await editor.press("ArrowUp");
+  assert.equal(await editor.getAttribute("aria-activedescendant"), "slash-new");
   await editor.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   await editor.press("Escape");
   await choices.waitFor({ state: "detached" });
@@ -191,7 +199,25 @@ try {
     await page.locator(".slash-hint").waitFor();
     assert.equal(await editor.inputValue(), unknown);
   }
+  for (const [query, expected] of [
+    ["/go", "goal"],
+    ["/GOAL", "goal"],
+    ["/per", "permissions"],
+    ["/权限", "permissions"],
+    ["/mo", "model"],
+  ]) {
+    await editor.fill(query);
+    assert.equal(
+      await editor.getAttribute("aria-activedescendant"),
+      "slash-" + expected,
+    );
+  }
+  await editor.fill("普通消息 /new");
+  assert.equal(await choices.count(), 0);
   await editor.fill("/mdl");
+  await editor.press("Enter");
+  assert.equal(await editor.inputValue(), "/mdl");
+  await editor.press("ArrowDown");
   await editor.press("Enter");
   await page.locator(".model-picker").waitFor();
   await page.keyboard.press("Escape");
@@ -206,7 +232,11 @@ try {
   const names = await choices
     .getByRole("option")
     .evaluateAll((rows) => rows.map((row) => row.id.slice("slash-".length)));
-  assert(!names.includes("cd") && !names.includes("vim") && !names.includes("keymap"));
+  assert(
+    !names.includes("cd") &&
+      !names.includes("vim") &&
+      !names.includes("keymap"),
+  );
   assert(names.includes("model") && names.includes("help"));
   for (const name of ["resume", "config", "logout", "clear", "agents"]) {
     assert(names.includes(name), name);
@@ -219,9 +249,7 @@ try {
       label,
     );
   }
-  assert(
-    (await page.getByRole("button", { name: /^设置/ }).count()) > 0,
-  );
+  assert((await page.getByRole("button", { name: /^设置/ }).count()) > 0);
   await editor.fill("/status");
   await editor.press("Enter");
   await page.locator(".session-status-panel").waitFor();
@@ -235,12 +263,25 @@ try {
     /专注|搜索与命令|对话内查找/,
   );
   await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 405 });
+  await editor.fill("/");
+  await editor.press("ArrowUp");
+  assert(
+    await choices.evaluate(
+      (el) =>
+        el.scrollTop > 0 &&
+        el.scrollWidth <= el.clientWidth &&
+        el.getBoundingClientRect().bottom <= innerHeight,
+    ),
+  );
   await editor.fill("/diff");
   await choices.getByRole("option").click();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByTitle("关闭变更面板").click();
   assert.equal(await editor.inputValue(), "");
   assert.equal(actions.length, 0);
   console.log("slash commands opened model, status and diff without sending");
+  if (!(await folder.isVisible())) await page.getByTitle("展开侧栏").click();
   await folder.click();
   const select = async (name) =>
     page.locator("nav .thread").filter({ hasText: name }).first().click();
