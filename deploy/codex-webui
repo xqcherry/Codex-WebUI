@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+source "$root/deploy/checks.sh"
+usage() { echo 'codex-webui help | version | doctor | status | logs | start [--foreground] | stop | restart | open'; }
+die() { echo "$*" >&2; exit 1; }
+cmd=${1:-help}
+if (( $# > 1 )) && [[ ! ( $# == 2 && $cmd == start && $2 == --foreground ) ]]; then usage >&2; exit 2; fi
+case "$cmd" in
+  help|--help|-h) usage; exit ;;
+  version) awk -F'"' '/^  "version":/ {print $4;exit}' "$root/package.json"; exit ;;
+  start|stop|restart|status|logs|doctor|open) ;;
+  *) usage >&2; exit 2 ;;
+esac
+service_state
+case $cmd in
+  doctor) preflight "$(detect_mode)"; exit ;;
+  status) printf '%s %s http://127.0.0.1:%s\n' "$unit" "$state" "${PORT:-43101}"; [[ $state != failed && $state != unknown ]]; exit ;;
+  open)
+    url=$(node "$root/apps/bff/open.mts" --link) || exit 1
+    if [[ $(detect_mode) == desktop ]] && command -v xdg-open >/dev/null; then
+      exec xdg-open "$url"
+    fi
+    printf '%s\n' "$url"; exit ;;
+esac
+if [[ ${2:-} == --foreground ]]; then
+  exec node "$root/apps/bff/main.mts"
+fi
+user_bus || die 'No systemd user bus; use codex-webui start --foreground'
+[[ $state != absent ]] || die 'Service not installed; use codex-webui start --foreground'
+if [[ $cmd == logs ]]; then
+  journalctl --user -u "$unit" -n 100 --no-pager |
+    sed -E '/token|authorization|bearer|secret|api[_-]?key|password|配对码/Ic\[redacted]'
+else
+  systemctl --user "$cmd" "$unit" || exit 1
+fi
