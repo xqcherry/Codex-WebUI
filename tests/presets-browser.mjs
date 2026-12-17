@@ -101,6 +101,16 @@ try {
         .waitFor();
       await button(dialog, "新建预设").click();
       assert.equal(await slot(4, "选择").getAttribute("aria-pressed"), "true");
+      await slot(1, "选择").click();
+      await dialog
+        .getByLabel("提示语或斜杠命令", { exact: true })
+        .fill("Replace?");
+      await button(dialog, "预览变更").click();
+      await dialog.getByText("/status", { exact: true }).waitFor();
+      await dialog.getByText("Replace?", { exact: true }).waitFor();
+      await button(dialog, "取消").click();
+      assert.equal(await config(), raw);
+      assert.equal(await slot(1, "选择").getAttribute("aria-pressed"), "true");
       await slot(0, "选择").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("多行预设");
       await dialog.getByLabel("提示语或斜杠命令", { exact: true }).fill(text);
