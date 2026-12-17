@@ -194,37 +194,6 @@ export const english: Readonly<Record<string, string>> = {
   "CLI 未返回兼容的推理摘要配置": "The CLI did not return a compatible reasoning summary configuration",
   "当前 CLI 未验证推理摘要设置": "This CLI version has not been verified for reasoning summary settings",
   "请刷新后核对 CLI 推理摘要设置": "Reload to verify the CLI reasoning summary setting",
-  "CLI 快捷键": "CLI keymap",
-  "设置终端按键，不影响浏览器快捷键":
-    "Configure terminal keys independently of browser shortcuts",
-  "在这里修改新开的 CLI 终端会话。浏览器快捷键和当前会话不会改变":
-    "Changes apply to new CLI terminal sessions. Browser shortcuts and running sessions do not change",
-  快捷键场景: "Keymap context",
-  快捷键动作: "Keymap action",
-  继承全局或内置快捷键: "Inherits global or built-in bindings",
-  "按键绑定（每行一种）": "Key bindings (one per line)",
-  "如 ctrl-a、shift-enter 或 ctrl-x ctrl-s；空白输入不会取消绑定":
-    "Examples: ctrl-a, shift-enter, or ctrl-x ctrl-s. An empty field does not unbind the action",
-  保存绑定: "Save bindings",
-  取消绑定: "Unbind",
-  已取消绑定: "Unbound",
-  移除覆盖: "Remove override",
-  "正在读取 CLI 快捷键…": "Loading CLI keymap…",
-  "正在用 CLI 校验快捷键…": "Validating bindings with the CLI…",
-  "CLI 快捷键已保存并核对": "CLI bindings saved and verified",
-  "重新读取 CLI 快捷键": "Reload CLI keymap",
-  "CLI 快捷键已变化，请重新读取":
-    "The CLI keymap changed. Reload before saving",
-  "CLI 未公开兼容的快捷键配置":
-    "The CLI did not expose compatible keymap settings",
-  "CLI 快捷键校验未完成，配置未更改":
-    "CLI keymap validation did not finish. Configuration was not changed",
-  "当前 CLI 未验证快捷键设置":
-    "This CLI version is not verified for keymap settings",
-  "CLI 快捷键动作无效": "Invalid CLI keymap action",
-  该快捷键由其他配置层控制:
-    "This binding is controlled by another config layer",
-  "请刷新后核对 CLI 快捷键": "Reload to verify the CLI keymap",
   "CLI 警告": "CLI warnings",
   "查看保留的全局诊断": "Review retained global diagnostics",
   "配置警告": "Configuration warning",
@@ -1560,6 +1529,8 @@ export const english: Readonly<Record<string, string>> = {
   "已暂停，保存后仍保持暂停": "Paused; saving will not resume this job",
   "确认修改计划": "Review schedule changes",
   "未完成，请打开会话查看详情": "Open the conversation for failure details",
+  "将删除的会话": "Conversations to delete",
+  "保留历史可选择归档": "Archive instead to keep the history",
   暂无任务: "No tasks yet",
   加载更多历史: "Load older messages",
   原生线程异常: "Native thread error",
