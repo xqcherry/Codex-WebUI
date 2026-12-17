@@ -4254,6 +4254,7 @@ export default function App({
         className={
           modal === "设置"
             ? "settings-dialog"
+            : modal === "子代理" ? "subagent-dialog"
             : modal === "旁问" ? "side-dialog"
             : modal === "任务中心"
               ? "agent-tasks-dialog"

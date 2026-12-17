@@ -124,6 +124,9 @@ try {
       await transcript
         .getByText("native child result", { exact: true })
         .waitFor();
+      await followup.fill("keep this draft");
+      if (process.env.AGENT_SCREENSHOT)
+        await panel.screenshot({ path: process.env.AGENT_SCREENSHOT });
       await panel
         .locator(".subagent-list button")
         .filter({ hasText: "fixture nested assignment" })
@@ -139,6 +142,7 @@ try {
       await transcript
         .getByText("native child result", { exact: true })
         .waitFor();
+      assert.equal(await followup.inputValue(), "keep this draft");
       await followup.fill("direct follow-up in child");
       await panel
         .getByRole("button", { name: "发送只读追问", exact: true })
