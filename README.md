@@ -64,4 +64,4 @@ Open the local URL printed by the last command. Set `CODEX_WEBUI_PORT` in `.env`
 
 ---
 
-[Docker](docs/12-docker.md) · [Setup and operations](docs/05-operations.md) · [Roadmap](docs/00-roadmap.md) · [MIT License](LICENSE)
+[Docker](docs/docker.md) · [Installation and maintenance](docs/installation.md) · [MIT License](LICENSE)

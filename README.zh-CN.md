@@ -64,4 +64,4 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 
 ---
 
-[Docker 部署](docs/12-docker.md) · [源码与运维](docs/05-operations.md) · [路线图](docs/00-roadmap.md) · [MIT 许可证](LICENSE)
+[Docker 部署](docs/docker.md) · [安装与维护](docs/installation.md) · [MIT 许可证](LICENSE)

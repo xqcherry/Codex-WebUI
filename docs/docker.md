@@ -1,8 +1,8 @@
-# 12 · Docker Compose 部署
+# Docker Compose 部署
 
-[总览](../README.md) · [安全边界](03-security.md) · [运维、升级与回滚](05-operations.md)
+[首页](../README.zh-CN.md) · [安装与维护](installation.md)
 
-适用于 Linux x86_64、Docker Engine 和 Compose v2。镜像包含 Node.js 24、Codex CLI、Web UI 及其运行依赖，不占用宿主机已安装的 Node 或 Codex 环境。Web UI 仍只通过本机 loopback 地址访问，认证、Host/Origin 校验和单实例限制保持不变。Docker 部署从源码仓库构建，不以预构建发行压缩包为构建上下文。
+在 Linux x86_64 上安装 Docker Engine 和 Compose v2。请从源码仓库构建，镜像已包含 Node.js 和 Codex CLI。
 
 ## 快速开始
 
@@ -73,56 +73,25 @@ ssh -N -L 127.0.0.1:43101:127.0.0.1:43101 user@server
 
 ## 升级与回滚
 
-先等待运行中的任务和待审批请求结束，停止服务，再备份需要保留的数据：
+等待任务和审批结束，保留旧镜像，停止服务：
 
 ```sh
 docker image tag codex-webui:local codex-webui:previous
 docker compose stop codex-webui
-docker compose run --rm --no-deps --entrypoint tar codex-webui \
-  czf - -C /home/node --exclude=./workspace . > webui-home-backup.tgz
 ```
 
-备份包含 Codex 登录、SSH 密钥和会话，按凭据保护。绑定挂载的项目由宿主机自行备份；使用命名卷时，可另用同样的 `tar` 命令备份 `/home/node/workspace`。恢复前先停服务，再执行：
-
-```sh
-docker compose run --rm --no-deps --entrypoint tar codex-webui \
-  xzf - -C /home/node < webui-home-backup.tgz
-docker compose up -d
-```
-
-更新源码或 `CODEX_VERSION` 后重建并替换容器：
+备份两个数据卷和绑定的项目目录。备份可能包含凭据、SSH 密钥及私人会话，请限制读取权限。更新源码或在 `.env` 中调整 `CODEX_VERSION` 后执行：
 
 ```sh
 docker compose build --pull
 docker compose up -d --force-recreate
 ```
 
-镜像内的 Codex CLI 由 `CODEX_VERSION` 固定，默认 `0.178.0`。不在运行中的容器里执行 `codex update`，因为更新可能落在镜像层并在下次替换时丢失；通过重建镜像更新 CLI。回退时用保留的旧镜像和与当前 CLI 数据兼容的版本：
+容器重建不会删除命名卷。需要回滚时，确认旧版本兼容现有数据，再执行：
 
 ```sh
 docker compose stop codex-webui
 CODEX_WEBUI_IMAGE=codex-webui:previous docker compose up -d --no-build --force-recreate
-```
-
-`webui-home` 中的数据在替换镜像时保留。升级 Codex CLI 前先备份，并核对新 CLI 是否仍满足[架构与协议](02-architecture.md)要求；界面重启后需要重新取得配对链接。
-
-## 扩展运行环境
-
-镜像内置 Node.js 24、npm、Git、Bash、Python 3、ripgrep、bubblewrap、curl 和 OpenSSH 客户端。需要其他语言工具链时，基于已构建的镜像增加一层，再用 Compose 使用该标签：
-
-```dockerfile
-# Dockerfile.local
-FROM codex-webui:local
-USER root
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends golang-go \
-  && rm -rf /var/lib/apt/lists/*
-USER node
-```
-
-```sh
-docker build -f Dockerfile.local -t codex-webui:custom .
-CODEX_WEBUI_IMAGE=codex-webui:custom docker compose up -d --no-build --force-recreate
 ```
 
 ## 故障排查
