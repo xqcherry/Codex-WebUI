@@ -1,3 +1,4 @@
+import { ToolSteps } from "./tool-panel";
 import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
@@ -145,6 +146,10 @@ export function ProjectImport({
 
   return (
     <section className="defaultsPanel project-import">
+      <ToolSteps
+        labels={["选择来源", "正在扫描", "选择内容", "预览确认", "写入结果"]}
+        step={outcome ? 4 : preview ? 3 : rows ? 2 : busy ? 1 : 0}
+      />
       <p>
         {tr(
           user
@@ -174,7 +179,11 @@ export function ProjectImport({
             <option value="cursor">Cursor</option>
           </select>
         </label>
-        <button disabled={busy} onClick={() => void request("scan")}>
+        <button
+          className="solid"
+          disabled={busy}
+          onClick={() => void request("scan")}
+        >
           {tr("扫描迁移项")}
         </button>
       </div>
@@ -192,47 +201,58 @@ export function ProjectImport({
           )}
         </p>
       )}
-      {!!rows?.length && !outcome && (
+      {!!rows?.length && !preview && !outcome && (
         <>
           <fieldset disabled={busy || !!preview}>
             <legend>{tr("选择迁移项（每次最多 8 项）")}</legend>
-            {rows.map((row) => (
-              <label key={row.key} className="import-choice">
-                <input
-                  type="checkbox"
-                  disabled={
-                    row.conflict ||
-                    row.unavailable ||
-                    (!chosen.includes(row.key) && chosen.length >= 8)
-                  }
-                  checked={chosen.includes(row.key)}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    choose((old) =>
-                      checked
-                        ? [...old, row.key]
-                        : old.filter((k) => k !== row.key),
-                    );
-                    clear();
-                  }}
-                />
-                <span>
-                  <strong>{label(row)}</strong>
-                  <small>
-                    <code>{row.sourcePath}</code>
-                    {row.target && (
-                      <>
-                        {" "}
-                        → <code>{row.target}</code>
-                      </>
-                    )}
-                  </small>
-                  {row.conflict && <small>{tr("已有目标，保留原件")}</small>}
-                  {row.unavailable && (
-                    <small>{tr("当前原生 CLI 不支持转换此项")}</small>
-                  )}
-                </span>
-              </label>
+            <small>
+              {tr("已选择")} · {chosen.length} / 8
+            </small>
+            {Array.from(new Set(rows.map((row) => row.kind))).map((kind) => (
+              <div className="import-group" key={kind}>
+                {rows
+                  .filter((row) => row.kind === kind)
+                  .map((row) => (
+                    <label key={row.key} className="import-choice">
+                      <input
+                        type="checkbox"
+                        disabled={
+                          row.conflict ||
+                          row.unavailable ||
+                          (!chosen.includes(row.key) && chosen.length >= 8)
+                        }
+                        checked={chosen.includes(row.key)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          choose((old) =>
+                            checked
+                              ? [...old, row.key]
+                              : old.filter((k) => k !== row.key),
+                          );
+                          clear();
+                        }}
+                      />
+                      <span>
+                        <strong>{label(row)}</strong>
+                        <small>
+                          <code>{row.sourcePath}</code>
+                          {row.target && (
+                            <>
+                              {" "}
+                              → <code>{row.target}</code>
+                            </>
+                          )}
+                        </small>
+                        {row.conflict && (
+                          <small>{tr("已有目标，保留原件")}</small>
+                        )}
+                        {row.unavailable && (
+                          <small>{tr("当前原生 CLI 不支持转换此项")}</small>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+              </div>
             ))}
           </fieldset>
           {!preview && (
@@ -369,29 +389,31 @@ export function ProjectImport({
       )}
       {busy && <p role="status">{tr("正在核对迁移项…")}</p>}
       {error && <p role="alert">{tr(error)}</p>}
-      <button disabled={busy} onClick={openPlugins}>
-        {tr("用户插件迁移")}
-      </button>
-      {openUserSettings && (
-        <button disabled={busy} onClick={openUserSettings}>
-          {tr("用户设置迁移")}
+      <footer className="tool-footer">
+        <button disabled={busy} onClick={openPlugins}>
+          {tr("用户插件迁移")}
         </button>
-      )}
-      {openMemory && (
-        <button disabled={busy} onClick={openMemory}>
-          {tr("项目记忆迁移")}
-        </button>
-      )}
-      {openSessions && (
-        <button disabled={busy} onClick={openSessions}>
-          {tr("历史会话迁移")}
-        </button>
-      )}
-      {back && (
-        <button disabled={busy} onClick={back}>
-          {tr("返回设置")}
-        </button>
-      )}
+        {openUserSettings && (
+          <button disabled={busy} onClick={openUserSettings}>
+            {tr("用户设置迁移")}
+          </button>
+        )}
+        {openMemory && (
+          <button disabled={busy} onClick={openMemory}>
+            {tr("项目记忆迁移")}
+          </button>
+        )}
+        {openSessions && (
+          <button disabled={busy} onClick={openSessions}>
+            {tr("历史会话迁移")}
+          </button>
+        )}
+        {back && (
+          <button disabled={busy} onClick={back}>
+            {tr("返回设置")}
+          </button>
+        )}
+      </footer>
     </section>
   );
 }
