@@ -200,6 +200,38 @@ export async function checkSchema(dir: string) {
   };
 }
 
+// Experimental RPCs can evolve independently of the CLI patch version.
+export async function conversationCapabilities(dir: string, names: ReadonlySet<string>) {
+  async function rpc(method: string, type: string, sent: string[], read: string[]) {
+    if (!names.has(method)) return false;
+    const load = async (suffix: string) =>
+      JSON.parse(await readFile(join(dir, "v2", type + suffix + ".json"), "utf8"));
+    try {
+      const params = await load("Params");
+      const response = await load("Response");
+      return (
+        sent.every(key => Object.hasOwn(params.properties, key)) &&
+        (params.required ?? []).every((key: string) => sent.includes(key)) &&
+        read.every(key => Object.hasOwn(response.properties, key))
+      );
+    } catch {
+      return false;
+    }
+  }
+  return {
+    collaborationModes:
+      await rpc("collaborationMode/list", "CollaborationModeList", [], ["data"]) &&
+      await rpc("turn/start", "TurnStart", ["threadId", "input", "collaborationMode"], ["turn"]),
+    planApproval: await rpc("thread/prepareApprovedPlan", "ThreadPrepareApprovedPlan",
+      ["threadId", "markdown"], ["prompt"]),
+    nativeQueue:
+      await rpc("thread/queue/list", "ThreadQueueList", ["threadId", "limit"], ["data", "nextCursor"]) &&
+      await rpc("thread/queue/add", "ThreadQueueAdd", ["threadId", "clientUserMessageId", "input"], []) &&
+      await rpc("thread/queue/delete", "ThreadQueueDelete", ["threadId", "queuedSubmissionId"], ["deleted"]) &&
+      await rpc("thread/queue/start", "ThreadQueueStart", ["threadId", "queuedSubmissionId"], ["turn"]),
+  };
+}
+
 export async function probe(exe: string, env: NodeJS.ProcessEnv) {
   const options = {
     env,
@@ -231,7 +263,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
         const schema = JSON.parse(
           await readFile(join(dir!, "ClientRequest.json"), "utf8"),
         );
-        const names = new Set(
+        const names = new Set<string>(
           schema.oneOf.map((v: any) => v?.properties?.method?.enum?.[0]),
         );
         async function supports(
@@ -307,8 +339,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
               "ThreadBackgroundTerminalsClean",
               "threadId",
             )),
-          planApproval:
-            version === "0.177.4" && names.has("thread/prepareApprovedPlan"),
+          ...await conversationCapabilities(dir!, names),
           subagents:
             (await supports("thread/list", "ThreadList", "parentThreadId")) &&
             (await supports(
@@ -335,7 +366,9 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       temporarySide: !!experimental?.temporarySide,
       backgroundTerminals: !!experimental && experimental.backgroundTerminals,
       subagents: !!experimental && experimental.subagents,
-      planApproval: !!experimental && experimental.planApproval,
+      collaborationModes: !!experimental?.collaborationModes,
+      nativeQueue: !!experimental?.nativeQueue,
+      planApproval: !!experimental?.planApproval,
       ...stable,
     };
   } catch (error) {

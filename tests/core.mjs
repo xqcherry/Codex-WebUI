@@ -152,11 +152,12 @@ test("question answers cannot grant permissions", () => {
 
 import {
   codexLauncher,
+  conversationCapabilities,
   parseVersion,
   probe,
   SetupProblem,
 } from "../apps/bff/compat.mts";
-import { mkdtemp, writeFile, symlink, rm, readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, symlink, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -221,4 +222,41 @@ test("unknown approval policies do not default to granular", () => {
     { granular: { ...granular, rules: 1 } },
   ])
     assert.equal(approvalName(value), null);
+});
+
+test("conversation capabilities follow independent RPC contracts", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "webui-conversation-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "v2"));
+  const names = new Set();
+  async function schema(type, fields, required = []) {
+    const properties = Object.fromEntries(fields.map((key) => [key, {}]));
+    await writeFile(join(dir, "v2", type + ".json"), JSON.stringify({ properties, required }));
+  }
+  async function rpc(method, type, params, response) {
+    names.add(method);
+    await schema(type + "Params", params);
+    await schema(type + "Response", response);
+  }
+  await rpc("collaborationMode/list", "CollaborationModeList", [], ["data"]);
+  await rpc("turn/start", "TurnStart", ["threadId", "input", "collaborationMode"], ["turn"]);
+  await rpc("thread/prepareApprovedPlan", "ThreadPrepareApprovedPlan", ["threadId", "markdown"], ["prompt"]);
+  await rpc("thread/queue/list", "ThreadQueueList", ["threadId", "limit"], ["data", "nextCursor"]);
+  await rpc("thread/queue/add", "ThreadQueueAdd", ["threadId", "clientUserMessageId", "input"], []);
+  for (const op of ["Delete", "Start"])
+    await rpc("thread/queue/" + op.toLowerCase(), "ThreadQueue" + op,
+      ["threadId", "queuedSubmissionId"], [op === "Delete" ? "deleted" : "turn"]);
+
+  const check = () => conversationCapabilities(dir, names);
+  const all = { collaborationModes: true, planApproval: true, nativeQueue: true };
+  assert.deepEqual(await check(), all);
+  names.delete("thread/queue/start");
+  assert.deepEqual(await check(), { ...all, nativeQueue: false });
+  names.add("thread/queue/start");
+  await schema("ThreadPrepareApprovedPlanResponse", []);
+  assert.deepEqual(await check(), { ...all, planApproval: false });
+  await schema("TurnStartParams", ["threadId", "input"]);
+  assert.equal((await check()).collaborationModes, false);
+  await schema("TurnStartParams", ["threadId", "input", "collaborationMode", "newKey"], ["newKey"]);
+  assert.equal((await check()).collaborationModes, false);
 });
