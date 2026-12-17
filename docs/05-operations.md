@@ -138,3 +138,5 @@ pnpm dev:open
 `pnpm dev:service:install` 构建前端、创建 0700 的 CODEX_HOME，并生成 `~/.config/systemd/user/codex-webui-dev.service`，描述为 Codex Web UI (dev)。更新后执行 `pnpm build` 和 `systemctl --user restart codex-webui-dev.service`。前台与后台开发实例不能同时运行；同一 CODEX_HOME 只允许一个实例。`pnpm dev:service:uninstall` 只卸载用户服务，保留数据目录和正式版服务。
 
 开发版使用独立 CODEX_HOME，不复制、不共享正式版的会话、项目和偏好。不要用默认的 `pnpm start`、`pnpm dev` 或 `pnpm open`（43101 与 `~/.codex`）与正式版并行。
+
+如果手动迁移了 `config.toml`，同时检查其中引用的文件。例如，相对的 `model_instructions_file` 随配置位置解析，单独复制 TOML 可能导致发送前读取配置失败。需要保留自定义指令时，把对应文件放到开发实例的配置所引用的位置；不需要时，只移除开发实例中的这项设置。WebUI 会提示该字段，不在页面上显示原生错误中的本机路径。
