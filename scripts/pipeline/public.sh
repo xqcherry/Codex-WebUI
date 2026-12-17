@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+v=$(node -p 'require("./package.json").version')
+[[ $GITHUB_REF_NAME == "v$v" ]]
+tmp=$(mktemp -d)
+trap 'rm -r -- "$tmp"' EXIT
+mkdir -m700 "$tmp/home" "$tmp/home/.codex"
+root=$PWD
+cd "$tmp"
+fetch() { curl -q -fsSL --retry 3 --retry-all-errors --max-time 90 "$1" -o "$2"; }
+for asset in codex-webui-"$v"-linux-{x64,arm64}.tar.gz{,.sha256} install-codex-webui.sh compose.yaml; do
+  fetch "https://github.com/$GITHUB_REPOSITORY/releases/download/v$v/$asset" "$asset"
+done
+cmp compose.yaml "$root/compose.release.yaml"
+sha256sum --strict -c ./*.sha256
+for name in install-codex-webui.sh compose.yaml; do
+  fetch "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$name" latest
+  cmp "$name" latest
+done
+env -i PATH="$PATH" HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/home" DBUS_SESSION_BUS_ADDRESS="unix:path=$tmp/bus" \
+  bash install-codex-webui.sh --server --from-dir .
+(cd "home/.local/share/codex-webui/versions/$v" && grep -Fx "Commit: $GITHUB_SHA" BUILD.txt && node "$root/tests/production-pty.mjs")
+image=$(docker compose config --images)
+[[ $image == "ghcr.io/${GITHUB_REPOSITORY,,}:$v" ]]
+docker buildx imagetools inspect --raw "$image" |
+  jq -e '[.manifests[].platform | select(.os == "linux").architecture] | sort == ["amd64","arm64"]'
+echo "Verified v$v ($GITHUB_SHA): 6 public assets, isolated installation, amd64 + arm64" >> "$GITHUB_STEP_SUMMARY"
