@@ -4690,6 +4690,7 @@ export default function App({
         )}
         {modal === "任务动态" && (
           <TaskList
+            center={() => M("任务中心")}
             running={Object.values(runs)}
             waiting={waiting}
             finished={finished}

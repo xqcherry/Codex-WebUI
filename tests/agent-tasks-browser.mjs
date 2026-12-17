@@ -93,6 +93,14 @@ try {
         await l(".execution").waitFor({ state: "hidden" });
       }
 
+      if (process.env.TASK_SMOKE) {
+        await box.fill("/");
+        for (const key of ["side", "btw", "subagents", "ps", "stop"]) {
+          const command = l("#slash-" + key);
+          await command.waitFor();
+          assert(await command.isDisabled());
+        }
+      }
       await send("agent task first project");
       await finished(1);
       await send("/agents");
@@ -101,6 +109,28 @@ try {
       assert.equal(requests.length, 1, "/agents must not reach the model");
       await close();
 
+      // The full workflow below also needs plan mode and permanent deletion.
+      if (process.env.TASK_SMOKE) {
+        await send("/tasks");
+        await page.getByRole("button", { name: /查看全部任务/ }).click();
+        await byTask("agent task first project").waitFor();
+        if (process.env.TASK_SCREENSHOT)
+          await panel.screenshot({ path: process.env.TASK_SCREENSHOT });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await byTask("agent task first project").click();
+        await button(panel, "返回列表").click();
+        assert(await taskList.isVisible());
+        assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        await close();
+        await box.fill("/");
+        for (const key of ["side", "btw", "subagents", "ps", "stop"]) {
+          assert(await l("#slash-" + key).isEnabled());
+        }
+        console.log(
+          "Task activity → center, mobile navigation and contextual commands OK",
+        );
+        return;
+      }
       await page.getByTitle("添加项目", { exact: true }).click();
       await button(page, "project-other").click();
       await button(page, "选择此文件夹").click();
@@ -108,7 +138,14 @@ try {
       await l(".projectForm").waitFor({ state: "detached" });
 
       await send("/plan agent task second project");
-      await secondStarted.promise;
+      await Promise.race([
+        secondStarted.promise,
+        page.waitForTimeout(10000).then(() => {
+          throw Error(
+            "Plan mode required; run TASK_SMOKE=1 for CLI without /plan",
+          );
+        }),
+      ]);
       const loaded = page.waitForResponse(
         (r) => r.ok() && r.url().endsWith("/agent-tasks"),
       );
@@ -138,9 +175,16 @@ try {
       await byTask("agent task first project").waitFor();
       await byTask("agent task second project").waitFor();
       assert.equal(await taskList.getByRole("heading").count(), 2);
-      await panel.getByLabel("分组", { exact: true }).selectOption("directory");
+      assert.equal(await panel.locator("select").count(), 0);
+      await pickChoice(page, button(panel, "任务排序"), { key: "name" });
+      await pickChoice(page, button(panel, "按项目筛选"), { key: cwd });
+      await byTask("agent task second project").waitFor({ state: "hidden" });
+      await pickChoice(page, button(panel, "按项目筛选"), {
+        label: "所有项目",
+      });
+      await pickChoice(page, button(panel, "分组"), { key: "directory" });
       assert.equal(await taskList.getByRole("heading").count(), 2);
-      await panel.getByLabel("分组", { exact: true }).selectOption("model");
+      await pickChoice(page, button(panel, "分组"), { key: "model" });
       await taskList
         .getByRole("heading", { name: "m0-offline", exact: true })
         .waitFor();
