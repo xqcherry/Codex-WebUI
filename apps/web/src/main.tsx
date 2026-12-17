@@ -2759,7 +2759,7 @@ export default function App({
       case "插件市场":
         return <PluginCatalog key={String(scope) + status.generation} cwd={scope} back={back}
           extensions={() => M("Hooks 与扩展")}
-          sources={() => M("管理市场来源")} />;
+          sources={status.marketplaceSources ? () => M("管理市场来源") : undefined} />;
 
       case "CLI 版本与更新":
         return <CliVersion running={status.version} back={back} />;

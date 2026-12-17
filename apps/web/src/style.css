@@ -4263,3 +4263,20 @@ dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
   .tool-steps li { flex-direction: column; font-size: 11px; text-align: center; }
   .manage-dialog .defaultsPanel { gap: 10px; }
 }
+.manage-dialog .sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding-block: 10px; z-index: 1; justify-content: flex-end; }
+.sticky-actions > small { margin-inline-end: auto; }
+.manage-dialog .settingIndex { display: flex; flex-wrap: wrap; gap: 4px; background: var(--side); padding: 4px; border-radius: 12px; }
+.manage-dialog .settingIndex button { flex: 1; justify-content: center; }
+.manage-dialog .settingIndex button[aria-pressed=true] { background: var(--bg); box-shadow: 0 1px 4px #0001; }
+.catalog-results { padding: 0; margin: 0; display: grid; gap: 8px; }
+.catalog-results li { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.catalog-results li:hover { background: var(--side); }
+.catalog-results li button { font-weight: 600; text-align: start; }
+.catalog-results li > div { grid-column: 1/-1; color: var(--muted); padding: 4px 8px; font-size: var(--nav-size); }
+.catalog-results li > span { font-size: var(--caption); color: var(--muted); }
+.catalog-results li > span[data-active=true] { color: var(--fg); font-weight: 600; }
+.extensions-panel .service-row { margin-block: 8px; }
+.extensions-panel > section > strong, .experimental-panel section > strong { display: block; font-size: var(--nav-size); margin-block: 6px; }
+.experimental-panel .experimental-row { padding: 12px; border-radius: 10px; gap: 12px; }
+.experimental-panel .experimental-row[data-changed=true] { background: var(--side); box-shadow: inset 3px 0 var(--accent); }
+.experimental-panel .experimental-row small { line-height: 1.55; }
