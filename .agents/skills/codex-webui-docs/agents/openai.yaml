@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Web UI 文档检查"
+  short_description: "结合正式功能和部署配置检查中英文文档漂移，仅修正必要内容"
+  default_prompt: "使用 $codex-webui-docs 对照本次变更检查文档，按需同步中英文说明。"
