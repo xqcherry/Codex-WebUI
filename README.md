@@ -27,6 +27,12 @@ The interface defaults to English. Switch between English and Simplified Chinese
 - **Review and ship:** inspect diffs, stage whole files or individual hunks, commit, and push.
 - **Automate recurring tasks:** schedule work and review results in the inbox while the local service is running.
 
+## What's new in 2.2.0
+
+Type `/` to browse 54 commands in six groups. Track parallel work in the task center, ask a follow-up with `/side` or `/btw` while a task runs, isolate changes with `/worktree`, or preview settings and conversation imports from Claude Code and Cursor with `/import`.
+
+Preview slot replacements in `/presets` and edit existing schedules in `/automations`. A lightning icon appears next to models that support Fast. Availability depends on the CLI, project and session. Use the project switcher for directories; `/cd`, `/vim` and `/keymap` are not included.
+
 ## Quick start
 
 ### Install the prebuilt Linux app

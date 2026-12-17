@@ -1,6 +1,6 @@
 # 09 · Codex Desktop 对照表
 
-**分支范围：** dev 分支已取消全部隐藏，开放现行 54 项命令；目录选择沿用项目入口，编辑器沿用标准输入。v2.1.0 发行版仅开放[手动验收清单](11-command-acceptance.md)第一、二组（01～16），第三组起（17～57）在该发行版中隐藏。
+**2.2.0 发布范围：** 正式版按白名单开放现行 54 项命令和关联入口，开发版保留新功能开关。沿用原编号，35、50、51 仅作历史记录。2.1.x 仅开放 01～16。
 
 [官方功能](https://developers.openai.com/codex/app/features/) · [快捷键](https://developers.openai.com/codex/app/commands/) · [Worktree](https://developers.openai.com/codex/app/worktrees/)
 
