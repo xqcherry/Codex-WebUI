@@ -2467,6 +2467,8 @@ export const english: Readonly<Record<string, string>> = {
   "本机 CLI 未通过 Plan 模式探测": "Plan mode unavailable in local CLI",
   "本机仍有请求，请稍后重试": "Local requests pending. Retry later",
   本机服务已停止: "Local service stopped",
+  "Codex 无法读取模型指令文件，请检查当前实例 config.toml 中的 model_instructions_file":
+    "Codex could not read the model instructions file. Check model_instructions_file in this instance’s config.toml.",
   本机服务暂停接收任务: "Local service paused task intake",
   本机服务正在恢复: "Local service recovering",
   "本机登录地址核验失败，请检查 CLI 和配对状态":

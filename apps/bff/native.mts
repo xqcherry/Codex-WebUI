@@ -107,11 +107,17 @@ async function start(
           failure = /active writer/.test(m)
             ? "线程占用"
             : method + " (" + msg.error.code + ")";
+          // Do not return the native message: it includes the configured path.
+          const instructionsUnreadable =
+            msg.error.code === -32603 &&
+            /(?:^|: )failed to read model instructions file /i.test(m);
           return fail(
             new NativeRejection(
               /active writer/.test(m)
                 ? "线程由其他客户端占用"
-                : (networkIssue(msg.error.data ?? msg.error)?.message ??
+                : instructionsUnreadable
+                  ? "Codex 无法读取模型指令文件，请检查当前实例 config.toml 中的 model_instructions_file"
+                  : (networkIssue(msg.error.data ?? msg.error)?.message ??
                     method + " 失败 (" + msg.error.code + ")"),
             ),
           );
