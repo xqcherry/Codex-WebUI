@@ -111,6 +111,7 @@ try {
       await preview
         .getByText("Run the fixture checks.", { exact: true })
         .waitFor();
+      if(process.env.TOOL_SHOTS) await preview.screenshot({path:join(process.env.TOOL_SHOTS,"recap.png")});
       assert.equal(recaps.length, 2);
       for (const payload of recaps) {
         assert.equal(payload.text.format.type, "json_schema");

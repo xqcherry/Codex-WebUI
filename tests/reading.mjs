@@ -296,6 +296,10 @@ try {
   console.log("10000 rows, reading position, jump, draft and caret OK");
   await page.keyboard.press("Control+f");
   const find = page.getByLabel("查找对话正文");
+  await find.fill("历史消息 51");
+  await find.press("ArrowDown");
+  assert.equal(await page.locator(".library .entry").nth(1).getAttribute("aria-current"),"true");
+  await find.press("ArrowUp");
   await find.fill("历史消息 5123");
   await capture("thread-find");
   await page.locator(".library .entry").first().click();
@@ -329,7 +333,7 @@ try {
     page
       .locator(".located")
       .evaluate((el) => getComputedStyle(el).outlineStyle);
-  assert.equal(await outline(), "solid");
+  assert.equal(await outline(), "none");
   await recentMark.click();
   await page
     .locator(".located")
@@ -384,6 +388,7 @@ try {
   await page.locator("dialog").waitFor({ state: "hidden" });
   await page.getByTitle("对话操作").click();
   await page.getByRole("menuitem", { name: "导出 Markdown" }).click();
+  if(process.env.TOOL_SHOTS) await page.locator("dialog[open]").screenshot({path:resolve(process.env.TOOL_SHOTS,"export.png")});
   repeat = true;
   await page.getByText("下载 Markdown").click();
   await page

@@ -1,3 +1,5 @@
+import { Copy, Quote, FileText, Code2 } from "lucide-react";
+import { ToolEmpty } from "./tool-panel";
 import { useMemo, useState } from "react";
 import { copyOptions } from "./copy-options";
 import { useLocale } from "./i18n";
@@ -14,10 +16,10 @@ export function CopyResponse({ text }: { text: string }) {
       setNotice("复制失败，请手动选择");
     }
   }
-  if (!options.length) return <p role="status">{tr("没有可复制的回复")}</p>;
+  if (!options.length) return <ToolEmpty title={tr("没有可复制的回复")} />;
   return (
     <section className="copy-response">
-      <ol>
+      <ol className="tool-body">
         {options.map((option, index) => (
           <li key={index}>
             <button
@@ -41,21 +43,31 @@ export function CopyResponse({ text }: { text: string }) {
                 next?.querySelector("button")?.focus();
               }}
             >
-              <strong>
-                {option.kind === "response"
-                  ? tr("完整回复")
-                  : option.kind === "quote"
-                    ? tr("引文")
-                    : option.language
-                      ? option.language + " · " + tr("代码块")
-                      : tr("代码块")}
-              </strong>
-              <small>
-                {option.body
-                  .split("\n")
-                  .find((line) => line.trim())
-                  ?.slice(0, 160)}
-              </small>
+              {option.kind === "response" ? (
+                <FileText />
+              ) : option.kind === "quote" ? (
+                <Quote />
+              ) : (
+                <Code2 />
+              )}
+              <span>
+                <strong>
+                  {option.kind === "response"
+                    ? tr("完整回复")
+                    : option.kind === "quote"
+                      ? tr("引文")
+                      : option.language
+                        ? option.language + " · " + tr("代码块")
+                        : tr("代码块")}
+                </strong>
+                <small>
+                  {option.body
+                    .split("\n")
+                    .find((line) => line.trim())
+                    ?.slice(0, 160)}
+                </small>
+              </span>
+              <Copy />
             </button>
           </li>
         ))}

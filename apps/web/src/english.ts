@@ -1,4 +1,8 @@
 export const english: Readonly<Record<string, string>> = {
+  复制摘要: "Copy summary",
+  没有匹配的消息: "No matching messages",
+  下一处: "Next match",
+  上一处: "Previous match",
   进入: "Open",
   搜索工作树或分支: "Search worktrees or branches",
   没有匹配的工作树: "No matching worktrees",
