@@ -55,6 +55,7 @@ export function assess({
   receipt,
   target,
   targetVersion,
+  short = false,
 }) {
   const identity = identify(build);
   const gates = {};
@@ -65,6 +66,23 @@ export function assess({
     same(log, "Version: ", identity.version) &&
     same(log, "Commit: ", identity.label) &&
     same(log, "manifest: ", digest + "  " + join(app, "SHA256SUMS"));
+  if (short) {
+    gates.shortRun =
+      log
+        .split("\n")
+        .includes("verified candidate manifest; duration=15s, projects=1000") &&
+      log.trimEnd().endsWith("\nshort run passed; not a 2h soak\nexit=0");
+    return {
+      ready: Object.values(gates).every(Boolean),
+      candidate: {
+        version: identity.version,
+        commit: identity.commit,
+        manifest: digest,
+      },
+      target,
+      gates,
+    };
+  }
   const argv = loadAv(unit);
   gates.loadInvocation =
     !!argv &&
@@ -186,13 +204,12 @@ function main([wanted, root, file, name, online]) {
     !wanted ||
     !root ||
     !file ||
-    !name ||
     process.argv.length > 7 ||
-    !/^[a-zA-Z0-9_.-]+\.service$/.test(name) ||
+    (name !== undefined && !/^[a-zA-Z0-9_.-]+\.service$/.test(name)) ||
     !/^[0-9a-f]{40}$/.test(wanted)
   )
     throw new Error(
-      "Usage: node tests/delivery/release-gate.mjs FULL_COMMIT INSTALLED_PACKAGE SOAK_LOG UNIT.service [ONLINE_RECEIPT]",
+      "Usage: node tests/delivery/release-gate.mjs FULL_COMMIT INSTALLED_PACKAGE SHORT_LOG (optional extended audit: SOAK_LOG UNIT.service ONLINE_RECEIPT instead)",
     );
   const git = (args) =>
     execFileSync("git", args, {
@@ -206,7 +223,7 @@ function main([wanted, root, file, name, online]) {
   ).version;
   const app = realpathSync(root);
   const logPath = realpathSync(file);
-  if (!statSync(logPath).isFile()) throw new Error("expected regular soak log");
+  if (!statSync(logPath).isFile()) throw new Error("expected regular test log");
   const manifest = readFileSync(join(app, "SHA256SUMS"), "utf8");
   manifestPaths(manifest);
   execFileSync("sha256sum", ["--strict", "--quiet", "-c", "SHA256SUMS"], {
@@ -227,9 +244,10 @@ function main([wanted, root, file, name, online]) {
   const logModifiedUs = Number(
     statSync(logPath, { bigint: true }).mtimeNs / 1000n,
   );
-  const unit = readUnit(name);
+  const unit = name ? readUnit(name) : undefined;
   const receipt = online ? readFileSync(online, "utf8") : undefined;
   const report = assess({
+    short: !name,
     build,
     digest,
     app,

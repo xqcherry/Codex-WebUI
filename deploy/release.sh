@@ -9,6 +9,14 @@ arch=$(linux_arch)
 [[ "$(node -p 'process.platform+"-"+process.arch')" == "linux-$arch" ]]
 ui_version=$(node -p 'require("./package.json").version')
 [[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+awk '
+  NF != 0 && $0 ~ ("^" NR "[.] [^[:space:]]") { next }
+  { bad = 1 }
+  END { exit (bad || NR != 4) }
+' ".github/releases/v$ui_version.md" || {
+  echo "发行说明须按 1. 至 4. 逐行列出四项更新" >&2
+  exit 1
+}
 version=codex-webui-$ui_version-linux-$arch
 installer=install-codex-webui.sh
 for file in "release/$version.tar.gz"{,.sha256} "release/$version-$installer"; do
