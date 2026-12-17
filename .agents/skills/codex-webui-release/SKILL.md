@@ -5,7 +5,7 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 
 # Codex Web UI 发布
 
-先读 AGENTS.md、中英文 README 与相关安装部署指南。以用户本次指定的范围为准。只问版本或要求演练时不修改实际仓库或远端。标准发布包含推送 main、dev；未明确要求时，不推其他分支、不打标签、不创建 GitHub Release、不打包或部署。测试远端写入只用临时仓库。
+先读 AGENTS.md、中英文 README 和相关部署指南。询问版本、审查或演练不改正式仓库；写入演练只用隔离测试仓库。请求同步 dev 不等于发布。用户明确要求正式发布后，默认包括临时候选分支、main/dev 同步、正式标签、GitHub Release 和 GHCR；不部署服务器。若指定更小范围，不运行会超出范围的命令。
 
 ## 1. 划定范围
 
@@ -25,35 +25,22 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 
 依据用户影响、功能广度和兼容性判断，不按提交数或代码行数计分。小修复再多也不自动升 MINOR。优先采用用户明确指定的有效递增版本；疑似破坏兼容性先说明迁移影响并确认。发布前报告旧版、目标版本和理由，检查本地及远端同名分支、标签；已有候选只在确认属于同一次发布后续作，不覆盖。
 
-## 3. 集成并验收
+## 3. 本地准备
 
-1. 从核对后的 main 创建 feature/<短名>，按依赖顺序 git cherry-pick -x 已验收提交；多个功能分别建分支。从同一 main 创建 release/<版本号>，依次合入功能分支。单功能 PATCH 可直接挑入发行分支。禁止将 dev 整体合入 main。
-2. 核对候选相对 main 的完整差异，排除开发开关和无关改动。更新根 package.json 的 version，保留历史版本示例，同步发行版 Compose 镜像版本，执行[文档检查 Skill](../codex-webui-docs/SKILL.md) 对照上一正式版与候选的完整差异审查双语文档，确认静态检查通过后再继续。发布说明写入 GitHub Release。按仓库约定独立提交版本变更。
-3. 检查 apps/web/src/release-scope.ts 和实际界面，保留对应分支的 tests/continuity.mjs 断言，不为通过测试放宽要求。按当前发布范围验证：
+- 先按[开发 Skill](../codex-webui-development/SKILL.md)完成必要测试，检查 `pnpm release:status` 和目标开发提交 CI。需要 Git、gh、Node 24、项目指定 pnpm、Playwright Chromium/Firefox、actionlint 1.7.9 及 Python 3.10+。确认已登录正确仓库，检查可用磁盘。不要切换用户正在使用的其他工作树。
+- 对照完整净变化生成简短中文用户说明，写到仓库外临时文件。从 `1. ` 开始逐行连续编号，至少一项，条数按实际变化决定，不凑数、不设固定上限。不要粘贴提交清单或占位符。正式标签、发行包校验及 Release 统一使用 `.github/releases/vX.Y.Z.md`。
+- 在干净的 dev 上运行 `pnpm release:prepare --bump patch --notes 说明文件 --pick SHA1 SHA2`，按评估替换 bump 和已验收的非合并提交，按依赖顺序传入，避免直接合入 dev。命令从 main 隔离挑选、同步版本和 Compose、独立提交并创建本地 release/X.Y.Z；不带 --publish 不推送。
+- 对照 main 与候选完整 diff，执行[文档检查](../codex-webui-docs/SKILL.md)，核对双语说明、版本、发行范围及分支差异。正式版 showDeferred=false、43101、~/.codex；dev 保留全部入口、独立服务、43103 和 ~/.codex-webui-dev。不要为通过测试放宽断言。发现遗漏先在开发分支修复，保留已有候选，不覆盖同名分支。
 
-| 项目 | main / 发行候选 | dev |
-| --- | --- | --- |
-| showDeferred | false，隐藏尚未开放入口 | true，显示全部入口 |
-| 默认实例 | 43101、~/.codex | pnpm dev:instance 使用 43103、~/.codex-webui-dev |
-| 版本与本次功能 | 目标版本、已验收功能 | 同版本同功能，保留开发专属项 |
+## 4. 验收与交付
 
-4. 运行 git diff --check main HEAD、pnpm build、pnpm test:continuity 和本次功能的真实操作验证。Docker 改动另用独立项目名、镜像名、空闲回环端口和测试卷验证 Compose 配置、构建、健康检查、配对、重建后数据保留。只清理本次测试资源。
-5. 候选通过后在 main 执行 git merge --ff-only release/<版本号>，核对 main 与已测候选 SHA 一致。若 main 已变化，重新集成验证，不跳过检查。
-
-## 4. 回流与同步
-
-- 在 dev 执行 git merge main，逐块解决重复挑选及冲突，保留 dev 的开关、测试、独立部署和未发布功能。禁止整树选 ours/theirs。重跑构建、连续性和受影响路径验证。
-- 用 git merge-base --is-ancestor main dev、git diff main dev 和两侧版本声明检查回流。只允许预期的开发差异。检查工作树及待推提交，记录已测 SHA。
-- 再查 git ls-remote origin refs/heads/main refs/heads/dev。与起始远端记录不同则停止，获取并复核变化、重新验证。确认本地仍是已测提交后执行 git push --atomic --no-follow-tags origin main:main dev:dev。远端不支持原子推送时先征求分步推送确认；不得强推。
-- 再次读取远端两个 SHA，分别与本地比较，不要求 main 和 dev 彼此同 SHA。最终停在 dev。报告版本理由、纳入和排除项、验证结果、剩余差异、本地及远端 SHA 和阻塞。
-
-## 明确要求发包时
-
-- 在目标提交的干净工作树运行 `pnpm release`，核对压缩包、校验文件、安装脚本和 `BUILD.txt`，用 `--from-dir` 隔离安装。不得覆盖已有产物。
-- 每次发布必须在 `.github/releases/vX.Y.Z.md` 写简短的中文用户可见变化，从 `1. ` 开始逐行连续编号，至少一条，按实际内容决定条数，不凑数、不设固定上限，不用提交列表、占位符或自动生成说明。打包前检查，发布后核对 GitHub Release 正文与文件一致。
-- 对同一安装目录运行 `tests/load/candidate.sh "$APP_ROOT" "$CHROMIUM" "$SHORT_LOG" 15`，使用全新日志。打标签前执行 `node tests/delivery/release-gate.mjs "$TARGET_COMMIT" "$APP_ROOT" "$SHORT_LOG"`，要求 ready 为 true 且退出码为 0。长测和专用账号在线对话不属于发布门槛，仅在用户另行要求时执行。
-- 核对远端 main、版本和标签未被占用，推送指向已验提交的 `vX.Y.Z` 标签。检查 GitHub Actions、公开下载、SHA-256 和隔离安装。禁止移动已发布标签。
+1. 范围确认后执行 `pnpm release:resume X.Y.Z --publish`，同一次发布无需再次询问。若全量审查已提前完成，也可在 prepare 时传入 --publish。只有该路径允许远端写入。
+2. 临时分支触发候选流水线。云端双架构原生打包、隔离安装、PTY、容器健康/配对/重建验收；x64 另跑双浏览器和同一安装目录 15 秒短测，要求 release-gate ready=true。长测和真实模型专用账号对话均非默认门槛。
+3. 审核通过后脚本在隔离工作树回流并复验 dev，核对远端未变化，原子提交 main、dev 和带说明的标签。标签流程只提升对应提交的成功制品，禁止重建替代。镜像和草稿附件核对后公开，匿名复验通过才清理对应远端临时分支。
+4. 复核远端双分支、标签、Release 正文及六个附件、公开下载、SHA-256、安装与双架构索引。停在 dev，报告版本依据、纳入和排除范围、SHA、运行链接及剩余问题。
 
 ## 中断与恢复
 
-任一关键验证失败、依赖缺失或冲突归属不明时停止推进，不推送；保留候选和失败证据。仅中止本次发起且尚未完成的合并或挑选。网络失败先核对远端实际状态再决定是否重试。已发布错误用单独的 revert 修复提交走同一验证流程，不改写公共历史。
+- 先查看 `pnpm release:status` 和对应 Actions 日志。网络中断核实远端实际状态，再用同版本 resume；本地分支落后仅快进。不要重复准备、强推、移动标签或覆盖冲突制品。
+- 可恢复的任务失败，定位原因后使用 `pnpm release:resume X.Y.Z --publish --retry-failed`；标签前制品过期使用 --rebuild 重做完整候选验收（保留期七天）。发布后公开验证失败只重跑失败任务，不重发已有版本。
+- 分叉、合并冲突、身份不符、摘要冲突、过期且已打标签等异常停止并报告。保留失败证据和候选；已发布错误走新的修复版本。
