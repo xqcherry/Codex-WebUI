@@ -14,7 +14,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  docs:
+    uses: ./.github/workflows/docs.yml
+
   build:
+    needs: docs
     strategy:
       fail-fast: false
       matrix:

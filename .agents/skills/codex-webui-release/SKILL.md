@@ -28,7 +28,7 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 ## 3. 集成并验收
 
 1. 从核对后的 main 创建 feature/<短名>，按依赖顺序 git cherry-pick -x 已验收提交；多个功能分别建分支。从同一 main 创建 release/<版本号>，依次合入功能分支。单功能 PATCH 可直接挑入发行分支。禁止将 dev 整体合入 main。
-2. 核对候选相对 main 的完整差异，排除开发开关和无关改动。更新根 package.json 的 version，保留历史版本示例，按需更新中英文 README 和安装部署指南，发布说明写入 GitHub Release。按仓库约定独立提交版本变更。
+2. 核对候选相对 main 的完整差异，排除开发开关和无关改动。更新根 package.json 的 version，保留历史版本示例，同步发行版 Compose 镜像版本，执行[文档检查 Skill](../codex-webui-docs/SKILL.md) 对照上一正式版与候选的完整差异审查双语文档，确认静态检查通过后再继续。发布说明写入 GitHub Release。按仓库约定独立提交版本变更。
 3. 检查 apps/web/src/release-scope.ts 和实际界面，保留对应分支的 tests/continuity.mjs 断言，不为通过测试放宽要求。按当前发布范围验证：
 
 | 项目 | main / 发行候选 | dev |
