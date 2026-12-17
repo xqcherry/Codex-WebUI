@@ -20,7 +20,7 @@ The service runs on the Linux machine that hosts your project and uses its exist
 
 ## Quick start
 
-**Requirements:** Linux x86_64, Node.js 24.12+, an authenticated Codex CLI, system Python 3 with PyGObject and GTK 3, `flock`, `curl`, and a default browser. Git integration also needs Git, bubblewrap, and unprivileged user namespaces.
+**Requirements:** Linux x86_64, Node.js 24.12+, an authenticated Codex CLI, system Python 3, `flock`, and `curl`. Desktop installs also need PyGObject, GTK 3, and a browser. Git integration also needs Git, bubblewrap, and unprivileged user namespaces.
 
 Install as your regular user, without sudo:
 
@@ -28,7 +28,9 @@ Install as your regular user, without sudo:
 (tmp=$(mktemp) && trap 'rm -f -- "$tmp"' EXIT && curl -fsSL https://github.com/xqcherry/Codex-WebUI/releases/latest/download/install-codex-webui.sh -o "$tmp" && bash "$tmp")
 ```
 
-Open **Codex Web UI** from the application menu. Change the language in **Settings → Appearance & Interaction → Language**.
+On desktop, open **Codex Web UI** from the application menu. Change the language in **Settings → Appearance & Interaction → Language**.
+
+**Headless server:** Follow the [server setup guide](docs/installation.md#无桌面环境) (中文).
 
 **Offline:** Download the archive, SHA-256 file and installer from [one release](https://github.com/xqcherry/Codex-WebUI/releases/latest). Run `bash install-codex-webui.sh --from-dir .` in the download directory.
 

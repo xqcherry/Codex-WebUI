@@ -20,7 +20,7 @@ Codex Web UI 是面向 Linux 的浏览器客户端。你可以在同一个工作
 
 ## 快速开始
 
-**环境要求：** Linux x86_64、Node.js 24.12+、已登录的 Codex CLI、带 PyGObject 和 GTK 3 的系统 Python 3、`flock`、`curl` 和默认浏览器。Git 功能另需 Git、bubblewrap 和非特权用户命名空间。
+**环境要求：** Linux x86_64、Node.js 24.12+、已登录的 Codex CLI、系统 Python 3、`flock` 和 `curl`。桌面安装另需 PyGObject、GTK 3 和浏览器。Git 功能另需 Git、bubblewrap 和非特权用户命名空间。
 
 使用当前用户安装，无需 sudo：
 
@@ -28,7 +28,9 @@ Codex Web UI 是面向 Linux 的浏览器客户端。你可以在同一个工作
 (tmp=$(mktemp) && trap 'rm -f -- "$tmp"' EXIT && curl -fsSL https://github.com/xqcherry/Codex-WebUI/releases/latest/download/install-codex-webui.sh -o "$tmp" && bash "$tmp")
 ```
 
-从应用菜单启动 **Codex Web UI**。切换中文：**Settings → Appearance & Interaction → Language**。
+桌面用户从应用菜单启动 **Codex Web UI**。切换中文：**Settings → Appearance & Interaction → Language**。
+
+**无桌面服务器**：见[服务器安装与启动](docs/installation.md#无桌面环境)。
 
 **离线安装**：从[同一版本](https://github.com/xqcherry/Codex-WebUI/releases/latest)下载压缩包、SHA-256 文件和安装脚本，在下载目录执行 `bash install-codex-webui.sh --from-dir .`。
 
