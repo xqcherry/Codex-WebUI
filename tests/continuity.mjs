@@ -177,6 +177,17 @@ try {
   assert((await choices.getByRole("option").count()) > 3);
   assert.equal(await choices.locator(".slash-group").count(), 6);
   assert(await choices.locator("#slash-skills").isDisabled());
+  const selectedCommand = choices.locator("[aria-selected=true]");
+  assert.equal(
+    await selectedCommand.evaluate((el) => getComputedStyle(el).boxShadow),
+    "none",
+  );
+  assert.notEqual(
+    await selectedCommand.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    ),
+    "rgba(0, 0, 0, 0)",
+  );
   await editor.press("ArrowDown");
   assert.equal(
     await editor.getAttribute("aria-activedescendant"),
