@@ -5,4 +5,5 @@
 - 保护已有改动、配置、会话和运行服务。使用隔离目录验收；远端写入测试只用测试仓库。
 - 按实际操作验证变更。前端改动执行 `pnpm build` 并检查相关界面；后端验证真实调用与失败路径。区分真实模型验收和回环测试。
 - 开发收尾和每次提交前执行[文档检查 Skill](.agents/skills/codex-webui-docs/SKILL.md)，分别核对工作区和暂存区。仅在用户可见行为、安装部署方式变化或现有说明确实失实时同步相关中英文文档。不要提交内部进度、临时清单和测试日志。
-- 日常开发使用 `dev`。正式发布遵循[发布 Skill](.agents/skills/codex-webui-release/SKILL.md)，不自行发包或部署。
+- 日常开发遵循[开发 Skill](.agents/skills/codex-webui-development/SKILL.md)，从 `dev` 开始；用户要求推送才同步，检查对应 GitHub Actions 结果。
+- 仅明确要求正式发布时执行[发布 Skill](.agents/skills/codex-webui-release/SKILL.md)。只发布已验收的候选制品，不自行部署。
