@@ -48,6 +48,7 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
     page.getByRole("button", { name, exact: true }).click();
   const tree = async (name) => {
     await click("工作树与环境");
+    await button("新建工作树");
     await pickChoice(
       page,
       page.getByRole("button", { name: "基线分支", exact: true }),

@@ -361,6 +361,7 @@ try {
       await button(taskDetails, "打开项目工作树").click();
       assert.equal((await treeInventory).request().postDataJSON().cwd, cwd);
       const tree = page.getByRole("dialog", { name: "任务工作树" });
+      await button(tree, "新建工作树").click();
       await tree.getByLabel("新分支名").waitFor();
       await pickChoice(page, button(tree, "基线分支"), {
         key: "refs/heads/main",
