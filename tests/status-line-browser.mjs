@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 // Real CLI status-line configuration and native usage in an isolated HOME.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -70,7 +71,10 @@ try {
         await msg.fill("/statusline" + (arg ? " " + arg : ""));
         await msg.press("Enter");
       };
-      const select = page.getByLabel("添加状态栏字段", { exact: true });
+      const select = page.getByRole("button", {
+        name: "添加状态栏字段",
+        exact: true,
+      });
       const readDoc = async () => parse(await readFile(cfg, "utf8"));
       const save = async (code = 200) => {
         const [response] = await Promise.all([
@@ -115,9 +119,9 @@ try {
 
       await slash();
       await panel.waitFor();
-      await select.selectOption("git-branch");
+      await pickChoice(page, select, { key: "git-branch" });
       await btn("上移 Git 分支").click();
-      await select.selectOption("total-output-tokens");
+      await pickChoice(page, select, { key: "total-output-tokens" });
       await page
         .getByRole("checkbox", { name: "使用主题颜色", exact: true })
         .check();

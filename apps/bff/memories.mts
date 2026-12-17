@@ -160,6 +160,10 @@ export async function memories(
         use,
         generate,
         locked,
+        sources: keys.map((key,i) => {
+          const origin = effective.origins[key] ?? effective.origins[key.split(".")[0]];
+          return locked[i] ? "managed" : origin && isUser(origin.name) ? "user" : "default";
+        }),
         status,
         archived: !!t?.archived,
       },

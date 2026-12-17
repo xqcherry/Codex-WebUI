@@ -1,8 +1,8 @@
+import { ImportWizard, type Operation, type Source } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
-type Source = "claude-code" | "cursor";
 type Candidate = {
   key: string;
   title: string | null;
@@ -47,7 +47,8 @@ export function SessionImport({
   const [plan, preview] = useState<Preview>();
   const [outcome, finish] = useState<Outcome>();
   const [error, fail] = useState("");
-  const [busy, wait] = useState(false);
+  const [pending, wait] = useState<Operation>();
+  const busy = !!pending;
   const title = (value: string | null) => value || tr("无标题会话");
   function reset() {
     show(undefined);
@@ -56,9 +57,9 @@ export function SessionImport({
     finish(undefined);
     fail("");
   }
-  async function run(op: "scan" | "preview" | "apply") {
+  async function run(op: Operation) {
     if (busy) return;
-    wait(true);
+    wait(op);
     fail("");
     try {
       if (op === "scan") {
@@ -83,7 +84,7 @@ export function SessionImport({
     } catch (e) {
       fail((e as Error).message);
     } finally {
-      wait(false);
+      wait(undefined);
     }
   }
 
@@ -101,34 +102,28 @@ export function SessionImport({
 
   return (
     <section className="defaultsPanel project-import">
-      <p>
-        {tr(
-          "迁移属于当前项目的 Claude Code 或 Cursor 历史。预览显示会话标题和文件；完整对话在确认导入后打开",
-        )}
-      </p>
-      <code>{cwd}</code>
-      {!plan && (
-        <div className="session-status-actions">
-          <label>
-            {tr("迁移来源")}{" "}
-            <select
-              value={source}
-              aria-label={tr("迁移来源")}
-              disabled={busy}
-              onChange={(e) => {
-                switchSource(e.target.value as Source);
-                reset();
-              }}
-            >
-              <option value="claude-code">Claude Code</option>
-              <option value="cursor">Cursor</option>
-            </select>
-          </label>
-          <button disabled={busy} onClick={() => void run("scan")}>
-            {tr("扫描历史会话")}
-          </button>
-        </div>
-      )}
+      <ImportWizard
+        source={source}
+        change={(value) => {
+          switchSource(value);
+          reset();
+        }}
+        target={cwd}
+        count={data?.rows.length}
+        preview={!!plan}
+        done={!!outcome}
+        pending={pending}
+        action="扫描历史会话"
+        scan={() => void run("scan")}
+      />
+      <div className="import-intro">
+        <p>
+          {tr(
+            "迁移属于当前项目的 Claude Code 或 Cursor 历史。预览显示会话标题和文件；完整对话在确认导入后打开",
+          )}
+        </p>
+      </div>
+      {error && <p role="alert">{tr(error)}</p>}
       {data && !plan && (
         <>
           <p>
@@ -146,6 +141,7 @@ export function SessionImport({
                   <label className="import-choice" key={row.key}>
                     <input
                       type="checkbox"
+                      className="panel-check"
                       checked={keys.includes(row.key)}
                       disabled={!keys.includes(row.key) && keys.length >= 8}
                       onChange={(e) =>
@@ -160,12 +156,18 @@ export function SessionImport({
                   </label>
                 ))}
               </fieldset>
-              <button
-                disabled={busy || !keys.length}
-                onClick={() => void run("preview")}
-              >
-                {tr("预览所选迁移项")}
-              </button>
+              <div className="tool-footer sticky-actions">
+                <small>
+                  {tr("已选择")} · {keys.length} / 8
+                </small>
+                <button
+                  className="solid"
+                  disabled={busy || !keys.length}
+                  onClick={() => void run("preview")}
+                >
+                  {tr("预览所选迁移项")}
+                </button>
+              </div>
             </>
           ) : (
             <p role="status">{tr("当前项目没有待导入的历史会话")}</p>
@@ -200,7 +202,7 @@ export function SessionImport({
               "原生 CLI 会跳过已导入的相同内容。更新源会话时，只合并原生 CLI 能确认的新记录",
             )}
           </p>
-          <div className="session-status-actions">
+          <div className="session-status-actions import-actions">
             <button disabled={busy} onClick={() => preview(undefined)}>
               {tr("取消预览")}
             </button>
@@ -235,8 +237,6 @@ export function SessionImport({
           {outcome.notice && <p role="status">{tr(outcome.notice)}</p>}
         </section>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
-      {busy && <p role="status">{tr("正在等待本机 CLI…")}</p>}
       <button disabled={busy} onClick={back}>
         {tr("返回设置")}
       </button>

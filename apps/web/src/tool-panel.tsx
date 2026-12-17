@@ -11,6 +11,24 @@ const panels: Record<string, string> = {
   "导出 Markdown": "export-dialog",
   会话摘要: "recap-dialog",
   搜索: "finder-dialog",
+  生成项目指令: "manage-dialog",
+  预览项目指令: "manage-dialog",
+  项目迁移: "manage-dialog",
+  用户设置迁移: "manage-dialog",
+  项目记忆迁移: "manage-dialog",
+  用户插件迁移: "manage-dialog",
+  历史会话迁移: "manage-dialog",
+  "Hooks 与扩展": "manage-dialog",
+  "插件市场": "manage-dialog",
+  "管理市场来源": "manage-dialog",
+  "实验选项": "manage-dialog",
+  "本机记忆": "manage-dialog",
+  "窗口标题": "manage-dialog",
+  "CLI 状态栏": "manage-dialog",
+  "预设": "manage-dialog",
+  "自动化与收件箱": "manage-dialog",
+  "永久删除对话": "manage-dialog",
+  "语法主题": "manage-dialog",
   后台终端: "background-dialog",
 };
 export function toolDialog(modal: string) {
@@ -71,5 +89,29 @@ export function ToolEmpty({
       {hint && <span>{hint}</span>}
       {children}
     </div>
+  );
+}
+
+export function ToolSteps({
+  labels,
+  step,
+}: {
+  labels: string[];
+  step: number;
+}) {
+  const { t } = useLocale();
+  return (
+    <ol className="tool-steps">
+      {labels.map((label, i) => (
+        <li
+          key={label}
+          aria-current={step === i ? "step" : undefined}
+          data-done={i < step}
+        >
+          <span>{i + 1}</span>
+          {t(label)}
+        </li>
+      ))}
+    </ol>
   );
 }

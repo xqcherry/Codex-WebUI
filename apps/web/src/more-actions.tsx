@@ -3,9 +3,11 @@ import { useId, useRef, type ReactNode } from "react";
 import { useLocale } from "./i18n";
 
 export function MoreActions({
+  label,
   children,
   disabled,
 }: {
+  label?: string;
   children: ReactNode;
   disabled?: boolean;
 }) {
@@ -19,7 +21,7 @@ export function MoreActions({
         ref={trigger}
         popoverTarget={id}
         disabled={disabled}
-        aria-label={tr("更多操作")}
+        aria-label={label ?? tr("更多操作")}
         title={tr("更多操作")}
       >
         <Ellipsis size={17} />

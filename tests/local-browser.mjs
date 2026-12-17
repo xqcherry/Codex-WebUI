@@ -1,6 +1,6 @@
 // Isolated HOME, real authenticated BFF. Only isolated CLI state; callers may configure a loopback model.
 import { chineseUI } from "./chinese-ui.mjs";
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 
 import { createServer } from "node:http";
 import { execFileSync, spawn } from "node:child_process";
@@ -63,7 +63,9 @@ export async function browserInProfile(
     };
     reserved.close();
     await once(reserved, "close");
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+    browser = process.env.TEST_BROWSER === "firefox"
+      ? await firefox.launch()
+      : await chromium.launch({ executablePath: process.env.CHROMIUM });
     const page = await browser.newPage(pageOptions);
     const english = language === "en";
     if (!english) await chineseUI(page);

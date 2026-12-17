@@ -1,3 +1,5 @@
+import { ToolSearch } from "./tool-panel";
+import { githubDark } from "./syntax-theme-context";
 import { useCallback, useEffect, useState } from "react";
 import type {
   SyntaxSelection,
@@ -8,8 +10,46 @@ import { Code } from "./code";
 import { useLocale } from "./i18n";
 
 const adaptive = "";
+const localKey = "webui-code-theme";
+const featured = [
+  [
+    "",
+    "自动选择",
+    "linear-gradient(115deg,#eff1f5 50%,#1e1e2e 50%)",
+    "#80869a",
+  ],
+  ["github", "GitHub Light", "#fff", "#d73a49"],
+  [githubDark.name!, "GitHub Dark", "#24292e", "#79b8ff"],
+  ["dracula", "Dracula", "#282a36", "#ff79c6"],
+  ["nord", "Nord", "#2e3440", "#88c0d0"],
+  ["monokai-extended", "Monokai", "#222", "#a6e22e"],
+];
+const examples = {
+  JavaScript:
+    'const greet = name => "Hello, " + name;\nconsole.log(greet("Codex"));',
+  Python:
+    'def greet(name):\n    return f"Hello, {name}"\nprint(greet("Codex"))',
+  Go: 'func greet(name string) string {\n    return "Hello, " + name\n}',
+};
 
 export function useSyntaxTheme(enabled: boolean, generation: number) {
+  const [local, setLocal] = useState(() => {
+    try {
+      return localStorage.getItem(localKey) === githubDark.name;
+    } catch {
+      return false;
+    }
+  });
+  function persistLocal(value: boolean) {
+    if (value === local) return;
+    try {
+      if (value) localStorage.setItem(localKey, githubDark.name!);
+      else localStorage.removeItem(localKey);
+      setLocal(value);
+    } catch {
+      throw new Error("浏览器未能保存配色偏好");
+    }
+  }
   const [state, set] = useState<SyntaxThemeView>();
   const [preview, previewing] = useState<SyntaxSelection>();
   const [error, fail] = useState("");
@@ -38,7 +78,11 @@ export function useSyntaxTheme(enabled: boolean, generation: number) {
     preview,
     previewing,
     error,
-    effective: enabled ? (preview ?? state?.current) : undefined,
+    local,
+    persistLocal,
+    effective: enabled
+      ? (preview ?? (local ? githubDark : state?.current))
+      : undefined,
     update: (value: SyntaxThemeView) => {
       set(value);
       previewing(undefined);
@@ -47,14 +91,6 @@ export function useSyntaxTheme(enabled: boolean, generation: number) {
   };
 }
 type ThemeControl = ReturnType<typeof useSyntaxTheme>;
-const example = [
-  "// Syntax theme preview",
-  'const label = "Codex";',
-  "function welcome(name: string) {",
-  "  return name.length > 0 ? label : null;",
-  "}",
-].join("\n");
-
 export function SyntaxThemePicker({
   control,
   back,
@@ -69,7 +105,14 @@ export function SyntaxThemePicker({
   const [busy, wait] = useState(false);
   const [saved, note] = useState(false);
   const [failure, fail] = useState("");
-  const current = state?.current.name ?? adaptive;
+  const [lang, language] = useState<keyof typeof examples>("JavaScript");
+  const current = control.local
+    ? githubDark.name!
+    : (state?.current.name ?? adaptive);
+  const localChoice = choice === githubDark.name;
+  const onlyBrowser =
+    localChoice ||
+    (control.local && choice === (state?.current.name ?? adaptive));
   useEffect(() => reload(), [reload]);
   useEffect(() => () => previewing(undefined), [previewing]);
   useEffect(() => {
@@ -77,6 +120,10 @@ export function SyntaxThemePicker({
     const controller = new AbortController();
     previewing(undefined);
     fail("");
+    if (choice === githubDark.name) {
+      previewing(githubDark);
+      return;
+    }
     post(
       "syntax-theme",
       { op: "preview", name: choice || null, version: state.version },
@@ -98,12 +145,19 @@ export function SyntaxThemePicker({
       !preview ||
       (preview.name ?? adaptive) !== choice ||
       busy ||
-      state.locked
+      (state.locked && !onlyBrowser)
     )
       return;
     wait(true);
     fail("");
     try {
+      if (onlyBrowser) {
+        control.persistLocal(localChoice);
+        previewing(undefined);
+        choose(undefined);
+        note(true);
+        return;
+      }
       const next = await post("syntax-theme", {
         op: "save",
         name: preview.name,
@@ -112,6 +166,7 @@ export function SyntaxThemePicker({
       });
       choose(undefined);
       update(next);
+      control.persistLocal(false);
       note(true);
     } catch (e) {
       fail((e as Error).message);
@@ -132,26 +187,72 @@ export function SyntaxThemePicker({
         </button>
       )}
       <p>
-        {t("只改变代码语法配色，不切换应用深浅色。确认后与 CLI 共用设置")}
+        {t(
+          "代码块配色独立于页面。GitHub Dark 仅保存在本浏览器，其余选项与 CLI 共用",
+        )}
       </p>
       {state && (
         <>
           <p>
             {t("已保存的语法主题")} ·{" "}
-            <strong>{state.configured ?? t("自动选择")}</strong>
+            <strong>
+              {control.local
+                ? "GitHub Dark · " + t("仅当前浏览器")
+                : (state.configured ?? t("自动选择"))}
+            </strong>
           </p>
           {state.configured && !state.current.name && (
             <p role="status">{t("已保存的主题不可用，正在使用自动配色")}</p>
           )}
-          <input
-            type="search"
+          <div className="theme-cards">
+            {featured.map(([key, label, bg, color]) => (
+              <button
+                key={key}
+                aria-pressed={(choice ?? current) === key}
+                disabled={
+                  busy ||
+                  (!!key &&
+                    key !== githubDark.name &&
+                    !state.choices.some((row) => row.name === key))
+                }
+                onClick={() => {
+                  choose(key);
+                  note(false);
+                  search("");
+                }}
+              >
+                <span aria-hidden style={{ background: bg, color }}>
+                  Aa <i>{"{ }"}</i>
+                </span>
+                {t(label)}
+              </button>
+            ))}
+          </div>
+          <div
+            className="settingIndex"
+            role="group"
+            aria-label={t("代码预览语言")}
+          >
+            {(Object.keys(examples) as (keyof typeof examples)[]).map((key) => (
+              <button
+                key={key}
+                aria-pressed={key === lang}
+                onClick={() => language(key)}
+              >
+                {key}
+              </button>
+            ))}
+          </div>
+          <Code text={examples[lang]} language={lang.toLowerCase()} />
+          <ToolSearch
             value={filter}
-            onChange={(e) => search(e.target.value)}
+            change={search}
             aria-label={t("搜索语法主题")}
+            placeholder={t("搜索语法主题")}
           />
           <select
             aria-label={t("选择语法主题")}
-            size={7}
+            size={4}
             value={choice ?? current}
             disabled={busy}
             onChange={(e) => {
@@ -160,16 +261,17 @@ export function SyntaxThemePicker({
             }}
           >
             <option value={adaptive}>{t("自动选择")}</option>
+            {"github dark".includes(filter.trim().toLowerCase()) && <option value={githubDark.name!}>GitHub Dark · {t("仅当前浏览器")}</option>}
             {choices.map(({ name, custom }) => (
               <option key={name} value={name}>
                 {custom ? name + " · " + t("自定义") : name}
               </option>
             ))}
           </select>
-          <Code text={example} language="typescript" />
+
           {state.locked && <p role="status">{t("语法主题受管理员配置覆盖")}</p>}
-          <div className="session-status-actions">
-            {state.configured !== null && (
+          <div className="tool-footer sticky-actions">
+            {(control.local || state.configured !== null) && (
               <button
                 disabled={busy}
                 onClick={() => {
@@ -196,9 +298,10 @@ export function SyntaxThemePicker({
               className="solid"
               disabled={
                 busy ||
-                state.locked ||
+                (state.locked && !onlyBrowser) ||
                 !preview ||
-                preview.name === state.configured ||
+                (choice === current &&
+                  !(choice === adaptive && state.configured !== null)) ||
                 (preview.name ?? adaptive) !== choice
               }
               onClick={() => void save()}

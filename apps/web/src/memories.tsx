@@ -7,6 +7,7 @@ type State = {
   use: boolean;
   generate: boolean;
   locked: boolean[];
+  sources: ("default" | "managed" | "user")[];
   version: string;
   archived: boolean;
   reset?: true;
@@ -29,6 +30,14 @@ export function Memories({
   const [error, fail] = useState("");
   const [message, note] = useState("");
   const [revision, refresh] = useState(0);
+  const source = (i: number) =>
+    t(
+      state?.sources?.[i] === "managed"
+        ? "策略管理"
+        : state?.sources?.[i] === "user"
+          ? "用户配置"
+          : "CLI 默认",
+    );
   function display(value: State) {
     setState(value);
     setUse(value.use);
@@ -80,7 +89,17 @@ export function Memories({
   }
 
   return (
-    <section className="defaultsPanel">
+    <section className="defaultsPanel memory-settings">
+      {state && (
+        <header>
+          <b>
+            {t("本机记忆")} · {t(state.enabled ? "已启用" : "已停用")}
+          </b>
+          <small>
+            {t("配置来源")} · {source(0)}
+          </small>
+        </header>
+      )}
       {back && (
         <button disabled={busy} onClick={back}>
           {t("返回设置")}
@@ -100,34 +119,41 @@ export function Memories({
       )}
       {state?.enabled && (
         <>
-          <label>
-            <input
-              type="checkbox"
-              checked={use}
-              disabled={busy || !!confirmation || state.locked[1]}
-              onChange={(e) => setUse(e.target.checked)}
-            />{" "}
-            {t("使用记忆")}
-          </label>
-          <p>{t("从下一次新建会话起使用已有记忆")}</p>
-          <label>
-            <input
-              type="checkbox"
-              checked={generate}
-              disabled={busy || !!confirmation || state.locked[2]}
-              onChange={(e) => setGenerate(e.target.checked)}
-            />{" "}
-            {t("生成记忆")}
-          </label>
-          <p>
-            {t(
-              threadId && !state.archived
-                ? "影响当前和后续会话"
-                : "影响后续会话，不更改已有会话",
-            )}
-          </p>
+          <article>
+            <label>
+              <input
+                type="checkbox"
+                checked={use}
+                disabled={busy || !!confirmation || state.locked[1]}
+                onChange={(e) => setUse(e.target.checked)}
+              />{" "}
+              {t("使用记忆")}
+            </label>
+            <p>{t("从下一次新建会话起使用已有记忆")}</p>
+            <small>{source(1)}</small>
+          </article>
+          <article>
+            <label>
+              <input
+                type="checkbox"
+                checked={generate}
+                disabled={busy || !!confirmation || state.locked[2]}
+                onChange={(e) => setGenerate(e.target.checked)}
+              />{" "}
+              {t("生成记忆")}
+            </label>
+            <p>
+              {t(
+                threadId && !state.archived
+                  ? "影响当前和后续会话"
+                  : "影响后续会话，不更改已有会话",
+              )}
+            </p>
+            <small>{source(2)}</small>
+          </article>
           <div className="session-status-actions">
             <button
+              className="solid"
               disabled={
                 busy ||
                 !!confirmation ||
@@ -138,6 +164,7 @@ export function Memories({
               {t("保存记忆设置")}
             </button>
             <button
+              className="deleteThreadButton"
               disabled={busy || !!confirmation}
               onClick={() => confirm("reset")}
             >
@@ -150,7 +177,7 @@ export function Memories({
         <p>{t("部分记忆设置受项目或管理员配置覆盖")}</p>
       )}
       {confirmation && (
-        <section>
+        <section className="memory-confirm">
           <p>
             {t(
               confirmation === "reset"

@@ -44,7 +44,6 @@ import { networkSettings } from "./network.mts";
 import { publicTurnError } from "./network-error.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
 import { createWarningJournal, warningRequest } from "./warnings.mts";
-import { keymapRequest, keymapSettings } from "./keymap.mts";
 import { sessionPickerRequest, sessionPickerSettings } from "./session-picker.mts";
 import { reasoningSummary, reasoningSummaryRequest } from "./reasoning-summary.mts";
 import { InvalidCursor } from "../../packages/protocol/src/local-threads.mts";
@@ -420,13 +419,6 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/experimental-features", async (r) =>
     experimentalFeatures(native, featureRequest.parse(r.body)),
   );
-  app.post("/api/v1/keymap", async (r, res) => {
-    res.header("Cache-Control", "no-store");
-    const owner = session(r);
-    return keymapSettings(native, keymapRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
-    });
-  });
   app.post("/api/v1/session-picker", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const owner = session(r);

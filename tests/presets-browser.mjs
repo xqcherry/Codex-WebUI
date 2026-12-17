@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -70,9 +71,20 @@ try {
       const text = "Write from preset.\nKeep the second line.";
       const draft = "Unsaved composer draft";
 
+      await box.fill("/plan");
+      const planAvailable = await l("#slash-plan").isEnabled();
       await box.fill("/presets");
       await box.press("Enter");
       await slot(1, "运行").waitFor();
+      const category = button(dialog, "预设类型");
+      await pickChoice(page, category, { key: "model" });
+      assert.equal(await slot(1, "运行").count(), 0);
+      await pickChoice(page, category, { key: "" });
+      const search = dialog.getByLabel("搜索预设");
+      await search.pressSequentially("1");
+      assert.equal(await search.inputValue(), "1");
+      assert.equal(await slot(3, "运行").count(), 0);
+      await search.fill("");
       await slot(1, "运行").press("1");
       await page
         .getByRole("dialog", { name: "会话状态", exact: true })
@@ -87,7 +99,19 @@ try {
         .getByRole("alert")
         .getByText("当前 WebUI 不支持此预设命令或参数")
         .waitFor();
-      await slot(0, "编辑").click();
+      await button(dialog, "新建预设").click();
+      assert.equal(await slot(4, "选择").getAttribute("aria-pressed"), "true");
+      await slot(1, "选择").click();
+      await dialog
+        .getByLabel("提示语或斜杠命令", { exact: true })
+        .fill("Replace?");
+      await button(dialog, "预览变更").click();
+      await dialog.getByText("/status", { exact: true }).waitFor();
+      await dialog.getByText("Replace?", { exact: true }).waitFor();
+      await button(dialog, "取消").click();
+      assert.equal(await config(), raw);
+      assert.equal(await slot(1, "选择").getAttribute("aria-pressed"), "true");
+      await slot(0, "选择").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("多行预设");
       await dialog.getByLabel("提示语或斜杠命令", { exact: true }).fill(text);
       await button(dialog, "预览变更").click();
@@ -119,6 +143,7 @@ try {
       assert.equal(await box.inputValue(), draft);
 
       await open();
+      await slot(0, "管理").click();
       await slot(0, "编辑").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("");
       await button(dialog, "预览变更").click();
@@ -133,6 +158,7 @@ try {
 
       await button(dialog, "取消").click();
       await button(dialog, "重新读取").click();
+      await slot(0, "管理").click();
       await slot(0, "编辑").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("");
       await button(dialog, "预览变更").click();
@@ -145,6 +171,7 @@ try {
       assert(
         (await config()).includes("# Edited independently after preview."),
       );
+      await slot(0, "管理").click();
       await slot(0, "删除").click();
       await button(dialog, "确认保存").click();
       await dialog.getByRole("status").getByText("预设已保存并核对").waitFor();
@@ -153,6 +180,16 @@ try {
       assert.equal(parse(await config()).tui.presets[1].input, "/status");
       assert.equal(requests.length, 1);
       await slot(3, "运行").click();
+      if (!planAvailable) {
+        await dialog.getByText("当前 WebUI 不支持此预设命令或参数").waitFor();
+        assert.equal(requests.length, 1);
+        await close();
+        assert.equal(await box.inputValue(), draft);
+        console.log(
+          "Preset CRUD, search, stale conflict and unsupported plan rejection OK",
+        );
+        return;
+      }
       await l(".scroll")
         .getByText("Preset fixture response", { exact: true })
         .waitFor();

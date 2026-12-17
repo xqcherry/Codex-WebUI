@@ -259,7 +259,7 @@ export async function syntaxThemes(
   request: z.infer<typeof syntaxThemeRequest>,
   checkSession: () => void,
 ) {
-  if (native.state().version !== "0.177.4")
+  if (!native.state().syntaxTheme)
     throw new Problem("当前 CLI 未验证语法主题");
   async function snapshot() {
     const generation = native.state().generation;

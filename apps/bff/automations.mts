@@ -49,6 +49,11 @@ type Run = z.infer<typeof record>;
 const action = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("list") }),
   z.strictObject({ op: z.literal("create"), job: definition }),
+  z.strictObject({
+    op: z.literal("edit"),
+    job: definition,
+    expected: definition.extend({ paused: z.boolean() }),
+  }),
   ...(["pause", "resume", "cancel", "read"] as const).map((op) =>
     z.strictObject({ op: z.literal(op), id }),
   ),
@@ -223,6 +228,26 @@ export async function automations(
           throw new Problem("已受理该计划，请核对记录");
         if (s.jobs.length >= 64) throw new Problem("最多保留 64 项计划");
         return { ...s, jobs: [{ ...j, ...project, paused: false }, ...s.jobs] };
+      });
+    } else if (a.op === "edit") {
+      const project = await resolveProject(await authorized(a.job.cwd));
+      await change((s) => {
+        const current = s.jobs.find((j) => j.id === a.job.id);
+        if (
+          !current ||
+          Object.entries(a.expected).some(
+            ([key, value]) => current[key as keyof typeof current] !== value,
+          ) ||
+          (current.cwd === project.cwd &&
+            (current.dev !== project.dev || current.ino !== project.ino))
+        )
+          throw new Problem("计划已变化，请重新编辑");
+        return {
+          ...s,
+          jobs: s.jobs.map((j) =>
+            j === current ? { ...a.job, ...project, paused: j.paused } : j,
+          ),
+        };
       });
     } else if (a.op === "read") {
       await change((s) => ({

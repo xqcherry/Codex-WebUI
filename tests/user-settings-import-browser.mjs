@@ -178,9 +178,7 @@ try {
       await page.keyboard.press("Escape");
       await open();
 
-      await dialog
-        .getByLabel("迁移来源", { exact: true })
-        .selectOption("cursor");
+      await dialog.getByRole("button", { name: "Cursor", exact: true }).click();
       const cursor = (await scan()).rows;
       assert.deepEqual(cursor.map((r) => r.key).sort(), [
         "config",

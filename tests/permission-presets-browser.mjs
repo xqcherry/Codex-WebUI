@@ -73,6 +73,7 @@ try {
       const draft = "Draft stays outside permission presets";
       await box.fill(draft);
       await presets();
+      await dialog.getByText("从当前设置生成", { exact: true }).click();
       await button(dialog, "从当前权限设置生成").click();
       assert.equal(
         await dialog
@@ -80,7 +81,7 @@ try {
           .inputValue(),
         command,
       );
-      await dialog.getByLabel("保存到槽位", { exact: true }).selectOption("2");
+      await button(dialog, "选择槽位 2").click();
       await button(dialog, "预览变更").click();
       await button(dialog, "确认保存").waitFor();
       assert.equal(await readFile(file, "utf8"), original);

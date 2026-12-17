@@ -1,3 +1,4 @@
+import { pickChoice } from "./choice-menu.mjs";
 // Real CLI title configuration and Chromium document title in an isolated HOME.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -55,7 +56,10 @@ try {
         await msg.fill("/title" + (arg ? " " + arg : ""));
         await msg.press("Enter");
       };
-      const select = page.getByLabel("添加标题字段", { exact: true });
+      const select = page.getByRole("button", {
+        name: "添加标题字段",
+        exact: true,
+      });
       const readDoc = async () => parse(await readFile(cfg, "utf8"));
       const save = async (code = 200) => {
         const [response] = await Promise.all([
@@ -83,10 +87,16 @@ try {
 
       await slash();
       await panel.waitFor();
-      await select.selectOption("git-branch");
+      await pickChoice(page, select, { key: "git-branch" });
+      await select.click();
+      assert.equal(
+        await panel.locator('[data-choice-value="git-branch"]').count(),
+        0,
+      );
+      await page.keyboard.press("Escape");
       await btn("上移 Git 分支").click();
       await btn("上移 Git 分支").click();
-      await select.selectOption("model");
+      await pickChoice(page, select, { key: "model" });
       await page
         .getByLabel("标题预览")
         .getByText(/title-fixture-branch/)
@@ -133,7 +143,7 @@ try {
       await page.getByRole("button", { name: /^设置/ }).first().click();
       await btn("通知与桌面", page).click();
       await btn("窗口标题", page).click();
-      await select.selectOption("thread-name");
+      await pickChoice(page, select, { key: "thread-name" });
       await appendFile(cfg, "\n# concurrent CLI configuration edit\n");
       const stale = await save(409);
       assert.equal(stale.error, "标题配置已变化，请刷新后重新保存");
@@ -141,7 +151,7 @@ try {
       await btn("刷新标题配置").click();
       await page
         .getByRole("list", { name: "已选标题字段" })
-        .getByText("git-branch", { exact: true })
+        .locator('[data-field="git-branch"]')
         .waitFor();
       await btn("返回设置").click();
       await page.keyboard.press("Escape");

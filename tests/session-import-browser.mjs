@@ -223,9 +223,7 @@ try {
       assert.equal(await history("Do not overwrite Codex").count(), 0);
 
       await openImport();
-      await dialog
-        .getByLabel("迁移来源", { exact: true })
-        .selectOption("cursor");
+      await dialog.getByRole("button", { name: "Cursor", exact: true }).click();
       const cursor = await scan();
       assert.deepEqual(
         cursor.rows.map((r) => r.file),

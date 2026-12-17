@@ -1,3 +1,11 @@
+import {
+  ArrowUp,
+  ArrowDown,
+  X,
+  PanelBottom,
+  PanelsTopLeft,
+} from "lucide-react";
+import { ChoiceMenu } from "./select";
 import { useEffect, useState } from "react";
 import {
   defaultTitle,
@@ -250,9 +258,11 @@ export function StatusLine({
 
 export function WindowTitleEditor({
   control,
+  cancel,
   back,
 }: {
   control: Controller;
+  cancel: () => void;
   back?: () => void;
 }) {
   const { t } = useLocale();
@@ -287,6 +297,10 @@ export function WindowTitleEditor({
     !!state &&
     (JSON.stringify(fields) !== JSON.stringify(state.fields) ||
       (status && colors !== state.colors));
+  const remaining = Object.entries(catalog).filter(
+    ([key]) => !fields.includes(key),
+  );
+  const addLabel = t(status ? "添加状态栏字段" : "添加标题字段");
   const disabled = busy || !!state?.locked || !state;
   function choose(next: string[], nextColors = colors) {
     if (!state) return;
@@ -320,18 +334,6 @@ export function WindowTitleEditor({
   }
   return (
     <section className="defaultsPanel titleEditor">
-      {back && (
-        <button onClick={back} disabled={busy}>
-          {t("返回设置")}
-        </button>
-      )}
-      <p>
-        {t(
-          status
-            ? "选择并排列输入区底部的字段。保存后与 CLI 共用状态栏设置"
-            : "设置浏览器标签和独立窗口的标题，不改变会话名称。保存后与 CLI 共用设置",
-        )}
-      </p>
       {temporary && (
         <p>
           {t(
@@ -346,18 +348,53 @@ export function WindowTitleEditor({
       )}
       {state && (
         <>
-          {status ? (
-            <StatusLine fields={fields} values={live} colors={colors} preview />
-          ) : (
-            <p aria-label={t("标题预览")}>
-              <code>{formatTitle(fields, live)}</code>
-            </p>
-          )}
+          <div className="surface-preview">
+            <small>
+              {status ? <PanelBottom /> : <PanelsTopLeft />}
+              {t(status ? "状态栏预览" : "标题预览")}
+              {changed && <span>{t("未保存")}</span>}
+            </small>
+            {!fields.length ? (
+              <small>{t("尚未选择字段")}</small>
+            ) : status ? (
+              !fields.some(
+                (key) =>
+                  Object.hasOwn(statusFields, key) && live[key as StatusField],
+              ) ? (
+                <small>{t("当前没有可显示的值")}</small>
+              ) : (
+                <StatusLine
+                  fields={fields}
+                  values={live}
+                  colors={colors}
+                  preview
+                />
+              )
+            ) : (
+              <p aria-label={t("标题预览")}>
+                <code>{formatTitle(fields, live)}</code>
+              </p>
+            )}
+          </div>
+          <div className="field-options">
+            <small>
+              {t("已选字段")} · {fields.length} / {Object.keys(catalog).length}
+            </small>
+            <ChoiceMenu
+              label={addLabel}
+              placeholder={remaining.length ? addLabel : t("已添加所有字段")}
+              value=""
+              disabled={disabled}
+              choices={remaining.map(([key, name]) => [key, t(name)] as const)}
+              change={(key) => choose([...fields, key])}
+            />
+          </div>
           <ol aria-label={t(status ? "已选状态栏字段" : "已选标题字段")}>
             {fields.map((key, idx) => (
-              <li key={key}>
+              <li key={key} data-field={key}>
                 <span>
-                  {t(label(key))} <code>{key}</code>
+                  <b>{idx + 1}</b>
+                  {t(label(key))}
                 </span>
                 <div className="titleMove">
                   <button
@@ -365,14 +402,14 @@ export function WindowTitleEditor({
                     disabled={disabled || idx === 0}
                     onClick={() => move(idx, -1)}
                   >
-                    ↑
+                    <ArrowUp size={16} />
                   </button>
                   <button
                     aria-label={t("下移") + " " + t(label(key))}
                     disabled={disabled || idx === fields.length - 1}
                     onClick={() => move(idx, 1)}
                   >
-                    ↓
+                    <ArrowDown size={16} />
                   </button>
                   <button
                     aria-label={t("移除") + " " + t(label(key))}
@@ -381,35 +418,16 @@ export function WindowTitleEditor({
                       choose(fields.filter((item) => item !== key))
                     }
                   >
-                    ×
+                    <X size={16} />
                   </button>
                 </div>
               </li>
             ))}
           </ol>
-          <label>
-            {t(status ? "添加状态栏字段" : "添加标题字段")}
-            <select
-              aria-label={t(status ? "添加状态栏字段" : "添加标题字段")}
-              value=""
-              disabled={disabled}
-              onChange={(e) => choose([...fields, e.target.value])}
-            >
-              <option value="" disabled>
-                {t("选择字段")}
-              </option>
-              {Object.entries(catalog)
-                .filter(([key]) => !fields.includes(key))
-                .map(([key, name]) => (
-                  <option key={key} value={key}>
-                    {t(name)} · {key}
-                  </option>
-                ))}
-            </select>
-          </label>
           {status && (
-            <label>
+            <label className="color-option">
               <input
+                className="panel-switch"
                 type="checkbox"
                 checked={colors}
                 disabled={busy || !!state.colorsLocked}
@@ -418,13 +436,13 @@ export function WindowTitleEditor({
               {t("使用主题颜色")}
             </label>
           )}
-          <p>
+          <small>
             {t(
               status
                 ? "暂不可用的字段会保留在设置中，状态栏中暂不显示"
                 : "暂不可用的字段会保留在设置中，标题中暂不显示",
             )}
-          </p>
+          </small>
           {(state.locked || state.colorsLocked) && (
             <p role="status">
               {t(
@@ -434,7 +452,7 @@ export function WindowTitleEditor({
               )}
             </p>
           )}
-          <div className="session-status-actions">
+          <div className="tool-footer sticky-actions">
             <button
               disabled={disabled}
               onClick={() =>
@@ -443,7 +461,14 @@ export function WindowTitleEditor({
             >
               {t("恢复默认字段")}
             </button>
-            <button disabled={busy || !changed} onClick={() => void commit()}>
+            <button disabled={busy} onClick={cancel}>
+              {t("取消")}
+            </button>
+            <button
+              className="solid"
+              disabled={busy || !changed}
+              onClick={() => void commit()}
+            >
               {t(status ? "保存状态栏" : "保存标题字段")}
             </button>
           </div>
@@ -468,6 +493,11 @@ export function WindowTitleEditor({
             {t(status ? "刷新状态栏配置" : "刷新标题配置")}
           </button>
         </>
+      )}
+      {back && (
+        <button onClick={back} disabled={busy}>
+          {t("返回设置")}
+        </button>
       )}
       {saved && (
         <p role="status">

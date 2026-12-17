@@ -54,7 +54,7 @@ export async function presets(
       .record(slot, nativePreset)
       .safeParse(
         config?.tui?.presets ??
-          (native.state().version === "0.177.4" && config ? {} : undefined),
+          (native.state().windowTitle && config ? {} : undefined),
       );
     const local = fromDocument.safeParse(documentOf(file.original));
     const user = Array.isArray(layers)

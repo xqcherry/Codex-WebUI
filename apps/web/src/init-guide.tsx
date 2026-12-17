@@ -1,3 +1,4 @@
+import { ToolSteps } from "./tool-panel";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
@@ -72,7 +73,12 @@ export function InitGuide({
   }
 
   return (
-    <section className="defaultsPanel">
+    <section className="defaultsPanel init-guide">
+      <ToolSteps
+        labels={["检查项目", "生成草稿", "预览确认", "创建完成"]}
+        step={saved ? 3 : threadId ? 2 : busy || receipt || uncertainty ? 1 : 0}
+      />
+      {busy && <progress aria-label={tr("正在生成…")} />}
       {data?.path && <code>{data.path}</code>}
       {error && <p role="alert">{tr(error)}</p>}
       {!data && !error && <p role="status">{tr("正在检查项目指令…")}</p>}
@@ -134,19 +140,21 @@ export function InitGuide({
           )}
         </>
       )}
-      <button onClick={openInstructions}>{tr("查看项目指令")}</button>
-      {!saved && (
-        <button
-          disabled={saving || busy}
-          onClick={() => {
-            show(undefined);
-            fail("");
-            refresh((n) => n + 1);
-          }}
-        >
-          {tr("重新读取")}
-        </button>
-      )}
+      <footer className="tool-footer">
+        <button onClick={openInstructions}>{tr("查看项目指令")}</button>
+        {!saved && (
+          <button
+            disabled={saving || busy}
+            onClick={() => {
+              show(undefined);
+              fail("");
+              refresh((n) => n + 1);
+            }}
+          >
+            {tr("重新读取")}
+          </button>
+        )}
+      </footer>
     </section>
   );
 }

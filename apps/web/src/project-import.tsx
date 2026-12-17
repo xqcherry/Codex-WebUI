@@ -1,8 +1,8 @@
+import { ImportWizard, type Operation, type Source } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
-type Source = "claude-code" | "cursor";
 type Row = {
   key: string;
   kind:
@@ -38,6 +38,15 @@ type Preview = {
       };
     }
   >;
+};
+const groupNames: Record<Row["kind"], string> = {
+  AGENTS_MD: "指令",
+  SKILLS: "技能",
+  COMMANDS: "命令",
+  SUBAGENTS: "子代理",
+  CONFIG: "设置",
+  HOOKS: "Hooks",
+  MCP_SERVER_CONFIG: "MCP",
 };
 type Outcome = { key: string; target: string; done: boolean; error?: string };
 
@@ -80,7 +89,8 @@ export function ProjectImport({
   const [chosen, choose] = useState<string[]>([]);
   const [preview, stage] = useState<Preview>();
   const [outcome, finish] = useState<Outcome[]>();
-  const [busy, wait] = useState(false);
+  const [pending, wait] = useState<Operation>();
+  const busy = !!pending;
   const [error, fail] = useState("");
   const [notices, announce] = useState<string[]>([]);
   const label = (row: Pick<Row, "key" | "kind" | "title" | "sourcePath">) => {
@@ -105,9 +115,9 @@ export function ProjectImport({
     finish(undefined);
     fail("");
   }
-  async function request(op: "scan" | "preview" | "apply") {
+  async function request(op: Operation) {
     if (busy) return;
-    wait(true);
+    wait(op);
     fail("");
     try {
       if (op === "scan") {
@@ -139,45 +149,40 @@ export function ProjectImport({
     } catch (e) {
       fail((e as Error).message);
     } finally {
-      wait(false);
+      wait(undefined);
     }
   }
 
+  const blocked = rows?.filter((row) => row.conflict || row.unavailable) ?? [];
   return (
     <section className="defaultsPanel project-import">
-      <p>
-        {tr(
-          user
-            ? "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项"
-            : "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件",
-        )}
-      </p>
-      <p>
-        <code>{cwd ?? "$CODEX_HOME"}</code>
-      </p>
-      <div className="session-status-actions">
-        <label>
-          {tr("迁移来源")}{" "}
-          <select
-            aria-label={tr("迁移来源")}
-            disabled={busy}
-            value={source}
-            onChange={(e) => {
-              changeSource(e.target.value as Source);
-              show(undefined);
-              choose([]);
-              announce([]);
-              clear();
-            }}
-          >
-            <option value="claude-code">Claude Code</option>
-            <option value="cursor">Cursor</option>
-          </select>
-        </label>
-        <button disabled={busy} onClick={() => void request("scan")}>
-          {tr("扫描迁移项")}
-        </button>
+      <ImportWizard
+        source={source}
+        change={(value) => {
+          changeSource(value);
+          show(undefined);
+          choose([]);
+          announce([]);
+          clear();
+        }}
+        target={cwd ?? "$CODEX_HOME"}
+        count={rows?.length}
+        preview={!!preview}
+        done={!!outcome}
+        pending={pending}
+        action="扫描迁移项"
+        scan={() => void request("scan")}
+      />
+      <div className="import-intro">
+        <p>
+          {tr(
+            user
+              ? "从用户目录迁移指令、技能、命令、子代理、设置、MCP 和 Hooks。仅导入选中且未有目标的文件，设置只补缺失项"
+              : "先预览当前项目的 CLI 迁移结果，再确认写入；只补缺失设置或新增文件",
+          )}
+        </p>
       </div>
+      {error && <p role="alert">{tr(error)}</p>}
       {notices.map((notice) => (
         <p key={notice} role="status">
           {tr(notice)}
@@ -192,57 +197,82 @@ export function ProjectImport({
           )}
         </p>
       )}
-      {!!rows?.length && !outcome && (
+      {!!rows?.length && !preview && !outcome && (
         <>
           <fieldset disabled={busy || !!preview}>
             <legend>{tr("选择迁移项（每次最多 8 项）")}</legend>
-            {rows.map((row) => (
-              <label key={row.key} className="import-choice">
-                <input
-                  type="checkbox"
-                  disabled={
-                    row.conflict ||
-                    row.unavailable ||
-                    (!chosen.includes(row.key) && chosen.length >= 8)
-                  }
-                  checked={chosen.includes(row.key)}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    choose((old) =>
-                      checked
-                        ? [...old, row.key]
-                        : old.filter((k) => k !== row.key),
-                    );
-                    clear();
-                  }}
-                />
-                <span>
-                  <strong>{label(row)}</strong>
-                  <small>
-                    <code>{row.sourcePath}</code>
-                    {row.target && (
-                      <>
-                        {" "}
-                        → <code>{row.target}</code>
-                      </>
-                    )}
-                  </small>
-                  {row.conflict && <small>{tr("已有目标，保留原件")}</small>}
-                  {row.unavailable && (
-                    <small>{tr("当前原生 CLI 不支持转换此项")}</small>
-                  )}
-                </span>
-              </label>
+            <div className="import-metrics">
+              <small>
+                {tr("可选择")} · {rows.length - blocked.length}
+              </small>
+              <small>
+                {tr("不可迁移")} · {blocked.length}
+              </small>
+            </div>
+            {Array.from(new Set(rows.map((row) => row.kind))).map((kind) => (
+              <div className="import-group" key={kind}>
+                <h4>
+                  {tr(groupNames[kind])} ·{" "}
+                  {rows.filter((r) => r.kind === kind).length}
+                </h4>
+                {rows
+                  .filter((row) => row.kind === kind)
+                  .map((row) => (
+                    <label key={row.key} className="import-choice">
+                      <input
+                        type="checkbox"
+                        className="panel-check"
+                        disabled={
+                          row.conflict ||
+                          row.unavailable ||
+                          (!chosen.includes(row.key) && chosen.length >= 8)
+                        }
+                        checked={chosen.includes(row.key)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          choose((old) =>
+                            checked
+                              ? [...old, row.key]
+                              : old.filter((k) => k !== row.key),
+                          );
+                          clear();
+                        }}
+                      />
+                      <span>
+                        <strong>{label(row)}</strong>
+                        <small>
+                          <code>{row.sourcePath}</code>
+                          {row.target && (
+                            <>
+                              {" "}
+                              → <code>{row.target}</code>
+                            </>
+                          )}
+                        </small>
+                        {row.conflict && (
+                          <small>{tr("已有目标，保留原件")}</small>
+                        )}
+                        {row.unavailable && (
+                          <small>{tr("当前原生 CLI 不支持转换此项")}</small>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+              </div>
             ))}
           </fieldset>
-          {!preview && (
+          <div className="tool-footer sticky-actions">
+            <small>
+              {tr("已选择")} · {chosen.length} / 8
+            </small>
             <button
+              className="solid"
               disabled={busy || !chosen.length}
               onClick={() => void request("preview")}
             >
               {tr("预览所选迁移项")}
             </button>
-          )}
+          </div>
         </>
       )}
       {preview && (
@@ -253,6 +283,9 @@ export function ProjectImport({
               <summary>
                 {label(row)} · <code>{row.target}</code>
               </summary>
+              <small>
+                {tr("来源")} · <code>{row.sourcePath}</code>
+              </small>
               {row.kind === "SUBAGENTS" && (
                 <p>
                   {tr("生成配置的沙箱")} ·{" "}
@@ -324,7 +357,7 @@ export function ProjectImport({
               )}
             </details>
           ))}
-          <div className="session-status-actions">
+          <div className="session-status-actions import-actions">
             <button disabled={busy} onClick={() => stage(undefined)}>
               {tr("取消预览")}
             </button>
@@ -341,6 +374,32 @@ export function ProjectImport({
       {outcome && (
         <section aria-label={tr("迁移结果")}>
           <h3>{tr("迁移结果")}</h3>
+          <div className="import-metrics">
+            <b>
+              {tr("已迁移")} · {outcome.filter((r) => r.done).length}
+            </b>
+            <b>
+              {tr("失败")} · {outcome.filter((r) => !r.done).length}
+            </b>
+            <b>
+              {tr("跳过")} · {blocked.length}
+            </b>
+          </div>
+          {!!blocked.length && (
+            <details>
+              <summary>{tr("不可迁移")}</summary>
+              {blocked.map((r) => (
+                <p key={r.key}>
+                  {label(r)} ·{" "}
+                  {tr(
+                    r.conflict
+                      ? "已有目标，保留原件"
+                      : "当前原生 CLI 不支持转换此项",
+                  )}
+                </p>
+              ))}
+            </details>
+          )}
           {outcome.map((row) => {
             const item = rows?.find((candidate) => candidate.key === row.key);
             return (
@@ -367,30 +426,33 @@ export function ProjectImport({
             )}
         </section>
       )}
-      {busy && <p role="status">{tr("正在核对迁移项…")}</p>}
-      {error && <p role="alert">{tr(error)}</p>}
-      <button disabled={busy} onClick={openPlugins}>
-        {tr("用户插件迁移")}
-      </button>
-      {openUserSettings && (
-        <button disabled={busy} onClick={openUserSettings}>
-          {tr("用户设置迁移")}
-        </button>
-      )}
-      {openMemory && (
-        <button disabled={busy} onClick={openMemory}>
-          {tr("项目记忆迁移")}
-        </button>
-      )}
-      {openSessions && (
-        <button disabled={busy} onClick={openSessions}>
-          {tr("历史会话迁移")}
-        </button>
-      )}
-      {back && (
-        <button disabled={busy} onClick={back}>
-          {tr("返回设置")}
-        </button>
+      {!preview && (
+        <footer className="tool-footer import-links">
+          <small>{tr("其他迁移")}</small>
+          <button disabled={busy} onClick={openPlugins}>
+            {tr("用户插件迁移")}
+          </button>
+          {openUserSettings && (
+            <button disabled={busy} onClick={openUserSettings}>
+              {tr("用户设置迁移")}
+            </button>
+          )}
+          {openMemory && (
+            <button disabled={busy} onClick={openMemory}>
+              {tr("项目记忆迁移")}
+            </button>
+          )}
+          {openSessions && (
+            <button disabled={busy} onClick={openSessions}>
+              {tr("历史会话迁移")}
+            </button>
+          )}
+          {back && (
+            <button disabled={busy} onClick={back}>
+              {tr("返回设置")}
+            </button>
+          )}
+        </footer>
       )}
     </section>
   );

@@ -8,7 +8,7 @@ const original = [
   'model_provider = "fixture"',
   "[features]",
   "prevent_idle_sleep = false # keep inline",
-  "tui_extensions_statusline = false",
+  "analytics_plan_history = false",
   "[model_providers.fixture]",
   'name = "Fixture"',
   'base_url = "http://127.0.0.1:1/v1"',
@@ -31,11 +31,16 @@ await localBrowser(
       await toggle("prevent_idle_sleep").waitFor();
     }
     const button = (name) => dialog.getByRole("button", { name, exact: true });
+    const features = page.waitForResponse(r=>r.url().endsWith("/api/v1/experimental-features")).then(r=>r.json());
     await open();
     const seenNames = await dialog
       .locator(".experimental-row small:first-of-type")
       .allTextContents();
-    assert.equal(seenNames.length, 7);
+    assert.equal(seenNames.length, (await features).features.length);
+    const search = dialog.getByLabel("搜索实验选项");
+    await search.fill("prevent_idle_sleep");
+    assert.equal(await dialog.locator(".experimental-row").count(), 1);
+    await search.fill("");
     assert(
       !seenNames.some(
         (name) => name.startsWith("goals") || name.startsWith("fast_mode"),
@@ -43,7 +48,7 @@ await localBrowser(
     );
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), false);
     await toggle("prevent_idle_sleep").check();
-    await toggle("tui_extensions_statusline").check();
+    await toggle("analytics_plan_history").check();
     await button("预览更改").click();
     await dialog.getByText("确认实验选项", { exact: true }).waitFor();
     assert.equal(await readFile(path, "utf8"), original);
@@ -57,8 +62,8 @@ await localBrowser(
     const saved = original
       .replace("prevent_idle_sleep = false", "prevent_idle_sleep = true")
       .replace(
-        "tui_extensions_statusline = false",
-        "tui_extensions_statusline = true",
+        "analytics_plan_history = false",
+        "analytics_plan_history = true",
       );
     assert.equal(await readFile(path, "utf8"), saved);
 
@@ -75,7 +80,7 @@ await localBrowser(
     await restart();
     await open();
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), true);
-    assert.equal(await toggle("tui_extensions_statusline").isChecked(), true);
+    assert.equal(await toggle("analytics_plan_history").isChecked(), true);
     await toggle("prevent_idle_sleep").uncheck();
     await button("预览更改").click();
     await button("确认保存").click();

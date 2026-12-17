@@ -84,7 +84,6 @@ import { DesktopSettings, notify, useDesktop } from "./desktop";
 import { SyntaxTheme } from "./syntax-theme-context";
 import { SyntaxThemePicker, useSyntaxTheme } from "./syntax-theme";
 import { WarningsPanel } from "./warnings";
-import { KeymapPanel } from "./keymap";
 import { ReasoningSummaryPanel } from "./reasoning-summary";
 import { StatusLine, useSurfacePreference, useWindowTitle, WindowTitleEditor } from "./window-title";
 import { titleArguments } from "../../../packages/protocol/src/title-items.mts";
@@ -721,6 +720,9 @@ export default function App({
 
   const noticeDeleted = useEffectEvent((threadId: string) => {
     recentHistory.entries.delete(threadId);
+    positions.current.delete(threadId);
+    carets.current.delete(threadId);
+    setStars(old => old.filter(value=>value!==threadId));
     setRecent((old) => old.filter((value) => value !== threadId));
     reload();
     if (id === threadId && modal !== "永久删除对话") {
@@ -1954,8 +1956,11 @@ export default function App({
           ? tr("1.5 倍速度")
           : fastDescription || tr("快速模式会增加用量"),
   };
-  const titleAvailable = showDeferred && connected && status.version === "0.177.4";
-  const syntaxTheme = useSyntaxTheme(titleAvailable, status.generation);
+  const legacySettings = showDeferred && connected && status.version === "0.177.4";
+  const titleAvailable = showDeferred && connected && !!status.windowTitle;
+  const lineAvailable = showDeferred && connected && !!status.statusLine;
+  const themeAvailable = showDeferred && connected && !!status.syntaxTheme;
+  const syntaxTheme = useSyntaxTheme(themeAvailable, status.generation);
   const titleUsage = run?.usage ?? history.usage;
   const titleContextUsed =
     Number.isFinite(titleUsage?.last?.totalTokens) &&
@@ -1973,7 +1978,7 @@ export default function App({
   const titleEffort = run?.effort || effort || defaults?.effort || speedModel?.defaultEffort;
   const footer = useSurfacePreference(
     "status-line",
-    titleAvailable,
+    lineAvailable,
     registered ? cwd : undefined,
     status.generation,
   );
@@ -2025,7 +2030,7 @@ export default function App({
     : undefined;
   const statusLineColorsKnown =
     typeof (statusLine.temporary?.colors ?? statusLine.state?.colors) === "boolean";
-  const statusLinePresetInput = titleAvailable && statusLineColorsKnown
+  const statusLinePresetInput = lineAvailable && statusLineColorsKnown
     ? formatStatusLinePreset(statusLine.effective, statusLine.colors)
     : undefined;
   const canChangeSpeed =
@@ -2040,6 +2045,7 @@ export default function App({
     !current?.archived;
   const supportsFast =
     !!speedModel?.fastTier && defaults?.fastEnabled !== false;
+  const fastActive = (run?.serviceTier ?? currentTier) === "priority";
   const fastAvailable =
     canChangeSpeed && (supportsFast || currentTier === "priority");
   const [tierDraft, setTierDraft] = useState<ServiceTier | "inherit">(
@@ -2146,6 +2152,10 @@ export default function App({
     !current?.archived &&
     !run?.reviewing &&
     !account.loginRequired;
+  function capabilityReason(supported: boolean) {
+    if (!connected) return tr("等待 CLI 连接");
+    if (!supported) return tr("当前 CLI 缺少所需协议");
+  }
   function commandReason(supported: boolean, side = false) {
     if (!connected) return tr("等待 CLI 连接");
     if (!supported) return tr("当前 CLI 缺少所需协议");
@@ -2229,15 +2239,10 @@ export default function App({
     { name: "status", label: tr("会话状态"), run: () => M("会话状态") },
     { name: "warnings", label: tr("CLI 警告"), run: () => M("CLI 警告") },
     {
-      name: "keymap",
-      label: tr("CLI 快捷键"),
-      available: titleAvailable,
-      run: () => M("CLI 快捷键"),
-    },
-    {
       name: "theme",
       label: tr("语法主题"),
-      available: titleAvailable,
+      available: themeAvailable,
+      disabledReason: capabilityReason(themeAvailable),
       run: () => M("语法主题"),
     },
     {
@@ -2245,6 +2250,7 @@ export default function App({
       label: tr("窗口标题"),
       argument: tr("标题字段或 --clear"),
       available: titleAvailable,
+      disabledReason: capabilityReason(titleAvailable),
       run: (arg = "") => {
         if (!arg) {
           M("窗口标题");
@@ -2264,7 +2270,8 @@ export default function App({
       name: "statusline",
       label: tr("CLI 状态栏"),
       argument: tr("状态栏字段或选项"),
-      available: titleAvailable,
+      available: lineAvailable,
+      disabledReason: capabilityReason(lineAvailable),
       run: (arg = "") => {
         if (!arg) {
           M("CLI 状态栏");
@@ -2297,6 +2304,7 @@ export default function App({
       name: "import",
       label: tr("项目迁移"),
       available: !!status.projectImport && connected,
+      disabledReason: capabilityReason(!!status.projectImport),
       run: () => {
         E("");
         if (registered) M("项目迁移");
@@ -2341,6 +2349,7 @@ export default function App({
       label:
         options.mode === "plan" ? tr("退出 Plan 模式") : tr("进入 Plan 模式"),
       available: !!status.planMode && !run && !busy && !current?.archived,
+      disabledReason: capabilityReason(!!status.planMode) ?? tr("线程正在执行或已归档"),
       run: (argument = "", source) => {
         if (argument && (roundBlocked || writing.current)) {
           E(roundBlocked || "正在提交，请稍候");
@@ -2366,6 +2375,7 @@ export default function App({
       label: tr("目标"),
       argument: tr("目标内容"),
       available: !!status.goals,
+      disabledReason: capabilityReason(!!status.goals),
       run: (argument = "") => {
         if (argument === "pause" && goalState.goal && canWriteGoal)
           void applyGoal({ kind: "pause" });
@@ -2417,6 +2427,7 @@ export default function App({
       label: tr("重命名"),
       argument: tr("标题"),
       available: canModifyThread && !current?.archived,
+      disabledReason: commandReason(true) ?? tr("请打开空闲的对话"),
       run: (value = "") => {
         if (value) {
           if (value.length > 256) {
@@ -2431,24 +2442,28 @@ export default function App({
       name: "fork",
       label: tr("从末尾创建分支"),
       available: canModifyThread && !current?.archived,
+      disabledReason: commandReason(true) ?? tr("请打开空闲的对话"),
       run: sessionCommands.fork,
     },
     {
       name: "archive",
       label: tr("归档"),
       available: canModifyThread && !current?.archived,
+      disabledReason: commandReason(true) ?? tr("请打开空闲的对话"),
       run: sessionCommands.archive,
     },
     {
       name: "memories",
       label: tr("本机记忆"),
       available: !!status.memories && connected,
+      disabledReason: capabilityReason(!!status.memories),
       run: () => M("本机记忆"),
     },
     {
       name: "delete",
       label: tr("永久删除对话"),
       available: !!status.threadDeletion && canModifyThread,
+      disabledReason: capabilityReason(!!status.threadDeletion) ?? (!canModifyThread ? tr("请打开空闲的对话") : undefined),
       run: sessionCommands.delete,
     },
     {
@@ -2534,13 +2549,15 @@ export default function App({
       name: "experimental",
       label: tr("实验选项"),
       available: !!status.experimentalFeatures && connected,
+      disabledReason: capabilityReason(!!status.experimentalFeatures),
       run: () => M("实验选项"),
     },
     { name: "hooks", label: tr("Hooks 与扩展"), run: () => M("Hooks 与扩展") },
     {
       name: "plugins",
       label: tr("插件市场"),
-      available: status.version === "0.177.4" && connected,
+      available: !!status.pluginCatalog && connected,
+      disabledReason: capabilityReason(!!status.pluginCatalog),
       run: () => M("插件市场"),
     },
     {
@@ -2711,15 +2728,13 @@ export default function App({
       case "本机记忆":
         return <Memories back={back} />;
       case "窗口标题":
-        return <WindowTitleEditor key={cwd} control={windowTitle} back={back} />;
+        return <WindowTitleEditor cancel={back} key={cwd} control={windowTitle} back={back} />;
       case "CLI 状态栏":
-        return <WindowTitleEditor key={cwd} control={statusLine} back={back} />;
+        return <WindowTitleEditor cancel={back} key={cwd} control={statusLine} back={back} />;
       case "语法主题":
         return <SyntaxThemePicker control={syntaxTheme} back={back} />;
       case "CLI 警告":
         return <WarningsPanel startupFault={status.startupFault} back={back} />;
-      case "CLI 快捷键":
-        return <KeymapPanel key={status.generation} back={back} />;
       case "会话列表布局":
         return <SessionPickerSettings key={status.generation} back={back} />;
       case "推理摘要设置":
@@ -2744,7 +2759,7 @@ export default function App({
       case "插件市场":
         return <PluginCatalog key={String(scope) + status.generation} cwd={scope} back={back}
           extensions={() => M("Hooks 与扩展")}
-          sources={() => M("管理市场来源")} />;
+          sources={status.marketplaceSources ? () => M("管理市场来源") : undefined} />;
 
       case "CLI 版本与更新":
         return <CliVersion running={status.version} back={back} />;
@@ -2808,7 +2823,7 @@ export default function App({
               {!models.length && (
                 <p>{tr("模型目录暂不可用。发送时将沿用 CLI 配置")}</p>
               )}
-              {titleAvailable && (
+              {legacySettings && (
                 <SettingLink
                   label={tr("推理摘要设置")}
                   description={tr("设置新对话请求的推理摘要样式")}
@@ -2840,7 +2855,7 @@ export default function App({
               }}
               help={() => open("快捷键")}
             />
-            {titleAvailable && (
+            {themeAvailable && (
               <SettingsSection title={tr("语法主题")}>
                 <SettingLink
                   label={tr("语法主题")}
@@ -2849,21 +2864,12 @@ export default function App({
                 />
               </SettingsSection>
             )}
-            {titleAvailable && (
+            {legacySettings && (
               <SettingsSection title={tr("会话列表布局")}>
                 <SettingLink
                   label={tr("会话列表布局")}
                   description={tr("设置搜索和恢复对话时的结果密度")}
                   action={() => open("会话列表布局")}
-                />
-              </SettingsSection>
-            )}
-            {titleAvailable && (
-              <SettingsSection title={tr("CLI 快捷键")}>
-                <SettingLink
-                  label={tr("CLI 快捷键")}
-                  description={tr("设置终端按键，不影响浏览器快捷键")}
-                  action={() => open("CLI 快捷键")}
                 />
               </SettingsSection>
             )}
@@ -2873,18 +2879,18 @@ export default function App({
         return (
           <>
             <DesktopSettings />
-            {titleAvailable && (
+            {(titleAvailable || lineAvailable) && (
               <SettingsSection title={tr("窗口标题")}>
-                <SettingLink
+                {titleAvailable && <SettingLink
                   label={tr("窗口标题")}
                   description={tr("选择并排列浏览器标签和独立窗口标题中的字段")}
                   action={() => open("窗口标题")}
-                />
-                <SettingLink
+                />}
+                {lineAvailable && <SettingLink
                   label={tr("CLI 状态栏")}
                   description={tr("选择并排列输入区底部的状态字段")}
                   action={() => open("CLI 状态栏")}
-                />
+                />}
               </SettingsSection>
             )}
           </>
@@ -2978,7 +2984,7 @@ export default function App({
               description={tr("查看钩子与扩展的启用状态")}
               action={() => open("Hooks 与扩展")}
             />
-            {status.version === "0.177.4" && connected && (
+            {!!status.pluginCatalog && connected && (
               <SettingLink
                 label={tr("插件市场")}
                 description={tr("浏览、安装及卸载本机市场插件")}
@@ -3973,30 +3979,34 @@ export default function App({
                     run={run}
                     open={() => openPermissionSettings()}
                   />
-                  <ModelControl
-                    shortcut={
-                      bindings.keys.model
-                        ? shortcutText(bindings.keys.model)
-                        : ""
-                    }
-                    {...{ models, model, effort, defaults }}
-                    request={modelRequest}
-                    disabled={!!run || busy}
-                    apply={updateModel}
-                  />
-                  {(run?.serviceTier ?? currentTier) === "priority" &&
-                    status.serviceTiers && (
+                  <div className="composer-model">
+                    <ModelControl
+                      shortcut={
+                        bindings.keys.model
+                          ? shortcutText(bindings.keys.model)
+                          : ""
+                      }
+                      {...{ models, model, effort, defaults }}
+                      request={modelRequest}
+                      disabled={!!run || busy}
+                      apply={updateModel}
+                    />
+                    {status.serviceTiers && (supportsFast || fastActive) && (
                       <button
-                        className="turn-control"
-                        title={tr("服务档位")}
+                        type="button"
+                        className="fast-trigger"
                         aria-label={tr("服务档位")}
+                        aria-description={tr(fastActive ? "快速" : "标准")}
+                        title={tr("服务档位") + " · " + tr(fastActive ? "快速" : "标准") + "  /fast"}
                         aria-haspopup="dialog"
-                        disabled={!canChangeSpeed}
+                        data-fast={fastActive}
+                        disabled={!fastAvailable}
                         onClick={openSpeed}
                       >
-                        <Zap aria-hidden="true" />
+                        <Zap aria-hidden size={15} fill={fastActive ? "currentColor" : "none"} />
                       </button>
                     )}
+                  </div>
                   {run &&
                     !run.compacting &&
                     !run.reviewing &&
@@ -4042,7 +4052,7 @@ export default function App({
 
             </>
           )}
-          {titleAvailable && (statusLine.state?.configured || statusLine.temporary?.fields) && statusLine.effective && (
+          {lineAvailable && (statusLine.state?.configured || statusLine.temporary?.fields) && statusLine.effective && (
             <StatusLine
               fields={statusLine.effective}
               values={statusLine.live}
@@ -4405,15 +4415,14 @@ export default function App({
           <Memories key={id} threadId={id || undefined} />
         )}
         {modal === "窗口标题" && (
-          <WindowTitleEditor key={cwd} control={windowTitle} />
+          <WindowTitleEditor cancel={dismissModal} key={cwd} control={windowTitle} />
         )}
         {modal === "CLI 状态栏" && (
-          <WindowTitleEditor key={cwd} control={statusLine} />
+          <WindowTitleEditor cancel={dismissModal} key={cwd} control={statusLine} />
         )}
         {modal === "语法主题" && (
           <SyntaxThemePicker control={syntaxTheme} />
         )}
-        {modal === "CLI 快捷键" && <KeymapPanel key={status.generation} />}
         {modal === "CLI 警告" && (
           <WarningsPanel
             key={id || cwd}
@@ -4474,7 +4483,7 @@ export default function App({
             titleInput={titlePresetInput}
             statusLineInput={statusLinePresetInput}
             layoutBlocked={
-              titleAvailable &&
+              (titleAvailable || lineAvailable) &&
               ((windowTitle.effective !== undefined && !titlePresetInput) ||
                 (statusLineColorsKnown &&
                   statusLine.effective !== undefined &&
@@ -4526,7 +4535,7 @@ export default function App({
             running={running}
             waiting={waiting}
             initialQuery={commandQuery}
-            cliLayout={titleAvailable}
+            cliLayout={legacySettings}
             commands={actions.filter((c) => c.name !== "resume")}
             archived={archive}
           />

@@ -77,17 +77,23 @@ export function ThreadDelete({
     }
   }
   return (
-    <section className="defaultsPanel">
+    <section className="defaultsPanel delete-preview">
       {preview && (
         <>
-          <strong>{preview.title || tr("无标题会话")}</strong>
-          <code>{preview.cwd}</code>
+          <header>
+            <small>
+              {tr("将删除的会话")} · {preview.members.length + 1}
+            </small>
+            <strong>{preview.title || tr("无标题会话")}</strong>
+            <code>{preview.cwd}</code>
+          </header>
           {preview.archived && <p>{tr("已归档")}</p>}
-          <p>
+          <p className="delete-warning">
             {tr(
               "永久删除以下会话及其原生历史。此操作不可撤销，不会改动项目文件",
             )}
           </p>
+          {!preview.archived && <small>{tr("保留历史可选择归档")}</small>}
           {preview.members.length > 0 && (
             <ul>
               {preview.members.map((row) => (
@@ -108,7 +114,7 @@ export function ThreadDelete({
       )}
       {error && <p role="alert">{tr(error)}</p>}
       {!preview && !error && <p role="status">{tr("正在核对删除范围…")}</p>}
-      <div className="session-status-actions">
+      <div className="tool-footer sticky-actions">
         <button disabled={busy} onClick={close}>
           {tr("取消")}
         </button>
