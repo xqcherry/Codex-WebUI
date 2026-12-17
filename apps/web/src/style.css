@@ -4299,3 +4299,10 @@ dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
 .delete-preview li { padding: 9px 0; border-bottom: 1px solid var(--line); }
 .delete-preview .tool-footer .deleteThreadButton { background: var(--danger); color: var(--bg); }
 dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
+.theme-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.theme-cards button { display: grid; gap: 5px; justify-content: stretch; border: 1px solid var(--line); padding: 5px; font-size: var(--nav-size); text-align: center; }
+.theme-cards button[aria-pressed=true] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.theme-cards span { padding: 7px 10px; border-radius: 6px; font: 600 15px/1.4 monospace; text-align: start; }
+.theme-cards i { float: right; }
+.syntaxThemePicker .source pre { max-height: 10rem; }
+@media(max-width:480px) { .theme-cards { grid-template-columns: repeat(2,minmax(0,1fr)); } }

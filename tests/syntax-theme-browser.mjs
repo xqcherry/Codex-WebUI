@@ -100,12 +100,13 @@ try {
       await l(".execution").waitFor({ state: "hidden" });
       const original = await bytes();
       const appearance = await l("html").getAttribute("data-theme");
+      await source.locator("pre").getByText("const",{exact:true}).first().waitFor();
       const initialColor = await background(source);
       await open();
       const names = await select
         .locator("option")
         .evaluateAll((items) => items.map((i) => i.value));
-      assert.equal(names.length, 40); // adaptive, 38 native, and one local theme
+      assert.equal(names.length, 41); // adaptive, 38 native, browser-only dark and one local theme
       for (const name of ["", "dracula", "nord", "dali", "fixture"])
         assert(names.includes(name));
       assert(
@@ -165,6 +166,25 @@ try {
       const cleared = await persist();
       assert.equal(cleared.configured, null);
       assert.equal((await config()).theme, undefined);
+      const nativeBytes=await bytes();
+      await btn("GitHub Dark").click();
+      await rendered(source,"webui/github-dark");
+      await btn("Python").click();
+      assert.match(await example.innerText(),/def greet/);
+      await btn("Go").click();
+      assert.match(await example.innerText(),/func greet/);
+      await btn("保存语法主题").click();
+      await page.keyboard.press("Escape");
+      await rendered(source,"webui/github-dark");
+      assert.equal(await bytes(),nativeBytes);
+      assert.equal(await page.evaluate(()=>localStorage.getItem("webui-code-theme")),"webui/github-dark");
+      await open();
+      assert.equal(await select.inputValue(),"webui/github-dark");
+      await btn("预览自动配色").click();
+      await rendered(example,"adaptive");
+      await btn("保存语法主题").click();
+      await rendered(source,"adaptive");
+      assert.equal(await bytes(),nativeBytes);
       assert.equal(requests, 1);
       console.log(
         "CLI /theme: 38 built-ins, local TextMate palette, live code colors, cancel, stale write guard, native persistence, and adaptive reset OK",
