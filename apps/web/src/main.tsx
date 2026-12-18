@@ -1,3 +1,4 @@
+import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
 import { ExecutionStatus } from "./execution-status";
 import { toolDialog } from "./tool-panel";
@@ -451,17 +452,54 @@ export default function App({
   const [previewPage, preview] = useState<ReturnType<RecentHistory["read"]>>();
   // Keep only the visible turn mounted until its history replacement is ready.
   // This is display-only: completion still unlocks the composer immediately.
-  type VisibleRun = { threadId: string; turnId: string; items: Turn["items"] };
+  type VisibleRun = {
+    threadId: string;
+    turnId: string;
+    items: Turn["items"];
+    chat?: Turn["chat"];
+  };
   const displayedRun = useRef<VisibleRun | undefined>(undefined);
   const [endingTurn, setEndingTurn] = useState<VisibleRun>();
+  // The native queue can start the next turn before the previous one appears
+  // in history. Keep the chat row in the layout during that gap: otherwise
+  // scrollTop is clamped to the end of a temporarily much shorter page.
+  const [queuedChat, setQueuedChat] = useState<VisibleRun>();
+  // Interrupted deltas may never reach native history. Keep only text
+  // already visible in this open conversation, never the draft or tool data.
+  const [partials, setPartials] =
+    useState<Record<string, { id: string; text: string }>>();
+  useLayoutEffect(() => setPartials(undefined), [id]);
+  function keepPartial(visible: VisibleRun) {
+    const last = visible.items.at(-1);
+    if (visible.chat && last?.type === "agentMessage" && last.text) {
+      const fragment = { id: last.id, text: last.text };
+      setPartials((old) => ({ ...old, [visible.turnId]: fragment }));
+    }
+  }
   useLayoutEffect(() => {
     displayedRun.current = run;
+    if (queuedChat && (!connected || queuedChat.threadId !== id))
+      setQueuedChat(undefined);
     if (endingTurn && (run || !connected || endingTurn.threadId !== id)) setEndingTurn(undefined);
-  }, [run, connected, id, endingTurn]);
+  }, [run, connected, id, endingTurn, queuedChat]);
   const displayed = run ?? (endingTurn?.threadId === id ? endingTurn : undefined);
+  const liveChat = expression.preferences?.enabled ? displayed?.chat : undefined;
   const visibleTurns =
     history.turns ??
     (connected && !run && !historyFailed ? previewPage?.turns : undefined);
+  const timelineTurns = useMemo(() => {
+    if (!queuedChat || queuedChat.threadId !== id) return visibleTurns;
+    const prior = (visibleTurns ?? []).filter((t: Turn) => t.id !== queuedChat.turnId);
+    return [
+      ...prior,
+      {
+        id: queuedChat.turnId,
+        items: queuedChat.items,
+        chat: queuedChat.chat,
+        status: "completed",
+      },
+    ];
+  }, [visibleTurns, queuedChat, id]);
   function openCopyResponse() {
     setCopySource(latestResponse(visibleTurns, run?.turnId) ?? "");
     M("复制到剪贴板");
@@ -811,8 +849,17 @@ export default function App({
         )
           E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发");
         generation = p.state.generation;
-        if (type === "sync")
+        if (type === "sync") {
+          const visible = displayedRun.current;
+          if (
+            visible?.chat &&
+            !p.runs.some((r: VisibleRun) =>
+              r.threadId === visible.threadId && r.turnId === visible.turnId
+            )
+          )
+            keepPartial(visible);
           R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
+        }
         W(p.requests);
         reload();
       }
@@ -837,7 +884,17 @@ export default function App({
           });
           return { ...old, [p.threadId]: { ...run, items } };
         });
-      if (type === "run") R((old) => ({ ...old, [p.threadId]: p }));
+      if (type === "run") {
+        const visible = displayedRun.current;
+        if (
+          visible?.chat &&
+          visible.turnId &&
+          visible.threadId === p.threadId &&
+          visible.turnId !== p.turnId
+        )
+          setQueuedChat(visible);
+        R((old) => ({ ...old, [p.threadId]: p }));
+      }
       if (type === "request") {
         W((old) => [...old, p]);
         notifyTask();
@@ -845,8 +902,17 @@ export default function App({
       if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
       if (type === "done") {
         const visible = displayedRun.current;
-        if (visible && visible.threadId === p.threadId && p.status === "completed")
+        if (
+          visible && visible.threadId === p.threadId &&
+          (visible.chat || p.status === "completed")
+        )
           setEndingTurn(visible);
+        if (
+          visible?.chat &&
+          visible.threadId === p.threadId &&
+          (p.status === "interrupted" || p.status === "failed")
+        )
+          keepPartial(visible);
         setFinished((old) =>
           [...old.filter((t) => t.threadId !== p.threadId), p].slice(-50),
         );
@@ -881,11 +947,13 @@ export default function App({
         if (!follow.current) anchor.current = captureAnchor(scroll.current);
         latest.current = next;
         H(next);
-        setEndingTurn((previous) =>
-          previous && next.turns.some((turn) =>
+        function retainUntilSaved(previous?: VisibleRun) {
+          return previous && next.turns.some((turn) =>
             turn.id === previous.turnId && turn.status !== "inProgress"
-          ) ? undefined : previous
-        );
+          ) ? undefined : previous;
+        }
+        setEndingTurn(retainUntilSaved);
+        setQueuedChat(retainUntilSaved);
         markFailed(false);
       })
       .catch((e) => {
@@ -3590,34 +3658,47 @@ export default function App({
                     </button>
                   )}
                   <OpenResource.Provider value={openResource}>
-                    <Timeline
-                      openProxy={released("config") ? openProxy : undefined}
-                      key={id}
-                      turns={visibleTurns}
-                      active={displayed?.turnId}
-                      scroll={scroll}
-                      follow={follow}
-                      reading={reading}
-                      anchor={anchor}
-                      snapshot={snapshot}
-                      seek={seek}
-                    />
-                    {displayed &&
-                      grouped(displayed.items, (i) => pendingItems.has(i.id)).map(
-                        (i) => (
-                          <div
-                            key={i.id}
-                            data-row={displayed.turnId + ":" + i.id}
-                            className={
-                              seek?.key === displayed.turnId + ":" + i.id
-                                ? "live-row located"
-                                : "live-row"
-                            }
-                          >
-                            <Item item={i} pending={pendingItems.has(i.id)} />
-                          </div>
-                        ),
-                      )}
+                    <ChatProject.Provider value={registered ? cwd : ""}>
+                      <Timeline
+                        openProxy={released("config") ? openProxy : undefined}
+                        key={id}
+                        turns={timelineTurns}
+                        partials={partials}
+                        enhanced={!!expression.preferences?.enabled}
+                        active={displayed?.turnId}
+                        scroll={scroll}
+                        follow={follow}
+                        reading={reading}
+                        anchor={anchor}
+                        snapshot={snapshot}
+                        seek={seek}
+                      />
+                      {displayed &&
+                        grouped(
+                          displayed.items,
+                          (i) => pendingItems.has(i.id),
+                          !!liveChat,
+                        ).map(
+                          (i) => (
+                            <div
+                              key={i.id}
+                              data-row={displayed.turnId + ":" + i.id}
+                              className={
+                                seek?.key === displayed.turnId + ":" + i.id
+                                  ? "live-row located"
+                                  : "live-row"
+                              }
+                            >
+                              <Item
+                                item={i}
+                                pending={pendingItems.has(i.id)}
+                                chat={liveChat}
+                                streaming={!!run && i === displayed.items.at(-1)}
+                              />
+                            </div>
+                          ),
+                        )}
+                    </ChatProject.Provider>
                   </OpenResource.Provider>
                   {run?.issue && (
                     <ConnectionNotice issue={run.issue} open={released("config") ? openProxy : undefined} />

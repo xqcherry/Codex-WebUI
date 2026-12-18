@@ -32,6 +32,7 @@ export const actionLabels = {
 export function grouped<T extends Action>(
   items: T[],
   pending?: (item: T) => boolean,
+  chat = false,
 ) {
   const result: (
     T | { type: "activityGroup"; id: string; children: T[]; title: string }
@@ -42,7 +43,9 @@ export function grouped<T extends Action>(
     const kind = actionKind(item);
     const key =
       kind && item.status === "completed" && !item.exitCode && !pending?.(item)
-        ? JSON.stringify([kind, item.type, item.server, item.tool])
+        ? chat && kind !== "change"
+          ? "operations"
+          : JSON.stringify([kind, item.type, item.server, item.tool])
         : "";
     if (kind && key && key === last) {
       group.push(item);
@@ -51,7 +54,7 @@ export function grouped<T extends Action>(
           type: "activityGroup",
           id: group[0].id,
           children: group,
-          title: actionLabels[kind],
+          title: key === "operations" ? "已完成操作" : actionLabels[kind],
         };
     } else {
       group = [item];

@@ -1,38 +1,27 @@
 import { useLocale } from "./i18n";
 import { Activity, Change } from "./activity";
-import { Code, CopyButton } from "./code";
+import { CopyButton } from "./code";
 export { Diff } from "./code";
-import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
-import { ResourceAnchor } from "./resource-view";
-import { classifyLink, inlineFiles } from "./resource-link";
+import Markdown from "react-markdown";
+import { markdownUrl, messageComponents } from "./message-markdown";
+import { inlineFiles } from "./resource-link";
 import gfm from "remark-gfm";
 import { memo, useId, useState } from "react";
-
+import { ChatImage } from "./chat-images";
+import type { Turn } from "./timeline";
 import { post } from "./api";
-const messageComponents: Components = {
-  a: ResourceAnchor,
-  img: () => null,
-  pre: ({ node, children }) => {
-    const code = node?.children[0];
-    if (code?.type !== "element" || code.children[0]?.type !== "text")
-      return <pre>{children}</pre>;
-    return (
-      <Code
-        language={String(code.properties.className ?? "").replace(
-          /^language-/,
-          "",
-        )}
-        text={code.children[0].value.replace(/\n$/, "")}
-      />
-    );
-  },
-};
 
 export const Item = memo(function Item({
   item: i,
   pending,
+  chat,
+  streaming,
+  partial,
 }: {
   item: any;
+  chat?: Turn["chat"];
+  streaming?: boolean;
+  partial?: boolean;
   pending?: boolean;
 }) {
   const { t: tr } = useLocale();
@@ -51,11 +40,15 @@ export const Item = memo(function Item({
     );
   if (i.type === "userMessage")
     return (
-      <div className="user">
+      <div className={chat ? "user chat-user" : "user"}>
         {i.content.map((c: any, n: number) =>
           c.type === "image" &&
           /^data:image\/(png|jpeg|webp);base64,/.test(c.url) ? (
-            <img key={n} src={c.url} alt={tr("图片附件")} loading="lazy" />
+            chat ? (
+              <ChatImage key={n} src={c.url} alt={tr("图片附件")} />
+            ) : (
+              <img key={n} src={c.url} alt={tr("图片附件")} loading="lazy" />
+            )
           ) : (
             <span key={n}>{c.text ?? c.name ?? tr("[附件]")}</span>
           ),
@@ -64,22 +57,26 @@ export const Item = memo(function Item({
     );
   if (i.type === "agentMessage" || i.type === "plan")
     return (
-      <article className={i.type === "plan" ? "proposed-plan" : undefined}>
+      <article
+        className={
+          i.type === "plan" ? "proposed-plan" : chat ? "chat-answer" : undefined
+        }
+      >
+        {partial && (
+          <small className="partial-reply">
+            {tr("未完成的回复，仅在当前页面保留")}
+          </small>
+        )}
         {i.type === "plan" && <b>{tr("建议计划")}</b>}
         <Markdown
           remarkPlugins={[gfm, inlineFiles]}
           skipHtml
-          urlTransform={(url, key) =>
-            key === "href" &&
-            classifyLink(url, location.origin).kind !== "external"
-              ? url
-              : defaultUrlTransform(url)
-          }
+          urlTransform={markdownUrl}
           components={messageComponents}
         >
           {i.text}
         </Markdown>
-        <CopyButton text={i.text} />
+        {!(chat && streaming) && <CopyButton text={i.text} />}
       </article>
     );
   return <Activity item={i} pending={pending} />;
