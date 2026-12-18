@@ -7,6 +7,7 @@ import {
   writeFile,
   readFile,
   symlink,
+  link,
   rm,
   rename,
   truncate,
@@ -301,6 +302,158 @@ test("registered file tree and isolated Git views", async (t) => {
       );
       assert.equal(run("diff", "--cached").toString(), "");
       assert.equal(await readFile(join(cwd, "two hunks"), "utf8"), "later");
+    },
+  );
+  await t.test(
+    "sidebar-only templates and verified common Git documents",
+    async () => {
+      const { sidebarPreview } = await import("../apps/bff/files.mts");
+      const doc = ".git/local-docs/topic/review.md";
+      await mkdir(join(cwd, ".git/local-docs/topic"), { recursive: true });
+      await write(doc, "# local review\n");
+      await write(".env.example", "NAME=example");
+      const list = await browse({ cwd, path: "", mode: "list" }, true);
+      assert(list.entries.some((item) => item.name === ".env.example"));
+      assert(!list.entries.some((item) => item.name === ".env.local"));
+      assert((await sidebarPreview({ cwd, path: name })).version);
+      for (const path of [doc, ".env.example"]) {
+        const view = await sidebarPreview({ cwd, path });
+        assert(view.readOnly);
+        assert.equal(view.version, undefined);
+        assert.equal(view.text, await readFile(join(cwd, path), "utf8"));
+        await assert.rejects(preview(path), /受保护/);
+        await assert.rejects(bytes(path), /受保护/);
+        await assert.rejects(
+          editFile({ cwd, path, op: "delete", version: "f".repeat(64) }),
+          /受保护/,
+        );
+      }
+      for (const path of [
+        ".git/config",
+        ".git/local-docs/../config",
+        ".git/local-docs/.git/config",
+        ".git/local-docs/.env",
+        ".git/local-docs/key.pem",
+        ".git/local-docs/.ssh/key",
+        ".env.example/secret",
+        ".env.local",
+        ".env.example.bak",
+        "auth.json",
+        "../secrets",
+        "sub//file",
+        "sub/./file",
+        "sub/credentials.txt",
+      ])
+        await assert.rejects(sidebarPreview({ cwd, path }), /敏感|Git|无效/);
+      const linked = join(dir, "linked");
+      run("worktree", "add", "--quiet", "--detach", linked, "HEAD");
+      await change(linked, "add", await resolveProject(linked));
+      assert.equal(
+        (await sidebarPreview({ cwd: linked, path: doc })).text,
+        "# local review\n",
+      );
+      const fake = join(dir, "fake");
+      await mkdir(fake);
+      await writeFile(join(fake, ".git"), await readFile(join(linked, ".git")));
+      await change(fake, "add", await resolveProject(fake));
+      await assert.rejects(sidebarPreview({ cwd: fake, path: doc }), /不匹配/);
+      await change(fake, "remove");
+      await change(linked, "remove");
+      const outside = join(dir, "outside.md");
+      await writeFile(outside, "private");
+      await symlink(outside, join(cwd, ".git/local-docs/symlink.md"));
+      await link(outside, join(cwd, ".git/local-docs/hardlink.md"));
+      for (const file of ["symlink.md", "hardlink.md"]) {
+        await assert.rejects(
+          sidebarPreview({ cwd, path: ".git/local-docs/" + file }),
+          /链接/,
+        );
+      }
+    },
+  );
+  await t.test(
+    "a separate, revocable preview grant is never a project",
+    async () => {
+      const { sidebarPreview } = await import("../apps/bff/files.mts");
+      const { previewRoots } = await import("../apps/bff/preview-roots.mts");
+      const session = {};
+      const root = join(dir, "output");
+      const path = join(root, "note.md");
+      await mkdir(root);
+      await writeFile(path, "output");
+      const before = await projects();
+      assert.deepEqual(await sidebarPreview({ path }), { needsAccess: root });
+      const ask = () => previewRoots(session, { op: "resolve", cwd: root });
+      const grant = async () => ({ op: "add", ...(await ask()) });
+      const candidate = await grant();
+      await assert.rejects(previewRoots({}, candidate), /已过期/);
+      await assert.rejects(
+        previewRoots(session, { ...candidate, cwd }),
+        /已过期/,
+      );
+      assert.deepEqual((await previewRoots(session, candidate)).roots, [root]);
+      await assert.rejects(previewRoots(session, candidate), /已过期/);
+      const view = await sidebarPreview({ path });
+      assert.equal(view.text, "output");
+      assert(view.readOnly && !view.version);
+      assert.deepEqual(await projects(), before);
+      assert.deepEqual((await previewRoots(session, { op: "list" })).roots, [
+        root,
+      ]);
+      assert.deepEqual(await sidebarPreview({ path: root + "-2/note.md" }), {
+        needsAccess: root + "-2",
+      });
+      for (const extra of [
+        ".env",
+        ".config/credentials",
+        "secret.key",
+        ".git/config",
+        "../project/secret",
+      ]) {
+        await assert.rejects(
+          sidebarPreview({ path: root + "/" + extra }),
+          /敏感|Git|无效/,
+        );
+      }
+      await assert.rejects(sidebarPreview({ path, cwd: root }), /无效/);
+      await assert.rejects(sidebarPreview({ path, readOnly: false }));
+      const file = { cwd: root, path: "note.md" };
+      await assert.rejects(browse({ ...file, mode: "preview" }), /确认项目/);
+      await assert.rejects(download(file), /确认项目/);
+      await assert.rejects(
+        editFile({ ...file, op: "create", path: "other" }),
+        /确认项目/,
+      );
+      await symlink(root, join(dir, "alias-output"));
+      for (const folder of [
+        "/",
+        "/tmp",
+        "/etc/ssl",
+        process.env.CODEX_HOME,
+        join(dir, "alias-output"),
+        join(cwd, ".git"),
+        join(cwd, ".config"),
+      ]) {
+        await assert.rejects(
+          previewRoots(session, { op: "resolve", cwd: folder }),
+        );
+      }
+      const stale = await grant();
+      await rename(root, root + "-old");
+      await mkdir(root);
+      await writeFile(path, "different directory");
+      await assert.rejects(sidebarPreview({ path }), /更改/);
+      await assert.rejects(previewRoots(session, stale), /路径发生变化/);
+      await previewRoots(session, await grant());
+      assert.equal(
+        (await sidebarPreview({ path })).text,
+        "different directory",
+      );
+      assert.deepEqual(
+        (await previewRoots(session, { op: "remove", cwd: root })).roots,
+        [],
+      );
+      assert.deepEqual(await sidebarPreview({ path }), { needsAccess: root });
     },
   );
   const proposal = await resolveProject(cwd);
