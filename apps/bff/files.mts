@@ -14,7 +14,11 @@ import { Problem } from "./native.mts";
 import { z } from "zod";
 import { dirname } from "node:path";
 import { parts, previewPath, sensitive, template } from "./file-path.mts";
-import { authorizePreview, previewRoot } from "./preview-roots.mts";
+import {
+  authorizePreview,
+  checkPreviewFolder,
+  previewRoot,
+} from "./preview-roots.mts";
 import { repository } from "./repository.mts";
 export { parts } from "./file-path.mts";
 
@@ -25,6 +29,10 @@ export const fileRequest = z.strictObject({
 });
 const limit = 1024 * 1024;
 const maxDownload = 16 * limit;
+
+// Only a missing or concurrently changing file should offer manual retry.
+// Permission and path errors require a different action.
+export class RetryableRead extends Problem {}
 
 function imageMime(bytes: Buffer) {
   if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")))
@@ -83,13 +91,13 @@ async function checkedHandle<T>(
         checked.dev !== st.dev ||
         (!dir && checked.nlink !== 1)
       )
-        throw new Problem("文件已改变");
+        throw new RetryableRead("文件已改变");
     }
     return await fn(handle);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR")
-      throw new Problem("文件或目录不存在");
+      throw new RetryableRead("文件或目录不存在");
     if (code === "EACCES" || code === "EPERM")
       throw new Problem("文件权限不足");
     throw e;
@@ -150,7 +158,7 @@ async function readPreview(handle: FileHandle, readOnly = false) {
     BigInt(bytesRead) !==
       (after.size > BigInt(data.length) ? BigInt(data.length) : after.size)
   )
-    throw new Problem("读取期间文件发生变化，请刷新");
+    throw new RetryableRead("读取期间文件发生变化，请刷新");
   const bytes = data.subarray(0, Math.min(limit, bytesRead));
   const mime = imageMime(bytes);
   if (mime && bytesRead <= limit)
@@ -214,7 +222,7 @@ export async function sidebarPreview(body: unknown) {
     const candidate = marker < 0 ? dirname(path) : path.slice(0, marker);
     if (!candidate || candidate === "/" || !path.startsWith(candidate + "/"))
       throw new Problem("请选择具体的非系统目录");
-    previewPath(candidate.slice(1), true);
+    checkPreviewFolder(candidate);
     previewPath(path.slice(candidate.length + 1));
     return { needsAccess: candidate };
   }

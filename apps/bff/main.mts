@@ -133,6 +133,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const {
     browse,
     sidebarPreview,
+    RetryableRead,
     fileRequest,
     download,
     downloadRequest,
@@ -329,7 +330,14 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body), true));
   const { previewRoots } = await import("./preview-roots.mts");
   app.post("/api/v1/preview-roots", async (r) => previewRoots(session(r), r.body));
-  app.post("/api/v1/files/preview", async (r) => sidebarPreview(r.body));
+  app.post("/api/v1/files/preview", async (r, reply) => {
+    try {
+      return await sidebarPreview(r.body);
+    } catch (error) {
+      if (!(error instanceof RetryableRead)) throw error;
+      return reply.code(409).send({ error: error.message, retryable: true });
+    }
+  });
   app.post("/api/v1/files/download", async (r, reply) => {
     const bytes = await download(downloadRequest.parse(r.body));
     return reply.type("application/octet-stream").send(bytes);

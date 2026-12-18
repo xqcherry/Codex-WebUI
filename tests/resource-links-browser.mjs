@@ -100,15 +100,22 @@ try {
           ),
         );
       }
-      await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"]);
-      await answer.getByTitle("复制代码").click();
-      await page.waitForFunction(async () =>
-        (await navigator.clipboard.readText()).includes(
+      // Use a real paste in Firefox, where clipboard-read cannot be granted.
+      if (process.env.TEST_BROWSER !== "firefox")
+        await page
+          .context()
+          .grantPermissions(["clipboard-read", "clipboard-write"]);
+      const copy = answer.getByTitle("复制代码");
+      await copy.click();
+      await copy.getByText("已复制").waitFor({ state: "attached" });
+      const composer = page.getByLabel("消息", { exact: true });
+      await composer.press("Control+v");
+      assert(
+        (await composer.inputValue()).includes(
           "const sum = (n: number) => n + 2;",
         ),
       );
+      await composer.fill("");
       await link("script.txt:2").click();
       await panel
         .locator('[data-linked-line="2"]')
@@ -181,6 +188,11 @@ try {
       await panel.locator(".plus").filter({ hasText: "new" }).waitFor();
       await link("无结果").click();
       await panel.getByText(/文件或目录不存在/).waitFor();
+      const retry = panel.getByRole("button", { name: "重试", exact: true });
+      await retry.waitFor();
+      await writeFile(join(cwd, "missing.txt"), "now available");
+      await retry.click();
+      await panel.locator(".preview pre").getByText("now available").waitFor();
       await link("另一个授权项目").click();
       await panel.locator(".preview pre").getByText("second-project").waitFor();
       await panel
@@ -197,6 +209,15 @@ try {
         .getByRole("alert")
         .getByText(/不在可用的已授权项目内/)
         .waitFor();
+      const grant = panel.getByRole("button", { name: "允许只读访问" });
+      await grant.waitFor();
+      await link("系统目录").click();
+      await panel
+        .getByRole("alert")
+        .getByText(/请选择具体的非系统目录/)
+        .waitFor();
+      assert.equal(await grant.count(), 0);
+      assert.equal(await retry.count(), 0);
       await link("非文件接口").click();
       await panel
         .getByRole("alert")
@@ -259,7 +280,8 @@ try {
         "[工作区差异](/api/v1/git?group=work&path=script.txt)",
         "[无结果](missing.txt)",
         "[另一个授权项目](file://" + root + "/other/output.txt)",
-        "[项目外链接](file:///outside/other.txt)",
+        "[项目外链接](file:///outside/reports/other.txt)",
+        "[系统目录](file:///etc/ssl/report.txt)",
         "[非文件接口](/api/v1/preferences)",
         "[外部网页](https://example.org/docs)",
         "```ts\nconst sum = (n: number) => n + 2; // example\nconsole.log('result',sum(1));\n```",
