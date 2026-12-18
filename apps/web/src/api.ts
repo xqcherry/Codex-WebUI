@@ -41,8 +41,13 @@ export async function post(
   if (path === "session" && res.status === 429)
     throw Error("重试次数过多，请稍后重试");
   if (!res.ok) {
-    const message = (await res.json()).error || "操作失败";
-    if (path === "files/preview" && (res.status === 400 || res.status === 409))
+    const failure = await res.json();
+    const message = failure.error || "操作失败";
+    if (
+      path === "files/preview" &&
+      (res.status === 400 || res.status === 409) &&
+      failure.retryable !== true
+    )
       throw new PreviewUnavailable(message);
     throw Error(message);
   }

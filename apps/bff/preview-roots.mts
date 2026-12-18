@@ -23,7 +23,9 @@ const request = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("remove"), cwd }),
 ]);
 
-function checkPath(path: string) {
+// Pure syntax and scope checks can also run before offering a grant. Do not
+// probe a model-supplied path on disk until the user requests confirmation.
+export function checkPreviewFolder(path: string) {
   if (
     !isAbsolute(path) ||
     dirname(path) === "/" ||
@@ -34,7 +36,7 @@ function checkPath(path: string) {
   previewPath(path.slice(1), true);
 }
 async function resolveRoot(path: string) {
-  checkPath(path);
+  checkPreviewFolder(path);
   const root = await resolveProject(path);
   if (root.cwd !== path) throw new Problem("请使用目录的真实绝对路径");
   return root;

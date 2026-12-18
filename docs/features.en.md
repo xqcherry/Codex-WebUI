@@ -45,6 +45,8 @@ Select a file link in a reply to open it at the referenced lines. Configuration 
 
 For files outside projects, choose **Allow read-only access**, check the folder and scope, then confirm. Under **Settings → Projects & permissions → Read-only preview folders** you can also add an absolute folder path on the server or revoke access. A grant covers subfolders and applies to all paired devices on this instance. It does not add a project.
 
+If the file is not ready or changed during the read, choose **Retry** later. The sidebar does not poll protected paths or ask you to grant access to system folders.
+
 ## 3. Verify and commit
 
 - Use `/diff` to inspect this turn's changes. Read the implementation in the editor and rerun the tests in the project terminal.
