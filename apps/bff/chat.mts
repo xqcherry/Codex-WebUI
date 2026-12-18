@@ -1,4 +1,10 @@
 import {
+  chatPreferences,
+  expressionPatch,
+  forgetExpressions,
+  updateExpression,
+} from "./expressions.mts";
+import {
   approvedPlanRequest,
   lookupPlan,
   preparePlan,
@@ -328,6 +334,7 @@ export function chat(
     emit("done", record);
   }
   const { emit, reset } = channel(app, session, () => ({
+    chatPreferences: chatPreferences(),
     favorites: [...favorites],
     inbox,
     automationUnread,
@@ -335,6 +342,18 @@ export function chat(
     requests: [...requests.values()].map(({ id, ...view }) => view),
     state: native.state(),
   }));
+  app.post("/api/v1/chat-mode", async (r) => {
+    const patch = expressionPatch.parse(r.body);
+    if (patch.threadId) await visible(patch.threadId);
+    if (
+      (patch.enabled || patch.lastMode === "chat") &&
+      !native.state().chatContext
+    )
+      throw new Problem("当前 CLI 不支持聊天表达上下文");
+    const update = await updateExpression(patch);
+    emit("chatPreferences", update);
+    return update;
+  });
   events.on("lost", () => {
     runs.clear();
     requests.clear();
@@ -422,6 +441,9 @@ export function chat(
         emit("inbox", inbox);
       }
       observed.delete(threadId);
+      void forgetExpressions([threadId]).catch(() =>
+        emit("expressionError", { threadId }),
+      );
       emit("threadDeleted", { threadId });
       return;
     }

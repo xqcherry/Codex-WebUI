@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
@@ -36,6 +36,7 @@ test("turn lifecycle and approvals", async (t) => {
   const grant = async () => change(cwd, "add", await resolveProject(cwd));
   await grant();
   const turnId = randomUUID();
+  let chatContext = false;
   let rejection,
     policy = "on-request",
     sandbox = "readOnly";
@@ -45,7 +46,7 @@ test("turn lifecycle and approvals", async (t) => {
   const native = {
     retire: async () => calls.push("retire"),
     events,
-    state: () => ({ online: true, generation: 1, planMode }),
+    state: () => ({ online: true, generation: 1, planMode, chatContext }),
     send: (m) => sent.push(m),
     call: async (method, p) => {
       calls.push(method);
@@ -634,6 +635,55 @@ test("turn lifecycle and approvals", async (t) => {
         { id: 11, result: { decision: "decline" } },
       ]);
       finish(threadId);
+    },
+  );
+  await t.test(
+    "opt-in guard and native support",
+    async () => {
+      const { chatPreferences, expressionPatch } =
+        await import("../apps/bff/expressions.mts");
+      assert.deepEqual(chatPreferences(), {
+        enabled: false,
+        visuals: true,
+        verbosity: "adaptive",
+        lastMode: "chat",
+        locked: false,
+      });
+      assert(
+        !expressionPatch.safeParse({
+          enabled: true,
+          developer_instructions: "x",
+        }).success,
+      );
+      assert(!expressionPatch.safeParse({ verbosity: "high" }).success);
+      assert.equal(
+        (await post("chat-mode", { enabled: true })).statusCode,
+        409,
+      );
+      chatContext = true;
+      assert.equal(
+        (await post("chat-mode", { enabled: true, verbosity: "detailed" }))
+          .statusCode,
+        200,
+      );
+    },
+  );
+  await t.test(
+    "locked and externally changed chat preferences keep the original bytes",
+    async () => {
+      const path = join(process.env.CODEX_HOME, "webui", "expressions.json");
+      const original = JSON.stringify({
+        version: 2,
+        value: { unknown: "future" },
+      });
+      await writeFile(path, original);
+      const conflict = await post("chat-mode", { enabled: true });
+      assert.equal(conflict.statusCode, 409, conflict.body);
+      const locked = await import("../apps/bff/expressions.mts?locked");
+      assert(locked.chatPreferences().locked);
+      assert.equal(locked.chatPreferences().enabled, false);
+      await assert.rejects(locked.updateExpression({ enabled: true }));
+      assert.equal(await readFile(path, "utf8"), original);
     },
   );
 });
