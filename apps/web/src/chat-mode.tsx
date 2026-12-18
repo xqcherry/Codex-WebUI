@@ -94,24 +94,39 @@ export function ChatSettings({
         />
       </SettingRow>
       {p.enabled && (
-        <SettingRow
-          label={tr("回答详细程度")}
-          description={tr("仅用于聊天，不改变模型推理强度")}
-        >
-          <ChoiceMenu
+        <>
+          <SettingRow
             label={tr("回答详细程度")}
-            value={p.verbosity}
-            choices={[
-              ["adaptive", tr("自适应")],
-              ["concise", tr("简洁")],
-              ["detailed", tr("详细")],
-            ]}
-            disabled={disabled}
-            change={(verbosity) =>
-              save({ verbosity: verbosity as Preferences["verbosity"] })
-            }
-          />
-        </SettingRow>
+            description={tr("仅用于聊天，不改变模型推理强度")}
+          >
+            <ChoiceMenu
+              label={tr("回答详细程度")}
+              value={p.verbosity}
+              choices={[
+                ["adaptive", tr("自适应")],
+                ["concise", tr("简洁")],
+                ["detailed", tr("详细")],
+              ]}
+              disabled={disabled}
+              change={(verbosity) =>
+                save({ verbosity: verbosity as Preferences["verbosity"] })
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            label={tr("视觉辅助")}
+            description={tr("让 Codex 按需使用公式、图表和交互演示")}
+          >
+            <button
+              className="settings-switch"
+              role="switch"
+              aria-label={tr("视觉辅助")}
+              aria-checked={p.visuals}
+              disabled={disabled}
+              onClick={() => save({ visuals: !p.visuals })}
+            />
+          </SettingRow>
+        </>
       )}
       {control.error && <p role="alert">{tr(control.error)}</p>}
     </SettingsSection>

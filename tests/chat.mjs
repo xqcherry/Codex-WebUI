@@ -725,6 +725,7 @@ test("turn lifecycle and approvals", async (t) => {
       assert(value.includes(request.key));
       assert.match(value, /in depth/);
       assert.match(value, /native planning/);
+      assert(!value.includes("compoundInterest"));
       assert.deepEqual((await expressionHistory(threadId)).style(turnId), {
         version: 1,
         visuals: true,
@@ -809,6 +810,10 @@ test("turn lifecycle and approvals", async (t) => {
       });
       assert.equal(other.statusCode, 200, other.body);
       const second = other.json().threadId;
+      assert.match(
+        turnParams.at(-1).additionalContext.webui_chat.value,
+        /compoundInterest/,
+      );
       finish(second);
       const resumed = await post("action", {
         ...message(),
@@ -819,6 +824,7 @@ test("turn lifecycle and approvals", async (t) => {
       assert.equal(resumed.statusCode, 200, resumed.body);
       const { value } = turnParams.at(-1).additionalContext.webui_chat;
       assert.match(value, /Be brief/);
+      assert(!value.includes("compoundInterest"));
       const row = await expressionHistory(threadId);
       assert.deepEqual(row.style(turnId), { version: 1, visuals: false });
       assert.equal(
