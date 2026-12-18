@@ -532,9 +532,27 @@ try {
   await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
   assert.equal(await box.inputValue(), "之后编辑的草稿");
   assert.equal(await page.getByTitle("移除附件").count(), 0);
-  await page.getByRole("button", { name: "插入原消息" }).click();
+  const insert = page.getByRole("button", { name: "插入原消息" });
+  const chips = page.getByTitle("移除附件");
+  await files.setInputFiles(
+    Array.from({ length: 8 }, (_, i) => ({
+      name: "later-" + i + ".txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("later"),
+    })),
+  );
+  await insert.click();
+  await page.getByRole("alert").filter({ hasText: "最多 8" }).waitFor();
+  assert.equal(await box.inputValue(), "之后编辑的草稿");
+  assert.equal(await chips.count(), 8);
+  await chips.last().click();
+  await insert.click();
   assert.equal(await box.inputValue(), "第一条草稿\n之后编辑的草稿");
-  await page.getByTitle("移除附件").click();
+  assert.equal(await chips.count(), 8);
+  assert.match(await chips.first().innerText(), /first\.txt/);
+  assert.match(await chips.last().innerText(), /later-6\.txt/);
+  for (let i = 0; i < 8; i++) await chips.last().click();
+  console.log("Restoring a rejected message merges files or leaves both drafts intact at the limit");
   await box.fill("明确拒绝");
   await send.click();
   await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();

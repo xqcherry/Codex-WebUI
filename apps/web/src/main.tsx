@@ -1203,6 +1203,27 @@ export default function App({
     }
   }
   const writing = useRef(false);
+  function insertOriginal(sent: SentDraft) {
+    const { files, skill } = sent.extras;
+    if (skill && extras.skill && skill.id !== extras.skill.id) {
+      E("原消息使用了不同的技能，请先移除当前技能");
+      return;
+    }
+    // A receipt check may have kept some of the original File objects in
+    // the composer. Validate the combined selection before changing either draft.
+    const combined = new Set([...(files ?? []), ...(extras.files ?? [])]);
+    attach(
+      { skill: extras.skill ?? skill },
+      [...combined],
+      (merged) => {
+        update(merged);
+        edit((sent.source ?? sent.value) + (text ? "\n" + text : ""));
+        setUnsent((old) => ({ ...old, [key]: undefined }));
+        editor.current?.focus();
+      },
+      E,
+    );
+  }
   function restoreDraft(sent: SentDraft, uncertain = false) {
     if (sent.preserveDraft) return;
     const source = sent.source ?? sent.value;
@@ -3977,13 +3998,7 @@ export default function App({
               <button
                 disabled={busy}
                 title={recovery.source ?? recovery.value}
-                onClick={() => {
-                  const source = recovery.source ?? recovery.value;
-                  edit(source + (text ? "\n" + text : ""));
-                  if (!extras.files?.length && !extras.skill) update(recovery.extras);
-                  setUnsent((old) => ({ ...old, [key]: undefined }));
-                  editor.current?.focus();
-                }}
+                onClick={() => insertOriginal(recovery)}
               >
                 {tr("插入原消息")}
               </button>

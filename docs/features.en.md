@@ -27,7 +27,7 @@ In the project that calculates reading progress, send:
 
 > Find the function that calculates reading progress. What does it return for an empty document, a negative offset and an offset past the end? List the steps to reproduce each case without editing files.
 
-Sent messages appear immediately so you can start typing the next one. If delivery fails, the message returns to the composer. If you have already started typing, **Insert original message** puts the original text before your new draft. If delivery is unverified, check the receipt or conversation history before sending again.
+Sent messages appear immediately so you can start typing the next one. If delivery fails, the message returns to the composer. If you have already started typing, **Insert original message** puts the original text before your new draft and combines their attachments. If the combined files exceed the limit, both drafts stay intact. Remove some files and try inserting again. If delivery is unverified, check the receipt or conversation history before sending again.
 
 After checking the scope and write permissions, continue in the same conversation:
 
