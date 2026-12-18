@@ -11,6 +11,7 @@ Codex Web UI is an open-source browser workspace for Linux. It brings Codex conv
 - **Local development:** Reuse your Codex CLI login and conversations. Review changes, run tests and stage individual hunks in the browser.
 - **Remote development:** Run the service on your Linux server and connect through SSH port forwarding. Files and terminals stay on the server. You don't need a local clone.
 - **Parallel work:** Use separate Git worktrees for different branches. Open the task center to see which conversations are running or waiting for you.
+- **Explore an idea:** Enable optional [Chat mode](features.en.md#switch-response-styles) for diagrams and interactive examples, then switch back to Work in the same conversation.
 
 ## How it works with Codex CLI
 
