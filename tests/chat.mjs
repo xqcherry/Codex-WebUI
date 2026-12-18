@@ -35,8 +35,9 @@ test("turn lifecycle and approvals", async (t) => {
   });
   const grant = async () => change(cwd, "add", await resolveProject(cwd));
   await grant();
-  const turnId = randomUUID();
-  let chatContext = false;
+  let turnId = randomUUID();
+  let chatContext = false,
+    announce = false;
   let rejection,
     policy = "on-request",
     sandbox = "readOnly";
@@ -125,6 +126,14 @@ test("turn lifecycle and approvals", async (t) => {
         case "turn/start":
           turnParams.push(p);
           if (rejection) throw rejection;
+          if (announce && method === "turn/start") {
+            const notice = {
+              method: "turn/started",
+              params: { threadId: p.threadId, turn: { id: turnId } },
+            };
+            events.emit("notice", notice);
+            events.emit("notice", notice);
+          }
           return { turn: { id: turnId } };
         case "thread/unsubscribe":
           return {};
@@ -638,7 +647,7 @@ test("turn lifecycle and approvals", async (t) => {
     },
   );
   await t.test(
-    "opt-in guard and native support",
+    "opt-in guard, native support and exact default request",
     async () => {
       const { chatPreferences, expressionPatch } =
         await import("../apps/bff/expressions.mts");
@@ -660,12 +669,169 @@ test("turn lifecycle and approvals", async (t) => {
         (await post("chat-mode", { enabled: true })).statusCode,
         409,
       );
+      const before = count("thread/start");
+      const pick = () =>
+        post("action", { ...message(), expressionMode: "chat" });
+      assert.equal((await pick()).statusCode, 409);
       chatContext = true;
+      assert.equal((await pick()).statusCode, 409);
+      assert.equal(count("thread/start"), before);
+      const r = await post("action", message());
+      assert.equal(r.statusCode, 200, r.body);
+      assert(!("additionalContext" in turnParams.at(-1)));
+      finish(r.json().threadId);
+    },
+  );
+
+  await t.test(
+    "a chat snapshot survives early notifications, duplicate receipts and steers without changing Plan",
+    async () => {
+      const { expressionHistory, needsContextReset } =
+        await import("../apps/bff/expressions.mts");
       assert.equal(
         (await post("chat-mode", { enabled: true, verbosity: "detailed" }))
           .statusCode,
         200,
       );
+      planMode = true;
+      announce = true;
+      const request = {
+        ...message(),
+        mode: "plan",
+        expressionMode: "chat",
+        readOnly: true,
+      };
+      const before = count("turn/start");
+      const [r, dup] = await Promise.all([
+        post("action", request),
+        post("action", request),
+      ]);
+      assert.equal(r.statusCode, 200, r.body);
+      const { threadId } = r.json();
+      assert.deepEqual(dup.json(), { threadId });
+      assert.equal(count("turn/start"), before + 1);
+      const params = turnParams.at(-1);
+      assert.deepEqual(params.collaborationMode, {
+        mode: "plan",
+        settings: {
+          model: "custom",
+          reasoning_effort: "medium",
+          developer_instructions: null,
+        },
+      });
+      assert.equal(params.input[0].text, request.text);
+      const { kind, value } = params.additionalContext.webui_chat;
+      assert.equal(kind, "application");
+      assert(value.includes(request.key));
+      assert.match(value, /in depth/);
+      assert.match(value, /native planning/);
+      assert.deepEqual((await expressionHistory(threadId)).style(turnId), {
+        version: 1,
+        visuals: true,
+      });
+      assert.equal(needsContextReset(threadId), true);
+      await post("chat-mode", { lastMode: "work", threadId }, "b");
+      assert.equal((await expressionHistory(threadId)).mode, "work");
+      const steer = { ...message(), threadId, turnId, op: "steer" };
+      assert.equal(
+        (await post("action", { ...steer, expressionMode: "chat" })).statusCode,
+        409,
+      );
+      assert.equal(
+        (await post("action", { ...steer, key: randomUUID() })).statusCode,
+        200,
+      );
+      assert(!("additionalContext" in turnParams.at(-1)));
+      assert.equal(
+        (
+          await post("action", {
+            ...message(),
+            op: "enqueue",
+            threadId,
+            turnId,
+            expressionMode: "chat",
+          })
+        ).statusCode,
+        409,
+      );
+      assert.deepEqual((await expressionHistory(threadId)).style(turnId), {
+        version: 1,
+        visuals: true,
+      });
+      finish(threadId);
+      announce = false;
+      planMode = false;
+      turnId = randomUUID();
+      const work = await post("action", {
+        ...message(),
+        threadId,
+        expressionMode: "work",
+      });
+      assert.equal(work.statusCode, 200, work.body);
+      assert.deepEqual(turnParams.at(-1).additionalContext, {});
+      assert.equal(needsContextReset(threadId), false);
+      assert.equal(
+        (await expressionHistory(threadId)).style(turnId),
+        undefined,
+      );
+      finish(threadId);
+      turnId = randomUUID();
+      const next = await post("action", { ...message(), threadId });
+      assert.equal(next.statusCode, 200, next.body);
+      assert(!("additionalContext" in turnParams.at(-1)));
+      finish(threadId);
+    },
+  );
+
+  await t.test(
+    "retry freezes the rejected preference, not the current tab; deletion is thread local",
+    async () => {
+      const { expressionHistory, chatPreferences } =
+        await import("../apps/bff/expressions.mts");
+      await post("chat-mode", {
+        lastMode: "chat",
+        visuals: false,
+        verbosity: "concise",
+      });
+      rejection = new NativeRejection("reject chat context");
+      const failed = await post("action", {
+        ...message(),
+        expressionMode: "chat",
+      });
+      const { threadId, retry } = failed.json();
+      assert(retry, failed.body);
+      assert.equal((await expressionHistory(threadId)).mode, undefined);
+      rejection = undefined;
+      await post("chat-mode", { visuals: true, verbosity: "detailed" }, "b");
+      const other = await post("action", {
+        ...message(),
+        expressionMode: "chat",
+      });
+      assert.equal(other.statusCode, 200, other.body);
+      const second = other.json().threadId;
+      finish(second);
+      const resumed = await post("action", {
+        ...message(),
+        threadId,
+        retry,
+        expressionMode: "work",
+      });
+      assert.equal(resumed.statusCode, 200, resumed.body);
+      const { value } = turnParams.at(-1).additionalContext.webui_chat;
+      assert.match(value, /Be brief/);
+      const row = await expressionHistory(threadId);
+      assert.deepEqual(row.style(turnId), { version: 1, visuals: false });
+      assert.equal(
+        (await expressionHistory(second)).style(turnId).visuals,
+        true,
+      );
+      finish(threadId);
+      events.emit("notice", { method: "thread/deleted", params: { threadId } });
+      // The preference update waits for any already queued deletion write.
+      await post("chat-mode", { enabled: false });
+      assert.equal(chatPreferences().enabled, false);
+      assert.equal((await expressionHistory(threadId)).mode, undefined);
+      assert.equal((await expressionHistory(second)).mode, "chat");
     },
   );
   await t.test(
