@@ -1,6 +1,7 @@
 import type { Turn } from "./timeline";
 
 type Page = {
+  expressionMode?: "chat" | "work";
   thread: { id: string };
   turns: Turn[];
   nextCursor?: string | null;
