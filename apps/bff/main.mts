@@ -1,3 +1,4 @@
+import { expressionHistory, forgetExpressions } from "./expressions.mts";
 import { experimentalFeatures, featureRequest } from "./features.mts";
 import { automations } from "./automations.mts";
 import { cliVersion } from "./cli-version.mts";
@@ -251,11 +252,14 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       limit: 15,
       cursor,
     });
+    const expressions = await expressionHistory(threadId);
     return {
       thread,
+      expressionMode: expressions.mode,
       usage: tasks.usage(threadId, data[0]?.id),
       turns: data.reverse().map((turn: any) => ({
         ...turn,
+        chat: expressions.style(turn.id),
         error:
           tasks.turnError(threadId, turn.id) ?? publicTurnError(turn.error),
         items: turn.items.map(publicItem),
@@ -499,7 +503,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     const checkSession = () => {
       if (session(r) !== owner) throw new Problem("配对已失效");
     };
-    return deleteThread(
+    const outcome = await deleteThread(
       native,
       visible,
       input,
@@ -510,6 +514,11 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         ),
       checkSession,
     );
+    if (outcome.deleted)
+      await forgetExpressions(outcome.deleted).catch(() =>
+        console.error("清理聊天显示设置失败"),
+      );
+    return outcome;
   });
   let movingSessions = false;
   app.post("/api/v1/session-import", async (r, res) => {

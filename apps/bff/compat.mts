@@ -281,12 +281,29 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
             return false;
           }
         }
+        // A similarly named field is not enough: the RPC must accept a
+        // keyed application entry without replacing collaboration settings.
+        const turn = await readFile(
+          join(dir!, "v2", "TurnStartParams.json"),
+          "utf8",
+        ).then(JSON.parse).catch(() => null);
+        const entry = turn?.definitions?.AdditionalContextEntry;
+        const kinds = turn?.definitions?.AdditionalContextKind?.enum;
+        const chatContext =
+          names.has("turn/start") &&
+          turn?.properties?.additionalContext?.additionalProperties?.$ref ===
+            "#/definitions/AdditionalContextEntry" &&
+          entry?.properties?.kind?.$ref === "#/definitions/AdditionalContextKind" &&
+          entry.properties.value?.type === "string" &&
+          (entry.required ?? []).every((key: string) => ["kind", "value"].includes(key)) &&
+          Array.isArray(kinds) && kinds.includes("application");
         // Configuration paths are not described by the RPC schema.
         const verifiedConfig = ["0.177.4", "0.178.0"].includes(version) &&
           names.has("config/read") && await supports("config/batchWrite", "ConfigBatchWrite", "edits", "expectedVersion");
         const pluginCatalog = verifiedConfig &&
           ["list", "read", "installed", "install", "uninstall"].every(op => names.has("plugin/" + op));
         return {
+          chatContext,
           permissionProfiles: verifiedConfig &&
             await supports("permissionProfile/list","PermissionProfileList","cwd") &&
             await supports("turn/start","TurnStart","permissions") &&
@@ -366,6 +383,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       temporarySide: !!experimental?.temporarySide,
       backgroundTerminals: !!experimental && experimental.backgroundTerminals,
       subagents: !!experimental && experimental.subagents,
+      chatContext: !!experimental?.chatContext,
       collaborationModes: !!experimental?.collaborationModes,
       nativeQueue: !!experimental?.nativeQueue,
       planApproval: !!experimental?.planApproval,

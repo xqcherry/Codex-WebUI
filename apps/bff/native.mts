@@ -54,6 +54,7 @@ async function start(
     temporarySide,
     backgroundTerminals,
     subagents,
+    chatContext,
     collaborationModes,
     nativeQueue,
     planApproval,
@@ -158,7 +159,12 @@ async function start(
     const info = await call(
       "initialize",
       {
-        capabilities: collaborationModes || nativeQueue || temporarySide || subagents || backgroundTerminals || projectImport || threadDeletion || permissionProfiles || memories || pluginCatalog ? { experimentalApi: true } : undefined,
+        capabilities:
+          chatContext || collaborationModes || nativeQueue || temporarySide ||
+          subagents || backgroundTerminals || projectImport || threadDeletion ||
+          permissionProfiles || memories || pluginCatalog
+            ? { experimentalApi: true }
+            : undefined,
         clientInfo: { name: WEB_ORIGIN, version: "1.5.1" },
       },
       10000,
@@ -226,6 +232,7 @@ async function start(
       syntaxTheme,
       version,
       proxySource: route.source,
+      chatContext,
       planMode,
       compact,
       review,
@@ -307,6 +314,7 @@ export async function connectNative(
       attempt,
       version: child?.version,
       proxySource: child?.alive() ? child.proxySource : undefined,
+      chatContext: !!child?.chatContext,
       planMode: !!child?.planMode,
       nativeQueue: !!child?.nativeQueue,
       temporarySide: !!child?.temporarySide,
