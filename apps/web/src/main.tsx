@@ -509,6 +509,9 @@ export default function App({
   const outgoing = useOutgoing(key, timelineTurns, displayed, queued);
   const lastOutgoing = outgoing.messages.at(-1)?.clientId;
   const welcome = !id && !lastOutgoing;
+  const starting = outgoing.messages.find(
+    (row) => row.op === "send" || row.op === "implementPlan",
+  );
   function openCopyResponse() {
     setCopySource(latestResponse(visibleTurns, run?.turnId) ?? "");
     M("复制到剪贴板");
@@ -3796,6 +3799,16 @@ export default function App({
                     <ExecutionStatus
                       key={id}
                       run={run}
+                      submission={
+                        !starting || run
+                          ? undefined
+                          : !starting.accepted
+                            ? "sending"
+                            : !history.turns || inProgress
+                              ? "accepted"
+                              : undefined
+                      }
+                      chat={run ? !!liveChat : starting?.chat ?? !!liveChat}
                       request={requests.find((q) => q.params.threadId === id)?.kind}
                     />
                   )}

@@ -1,4 +1,5 @@
 export const english: Readonly<Record<string, string>> = {
+  正在发送: "Sending",
   "发送中…": "Sending…",
   "正在排队…": "Queuing…",
   插入原消息: "Insert original message",

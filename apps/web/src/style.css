@@ -1163,15 +1163,51 @@ article :is(th, td) {
 .copy span {
   font-size: var(--caption);
 }
+/* Keep activity on the assistant's text axis, immediately after the
+   current row. Use part of the column's end padding for the fading tail. */
 .execution {
   display: flex;
-  flex-wrap: wrap;
-  white-space: normal;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+  min-height: 24px;
+  margin: 8px auto -12px;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--nav-size);
+  line-height: var(--nav-leading);
+}
+.execution[data-chat="true"] {
+  max-width: 760px;
+}
+.execution::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+.execution[data-sending="true"]::before {
+  background: var(--muted);
+}
+.execution[data-waiting="true"]::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.scroll :is(.outgoing, .live-row):has(+ .execution) > .user {
+  margin-bottom: 15px;
+}
+.scroll .live-row:has(+ .execution) > article {
+  margin-bottom: 8px;
+}
+/* An unfinished visual already announces its own, more specific state.
+   Keep elapsed time and never suppress tool or approval prompts. */
+.live-row:has(> .chat-answer > .rendering:last-child) + .execution[data-generic="true"] {
+  min-height: 0;
+  margin-block: 0;
+}
+.live-row:has(> .chat-answer > .rendering:last-child) + .execution[data-generic="true"]::before,
+.live-row:has(> .chat-answer > .rendering:last-child) + .execution[data-generic="true"] [role="status"] {
+  display: none;
 }
 .execution-time {
   white-space: nowrap;

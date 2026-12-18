@@ -90,7 +90,7 @@ export function OutgoingMessage({ row }: { row: Echo }) {
           </span>
         ))}
         {extras.skill && <span>{extras.skill.name}</span>}
-        {!row.accepted && (
+        {!row.accepted && row.op !== "send" && (
           <small className="outgoing-label">{tr("发送中…")}</small>
         )}
       </div>
