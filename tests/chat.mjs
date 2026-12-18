@@ -853,3 +853,24 @@ test("turn lifecycle and approvals", async (t) => {
     },
   );
 });
+
+test("chat activity grouping preserves failures, approvals and individual edits", async () => {
+  const { grouped } = await import("../apps/web/src/tool-groups.ts");
+  const items = [
+    "commandExecution",
+    "webSearch",
+    "commandExecution",
+    "commandExecution",
+    "fileChange",
+  ].map((type, i) => ({
+    type,
+    id: String(i),
+    status: "completed",
+    exitCode: i === 2 ? 1 : 0,
+  }));
+  assert.equal(grouped(items).length, 5);
+  const chat = grouped(items, (i) => i.id === "3", true);
+  assert.equal(chat[0].type, "activityGroup");
+  assert.deepEqual(chat[0].children, items.slice(0, 2));
+  assert.deepEqual(chat.slice(1), items.slice(2));
+});

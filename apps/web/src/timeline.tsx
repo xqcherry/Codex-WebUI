@@ -6,6 +6,7 @@ import { Item } from "./messages";
 import { ConnectionNotice, type ConnectionIssue } from "./network";
 
 export type Turn = {
+  chat?: { version: 1; visuals: boolean };
   id: string;
   status: string;
   items: Array<{
@@ -19,8 +20,10 @@ export type Turn = {
   error?: ConnectionIssue;
 };
 type Row = {
+  chat?: Turn["chat"];
   key: string;
   item?: Turn["items"][number];
+  partial?: boolean;
   notice?: ConnectionIssue;
 };
 export type Reading = { top: number; first?: string; sizes?: VirtualItem[] };
@@ -52,7 +55,7 @@ const RowContent = memo(function RowContent({
   return row.notice ? (
     <ConnectionNotice issue={row.notice} open={openProxy} />
   ) : (
-    <Item item={row.item} />
+    <Item item={row.item} chat={row.chat} partial={row.partial} />
   );
 });
 function LongHistory({
@@ -149,6 +152,8 @@ function LongHistory({
 }
 export const Timeline = memo(function Timeline({
   turns,
+  enhanced,
+  partials,
   active,
   scroll,
   follow,
@@ -157,12 +162,19 @@ export const Timeline = memo(function Timeline({
   anchor,
   seek,
   openProxy,
-}: { turns?: Turn[]; active?: string; openProxy?: () => void } & View) {
+}: {
+  turns?: Turn[];
+  enhanced?: boolean;
+  partials?: Record<string, { id: string; text: string }>;
+  active?: string;
+  openProxy?: () => void;
+} & View) {
   const rows = useMemo(() => {
     const result: Row[] = [];
     for (const t of turns ?? []) {
       if (t.id === active) continue;
-      for (const item of grouped(t.items)) {
+      const chat = enhanced ? t.chat : undefined;
+      for (const item of grouped(t.items, undefined, !!chat)) {
         if (item.type === "reasoning" && !item.summary?.length) continue;
         if (
           item.type === "exitedReviewMode" &&
@@ -172,7 +184,25 @@ export const Timeline = memo(function Timeline({
           )
         )
           continue;
-        result.push({ key: t.id + ":" + item.id, item });
+        result.push({ key: t.id + ":" + item.id, item, chat });
+      }
+      const fragment = partials?.[t.id];
+      if (
+        fragment &&
+        (t.status === "interrupted" || t.status === "failed") &&
+        !t.items.some(
+          (item) =>
+            item.type === "agentMessage" &&
+            item.text &&
+            (item.id === fragment.id || item.text === fragment.text),
+        )
+      ) {
+        result.push({
+          key: t.id + ":partial:" + fragment.id,
+          item: { type: "agentMessage", ...fragment },
+          chat,
+          partial: true,
+        });
       }
       const notice =
         t.error ??
@@ -184,7 +214,7 @@ export const Timeline = memo(function Timeline({
       if (notice) result.push({ key: t.id + ":notice", notice });
     }
     return result;
-  }, [turns, active]);
+  }, [turns, active, enhanced, partials]);
   useLayoutEffect(() => {
     const saved = reading.current;
     const el = scroll.current;
@@ -210,6 +240,7 @@ export const Timeline = memo(function Timeline({
       changes.disconnect();
       events.abort();
     };
+    let alignedTop = el.scrollTop;
     const align = () => {
       if (anchor.current !== target || follow.current) return stop();
       const row = el.querySelector(
@@ -221,6 +252,7 @@ export const Timeline = memo(function Timeline({
         el.getBoundingClientRect().top -
         target.offset;
       if (Math.abs(delta) > 0.75) el.scrollTop += delta;
+      alignedTop = el.scrollTop;
     };
     const resize = new ResizeObserver(align);
     const changes = new MutationObserver(align);
@@ -230,6 +262,17 @@ export const Timeline = memo(function Timeline({
         signal: events.signal,
         capture: true,
       });
+    // Focus, selection and programmatic navigation can scroll without a
+    // wheel, pointer or key event. Don't restore an older anchor on the next
+    // chart/Markdown mutation after the reader has moved on.
+    if (enhanced)
+      el.addEventListener(
+        "scroll",
+        () => {
+          if (Math.abs(el.scrollTop - alignedTop) > 1) stop();
+        },
+        { signal: events.signal },
+      );
     if (el.firstElementChild) resize.observe(el.firstElementChild);
     changes.observe(el, {
       childList: true,
@@ -238,7 +281,7 @@ export const Timeline = memo(function Timeline({
     });
     align();
     return stop;
-  }, [rows, anchor, scroll, follow]);
+  }, [rows, anchor, scroll, follow, enhanced]);
   if (rows.length >= 80)
     return (
       <LongHistory

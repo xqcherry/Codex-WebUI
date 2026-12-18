@@ -4505,7 +4505,8 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
   .project-import .import-choice { padding: 7px 2px; }
 }
 
-.settings-section:has(.chat-mode-switch) .setting-label small {
+.settings-section:has(.chat-mode-switch) .setting-label small,
+.chat-answer small {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -4558,3 +4559,36 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 @media (max-width: 370px) {
   .editor .composer-model:has(.compact-model) .fast-trigger:disabled { display: none; }
 }
+
+/* Per-turn reading layout: no inherited changes on work messages. */
+.scroll .chat-answer, .scroll .chat-user {
+  font-size: 16px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.scroll .chat-answer {
+  max-width: 760px;
+  margin: 20px auto 32px;
+  display: flow-root;
+}
+.scroll .chat-user { max-width: min(86%, 640px); margin-inline-end: max(0px, (100% - 760px)/2); }
+.chat-answer :is(h1, h2, h3, h4) { margin: 1.5em 0 .45em; font-weight: 650; text-wrap: pretty; }
+.chat-answer h1 { font-size: 1.4em; }
+.chat-answer h2 { font-size: 1.24em; }
+.chat-answer h3 { font-size: 1.1em; }
+.chat-answer :is(p, ol, ul) { margin: .85em 0; }
+.chat-answer :is(li, li p) { margin: .26em 0; }
+.chat-answer li::marker { color: var(--muted); }
+.chat-answer > :first-child { margin-top: 0; }
+.chat-answer strong { font-weight: 650; }
+.chat-answer hr { margin: 1.7em 0; border: 0; border-top: 1px solid var(--line); }
+.chat-answer blockquote { padding-left: 1em; border-left: 3px solid var(--line); }
+.chat-answer table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: .94em; }
+.chat-answer :is(th,td) { border: none; border-bottom: 1px solid var(--line); background: transparent; padding-block: .65em; vertical-align: top; }
+.chat-answer > .copy { margin-top: 4px; }
+.chat-user .chat-image, .chat-answer .chat-image { padding: 0; display: inline-flex; max-width: 100%; cursor: zoom-in; }
+.chat-image, .chat-image img { min-width: 32px; min-height: 32px; }
+.chat-image img { border-radius: 12px; max-width: 100%; max-height: 440px; object-fit: contain; }
+dialog.chat-lightbox { width: fit-content; max-width: 94vw; max-height: 92dvh; padding: 0; }
+dialog.chat-lightbox > button { margin-left: auto; }
+dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh; width: auto; height: auto; object-fit: contain; }
