@@ -39,6 +39,12 @@ While Codex works, add instructions, respond to approvals or ask a separate ques
 
 ![Task center with conversations, status and actions](screenshots/agents.png)
 
+### Preview files in the sidebar
+
+Select a file link in a reply to open it at the referenced lines. Configuration templates such as `.env.example` and development documents under `.git/local-docs/` open read-only. To read shared documents from a linked worktree, add both the main repository and the worktree as projects. Real `.env` files, keys and other Git internals stay protected.
+
+For files outside projects, choose **Allow read-only access**, check the folder and scope, then confirm. Under **Settings → Projects & permissions → Read-only preview folders** you can also add an absolute folder path on the server or revoke access. A grant covers subfolders and applies to all paired devices on this instance. It does not add a project.
+
 ## 3. Verify and commit
 
 - Use `/diff` to inspect this turn's changes. Read the implementation in the editor and rerun the tests in the project terminal.

@@ -8,6 +8,7 @@ import type { LineRange } from "./resource-link";
 import {
   Folder,
   FolderOpen,
+  LockKeyhole,
   File,
   ChevronRight,
   RefreshCw,
@@ -15,10 +16,14 @@ import {
   ArrowLeft,
   X,
 } from "lucide-react";
-import { post } from "./api";
+import { post, PreviewUnavailable } from "./api";
+import { PreviewGrant } from "./preview-folders";
 
 type Entry = { name: string; dir: boolean };
 type FileData = {
+  readOnly?: boolean;
+  needsAccess?: string;
+  permanent?: boolean;
   entries?: Entry[];
   text?: string;
   binary?: boolean;
@@ -32,17 +37,24 @@ function useFile(cwd: string, path: string, mode: "list" | "preview") {
   const [seq, refresh] = useState(0);
   useEffect(() => {
     const ctrl = new AbortController();
-    post("files", { cwd, path, mode }, ctrl.signal)
+    const request =
+      mode === "preview"
+        ? post("files/preview", { cwd: cwd || undefined, path }, ctrl.signal)
+        : post("files", { cwd, path, mode }, ctrl.signal);
+    request
       .then((result) => {
         if (!ctrl.signal.aborted) set(result);
       })
       .catch((e) => {
-        if (!ctrl.signal.aborted) set({ error: e.message });
+        if (!ctrl.signal.aborted)
+          set({ error: e.message, permanent: e instanceof PreviewUnavailable });
       });
     return () => ctrl.abort();
   }, [cwd, path, mode, seq]);
+  const watch =
+    mode === "preview" && !!data && !data.error && !data.needsAccess;
   useEffect(() => {
-    if (mode !== "preview") return;
+    if (!watch) return;
     const poll = () => {
       if (!document.hidden) refresh((n) => n + 1);
     };
@@ -52,8 +64,14 @@ function useFile(cwd: string, path: string, mode: "list" | "preview") {
       clearInterval(timer);
       window.removeEventListener("focus", poll);
     };
-  }, [mode]);
-  return { data, retry: () => refresh((n) => n + 1) };
+  }, [watch]);
+  return {
+    data,
+    retry: () => {
+      if (data?.error || data?.needsAccess) set(undefined);
+      refresh((n) => n + 1);
+    },
+  };
 }
 
 type TreeProps = {
@@ -129,16 +147,28 @@ export type Reference = (
   path: string,
   selection?: { start: number; end: number; text: string },
 ) => void;
+function ReadOnlyBadge() {
+  const { t: tr } = useLocale();
+  return (
+    <small className="preview-locked">
+      <LockKeyhole aria-hidden />
+      {tr("只读预览")}
+    </small>
+  );
+}
 export function PathActions({
   path,
   insert,
+  readOnly,
 }: {
   path: string;
   insert?: Reference;
+  readOnly?: boolean;
 }) {
   const { t: tr } = useLocale();
   return (
     <div className="path-actions">
+      {readOnly && <ReadOnlyBadge />}
       {insert && (
         <button
           title={tr("将项目相对路径插入草稿")}
@@ -188,6 +218,94 @@ export function Compare({ text, disk }: { text: string; disk: string }) {
     </details>
   );
 }
+function PreviewState({
+  data,
+  retry,
+  path,
+}: {
+  data?: FileData;
+  retry: () => void;
+  path: string;
+}) {
+  const { t: tr } = useLocale();
+  if (!data) return <small role="status">{tr("正在读取文件…")}</small>;
+  if (data.error)
+    return (
+      <div className="preview-notice" role="alert">
+        <span>{tr(data.error)}</span>
+        {!data.permanent && (
+          <button onClick={retry}>
+            <RefreshCw />
+            {tr("重试")}
+          </button>
+        )}
+      </div>
+    );
+  if (data.needsAccess)
+    return (
+      <div className="preview-notice">
+        <div role="alert">
+          <span>{tr("此文件不在可用的已授权项目内")}</span>
+        </div>
+        <PreviewGrant folder={data.needsAccess} granted={retry} />
+      </div>
+    );
+  return (
+    <>
+      {data.image ? (
+        <img className="file-image" src={data.image} alt={path} />
+      ) : (
+        data.binary && (
+          <small>
+            {data.readOnly
+              ? tr("只读预览支持文本和不超过 1 MiB 的常见图片")
+              : tr("此类型请下载查看")}
+          </small>
+        )
+      )}
+      {data.truncated && <small>{tr("仅显示前 1 MiB · 禁止覆盖")}</small>}
+    </>
+  );
+}
+
+// External previews don't mount the project workspace or populate editable tabs.
+export function ExternalPreview({
+  file,
+  lines,
+}: {
+  file: string;
+  lines?: LineRange;
+}) {
+  const { t: tr } = useLocale();
+  const { data, retry } = useFile("", file, "preview");
+  const [source, showSource] = useState(false);
+  return (
+    <section className="preview external-preview">
+      <b>
+        <bdi dir="ltr">{file.split("/").at(-1)}</bdi>
+      </b>
+      <div className="preview-origin">
+        <span>{tr("来源")}</span>
+        <bdi dir="ltr">{file}</bdi>
+        <CopyButton text={file} label="复制路径" />
+      </div>
+      {data?.readOnly && <ReadOnlyBadge />}
+      <PreviewState data={data} retry={retry} path={file} />
+      {data?.text !== undefined && (
+        <FileContents
+          text={data.text}
+          path={file}
+          focusLines={lines}
+          linked
+          truncated={data.truncated}
+          source={source}
+          showSource={showSource}
+        />
+      )}
+    </section>
+  );
+}
+
 function Preview({
   cwd,
   path,
@@ -313,25 +431,17 @@ function Preview({
         {tr("返回文件树")}
       </button>
       <b>{path}</b>
-      <PathActions path={path} insert={insert} />
-      {!data && <small role="status">{tr("正在读取文件…")}</small>}
-      {data?.error && (
-        <button onClick={retry}>
-          <RefreshCw />
-          {tr(data.error)} {tr("· 重试")}
-        </button>
-      )}
-      {data?.image ? (
-        <img className="file-image" src={data.image} alt={path} />
-      ) : (
-        data?.binary && <small>{tr("此类型请下载查看")}</small>
-      )}
-      {(data?.binary || data?.truncated) && (
+      <PathActions
+        path={path}
+        readOnly={data?.readOnly}
+        insert={!data || data.readOnly || data.error ? undefined : insert}
+      />
+      <PreviewState data={data} retry={retry} path={path} />
+      {!data?.readOnly && (data?.binary || data?.truncated) && (
         <button disabled={downloading} onClick={download}>
           {downloading ? tr("正在读取…") : tr("下载文件")}
         </button>
       )}
-      {data?.truncated && <small>{tr("仅显示前 1 MiB · 禁止覆盖")}</small>}
       {error && <p role="alert">{tr(error)}</p>}
       {draft ? (
         <>

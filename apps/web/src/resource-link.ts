@@ -24,17 +24,27 @@ function lineRange(first: string, last?: string): LineRange | undefined {
 
 function filePath(raw: string, fragment = "") {
   let path = decodeURIComponent(raw);
-  const suffix = /:(\d+)(?::\d+)?$/.exec(path);
-  const hash = /^#L(\d+)(?:-L?(\d+))?$/i.exec(fragment);
+  const suffix = /:(\d+)(?::\d+)?(?:-(\d+)(?::\d+)?)?$/.exec(path);
+  const hash = /^#L(\d+)(?:C\d+)?(?:-L?(\d+)(?:C\d+)?)?$/i.exec(fragment);
   const lines = hash
     ? lineRange(hash[1], hash[2])
     : suffix
-      ? lineRange(suffix[1])
+      ? lineRange(suffix[1], suffix[2])
       : undefined;
   if (suffix) path = path.slice(0, suffix.index);
-  path = path.replace(/^(?:\.\/)+/, "");
+  // Preserve the original absolute/relative distinction. Never resolve ".."
+  // through a project boundary or turn a relative ".//" into a host path.
+  const absolute = path.startsWith("/");
+  if (path.startsWith("//")) throw new Error("invalid path");
+  path =
+    (absolute ? "/" : "") +
+    path
+      .split("/")
+      .filter((n) => n && n !== ".")
+      .join("/");
   if (
     !path ||
+    path === "/" ||
     path.length > 4096 ||
     /[\x00-\x1f\\]/.test(path) ||
     path.split("/").includes("..")
@@ -65,7 +75,7 @@ export function classifyLink(raw: string, origin: string): ResourceLink {
       if (!local.startsWith("/") || local.startsWith("//")) return invalid();
     } else if (
       /^[a-z][a-z\d+.-]*:/i.test(href) &&
-      !/^[^:/]+:\d+(?::\d+)?(?:#.*)?$/i.test(href)
+      !/^[^:/]+:\d+(?::\d+)?(?:-\d+(?::\d+)?)?(?:#.*)?$/i.test(href)
     ) {
       return invalid();
     }
@@ -127,6 +137,19 @@ export function resolveResource(
   };
 }
 
+// A project miss may offer a separate grant, never a project or Git operation.
+export function externalFile(
+  link: Extract<ResourceLink, { kind: "file" }>,
+  home?: string,
+) {
+  const path =
+    link.path.startsWith("~/") && home ? home + link.path.slice(1) : link.path;
+  if (path.startsWith("/"))
+    return !link.cwd || path.startsWith(link.cwd + "/") ? path : undefined;
+  if (link.cwd?.startsWith("/") && !link.cwd.split("/").includes(".."))
+    return link.cwd + "/" + path;
+}
+
 // Only link unambiguous path-shaped code; never rewrite a code fence or nested link.
 type Node = { type: string; value?: string; url?: string; children?: Node[] };
 export function inlineFiles() {
@@ -138,14 +161,14 @@ export function inlineFiles() {
       if (
         !raw ||
         raw.length > 4096 ||
-        !/^(?:(?:~|\.)?\/)?(?:[\p{L}\p{N}_.@-]+\/)*[\p{L}\p{N}_.@-]+(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)?$/u.test(
+        !/^(?:(?:~|\.)?\/)?(?:[\p{L}\p{N}_.@-]+\/)*[\p{L}\p{N}_.@-]+(?::\d+(?::\d+)?(?:-\d+(?::\d+)?)?|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)?$/u.test(
           raw,
         )
       )
         return;
       const name = raw.split(/[:#]/)[0];
       if (
-        !/(?:^|\/)(?:Makefile|Dockerfile|LICENSE|README)$|\.(?:tsx?|jsx?|[cm][jt]s|py|go|rs|java|cpp|c|h|cs|rb|php|sh|css|html?|vue|svelte|mdx?|txt|jsonl?|ya?ml|xml|toml|ini|conf|sql|csv|log|pdf|png|jpe?g|gif|webp|svg|zip)$/i.test(
+        !/(?:^|\/)(?:Makefile|Dockerfile|LICENSE|README)$|\.(?:tsx?|jsx?|[cm][jt]s|py|go|rs|java|cpp|c|h|cs|rb|php|sh|css|html?|vue|svelte|mdx?|markdown|diff|patch|env\.(?:example|sample|template|dist)|txt|jsonl?|ya?ml|xml|toml|ini|conf|sql|csv|log|pdf|png|jpe?g|gif|webp|svg|zip)$/i.test(
           name,
         ) &&
         !name.includes("/")

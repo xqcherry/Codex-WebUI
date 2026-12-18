@@ -1,4 +1,5 @@
 export class AccessDenied extends Error {}
+export class PreviewUnavailable extends Error {}
 let page = "";
 function browserKey() {
   const saved = localStorage.getItem("webui-device");
@@ -39,7 +40,12 @@ export async function post(
   }
   if (path === "session" && res.status === 429)
     throw Error("重试次数过多，请稍后重试");
-  if (!res.ok) throw Error((await res.json()).error || "操作失败");
+  if (!res.ok) {
+    const message = (await res.json()).error || "操作失败";
+    if (path === "files/preview" && (res.status === 400 || res.status === 409))
+      throw new PreviewUnavailable(message);
+    throw Error(message);
+  }
   if (path === "events") return res.body;
   if (path === "files/download") return res.blob();
   const data = await res.json();
