@@ -2,7 +2,7 @@ import { anchorPopover } from "./popover";
 import { useLocale } from "./i18n";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { post } from "./api";
-import { Check, Zap, ChevronRight, ChevronDown } from "lucide-react";
+import { Check, Cpu, Zap, ChevronRight, ChevronDown } from "lucide-react";
 
 export type Model = {
   model: string;
@@ -74,6 +74,7 @@ export function effectiveModel(
 }
 
 export function ModelControl({
+  compactIcon,
   shortcut,
   models,
   model,
@@ -84,6 +85,7 @@ export function ModelControl({
   request,
   settings,
 }: Selection & {
+  compactIcon?: boolean;
   shortcut?: string;
   disabled: boolean;
   apply: (model: string, effort: string) => void;
@@ -144,6 +146,7 @@ export function ModelControl({
           if (!open) setQuery("");
         }}
       >
+        {compactIcon && <Cpu className="compact-model" aria-hidden />}
         <span className={settings ? "setting-label" : undefined}>
           {settings ? tr("模型与推理强度") : name}
         </span>

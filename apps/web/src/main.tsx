@@ -1,3 +1,4 @@
+import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
 import { ExecutionStatus } from "./execution-status";
 import { toolDialog } from "./tool-panel";
 import { released } from "./release-scope";
@@ -137,6 +138,7 @@ import {
   Gauge,
   Archive,
   ArrowUp,
+  ListPlus,
   ArrowDown,
   ChevronDown,
   ChevronRight,
@@ -387,6 +389,11 @@ export default function App({
             ?.content?.[0]?.text?.split("\n")[0] ||
           run?.title ||
           tr("新对话");
+  const expression = useChatMode(
+    id,
+    history.thread?.id === id ? history.expressionMode : undefined,
+    E,
+  );
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
   const [pendingPermission, setPendingPermission] =
     useState<PermissionPreset>();
@@ -762,6 +769,9 @@ export default function App({
       }
       if (type === "run" || type === "done")
         recentHistory.entries.delete(p.threadId);
+      if (type === "sync") expression.sync(p.chatPreferences);
+      if (type === "chatPreferences") expression.receive(p);
+      if (type === "expressionError") E("聊天显示设置保存失败，原始对话仍可查看");
       if (type === "favorites") setStars(p);
       if (type === "inbox") setFinished(p);
       if (type === "automations") {
@@ -1214,6 +1224,8 @@ export default function App({
         retry: op === "review" ? undefined : retry?.retry,
         turnId: run?.turnId,
         queuedSubmissionId,
+        expressionMode:
+          op === "send" || op === "enqueue" ? expression.mode : undefined,
         cwd,
         op,
         reviewTarget,
@@ -2057,6 +2069,11 @@ export default function App({
     M("服务档位");
   }
   const roundBlocked =
+    (expression.saving && tr("正在保存表达设置")) ||
+    (!run &&
+      expression.mode === "chat" &&
+      !status.chatContext &&
+      tr("当前 CLI 不支持聊天表达上下文")) ||
     (unknown && tr("请先核对上次发送回执")) ||
     (!run && queued.length > 0 && tr("请先继续或移除排队消息")) ||
     (run && !run.turnId && tr("正在启动下一轮")) ||
@@ -2856,6 +2873,7 @@ export default function App({
               }}
               help={() => open("快捷键")}
             />
+            <ChatSettings control={expression} available={!!status.chatContext} />
             {themeAvailable && (
               <SettingsSection title={tr("语法主题")}>
                 <SettingLink
@@ -3524,7 +3542,9 @@ export default function App({
               {!id ? (
                 <div className="empty">
                   <h1>
-                    {registered ? (
+                    {expression.mode === "chat" ? (
+                      tr("今天想聊些什么？")
+                    ) : registered ? (
                       <>
                         {locale === "en" ? "Start a new task in " : "在 "}
                         <span title={cwd}>
@@ -3969,8 +3989,15 @@ export default function App({
                     run={run}
                     open={() => openPermissionSettings()}
                   />
+                  <ChatSelector
+                    control={expression}
+                    threadId={id}
+                    disabled={busy || !!retry || !connected}
+                    available={!!status.chatContext}
+                  />
                   <div className="composer-model">
                     <ModelControl
+                      compactIcon={!!expression.mode && !!run}
                       shortcut={
                         bindings.keys.model
                           ? shortcutText(bindings.keys.model)
@@ -4003,10 +4030,26 @@ export default function App({
                     status.nativeQueue && (
                       <button
                         disabled={!!sendBlock || !!slash.run}
-                        title={tr("当前轮次完成后按顺序执行，沿用当前轮次设置")}
-                        onClick={() => action("enqueue", text)}
+                        className={expression.mode ? "chat-queue" : undefined}
+                        aria-label={tr("加入队列")}
+                        aria-disabled={expression.mode === "chat" || undefined}
+                        title={
+                          expression.mode === "chat"
+                            ? tr("原生队列不支持聊天指令，请等本轮结束后发送或切换到工作")
+                            : tr("当前轮次完成后按顺序执行，沿用当前轮次设置")
+                        }
+                        onClick={() =>
+                          expression.mode === "chat"
+                            ? E("原生队列不支持聊天指令，请等本轮结束后发送或切换到工作")
+                            : action("enqueue", text)
+                        }
                       >
-                        {tr("加入队列")}
+                        {expression.mode ? (
+                          <>
+                            <ListPlus aria-hidden />
+                            <span>{tr("加入队列")}</span>
+                          </>
+                        ) : tr("加入队列")}
                       </button>
                     )}
                   {run && (
