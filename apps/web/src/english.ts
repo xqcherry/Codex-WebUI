@@ -23,6 +23,8 @@ export const english: Readonly<Record<string, string>> = {
   "发送中…": "Sending…",
   "正在排队…": "Queuing…",
   插入原消息: "Insert original message",
+  "原消息使用了不同的技能，请先移除当前技能":
+    "The original message used another skill. Remove the current skill first",
   "今天想聊些什么？": "What would you like to talk about?",
   "缺少表达模式": "Choose a response mode",
   "仅对话发送支持表达模式": "Response modes only apply to messages",

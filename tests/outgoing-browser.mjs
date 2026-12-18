@@ -172,6 +172,87 @@ try {
       console.log(
         "Optimistic send, identical steer, queue, draft migration and CLI reconciliation OK",
       );
+
+      // A click must paint before image validation finishes or upload starts.
+      await page.setViewportSize({ width: 320, height: 660 });
+      const image = {
+        name: "screenshot.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      };
+      const send = page.getByTitle("发送", { exact: true });
+      async function delayImage(text) {
+        await input.fill(text);
+        await l(".editor footer button[title=发送]:enabled").waitFor();
+        await l("input[type=file]").setInputFiles(image);
+        await l(".chips img").evaluate((img) => img.decode());
+        await page.evaluate(() => {
+          const decode = window.createImageBitmap;
+          window.createImageBitmap = async (file) => {
+            window.createImageBitmap = decode;
+            await new Promise((done) => {
+              window.releaseImage = done;
+            });
+            return decode(file);
+          };
+        });
+        await send.click();
+        await l(".outgoing img").evaluate((img) => img.decode());
+        assert.equal(await input.inputValue(), "");
+        assert.equal(await l(".chips img").count(), 0);
+        await l(".execution").getByText("正在发送").waitFor();
+        assert(
+          await l(".outgoing .user").evaluate((el) => {
+            const view = el.closest(".scroll").getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            return (
+              r.top >= view.top - 1 &&
+              r.bottom <= view.bottom + 1 &&
+              r.left >= 0 &&
+              r.right <= innerWidth &&
+              el.scrollWidth <= el.clientWidth + 1
+            );
+          }),
+        );
+      }
+      await delayImage("describe this image");
+      assert.equal(actions.length, 4);
+      await input.fill("next draft");
+      await page.evaluate(() => window.releaseImage());
+      await l(".scroll").getByText("reply-5", { exact: true }).waitFor();
+      await l(".outgoing").waitFor({ state: "detached" });
+      await l(".scroll .user img").evaluate((img) => img.decode());
+      assert.equal(await l(".scroll .user").count(), 5);
+      assert.equal(actions.length, 5);
+      assert.equal(actions.at(-1).files[0].name, image.name);
+      assert.equal(await input.inputValue(), "next draft");
+      assert.deepEqual(errors, []);
+      console.log(
+        "Mobile click displays image before decode and preserves later edits OK",
+      );
+
+      // Leaving during encoding must neither post to the new thread nor
+      // destroy the original message and files.
+      await delayImage("send from original thread");
+      await page.keyboard.press("Control+Shift+o");
+      await l(".welcome").waitFor();
+      await input.fill("unrelated draft");
+      await page.evaluate(() => window.releaseImage());
+      await l(".editor footer button[title=发送]:enabled").waitFor();
+      assert.equal(await input.inputValue(), "unrelated draft");
+      assert.equal(await l(".chips img, .outgoing").count(), 0);
+      await page.getByTitle("展开侧栏").click();
+      await l("nav .thread").first().click();
+      await l(".chips img").evaluate((img) => img.decode());
+      assert.equal(await input.inputValue(), "send from original thread");
+      assert.equal(actions.length, 5);
+      assert.deepEqual(errors, []);
+      console.log(
+        "Switch during image encoding restores the source draft without a write OK",
+      );
     },
     async ({ home }) => {
       await writeFile(
