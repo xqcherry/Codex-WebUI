@@ -854,6 +854,81 @@ test("turn lifecycle and approvals", async (t) => {
   );
 });
 
+test("enhanced fences accept only constrained, internally consistent data", async () => {
+  const { parseVisual, sampleGraph } =
+    await import("../apps/web/src/chat-schema.ts");
+  const parse = (lang, data) => parseVisual(lang, JSON.stringify(data)).data;
+  const graph = {
+    type: "bar",
+    labels: ["A", "B", "C"],
+    series: [{ name: "Sales", values: [80, 120, 90] }],
+  };
+  for (const type of ["line", "bar", "radar", "pie"])
+    assert.equal(parse("chart", { ...graph, type }).type, type);
+  const scatter = {
+    type: "scatter",
+    series: [
+      {
+        name: "Value",
+        values: [
+          [0, 1],
+          [2, 1],
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(parse("chart", scatter), scatter);
+  for (const data of [
+    { ...graph, formatter: "alert(1)" },
+    { ...graph, labels: ["Missing"] },
+    { ...graph, type: "pie", series: [...graph.series, ...graph.series] },
+    { ...graph, type: "scatter" },
+    { ...graph, labels: Array(501).fill("x") },
+  ])
+    assert.throws(() => parse("chart", data));
+  assert.throws(() =>
+    parseVisual("chart", JSON.stringify(graph).replace("80", "1e999")),
+  );
+  assert.throws(() => parseVisual("chart", " ".repeat(64001)));
+  assert.throws(() => parse("html", {}));
+  const a = { id: "a", label: "A" };
+  for (const nodes of [[a, a], [a]])
+    assert.throws(() =>
+      parse("diagram", { nodes, edges: [{ from: "a", to: "b" }] }),
+    );
+  for (const graph of [
+    "flowchart LR\nclick A javascript:alert(1)",
+    "sequenceDiagram\nA->>B: <img src=x>",
+    "graph TD; A --> B; style B fill:red",
+    "graph TD\n%%{init: {}}%%",
+    "stateDiagram-v2\nA --> B: https://example.com",
+    "flowchart LR\n" + "A --> A\n".repeat(151),
+  ])
+    assert.throws(() => parseVisual("mermaid", graph));
+  const example = {
+    kind: "compoundInterest",
+    principal: 100,
+    rate: 10,
+    years: 2,
+  };
+  const values = (ex) =>
+    sampleGraph(parse("interactive", ex), "value").series[0].values;
+  assert.deepEqual(values(example), [100, 110, 121]);
+  assert.deepEqual(values({ ...example, rate: -100 }), [100, 0, 0]);
+  assert.deepEqual(values({ ...example, years: 0 }), [100]);
+  assert.equal(values({ kind: "linear", slope: 2, intercept: 3 })[40], 3);
+  assert.equal(values({ kind: "power", exponent: 2 }).at(-1), 25);
+  for (const patch of [
+    { years: 101 },
+    { years: 0.5 },
+    { rate: -101 },
+    { principal: -1 },
+    { kind: "script" },
+    { eval: "run()" },
+  ])
+    assert.throws(() => values({ ...example, ...patch }));
+});
+
 test("chat activity grouping preserves failures, approvals and individual edits", async () => {
   const { grouped } = await import("../apps/web/src/tool-groups.ts");
   const items = [
