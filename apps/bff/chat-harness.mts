@@ -4,7 +4,7 @@ import type { ChatStyle } from "./expressions.mts";
 // deduplicates identical fragments and keeps past ones in conversation history.
 const style = {
   adaptive:
-    "Match depth to the question.",
+    "Match depth to the question. Explain the key mechanism well, then stop. For a focused question prefer one worked example and a few short paragraphs over a mini textbook. Do not add a redundant recap, unrelated tips or unrequested code.",
   concise:
     "Be brief: keep the key answer and essential qualifications. Avoid unnecessary examples and headings.",
   detailed:
@@ -34,7 +34,7 @@ export function chatContext(
 }
 
 const visuals = [
-  "Use a visual when requested or when it explains a relationship or change better than prose. Put it next to the relevant explanation. Keep the answer meaningful without it. Use only factual data or clearly labeled hypothetical examples. Do not invent links or embed scripts or HTML as UI.",
+  "Use a visual when requested or when it explains a relationship or change better than prose. Unless the user asks for multiple visuals, include at most ONE UI block (including Mermaid) in the whole answer. If a table already conveys the same point, skip the UI block. Put it next to the relevant explanation. Keep the answer meaningful without it. Use only factual data or clearly labeled hypothetical examples. Do not invent links or embed scripts or HTML as UI.",
   "Use $...$ or $$...$$ for math. For flows, sequences, architectures or states use a fenced mermaid block (flowchart, sequenceDiagram or stateDiagram-v2, short plain labels, no HTML, styling, config or links).",
   "For the following components use a closed Markdown code fence with its exact language name and one valid JSON object, no comments. Translate visible text but not keys. Only render these as UI. For code examples use standard source code fences (e.g. json), never a UI language.",
   'chart: {"title":"...","type":"line","labels":["A","B"],"series":[{"name":"...","values":[1,2]}],"unit":"..."}; types line/bar/pie/radar, or scatter with [x,y] pairs instead of numbers and no labels. Pie takes one series.',
