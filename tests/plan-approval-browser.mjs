@@ -51,10 +51,33 @@ try {
         name: "实施已批准的计划",
         exact: true,
       });
-      const open = () =>
-        page
-          .getByRole("button", { name: "在新会话实施计划", exact: true })
-          .click();
+      const card = (marker) => l(".proposed-plan").filter({ hasText: marker });
+      const implement = page.getByRole("button", {
+        name: "在新会话实施计划",
+        exact: true,
+      });
+      async function checkActions(marker) {
+        const actions = card(marker).locator(".plan-actions");
+        const button = actions.getByRole("button", {
+          name: "在新会话实施计划",
+        });
+        await button.waitFor();
+        assert.equal(await implement.count(), 1);
+        assert.equal(await button.innerText(), "实施计划");
+        assert.equal(
+          await actions.locator(".copy-label").isVisible(),
+          page.viewportSize().width > 320,
+        );
+        const copy = actions.getByRole("button", { name: "复制计划" });
+        const left = await copy.boundingBox();
+        const right = await button.boundingBox();
+        assert(left && right);
+        assert(left.x + left.width <= right.x);
+        assert(
+          Math.abs(left.y + left.height / 2 - right.y - right.height / 2) < 2,
+        );
+        assert(right.x + right.width <= page.viewportSize().width);
+      }
       const confirm = () =>
         preview
           .getByRole("button", { name: "确认并开始实施", exact: true })
@@ -69,7 +92,8 @@ try {
       const oldReply = page.waitForResponse(
         (r) => r.ok() && r.url().endsWith("/approved-plan"),
       );
-      await open();
+      await checkActions("obsolete plan marker");
+      await implement.click();
       const old = await oldReply;
       const { threadId } = old.request().postDataJSON();
       const obsolete = (await old.json()).expected;
@@ -108,7 +132,22 @@ try {
       assert.equal(requests.length, 2);
 
       await box.fill("keep original conversation draft");
-      await open();
+      await checkActions("approved plan marker");
+      const previous = card("obsolete plan marker");
+      assert.equal(
+        await previous.getByRole("button", { name: "复制计划" }).count(),
+        1,
+      );
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          value: { writeText: async (text) => (window.copiedPlan = text) },
+        });
+      });
+      await previous.getByRole("button", { name: "复制计划" }).click();
+      const copied = await page.evaluate(() => window.copiedPlan);
+      assert.match(copied, /obsolete plan marker/);
+      assert.doesNotMatch(copied, /approved plan marker|实施计划/);
+      await implement.click();
       await preview
         .getByText("approved plan marker", { exact: true })
         .waitFor();
@@ -164,6 +203,13 @@ try {
         .getByTitle("parent conversation marker", { exact: true })
         .click();
       assert.equal(await box.inputValue(), "keep original conversation draft");
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await checkActions("approved plan marker");
+      await implement.click();
+      await preview.waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(requests.length, 3);
       console.log(
         "CLI approved plan: stale preview rejected, native fresh-context implementation, default mode and source draft preserved OK",
       );
