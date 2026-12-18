@@ -1937,9 +1937,29 @@ textarea {
     max-height: calc(var(--visible-height) - 64px);
   }
 }
+/* A landscape screen or open keyboard can leave no space for the project list. */
+[data-short] aside[data-panel="left"] {
+  overflow: hidden auto;
+}
+[data-short] aside[data-panel="left"] > .grip { right: 0; }
+[data-short] aside[data-panel="left"] > nav {
+  min-height: min(124px, calc(var(--visible-height) * 0.33));
+  overscroll-behavior-y: auto;
+}
+/* The decision already identifies the project. Leave room for the active
+   status and the editor actions rather than repeating it underneath. */
+[data-short] .compose > .approval ~ .project-context { display: none; }
 [data-short] .approval {
-  max-height: min(230px, calc(var(--visible-height) * 0.48));
+  max-height: calc(var(--visible-height) * 0.4);
   padding: 8px 10px;
+}
+[data-short] .approval-body > b + p {
+  display: inline;
+  margin: 0 0 0 6px;
+}
+[data-short] .approval pre {
+  margin: 4px 0;
+  padding: 5px 8px;
 }
 [data-short] .approval footer {
   padding-top: 4px;

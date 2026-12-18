@@ -82,6 +82,18 @@ async function check(page, label) {
         [],
         label + " " + name + " clipped status or controls",
       );
+      assert(
+        await page.locator(".execution [role=status]").evaluate((el) => {
+          const status = el.getBoundingClientRect();
+          const scroll = el.closest(".scroll").getBoundingClientRect();
+          return (
+            status.height > 0 &&
+            status.top >= scroll.top - 1 &&
+            status.bottom <= scroll.bottom + 1
+          );
+        }),
+        label + " " + name + " activity hidden outside the chat viewport",
+      );
     }
     if (process.env.BASELINE_DIR) {
       // Capture the whole compositor surface: a CSS viewport clip crops at 200%.
