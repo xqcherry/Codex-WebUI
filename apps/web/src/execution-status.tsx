@@ -54,29 +54,47 @@ function Elapsed({ start }: { start: number }) {
 export function ExecutionStatus({
   run,
   request,
+  submission,
+  chat,
 }: {
   run?: Run;
   request?: string;
+  submission?: "sending" | "accepted";
+  chat?: boolean;
 }) {
   const { t: tr } = useLocale();
-  const label = run ? activity(run) : "";
+  const sending = submission === "sending";
+  const label = run
+    ? activity(run)
+    : sending
+      ? "正在发送"
+      : submission
+        ? "正在处理"
+        : "";
   const waiting = request === "input" ? "等待你的回答" : "等待你的确认";
   const [shown, setShown] = useState(label);
   // Skip fleeting tool transitions, but never delay an incoming request.
   useEffect(() => {
     if (label === shown) return;
-    if (request || !shown) {
+    if (request || !shown || sending || shown === "正在发送") {
       setShown(label);
       return;
     }
     const timer = setTimeout(() => setShown(label), label ? 220 : 160);
     return () => clearTimeout(timer);
-  }, [label, shown, request]);
+  }, [label, shown, request, sending]);
 
   if (!shown && !label) return null;
   const start = run?.startedAtMs;
   return (
-    <small className="execution" data-waiting={!!request} data-ending={!run}>
+    <small
+      className="execution"
+      data-chat={!!chat}
+      data-waiting={!!request}
+      data-generic={!request && shown === "正在处理"}
+      data-sending={sending}
+      data-ending={!label}
+    >
       <span role="status">{tr(request ? waiting : shown || label)}</span>
       {!request &&
       typeof start === "number" &&

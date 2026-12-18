@@ -488,6 +488,18 @@ try {
       await send("hold", false);
       const live = l(".live-row .chat-answer").filter({ hasText: "流式回答" });
       await live.locator(".rendering").waitFor();
+      async function checkActivity() {
+        const status = l(".scroll .execution");
+        await status.waitFor({ state: "attached" });
+        assert.equal(await status.count(), 1);
+        assert.equal(await status.getByRole("status").count(), 0);
+        const a = await live.boundingBox();
+        const b = await live.locator(".rendering").boundingBox();
+        assert(a && b);
+        assert(Math.abs(a.x - b.x) <= 1, "status aligns with answer text");
+        assert(b.x + b.width <= page.viewportSize().width);
+      }
+      await checkActivity();
       assert(!(await live.innerText()).includes('"values"'));
       assert.equal(await live.locator("table").count(), 1);
       assert.equal(await live.locator("li li").count(), 2);
@@ -495,6 +507,7 @@ try {
       await page.setViewportSize({ width: 320, height: 660 });
       await input.fill("queued");
       await page.waitForTimeout(200);
+      await checkActivity();
       if (process.env.CHAT_SHOTS)
         await page.screenshot({
           path: join(process.env.CHAT_SHOTS, "active-320.png"),

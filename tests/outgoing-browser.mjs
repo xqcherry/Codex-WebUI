@@ -82,6 +82,10 @@ try {
                 visible: !!bubble?.getClientRects().length,
                 text: bubble?.textContent,
                 draft: el.value,
+                status: document.querySelector(
+                  ".scroll .execution [role=status]",
+                )?.textContent,
+                top: bubble?.getBoundingClientRect().top,
               };
             });
           },
@@ -95,6 +99,7 @@ try {
       assert(paint.visible);
       assert(paint.text.includes(same));
       assert.equal(paint.draft, "");
+      assert.equal(paint.status, "正在发送");
       assert.equal(requests.length, 0);
       console.log("First frame with 3s latency:", paint.ms, "ms");
       await input.fill(same);
@@ -102,6 +107,11 @@ try {
       assert((await firstReceipt).ok());
       await l(".live-row .user").waitFor();
       assert.equal(await input.inputValue(), same);
+      await l(".execution").getByText("正在处理").waitFor();
+      assert.equal(await l(".execution").count(), 1);
+      assert(
+        Math.abs((await l(".live-row .user").boundingBox()).y - paint.top) <= 1,
+      );
       assert.equal(actions.length, 1);
       assert.equal(await l(".scroll .user").count(), 1);
 
