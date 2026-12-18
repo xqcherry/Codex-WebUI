@@ -1,4 +1,7 @@
 export const english: Readonly<Record<string, string>> = {
+  "发送中…": "Sending…",
+  "正在排队…": "Queuing…",
+  插入原消息: "Insert original message",
   "今天想聊些什么？": "What would you like to talk about?",
   "缺少表达模式": "Choose a response mode",
   "仅对话发送支持表达模式": "Response modes only apply to messages",
