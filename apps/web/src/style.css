@@ -1169,6 +1169,7 @@ article :is(th, td) {
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: normal;
   min-height: 24px;
   margin: 8px auto -12px;
   color: var(--muted);
@@ -1707,6 +1708,55 @@ header button[title][data-opener="left"]:focus-visible:after {
 .preview {
   overflow-wrap: anywhere;
 }
+.preview-locked,
+.preview-origin,
+.preview-grant,
+.grant-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.preview-origin, .preview-locked {
+  color: var(--muted);
+  font-size: var(--nav-size);
+  padding: 4px 8px;
+}
+.preview-origin > span, .grant-path svg, .preview-locked svg { flex: none; }
+.preview-origin bdi, .grant-path, .grant-path bdi {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.preview-origin bdi { font-family: monospace; }
+.preview-notice {
+  margin: 14px 4px;
+  padding: 12px;
+  background: var(--hover);
+  border-radius: var(--radius-control);
+}
+.preview .preview-notice [role="alert"] { padding: 0; }
+.preview-grant {
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.preview-grant input { min-width: 0; flex: 1 1 14rem; margin: 0; }
+.preview-grant button { width: auto; margin: 0; }
+.preview-grant small, .preview > small { white-space: normal; min-width: 0; }
+.preview > small { padding: 6px 8px; }
+.preview-grant .solid { transition: none; }
+.preview-grant .solid:enabled:hover { opacity: .9; }
+.preview .path-actions .preview-locked { margin-right: auto; }
+.right > .bar { gap: 3px; padding-inline: 1px; }
+.right > .bar button { white-space: nowrap; padding-inline: 6px; }
+.preview .file-markdown > :first-child { margin-top: 0; }
+.preview-grant .grant-path, .preview-grant small { flex-basis: 100%; }
+.preview-grant .grant-path { font-family: monospace; }
+.preview-grant small { line-height: 1.55; color: var(--muted); }
+.preview-grant [role="alert"] { color: var(--danger); }
+.preview-grant button:not(.solid) { color: var(--accent); }
 .layout button.resource-link {
   display: inline;
   padding: 0;

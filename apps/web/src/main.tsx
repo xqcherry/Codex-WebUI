@@ -114,9 +114,10 @@ import {
   type Extras,
 } from "./attachments";
 import { Git } from "./git";
-import { Files, useFileTabs } from "./files";
+import { ExternalPreview, Files, useFileTabs } from "./files";
+import { PreviewFolders } from "./preview-folders";
 import { OpenResource, ResourceDiff, type LinkedDiff } from "./resource-view";
-import { resolveResource, type ResourceLink } from "./resource-link";
+import { externalFile, resolveResource, type LineRange, type ResourceLink } from "./resource-link";
 import { useDrawer, usePanels } from "./panels";
 import {
   lazy,
@@ -233,8 +234,9 @@ export default function App({
   const [taskTransaction, trackTaskTransaction] = useState<TaskTransaction>({ busy: false });
   const [sideDrafts, setSideDrafts] = useState<Record<string, SideDraft>>({});
   const [linkedProject, setLinkedProject] = useState("");
+  const [previewRevision, refreshPreview] = useState(0);
   const [resourceDetail, setResourceDetail] = useState<
-    LinkedDiff | { error: string }
+    LinkedDiff | { error: string } | { file: string; lines?: LineRange }
   >();
   const resourceTrigger = useRef<HTMLElement>(null);
   type FetchState = "loading" | "ready" | "error";
@@ -1103,7 +1105,14 @@ export default function App({
               profile.homeDirectory,
             )
           : undefined;
-      if (link.kind === "error" || !target) {
+      const file = link.kind === "file" && !target
+        ? externalFile(link, profile.homeDirectory)
+        : undefined;
+      if (file && link.kind === "file") {
+        refreshPreview((n) => n + 1);
+        setResourceDetail({ file, lines: link.lines });
+        setTab("链接");
+      } else if (link.kind === "error" || !target) {
         setResourceDetail({
           error:
             link.kind === "error"
@@ -3074,6 +3083,7 @@ export default function App({
               add={() => open("添加项目")}
               action={project}
             />
+            <PreviewFolders changed={() => refreshPreview((n) => n + 1)} />
             <SettingsSection title={tr("项目配置")}>
               <SettingLink
                 label={tr("默认模型与权限")}
@@ -4341,6 +4351,8 @@ export default function App({
                 <p className="panel-state" role="alert">
                   {tr(resourceDetail.error)}
                 </p>
+              ) : "file" in resourceDetail ? (
+                <ExternalPreview key={previewRevision} {...resourceDetail} />
               ) : (
                 <ResourceDiff
                   key={JSON.stringify(resourceDetail)}
