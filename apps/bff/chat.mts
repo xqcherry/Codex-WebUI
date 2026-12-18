@@ -1,3 +1,15 @@
+import { chatContext } from "./chat-harness.mts";
+import {
+  chatPreferences,
+  chatStyle,
+  expressionMode,
+  expressionPatch,
+  forgetExpressions,
+  needsContextReset,
+  rememberExpression,
+  updateExpression,
+  type ChatStyle,
+} from "./expressions.mts";
 import {
   approvedPlanRequest,
   lookupPlan,
@@ -72,7 +84,8 @@ import {
   classifyOrigin,
   importedRoot,
 } from "../../packages/protocol/src/origin.mts";
-type Run = {
+type Presentation = { expressionMode?: "chat" | "work"; chat?: ChatStyle };
+type Run = Presentation & {
   startedAtMs?: number;
   threadId: string;
   cwd: string;
@@ -279,7 +292,7 @@ export function chat(
   }
   // Only a definite initial turn rejection leaves an unsent native handle.
   // Keep neither the original prompt nor a copy of the thread in this table.
-  type Unsent = {
+  type Unsent = Presentation & {
     owner: object;
     cwd: string;
     threadId: string;
@@ -328,6 +341,7 @@ export function chat(
     emit("done", record);
   }
   const { emit, reset } = channel(app, session, () => ({
+    chatPreferences: chatPreferences(),
     favorites: [...favorites],
     inbox,
     automationUnread,
@@ -335,6 +349,34 @@ export function chat(
     requests: [...requests.values()].map(({ id, ...view }) => view),
     state: native.state(),
   }));
+  app.post("/api/v1/chat-mode", async (r) => {
+    const patch = expressionPatch.parse(r.body);
+    if (patch.threadId) await visible(patch.threadId);
+    if (
+      (patch.enabled || patch.lastMode === "chat") &&
+      !native.state().chatContext
+    )
+      throw new Problem("当前 CLI 不支持聊天表达上下文");
+    const update = await updateExpression(patch);
+    emit("chatPreferences", update);
+    return update;
+  });
+  // turn/started and the RPC receipt may arrive in either order. A write
+  // failure affects display metadata only, never retry an accepted turn.
+  const recorded = new WeakMap<Run, Promise<void>>();
+  function record(run: Run) {
+    if (!run.expressionMode || !run.turnId) return;
+    const pending = recorded.get(run);
+    if (pending) return pending;
+    const write = rememberExpression(
+      run.threadId,
+      run.turnId,
+      run.expressionMode,
+      run.chat,
+    ).catch(() => emit("expressionError", { threadId: run.threadId }));
+    recorded.set(run, write);
+    return write;
+  }
   events.on("lost", () => {
     runs.clear();
     requests.clear();
@@ -422,6 +464,9 @@ export function chat(
         emit("inbox", inbox);
       }
       observed.delete(threadId);
+      void forgetExpressions([threadId]).catch(() =>
+        emit("expressionError", { threadId }),
+      );
       emit("threadDeleted", { threadId });
       return;
     }
@@ -465,6 +510,7 @@ export function chat(
         if (run.turnId || !run.startedAtMs) run.startedAtMs = Date.now();
       }
       run.turnId = p.turn.id;
+      void record(run);
     }
     if (
       run.reviewing &&
@@ -523,6 +569,8 @@ export function chat(
       if ((run.queued || run.goalActive) && p.turn.status === "completed") {
         const next: Run = {
           ...run,
+          expressionMode: undefined,
+          chat: undefined,
           startedAtMs: undefined,
           turnId: "",
           items: [],
@@ -805,6 +853,7 @@ export function chat(
     turnId: z.string().optional(),
     model: z.string().min(1).max(128).optional(),
     mode: z.enum(["default", "plan"]).optional(),
+    expressionMode: expressionMode.optional(),
     readOnly: z.boolean().optional(),
     serviceTier: z.enum(["priority", "default", "inherit"]).optional(),
     permission: permissionChoice.optional(),
@@ -959,6 +1008,18 @@ export function chat(
       [...unsent.values()].some((v) => v.threadId === a.threadId)
     )
       throw new Problem("首条消息未发送，请回到原标签重试");
+    if (
+      a.expressionMode &&
+      (bind || a.subagentRoot || !["send", "enqueue"].includes(a.op))
+    )
+      throw new Problem("仅对话发送支持表达模式");
+    const expression = pending ? pending.expressionMode : a.expressionMode;
+    if (expression === "chat" && !native.state().chatContext)
+      throw new Problem("当前 CLI 不支持聊天表达上下文");
+    if (expression === "chat" && a.op === "enqueue")
+      throw new Problem("原生队列不支持聊天指令，请等本轮结束后发送或切换到工作");
+    const style =
+      expression === "chat" ? (pending?.chat ?? chatStyle()) : undefined;
     const localGoalRun =
       goal && !activatingGoal && a.threadId ? runs.get(a.threadId) : undefined;
     const subagent =
@@ -1496,7 +1557,17 @@ export function chat(
         ? (a.mode ?? "default")
         : undefined;
     if (a.retry) unsent.delete(a.retry);
+    const resetContext =
+      a.op === "send" &&
+      !style &&
+      native.state().chatContext &&
+      needsContextReset(threadId);
+    const presentation: Presentation = {
+      expressionMode: expression ?? (resetContext ? "work" : undefined),
+      chat: style,
+    };
     const next = {
+      ...presentation,
       threadId,
       cwd,
       turnId: "",
@@ -1622,6 +1693,11 @@ export function chat(
             clientUserMessageId: a.key,
             threadId,
             input,
+            ...(style
+              ? { additionalContext: chatContext(style, a.key, mode === "plan") }
+              : resetContext
+                ? { additionalContext: {} }
+                : {}),
             ...(subagent || initializing
               ? {
                   sandboxPolicy: { type: "readOnly", networkAccess: false },
@@ -1644,6 +1720,7 @@ export function chat(
               : { model: a.model, effort: a.effort }),
           });
       next.turnId = result.turn.id;
+      await record(next);
       if (runs.get(threadId) === next) emit("run", next);
       return { threadId };
     } catch (e) {
@@ -1669,6 +1746,7 @@ export function chat(
         } else {
           const retry = secret();
           unsent.set(retry, {
+            ...presentation,
             owner,
             cwd,
             threadId,

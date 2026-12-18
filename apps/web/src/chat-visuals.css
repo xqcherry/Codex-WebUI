@@ -1,0 +1,243 @@
+.chat-visual {
+  container-type: inline-size;
+  margin: 1.3em 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.chat-visual > figcaption,
+.chat-expanded > div:first-child,
+.experiment-readout {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.chat-visual > figcaption strong,
+.chat-expanded > div:first-child strong {
+  flex: 1;
+}
+.chat-visual > figcaption button,
+.chat-expanded > div:first-child button {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  padding: 0;
+  margin: 0;
+  color: var(--muted);
+}
+.chat-visual > figcaption button:hover,
+.chat-visual > figcaption [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.chat-visual figcaption .copy span {
+  position: absolute;
+  inset: auto 0 100% auto;
+  white-space: nowrap;
+  background: var(--bg);
+}
+.chat-answer .chat-expanded[open] {
+  width: min(1100px, 96vw);
+  max-height: 90dvh;
+  padding: 16px;
+  container-type: inline-size;
+}
+.chat-chart {
+  height: clamp(205px, 40cqi, 280px);
+  width: 100%;
+}
+.chat-expanded .chat-chart {
+  height: clamp(240px, 54dvh, 650px);
+}
+.chart-values[open] {
+  max-height: 290px;
+  overflow: auto;
+}
+.chat-visual details summary {
+  width: fit-content;
+  padding: 3px 0;
+  font-size: var(--caption);
+}
+.chart-unit {
+  margin-left: 10px;
+}
+.diagram-viewport {
+  display: flex;
+  overflow: auto;
+  min-height: 90px;
+  align-items: center;
+}
+.diagram-viewport img {
+  display: block;
+  margin-inline: auto;
+  height: auto;
+  max-width: 100%;
+}
+.chat-expanded .diagram-viewport img {
+  flex-shrink: 0;
+  max-width: none;
+}
+.chat-visual .chat-steps,
+.chat-visual .chat-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+}
+.chat-steps li,
+.chat-timeline li {
+  position: relative;
+  padding: 0 0 1.1em 36px;
+  counter-increment: step;
+}
+.chat-steps li:last-child,
+.chat-timeline li:last-child {
+  padding-bottom: 0;
+}
+.chat-steps li::before,
+.chat-timeline li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--tint);
+  font-size: 13px;
+}
+.chat-timeline li::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  left: 8px;
+  top: 7px;
+  background: var(--accent);
+}
+.chat-timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  border-left: 1px solid var(--line);
+  inset: 20px auto -3px 12px;
+}
+.chat-timeline strong {
+  color: var(--accent);
+}
+.chat-note {
+  display: flex;
+  gap: 10px;
+  white-space: pre-line;
+}
+.chat-note svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+.chat-note[data-kind="warning"] svg {
+  color: var(--danger);
+}
+.chat-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  margin: 0;
+  gap: 14px;
+}
+.chat-metrics dt {
+  font-size: var(--nav-size);
+  color: var(--muted);
+}
+.chat-metrics dd {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1.38em;
+  font-variant-numeric: tabular-nums;
+}
+.chat-metrics dd span {
+  color: var(--muted);
+  font-size: 0.72em;
+  font-weight: 400;
+}
+.experiment-readout {
+  justify-content: space-between;
+}
+.experiment-readout output {
+  font-size: 1.33em;
+  font-variant-numeric: tabular-nums;
+}
+.experiment-param {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(60px, 1fr) minmax(80px, 4fr) minmax(70px, 1.5fr);
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--nav-size);
+  padding-block: 6px;
+}
+.experiment-param input {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  min-height: 26px;
+}
+.experiment-param output {
+  text-align: right;
+  color: var(--fg);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.chat-visual table {
+  margin: 0;
+}
+@container (max-width: 440px) {
+  .chat-comparison thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .chat-comparison :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .chat-comparison tr :is(th, td) {
+    padding-inline: 0;
+    border: 0;
+  }
+  .chat-comparison tr th {
+    padding-bottom: 2px;
+    color: var(--accent);
+    border-top: 1px solid var(--line);
+  }
+  .chat-comparison td::before {
+    content: attr(data-column) " · ";
+    font-weight: 650;
+  }
+  .experiment-param {
+    grid-template-columns: 1fr auto;
+    gap: 0;
+  }
+  .experiment-param input {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .chat-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 550px) {
+  .chat-visual {
+    padding: 10px 12px;
+  }
+}

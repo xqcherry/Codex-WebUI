@@ -4504,3 +4504,102 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
   .import-links button { flex: 1 1 44%; }
   .project-import .import-choice { padding: 7px 2px; }
 }
+
+.settings-section:has(.chat-mode-switch) .setting-label small,
+.chat-answer small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.editor .expression-selector { flex: none; }
+.chat-queue > svg, .model-control .compact-model { display: none; }
+.editor .chat-queue[aria-disabled=true] { color: var(--muted); cursor: help; }
+.editor .expression-selector .choice-trigger {
+  background: transparent;
+  color: var(--muted);
+  padding-inline: 7px;
+  min-height: 32px;
+}
+.editor .expression-selector .choice-trigger:enabled:hover { background: var(--hover); }
+.editor .expression-selector[data-mode="chat"] .choice-trigger {
+  color: var(--accent);
+  background: var(--tint);
+}
+.expression-selector .choice-trigger > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+@media (max-width: 550px) {
+  .layout .editor footer:has(.expression-selector) { flex-wrap: nowrap; gap: 1px; }
+  .chat-queue > svg { display: block; }
+  .chat-queue > span,
+  .expression-selector .choice-trigger > span > span,
+  .expression-selector .choice-trigger > svg { display: none; }
+  .editor .expression-selector .choice-trigger { padding-inline: 8px; }
+  .expression-selector .choice-trigger span svg { width: 16px; height: 16px; }
+  .editor footer:has(.expression-selector) .model-control small { display: none; }
+}
+
+@media (max-width: 410px) {
+  .layout .editor .composer-model:has(.compact-model) { flex: none; }
+  .layout .editor .model-control:has(.compact-model) {
+    min-width: 32px;
+    justify-content: center;
+  }
+  .editor .model-control .compact-model { display: block; width: 16px; }
+  .editor .model-control .compact-model ~ * { display: none; }
+  .layout .editor footer:has(.expression-selector) > button:not(.round) {
+    min-width: 32px;
+    padding-inline: 4px;
+    justify-content: center;
+  }
+  .layout .editor footer:has(.expression-selector) .fast-trigger { min-width: 28px; }
+}
+@media (max-width: 370px) {
+  .editor .composer-model:has(.compact-model) .fast-trigger:disabled { display: none; }
+}
+
+/* Per-turn reading layout: no inherited changes on work messages. */
+.scroll .chat-answer, .scroll .chat-user {
+  font-size: 16px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.scroll .chat-answer {
+  max-width: 760px;
+  margin: 20px auto 32px;
+  display: flow-root;
+}
+.scroll .chat-user { max-width: min(86%, 640px); margin-inline-end: max(0px, (100% - 760px)/2); }
+.chat-answer :is(h1, h2, h3, h4) { margin: 1.5em 0 .45em; font-weight: 650; text-wrap: pretty; }
+.chat-answer h1 { font-size: 1.4em; }
+.chat-answer h2 { font-size: 1.24em; }
+.chat-answer h3 { font-size: 1.1em; }
+.chat-answer :is(p, ol, ul) { margin: .85em 0; }
+.chat-answer :is(li, li p) { margin: .26em 0; }
+.chat-answer li::marker { color: var(--muted); }
+.chat-answer > :first-child { margin-top: 0; }
+.chat-answer strong { font-weight: 650; }
+.chat-answer hr { margin: 1.7em 0; border: 0; border-top: 1px solid var(--line); }
+.chat-answer blockquote { padding-left: 1em; border-left: 3px solid var(--line); }
+.chat-answer table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: .94em; }
+.chat-answer :is(th,td) { border: none; border-bottom: 1px solid var(--line); background: transparent; padding-block: .65em; vertical-align: top; }
+.chat-answer > .copy { margin-top: 4px; }
+.chat-answer .rendering { color: var(--muted); font-size: var(--nav-size); }
+.chat-user .chat-image, .chat-answer .chat-image { padding: 0; display: inline-flex; max-width: 100%; cursor: zoom-in; }
+.chat-image, .chat-image img { min-width: 32px; min-height: 32px; }
+.chat-image img { border-radius: 12px; max-width: 100%; max-height: 440px; object-fit: contain; }
+dialog.chat-lightbox { width: fit-content; max-width: 94vw; max-height: 92dvh; padding: 0; }
+dialog.chat-lightbox > button { margin-left: auto; }
+dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh; width: auto; height: auto; object-fit: contain; }
+.chat-raw { white-space: pre-wrap; }
+.chat-answer .chat-equation { display:block; overflow-x:auto; overflow-y:hidden; max-width:100%; }
+.chat-answer .chat-inline {
+  display: inline-block;
+  max-width: 100%;
+  overflow: auto hidden;
+  vertical-align: middle;
+  line-height: 1.4;
+}
+.chat-answer .katex svg { stroke-width: inherit; width: revert; height: revert; }

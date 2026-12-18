@@ -113,7 +113,13 @@ app.post("/api/v1/:name", async (req, res) => {
           generation: "s",
           payload: {
             token: "s",
-            state: { online: true, generation: 1, version: "0.177.4" },
+            state: {
+              online: true,
+              generation: 1,
+              version: "0.177.4",
+              windowTitle: true,
+              chatContext: true,
+            },
             runs: [],
             requests: [],
           },
@@ -358,6 +364,38 @@ try {
   });
   await bounds();
   await capture("keyboard");
+  // A preference change in another tab must leave the active touch draft
+  // and send button in view, even with a software keyboard open.
+  const draft = await box.inputValue();
+  const mode = page.getByRole("button", { name: "表达模式", exact: true });
+  let seq = 0;
+  function chatMode(enabled) {
+    const preferences = {
+      enabled,
+      lastMode: "chat",
+      verbosity: "adaptive",
+      visuals: true,
+      locked: false,
+    };
+    const frame = {
+      type: "chatPreferences",
+      seq: ++seq,
+      generation: "s",
+      payload: { preferences },
+    };
+    stream.write("data: " + JSON.stringify(frame) + "\n\n");
+  }
+  assert.equal(await mode.count(), 0);
+  chatMode(true);
+  await mode.waitFor();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await bounds();
+    assert.equal(await box.inputValue(), draft);
+  }
+  chatMode(false);
+  await mode.waitFor({ state: "detached" });
+  assert.equal(await box.inputValue(), draft);
   await page.evaluate(() => {
     delete visualViewport.height;
     visualViewport.dispatchEvent(new Event("resize"));

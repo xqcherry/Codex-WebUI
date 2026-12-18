@@ -34,6 +34,8 @@ flowchart TD
 
 These APIs are internal to the Web UI. Slash commands are UI shortcuts and need not correspond to CLI methods. For example, `/density` changes browser spacing and `/diff` opens the changes view.
 
+When Chat is selected, the service passes a turn-scoped presentation preference through `additionalContext` on `turn/start`. It does not rewrite the user message or make an extra model request. Switching back to Work stops adding this preference; past context remains in native history. `CODEX_HOME/webui/expressions.json` stores preferences, conversation choices and turn display flags, not message bodies.
+
 ## Data and permissions
 
 - **Browser:** Stores preferences such as language, light or dark mode and spacing. Clearing site data doesn't delete native conversations.

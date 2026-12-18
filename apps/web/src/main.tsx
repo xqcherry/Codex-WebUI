@@ -1,3 +1,5 @@
+import { ChatProject } from "./chat-images";
+import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
 import { ExecutionStatus } from "./execution-status";
 import { toolDialog } from "./tool-panel";
 import { released } from "./release-scope";
@@ -137,6 +139,7 @@ import {
   Gauge,
   Archive,
   ArrowUp,
+  ListPlus,
   ArrowDown,
   ChevronDown,
   ChevronRight,
@@ -387,6 +390,11 @@ export default function App({
             ?.content?.[0]?.text?.split("\n")[0] ||
           run?.title ||
           tr("新对话");
+  const expression = useChatMode(
+    id,
+    history.thread?.id === id ? history.expressionMode : undefined,
+    E,
+  );
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
   const [pendingPermission, setPendingPermission] =
     useState<PermissionPreset>();
@@ -444,17 +452,54 @@ export default function App({
   const [previewPage, preview] = useState<ReturnType<RecentHistory["read"]>>();
   // Keep only the visible turn mounted until its history replacement is ready.
   // This is display-only: completion still unlocks the composer immediately.
-  type VisibleRun = { threadId: string; turnId: string; items: Turn["items"] };
+  type VisibleRun = {
+    threadId: string;
+    turnId: string;
+    items: Turn["items"];
+    chat?: Turn["chat"];
+  };
   const displayedRun = useRef<VisibleRun | undefined>(undefined);
   const [endingTurn, setEndingTurn] = useState<VisibleRun>();
+  // The native queue can start the next turn before the previous one appears
+  // in history. Keep the chat row in the layout during that gap: otherwise
+  // scrollTop is clamped to the end of a temporarily much shorter page.
+  const [queuedChat, setQueuedChat] = useState<VisibleRun>();
+  // Interrupted deltas may never reach native history. Keep only text
+  // already visible in this open conversation, never the draft or tool data.
+  const [partials, setPartials] =
+    useState<Record<string, { id: string; text: string }>>();
+  useLayoutEffect(() => setPartials(undefined), [id]);
+  function keepPartial(visible: VisibleRun) {
+    const last = visible.items.at(-1);
+    if (visible.chat && last?.type === "agentMessage" && last.text) {
+      const fragment = { id: last.id, text: last.text };
+      setPartials((old) => ({ ...old, [visible.turnId]: fragment }));
+    }
+  }
   useLayoutEffect(() => {
     displayedRun.current = run;
+    if (queuedChat && (!connected || queuedChat.threadId !== id))
+      setQueuedChat(undefined);
     if (endingTurn && (run || !connected || endingTurn.threadId !== id)) setEndingTurn(undefined);
-  }, [run, connected, id, endingTurn]);
+  }, [run, connected, id, endingTurn, queuedChat]);
   const displayed = run ?? (endingTurn?.threadId === id ? endingTurn : undefined);
+  const liveChat = expression.preferences?.enabled ? displayed?.chat : undefined;
   const visibleTurns =
     history.turns ??
     (connected && !run && !historyFailed ? previewPage?.turns : undefined);
+  const timelineTurns = useMemo(() => {
+    if (!queuedChat || queuedChat.threadId !== id) return visibleTurns;
+    const prior = (visibleTurns ?? []).filter((t: Turn) => t.id !== queuedChat.turnId);
+    return [
+      ...prior,
+      {
+        id: queuedChat.turnId,
+        items: queuedChat.items,
+        chat: queuedChat.chat,
+        status: "completed",
+      },
+    ];
+  }, [visibleTurns, queuedChat, id]);
   function openCopyResponse() {
     setCopySource(latestResponse(visibleTurns, run?.turnId) ?? "");
     M("复制到剪贴板");
@@ -762,6 +807,9 @@ export default function App({
       }
       if (type === "run" || type === "done")
         recentHistory.entries.delete(p.threadId);
+      if (type === "sync") expression.sync(p.chatPreferences);
+      if (type === "chatPreferences") expression.receive(p);
+      if (type === "expressionError") E("聊天显示设置保存失败，原始对话仍可查看");
       if (type === "favorites") setStars(p);
       if (type === "inbox") setFinished(p);
       if (type === "automations") {
@@ -801,8 +849,17 @@ export default function App({
         )
           E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发");
         generation = p.state.generation;
-        if (type === "sync")
+        if (type === "sync") {
+          const visible = displayedRun.current;
+          if (
+            visible?.chat &&
+            !p.runs.some((r: VisibleRun) =>
+              r.threadId === visible.threadId && r.turnId === visible.turnId
+            )
+          )
+            keepPartial(visible);
           R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
+        }
         W(p.requests);
         reload();
       }
@@ -827,7 +884,17 @@ export default function App({
           });
           return { ...old, [p.threadId]: { ...run, items } };
         });
-      if (type === "run") R((old) => ({ ...old, [p.threadId]: p }));
+      if (type === "run") {
+        const visible = displayedRun.current;
+        if (
+          visible?.chat &&
+          visible.turnId &&
+          visible.threadId === p.threadId &&
+          visible.turnId !== p.turnId
+        )
+          setQueuedChat(visible);
+        R((old) => ({ ...old, [p.threadId]: p }));
+      }
       if (type === "request") {
         W((old) => [...old, p]);
         notifyTask();
@@ -835,8 +902,17 @@ export default function App({
       if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
       if (type === "done") {
         const visible = displayedRun.current;
-        if (visible && visible.threadId === p.threadId && p.status === "completed")
+        if (
+          visible && visible.threadId === p.threadId &&
+          (visible.chat || p.status === "completed")
+        )
           setEndingTurn(visible);
+        if (
+          visible?.chat &&
+          visible.threadId === p.threadId &&
+          (p.status === "interrupted" || p.status === "failed")
+        )
+          keepPartial(visible);
         setFinished((old) =>
           [...old.filter((t) => t.threadId !== p.threadId), p].slice(-50),
         );
@@ -871,11 +947,13 @@ export default function App({
         if (!follow.current) anchor.current = captureAnchor(scroll.current);
         latest.current = next;
         H(next);
-        setEndingTurn((previous) =>
-          previous && next.turns.some((turn) =>
+        function retainUntilSaved(previous?: VisibleRun) {
+          return previous && next.turns.some((turn) =>
             turn.id === previous.turnId && turn.status !== "inProgress"
-          ) ? undefined : previous
-        );
+          ) ? undefined : previous;
+        }
+        setEndingTurn(retainUntilSaved);
+        setQueuedChat(retainUntilSaved);
         markFailed(false);
       })
       .catch((e) => {
@@ -1214,6 +1292,8 @@ export default function App({
         retry: op === "review" ? undefined : retry?.retry,
         turnId: run?.turnId,
         queuedSubmissionId,
+        expressionMode:
+          op === "send" || op === "enqueue" ? expression.mode : undefined,
         cwd,
         op,
         reviewTarget,
@@ -2057,6 +2137,11 @@ export default function App({
     M("服务档位");
   }
   const roundBlocked =
+    (expression.saving && tr("正在保存表达设置")) ||
+    (!run &&
+      expression.mode === "chat" &&
+      !status.chatContext &&
+      tr("当前 CLI 不支持聊天表达上下文")) ||
     (unknown && tr("请先核对上次发送回执")) ||
     (!run && queued.length > 0 && tr("请先继续或移除排队消息")) ||
     (run && !run.turnId && tr("正在启动下一轮")) ||
@@ -2856,6 +2941,7 @@ export default function App({
               }}
               help={() => open("快捷键")}
             />
+            <ChatSettings control={expression} available={!!status.chatContext} />
             {themeAvailable && (
               <SettingsSection title={tr("语法主题")}>
                 <SettingLink
@@ -3524,7 +3610,9 @@ export default function App({
               {!id ? (
                 <div className="empty">
                   <h1>
-                    {registered ? (
+                    {expression.mode === "chat" ? (
+                      tr("今天想聊些什么？")
+                    ) : registered ? (
                       <>
                         {locale === "en" ? "Start a new task in " : "在 "}
                         <span title={cwd}>
@@ -3570,34 +3658,47 @@ export default function App({
                     </button>
                   )}
                   <OpenResource.Provider value={openResource}>
-                    <Timeline
-                      openProxy={released("config") ? openProxy : undefined}
-                      key={id}
-                      turns={visibleTurns}
-                      active={displayed?.turnId}
-                      scroll={scroll}
-                      follow={follow}
-                      reading={reading}
-                      anchor={anchor}
-                      snapshot={snapshot}
-                      seek={seek}
-                    />
-                    {displayed &&
-                      grouped(displayed.items, (i) => pendingItems.has(i.id)).map(
-                        (i) => (
-                          <div
-                            key={i.id}
-                            data-row={displayed.turnId + ":" + i.id}
-                            className={
-                              seek?.key === displayed.turnId + ":" + i.id
-                                ? "live-row located"
-                                : "live-row"
-                            }
-                          >
-                            <Item item={i} pending={pendingItems.has(i.id)} />
-                          </div>
-                        ),
-                      )}
+                    <ChatProject.Provider value={registered ? cwd : ""}>
+                      <Timeline
+                        openProxy={released("config") ? openProxy : undefined}
+                        key={id}
+                        turns={timelineTurns}
+                        partials={partials}
+                        enhanced={!!expression.preferences?.enabled}
+                        active={displayed?.turnId}
+                        scroll={scroll}
+                        follow={follow}
+                        reading={reading}
+                        anchor={anchor}
+                        snapshot={snapshot}
+                        seek={seek}
+                      />
+                      {displayed &&
+                        grouped(
+                          displayed.items,
+                          (i) => pendingItems.has(i.id),
+                          !!liveChat,
+                        ).map(
+                          (i) => (
+                            <div
+                              key={i.id}
+                              data-row={displayed.turnId + ":" + i.id}
+                              className={
+                                seek?.key === displayed.turnId + ":" + i.id
+                                  ? "live-row located"
+                                  : "live-row"
+                              }
+                            >
+                              <Item
+                                item={i}
+                                pending={pendingItems.has(i.id)}
+                                chat={liveChat}
+                                streaming={!!run && i === displayed.items.at(-1)}
+                              />
+                            </div>
+                          ),
+                        )}
+                    </ChatProject.Provider>
                   </OpenResource.Provider>
                   {run?.issue && (
                     <ConnectionNotice issue={run.issue} open={released("config") ? openProxy : undefined} />
@@ -3969,8 +4070,15 @@ export default function App({
                     run={run}
                     open={() => openPermissionSettings()}
                   />
+                  <ChatSelector
+                    control={expression}
+                    threadId={id}
+                    disabled={busy || !!retry || !connected}
+                    available={!!status.chatContext}
+                  />
                   <div className="composer-model">
                     <ModelControl
+                      compactIcon={!!expression.mode && !!run}
                       shortcut={
                         bindings.keys.model
                           ? shortcutText(bindings.keys.model)
@@ -4003,10 +4111,26 @@ export default function App({
                     status.nativeQueue && (
                       <button
                         disabled={!!sendBlock || !!slash.run}
-                        title={tr("当前轮次完成后按顺序执行，沿用当前轮次设置")}
-                        onClick={() => action("enqueue", text)}
+                        className={expression.mode ? "chat-queue" : undefined}
+                        aria-label={tr("加入队列")}
+                        aria-disabled={expression.mode === "chat" || undefined}
+                        title={
+                          expression.mode === "chat"
+                            ? tr("原生队列不支持聊天指令，请等本轮结束后发送或切换到工作")
+                            : tr("当前轮次完成后按顺序执行，沿用当前轮次设置")
+                        }
+                        onClick={() =>
+                          expression.mode === "chat"
+                            ? E("原生队列不支持聊天指令，请等本轮结束后发送或切换到工作")
+                            : action("enqueue", text)
+                        }
                       >
-                        {tr("加入队列")}
+                        {expression.mode ? (
+                          <>
+                            <ListPlus aria-hidden />
+                            <span>{tr("加入队列")}</span>
+                          </>
+                        ) : tr("加入队列")}
                       </button>
                     )}
                   {run && (
