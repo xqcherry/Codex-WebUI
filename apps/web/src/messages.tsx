@@ -4,13 +4,15 @@ import { CopyButton } from "./code";
 export { Diff } from "./code";
 import Markdown from "react-markdown";
 import { markdownUrl, messageComponents } from "./message-markdown";
+import { ChatBoundary, chatChunk } from "./chat-boundary";
 import { inlineFiles } from "./resource-link";
 import gfm from "remark-gfm";
-import { memo, useId, useState } from "react";
+import { memo, Suspense, useId, useState } from "react";
 import { ChatImage } from "./chat-images";
 import type { Turn } from "./timeline";
 import { post } from "./api";
 
+const ChatAnswer = chatChunk(() => import("./chat-answer"));
 export const Item = memo(function Item({
   item: i,
   pending,
@@ -68,14 +70,28 @@ export const Item = memo(function Item({
           </small>
         )}
         {i.type === "plan" && <b>{tr("建议计划")}</b>}
-        <Markdown
-          remarkPlugins={[gfm, inlineFiles]}
-          skipHtml
-          urlTransform={markdownUrl}
-          components={messageComponents}
-        >
-          {i.text}
-        </Markdown>
+        {chat?.visuals && i.type === "agentMessage" ? (
+          <ChatBoundary fallback={<div className="chat-raw">{i.text}</div>}>
+            <Suspense
+              fallback={
+                <span className="rendering" role="status">
+                  {tr("正在排版…")}
+                </span>
+              }
+            >
+              <ChatAnswer text={i.text || ""} streaming={!!streaming} />
+            </Suspense>
+          </ChatBoundary>
+        ) : (
+          <Markdown
+            remarkPlugins={[gfm, inlineFiles]}
+            skipHtml
+            urlTransform={markdownUrl}
+            components={messageComponents}
+          >
+            {i.text}
+          </Markdown>
+        )}
         {!(chat && streaming) && <CopyButton text={i.text} />}
       </article>
     );

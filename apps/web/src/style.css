@@ -4586,9 +4586,20 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 .chat-answer table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: .94em; }
 .chat-answer :is(th,td) { border: none; border-bottom: 1px solid var(--line); background: transparent; padding-block: .65em; vertical-align: top; }
 .chat-answer > .copy { margin-top: 4px; }
+.chat-answer .rendering { color: var(--muted); font-size: var(--nav-size); }
 .chat-user .chat-image, .chat-answer .chat-image { padding: 0; display: inline-flex; max-width: 100%; cursor: zoom-in; }
 .chat-image, .chat-image img { min-width: 32px; min-height: 32px; }
 .chat-image img { border-radius: 12px; max-width: 100%; max-height: 440px; object-fit: contain; }
 dialog.chat-lightbox { width: fit-content; max-width: 94vw; max-height: 92dvh; padding: 0; }
 dialog.chat-lightbox > button { margin-left: auto; }
 dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh; width: auto; height: auto; object-fit: contain; }
+.chat-raw { white-space: pre-wrap; }
+.chat-answer .chat-equation { display:block; overflow-x:auto; overflow-y:hidden; max-width:100%; }
+.chat-answer .chat-inline {
+  display: inline-block;
+  max-width: 100%;
+  overflow: auto hidden;
+  vertical-align: middle;
+  line-height: 1.4;
+}
+.chat-answer .katex svg { stroke-width: inherit; width: revert; height: revert; }
