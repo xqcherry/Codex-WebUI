@@ -59,8 +59,41 @@ export function usePanels(left: boolean) {
   return { sizes, handle, narrow, overlay, restoreSizes: change };
 }
 
-// Keep keyboard navigation inside the visible drawer. Modal dialogs use
-// the browser's own focus management and always take precedence.
+// Even showModal() can send Tab to the browser chrome after the last field.
+// Keep native tab order between controls, wrapping only at the boundaries.
+export function cycleTab(
+  panel: HTMLElement,
+  event: Pick<
+    KeyboardEvent,
+    "key" | "shiftKey" | "defaultPrevented" | "preventDefault"
+  >,
+) {
+  if (event.key !== "Tab" || event.defaultPrevented) return;
+  const controls = Array.from(
+    panel.querySelectorAll<HTMLElement>(
+      'button,input,textarea,select,summary,a[href],[tabindex],[contenteditable="true"]',
+    ),
+  ).filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(":disabled") &&
+      !el.closest("[inert]") &&
+      el.getClientRects().length > 0,
+  );
+  const active = document.activeElement;
+  const edge = controls.at(event.shiftKey ? 0 : -1);
+  // Programmatically focused headings and notices are not Tab stops.
+  if (active && panel.contains(active) && edge && active !== edge) {
+    const next = event.shiftKey
+      ? Node.DOCUMENT_POSITION_PRECEDING
+      : Node.DOCUMENT_POSITION_FOLLOWING;
+    if (active.compareDocumentPosition(edge) & next) return;
+  }
+  event.preventDefault();
+  controls.at(event.shiftKey ? -1 : 0)?.focus();
+}
+
+// The visible modal takes precedence over a drawer underneath it.
 export function useDrawer(drawer: "left" | "right" | null) {
   useEffect(() => {
     if (!drawer) return;
@@ -69,22 +102,11 @@ export function useDrawer(drawer: "left" | "right" | null) {
     );
     if (!panel) return;
     const previous = document.activeElement;
-    const selector =
-      'button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]';
-    const controls = () =>
-      Array.from(panel.querySelectorAll<HTMLElement>(selector)).filter(
-        (e) => e.getClientRects().length > 0,
-      );
     panel.focus({ preventScroll: true });
-    function key(e: KeyboardEvent) {
+    const key = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || document.querySelector("dialog[open]")) return;
-      const all = controls();
-      const idx = all.indexOf(document.activeElement as HTMLElement);
-      if (idx < 0 || (e.shiftKey ? idx === 0 : idx === all.length - 1)) {
-        e.preventDefault();
-        all.at(e.shiftKey ? -1 : 0)?.focus();
-      }
-    }
+      cycleTab(panel, e);
+    };
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
