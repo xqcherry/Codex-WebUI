@@ -97,8 +97,14 @@ const responses = {
 };
 const writes = [],
   requests = [],
+  previews = [],
   errors = [];
 let stream;
+app.post("/api/v1/files/preview", async (req) => {
+  previews.push(req.body);
+  if (req.body.path === "src/logo.png") return { binary: true };
+  return { text: content };
+});
 app.post("/api/v1/:name", async (req, res) => {
   const key = req.params.name;
   if (key === "events") {
@@ -143,8 +149,7 @@ app.post("/api/v1/:name", async (req, res) => {
               { name: "README.md", dir: false },
             ],
       };
-    if (req.body.path === "src/logo.png") return { binary: true };
-    return { text: content };
+    return res.code(400).send({ error: "Expected a directory list" });
   }
   if (key === "git") {
     if (req.body.diff) return { text: patch };
@@ -301,11 +306,14 @@ try {
   await text("引用路径").tap();
   await nav.waitFor({ state: "hidden" });
   assert.equal(await box.inputValue(), '检查 @"src/mobile view.ts" ');
-  assert.ok(
-    requests.every(
-      (r) => r.cwd === thread.cwd && ["preview", "list"].includes(r.mode),
-    ),
+  assert(requests.length > 0);
+  assert(requests.every((r) => r.cwd === thread.cwd && r.mode === "list"));
+  assert.deepEqual(
+    new Set(previews.map((r) => r.path)),
+    new Set([path, "src/logo.png"]),
   );
+  for (const r of previews)
+    assert.deepEqual(r, { cwd: thread.cwd, path: r.path });
   await title("变更").tap();
   await nav.getByText("Git", { exact: true }).tap();
   await page.getByLabel("筛选变更文件").fill("app");
