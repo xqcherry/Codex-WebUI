@@ -118,7 +118,7 @@ import { ExternalPreview, Files, useFileTabs } from "./files";
 import { PreviewFolders } from "./preview-folders";
 import { OpenResource, ResourceDiff, type LinkedDiff } from "./resource-view";
 import { externalFile, resolveResource, type LineRange, type ResourceLink } from "./resource-link";
-import { useDrawer, usePanels } from "./panels";
+import { cycleTab, useDrawer, usePanels } from "./panels";
 import {
   lazy,
   Suspense,
@@ -4437,6 +4437,10 @@ export default function App({
                 : modal === "会话状态" ? "status-dialog" : toolDialog(modal)
         }
         ref={dialog}
+        onKeyDown={(event) => {
+          if (event.currentTarget.contains(document.activeElement))
+            cycleTab(event.currentTarget, event);
+        }}
         onCancel={(event) => {
           event.preventDefault();
           dismissModal();

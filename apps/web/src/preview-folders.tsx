@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Folder, FolderPlus, LockKeyhole } from "lucide-react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
@@ -20,9 +20,27 @@ export function PreviewGrant({
   const [proposal, confirm] = useState<{ cwd: string; key: string }>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const returnFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (busy || !returnFocus.current) return;
+    returnFocus.current = false;
+    const el = form.current;
+    if (
+      !el ||
+      (document.activeElement !== document.body &&
+        !el.contains(document.activeElement))
+    )
+      return;
+    // Read the scope first. Holding Enter must never confirm a new grant.
+    el.querySelector<HTMLElement>(
+      proposal ? '[role="status"]' : "input,button:enabled",
+    )?.focus();
+  }, [busy, proposal]);
 
   async function submit() {
     if (busy || !value) return;
+    returnFocus.current = true;
     wait(true);
     fail("");
     try {
@@ -44,7 +62,9 @@ export function PreviewGrant({
 
   return (
     <form
+      ref={form}
       className="preview-grant"
+      aria-busy={busy}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -70,7 +90,7 @@ export function PreviewGrant({
         />
       )}
       {proposal && (
-        <small role="status">
+        <small role="status" tabIndex={-1}>
           {tr(
             "此实例的所有已配对设备都能预览该目录及子目录中的普通文件。不会添加为项目，也不授予编辑或下载权限",
           )}
@@ -93,7 +113,10 @@ export function PreviewGrant({
         <button
           type="button"
           disabled={busy}
-          onClick={() => confirm(undefined)}
+          onClick={() => {
+            returnFocus.current = true;
+            confirm(undefined);
+          }}
         >
           {tr("取消")}
         </button>

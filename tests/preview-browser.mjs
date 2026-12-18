@@ -57,6 +57,8 @@ try {
         answer.getByRole("button", { name, exact: true }).click();
       const button = (name) =>
         sidebar.getByRole("button", { name, exact: true });
+      const focused = (loc) =>
+        loc.evaluate((el) => el === document.activeElement);
       const shot = async (name) => {
         if (process.env.PREVIEW_SHOTS)
           await page.screenshot({
@@ -101,6 +103,10 @@ try {
       await click("报告");
       await button("允许只读访问").click();
       await button("确认只读授权").waitFor();
+      assert(await focused(sidebar.locator(".preview-grant [role=status]")));
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      assert(await focused(button("确认只读授权")));
       assert.equal(await sidebar.getByText("external text").count(), 0);
       const contained = (loc) =>
         loc.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
@@ -108,6 +114,7 @@ try {
       assert(await contained(sidebar.locator(".preview-notice")));
       await shot("grant");
       await button("取消").click();
+      assert(await focused(button("允许只读访问")));
       await button("允许只读访问").click();
       await button("确认只读授权").click();
       await sidebar
@@ -132,6 +139,13 @@ try {
         .getByRole("button", { name: "项目与权限", exact: true })
         .click();
       await settings.getByText(reports, { exact: true }).waitFor();
+      const close = settings.getByTitle("关闭", { exact: true });
+      await close.press("Shift+Tab");
+      assert(
+        await settings.evaluate((el) => el.contains(document.activeElement)),
+      );
+      await page.keyboard.press("Tab");
+      assert(await focused(close));
       assert.equal(
         await settings.locator(".settings-projects > li").count(),
         1,
@@ -148,10 +162,17 @@ try {
       await settings
         .getByRole("button", { name: "项目与权限", exact: true })
         .click();
-      await settings.getByLabel("只读目录绝对路径").fill(reports);
-      await settings.getByRole("button", { name: "添加只读目录" }).click();
-      await settings.getByRole("button", { name: "确认只读授权" }).click();
+      const path = settings.getByLabel("只读目录绝对路径");
+      await path.fill(reports);
+      await path.press("Enter");
+      const confirm = settings.getByRole("button", { name: "确认只读授权" });
+      await confirm.waitFor();
+      assert(await focused(settings.locator(".preview-grant [role=status]")));
+      await page.keyboard.press("Tab");
+      assert(await focused(confirm));
+      await page.keyboard.press("Enter");
       await settings.getByRole("button", { name: "撤销授权" }).waitFor();
+      assert(await focused(path));
       await page.keyboard.press("Escape");
       await sidebar
         .locator("pre")
