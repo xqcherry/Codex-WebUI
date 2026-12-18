@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 import { useLocale } from "./i18n";
 import { Activity, Change } from "./activity";
 import { CopyButton } from "./code";
@@ -19,11 +20,13 @@ export const Item = memo(function Item({
   chat,
   streaming,
   partial,
+  openPlanPreview,
 }: {
   item: any;
   chat?: Turn["chat"];
   streaming?: boolean;
   partial?: boolean;
+  openPlanPreview?: () => void;
   pending?: boolean;
 }) {
   const { t: tr } = useLocale();
@@ -92,7 +95,25 @@ export const Item = memo(function Item({
             {i.text}
           </Markdown>
         )}
-        {!(chat && streaming) && <CopyButton text={i.text} />}
+        {i.type === "plan" ? (
+          <div className="plan-actions">
+            <CopyButton text={i.text} label="复制计划" showLabel />
+            {openPlanPreview && (
+              <button
+                type="button"
+                className="plan-implement"
+                aria-label={tr("在新会话实施计划")}
+                title={tr("在新会话实施计划")}
+                onClick={openPlanPreview}
+              >
+                {tr("实施计划")}
+                <ArrowUpRight aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ) : (
+          !(chat && streaming) && <CopyButton text={i.text} />
+        )}
       </article>
     );
   return <Activity item={i} pending={pending} />;

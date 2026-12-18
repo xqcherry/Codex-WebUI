@@ -15,9 +15,11 @@ import type { LineRange } from "./resource-link";
 export function CopyButton({
   text,
   label = "复制",
+  showLabel = false,
 }: {
   text: string;
   label?: string;
+  showLabel?: boolean;
 }) {
   const { t: tr } = useLocale();
   const [notice, setNotice] = useState("");
@@ -43,6 +45,7 @@ export function CopyButton({
       onClick={copy}
     >
       {notice === "已复制" ? <Check /> : notice ? <CircleAlert /> : <Copy />}
+      {showLabel && !notice && <span className="copy-label">{tr(label)}</span>}
       <span role="status">{tr(notice)}</span>
     </button>
   );
