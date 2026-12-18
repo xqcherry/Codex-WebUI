@@ -12,7 +12,7 @@ Codex Web UI brings Codex CLI to the browser on Linux. Chat with Codex, edit fil
 
 The service runs on the Linux machine that hosts your project and uses its existing Codex CLI login, configuration and conversation history. For remote development, connect through SSH port forwarding while your code and terminal stay on the server.
 
-- **Development tools** — Browse and edit files, run an interactive terminal, review Git diffs and stage individual hunks.
+- **Development tools** — Right-click files to copy paths or download them, edit code, run an interactive terminal, review Git diffs and stage individual hunks.
 - **Parallel work** — Manage conversations and subagents, isolate changes with Git worktrees and schedule recurring tasks.
 - **Models and extensions** — Switch models, manage permissions, use Skills and MCP, and browse 54 slash commands.
 
