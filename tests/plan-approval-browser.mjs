@@ -163,7 +163,22 @@ try {
           r.url().endsWith("/api/v1/action") &&
           r.request().postDataJSON()?.op === "implementPlan",
       );
+      const gate = Promise.withResolvers();
+      await page.route(
+        "**/api/v1/action",
+        async (route) => {
+          await gate.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
       await confirm();
+      try {
+        await preview.locator(".outgoing").getByText("发送中…").waitFor();
+        assert.equal(await l(".scroll .outgoing").count(), 0);
+      } finally {
+        gate.resolve();
+      }
       const response = await accepted;
       const out = await response.json();
       const sent = response.request().postDataJSON();

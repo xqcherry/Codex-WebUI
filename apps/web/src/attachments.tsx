@@ -58,7 +58,7 @@ export function attach(
   update({ ...extras, files });
   fail("");
 }
-function Thumbnail({ file }: { file: File }) {
+export function Thumbnail({ file }: { file: File }) {
   const [url, show] = useState("");
   useEffect(() => {
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return;

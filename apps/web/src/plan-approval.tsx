@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 import { Item } from "./messages";
@@ -7,11 +7,13 @@ export function PlanApproval({
   cwd,
   threadId,
   busy,
+  pending,
   approve,
 }: {
   cwd: string;
   threadId: string;
   busy: boolean;
+  pending?: ReactNode;
   approve: (expected: string) => void;
 }) {
   const { t: tr } = useLocale();
@@ -30,6 +32,7 @@ export function PlanApproval({
       });
     return () => controller.abort();
   }, [cwd, threadId, revision]);
+  if (pending) return <section className="defaultsPanel">{pending}</section>;
   return (
     <section className="defaultsPanel">
       <code>{cwd}</code>

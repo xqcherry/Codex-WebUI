@@ -181,8 +181,10 @@ export async function lookupReceipt(key: string) {
 }
 
 // On transport loss ask about the original request key; never repeat a write.
-export async function writeAction(body: Record<string, unknown>) {
-  const key = crypto.randomUUID();
+export async function writeAction(
+  body: Record<string, unknown>,
+  key: string = crypto.randomUUID(),
+) {
   try {
     return await post("action", { ...body, key }, AbortSignal.timeout(120000));
   } catch (error) {

@@ -396,8 +396,8 @@ try {
   reply = "lost";
   await box.fill("丢包后核对回执");
   await send.click();
-  await page.waitForFunction(
-    () => document.querySelector("textarea").value === "",
+  await page.waitForFunction(() =>
+    document.querySelector(".outgoing[aria-busy=false]"),
   );
   assert.equal(actions.length, 2);
   assert.deepEqual(receipts, [{ key: actions[1].key }]);
@@ -407,9 +407,7 @@ try {
   reply = "reset";
   await box.fill("响应头之前断开");
   await send.click();
-  await page.waitForFunction(
-    () => document.querySelector("textarea").value === "",
-  );
+  await page.locator(".outgoing[aria-busy=false]").filter({ hasText: "响应头之前断开" }).waitFor();
   assert.deepEqual(
     await page.evaluate(() => window.writes),
     actions.slice(0, 3).map((a) => a.key),
@@ -527,6 +525,16 @@ try {
   await select("one");
   await msg(130).waitFor();
   reply = "denied";
+  await box.fill("第一条草稿");
+  await attach("first.txt", "text/plain", "preserve me");
+  await send.click();
+  await box.fill("之后编辑的草稿");
+  await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
+  assert.equal(await box.inputValue(), "之后编辑的草稿");
+  assert.equal(await page.getByTitle("移除附件").count(), 0);
+  await page.getByRole("button", { name: "插入原消息" }).click();
+  assert.equal(await box.inputValue(), "第一条草稿\n之后编辑的草稿");
+  await page.getByTitle("移除附件").click();
   await box.fill("明确拒绝");
   await send.click();
   await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
@@ -547,7 +555,7 @@ try {
   );
   assert.equal(await box.inputValue(), "新编辑的文字");
   assert.deepEqual(receipts.at(-1), { key: actions.at(-1).key });
-  assert.equal((await page.evaluate(() => window.writes)).length, 8);
+  assert.equal((await page.evaluate(() => window.writes)).length, 9);
   await select("one");
   assert.equal(await box.inputValue(), "");
   console.log(

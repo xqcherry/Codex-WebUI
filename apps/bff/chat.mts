@@ -798,6 +798,7 @@ export function chat(
       more: !!nextCursor,
       entries: data.map((q: any) => ({
         id: q.id as string,
+        clientId: q.clientUserMessageId,
         preview:
           q.input
             .find((part: UserInput) => part.type === "text")

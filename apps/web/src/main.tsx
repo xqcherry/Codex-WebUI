@@ -1,5 +1,6 @@
 import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
+import { OutgoingMessage, useOutgoing, type QueueEntry, type SentDraft } from "./outgoing";
 import { ExecutionStatus } from "./execution-status";
 import { toolDialog } from "./tool-panel";
 import { released } from "./release-scope";
@@ -415,12 +416,12 @@ export default function App({
     });
   }
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
-  type SentDraft = {
-    value: string;
-    source?: string;
-    extras: Extras;
-    preserveDraft?: boolean;
-  };
+  const [unsent, setUnsent] = useState<Record<string, SentDraft | undefined>>({});
+  const recovery = unsent[key];
+  const latestDrafts = useRef(drafts);
+  useLayoutEffect(() => {
+    latestDrafts.current = drafts;
+  }, [drafts]);
   type Submission =
     | { kind: "retry"; threadId: string; retry: string }
     | {
@@ -500,6 +501,14 @@ export default function App({
       },
     ];
   }, [visibleTurns, queuedChat, id]);
+  const [pendingQueue, setQueue] = useState<{
+    threadId: string;
+    entries: QueueEntry[];
+  }>();
+  const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : [];
+  const outgoing = useOutgoing(key, timelineTurns, displayed, queued);
+  const lastOutgoing = outgoing.messages.at(-1)?.clientId;
+  const welcome = !id && !lastOutgoing;
   function openCopyResponse() {
     setCopySource(latestResponse(visibleTurns, run?.turnId) ?? "");
     M("复制到剪贴板");
@@ -535,6 +544,7 @@ export default function App({
     !!(
       submissions[k] ||
       drafts[k] ||
+      unsent[k] ||
       extraMap[k]?.files?.length ||
       extraMap[k]?.skill
     );
@@ -553,14 +563,14 @@ export default function App({
   }, [key]);
   useLayoutEffect(() => {
     const el = scroll.current;
-    if (!el || !id) return;
+    if (!el || welcome) return;
     const observer = new ResizeObserver(() => {
       if (follow.current && !reading.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
-  }, [id]);
+  }, [id, welcome]);
   function update(v: Extras) {
     setMap((old) => ({ ...old, [key]: v }));
   }
@@ -1014,10 +1024,10 @@ export default function App({
       }
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (follow.current && scroll.current)
       scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [run, history]);
+  }, [run, history, lastOutgoing]);
   useEffect(() => {
     if (modal !== "设置") return;
     let active = true;
@@ -1181,6 +1191,21 @@ export default function App({
     }
   }
   const writing = useRef(false);
+  function restoreDraft(sent: SentDraft, uncertain = false) {
+    if (sent.preserveDraft) return;
+    const source = sent.source ?? sent.value;
+    // Don't overwrite typing that happened during file encoding or the POST.
+    if (latestDrafts.current[key]) {
+      setUnsent((old) => ({ ...old, [key]: sent }));
+      // A rejected upload belongs to the failed message, not the next one.
+      // For an unknown receipt the composer stays blocked with its original
+      // chips until the user checks the receipt or removes them manually.
+      if (!uncertain) return;
+    } else {
+      B((old) => (old[key] ? old : { ...old, [key]: source }));
+    }
+    update(sent.extras);
+  }
   // A first turn may allocate an ID without confirming the write. Never
   // move its draft into another editor until the outcome is known.
   function settle(
@@ -1192,7 +1217,16 @@ export default function App({
     },
     sent: SentDraft,
     at: number,
+    clientId?: string,
   ) {
+    if (clientId) {
+      if (out.retry || out.failure) {
+        outgoing.settle(clientId);
+        restoreDraft(sent, !out.rejected && !out.retry);
+      } else {
+        outgoing.settle(clientId, out.threadId || key);
+      }
+    }
     if (out.retry && out.threadId) {
       remember({ kind: "retry", threadId: out.threadId, retry: out.retry });
     } else if (out.failure) {
@@ -1212,9 +1246,20 @@ export default function App({
           return next;
         });
       }
-      if (!sent.preserveDraft) {
+      if (!sent.preserveDraft && clientId && !id && target && at === view.current) {
+        // The editor was cleared at dispatch. Anything here is the next draft,
+        // even when the user typed exactly the same message again.
+        B((old) => {
+          if (!old[key] || old[target]) return old;
+          return { ...old, [target]: old[key], [key]: "" };
+        });
+      }
+      if (!sent.preserveDraft && !clientId) {
+        setUnsent((old) =>
+          old[key] === sent ? { ...old, [key]: undefined } : old,
+        );
         B((old) =>
-          old[key] === (sent.source ?? sent.value)
+          recovery !== sent && old[key] === (sent.source ?? sent.value)
             ? { ...old, [key]: "" }
             : old,
         );
@@ -1282,9 +1327,32 @@ export default function App({
     const at = view.current;
     U(true);
     E("");
+    const clientId = sending
+      ? outgoing.begin(op, sent, op === "steer" ? !!liveChat : expression.mode === "chat")
+      : undefined;
+    if (clientId) {
+      if (!sent.preserveDraft) {
+        edit("");
+        update({});
+      }
+      if (op !== "enqueue") {
+        follow.current = true;
+        reading.current = undefined;
+        anchor.current = undefined;
+        setSeek(undefined);
+        showJump(false);
+        count(0);
+      }
+    }
     try {
       const files = sending ? await encodeFiles(sent.extras.files) : undefined;
-      if (at !== view.current) return;
+      if (at !== view.current) {
+        if (clientId) {
+          outgoing.settle(clientId);
+          restoreDraft(sent);
+        }
+        return;
+      }
       const out = await writeAction({
         files,
         skill: sending ? sent.extras.skill?.id : undefined,
@@ -1319,7 +1387,7 @@ export default function App({
           op === "continueQueue" || op === "review"
             ? undefined
             : effort || undefined,
-      });
+      }, clientId);
       if (op === "handoff") {
         reportHandoff(
           out.released
@@ -1328,7 +1396,7 @@ export default function App({
         );
         return;
       }
-      if (sending && !settle(out, sent, at)) return;
+      if (sending && !settle(out, sent, at, clientId)) return;
       if (out.failure) throw Error(out.failure);
       if (at === view.current && out.threadId && out.threadId !== id)
         select(cwd, out.threadId);
@@ -1336,6 +1404,10 @@ export default function App({
       if (at === view.current) M("");
       reload();
     } catch (e) {
+      if (clientId) {
+        outgoing.settle(clientId);
+        restoreDraft(sent, e instanceof ReceiptUnknown);
+      }
       if (sending && e instanceof ReceiptUnknown)
         remember({
           kind: "unknown",
@@ -1419,11 +1491,6 @@ export default function App({
     filterPaths("");
   }, [archive]);
 
-  const [pendingQueue, setQueue] = useState<{
-    threadId: string;
-    entries: { id: string; preview: string }[];
-  }>();
-  const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : [];
   const goalState = useGoal(
     id,
     !!status.goals && connected && registered,
@@ -1754,17 +1821,22 @@ export default function App({
     writing.current = true;
     U(true);
     E("");
+    const clientId = outgoing.begin("implementPlan", {
+      value: tr("在新会话实施计划"),
+      extras: {},
+    });
     try {
       const out = await writeAction({
         op: "implementPlan",
         cwd,
         readOnly,
         approvedPlan: { threadId: id, expected },
-      });
+      }, clientId);
       if (out.unconfirmed)
         markUncertainPlan({ source: id, cwd, threadId: out.threadId });
       if (out.failure || !out.threadId)
         throw Error(out.failure || "计划实施回执待核对");
+      outgoing.settle(clientId, out.threadId);
       if (at === view.current) {
         if (readOnly)
           setModes((old) => ({
@@ -1775,6 +1847,7 @@ export default function App({
       }
       reload();
     } catch (e) {
+      outgoing.settle(clientId);
       if (e instanceof ReceiptUnknown)
         rememberPlanReceipt({ key: e.key, source: id, cwd, readOnly });
       if (at === view.current) fail(e as Error);
@@ -3467,7 +3540,7 @@ export default function App({
           )}
         </aside>
       )}
-      <main inert={!!drawer} className={id ? "" : "welcome"}>
+      <main inert={!!drawer} className={welcome ? "welcome" : ""}>
         <header>
           {focus && (
             <button title={tr("退出专注模式")} onClick={toggleFocus}>
@@ -3614,7 +3687,7 @@ export default function App({
             }}
           >
             <div className="column">
-              {!id ? (
+              {welcome ? (
                 <div className="empty">
                   <h1>
                     {expression.mode === "chat" ? (
@@ -3634,7 +3707,7 @@ export default function App({
                 </div>
               ) : (
                 <>
-                  {!history.turns && !run && connected && !historyFailed && (
+                  {!lastOutgoing && !history.turns && !run && connected && !historyFailed && (
                     <small
                       role="status"
                       className={previewPage ? "preview-status" : undefined}
@@ -3713,6 +3786,9 @@ export default function App({
                         )}
                     </ChatProject.Provider>
                   </OpenResource.Provider>
+                  {outgoing.messages.map((row) => (
+                    <OutgoingMessage key={row.clientId} row={row} />
+                  ))}
                   {run?.issue && (
                     <ConnectionNotice issue={run.issue} open={released("config") ? openProxy : undefined} />
                   )}
@@ -3873,7 +3949,30 @@ export default function App({
                 fail={fail}
               />
             ))}
-          {!!queued.length && (
+          {recovery && !unknown && (
+            <div className="bar receipt">
+              <button
+                disabled={busy}
+                title={recovery.source ?? recovery.value}
+                onClick={() => {
+                  const source = recovery.source ?? recovery.value;
+                  edit(source + (text ? "\n" + text : ""));
+                  if (!extras.files?.length && !extras.skill) update(recovery.extras);
+                  setUnsent((old) => ({ ...old, [key]: undefined }));
+                  editor.current?.focus();
+                }}
+              >
+                {tr("插入原消息")}
+              </button>
+              <button
+                title={tr("关闭")}
+                onClick={() => setUnsent((old) => ({ ...old, [key]: undefined }))}
+              >
+                <X />
+              </button>
+            </div>
+          )}
+          {(queued.length > 0 || outgoing.queued.length > 0) && (
             <section className="message-queue" aria-label={tr("排队消息")}>
               {queued.map((entry, i) => (
                 <div key={entry.id}>
@@ -3903,6 +4002,12 @@ export default function App({
                   >
                     {tr("移除")}
                   </button>
+                </div>
+              ))}
+              {outgoing.queued.map((row) => (
+                <div key={row.clientId} aria-busy={!row.accepted}>
+                  <small>{row.accepted ? tr("排队") : tr("正在排队…")}</small>
+                  <span>{row.draft.value}</span>
                 </div>
               ))}
             </section>
@@ -4827,6 +4932,7 @@ export default function App({
               !!planReceipt ||
               uncertainPlan?.source === id
             }
+            pending={outgoing.plan && <OutgoingMessage row={outgoing.plan} />}
             approve={implementPlan}
           />
         )}

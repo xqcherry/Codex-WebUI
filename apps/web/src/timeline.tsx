@@ -12,6 +12,7 @@ export type Turn = {
   items: Array<{
     id: string;
     type: string;
+    clientId?: string | null;
     summary?: string[];
     review?: string;
     text?: string;
