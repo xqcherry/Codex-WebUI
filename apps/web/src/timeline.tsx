@@ -24,6 +24,7 @@ type Row = {
   key: string;
   item?: Turn["items"][number];
   partial?: boolean;
+  openPlanPreview?: () => void;
   notice?: ConnectionIssue;
 };
 export type Reading = { top: number; first?: string; sizes?: VirtualItem[] };
@@ -55,7 +56,12 @@ const RowContent = memo(function RowContent({
   return row.notice ? (
     <ConnectionNotice issue={row.notice} open={openProxy} />
   ) : (
-    <Item item={row.item} chat={row.chat} partial={row.partial} />
+    <Item
+      item={row.item}
+      chat={row.chat}
+      partial={row.partial}
+      openPlanPreview={row.openPlanPreview}
+    />
   );
 });
 function LongHistory({
@@ -152,6 +158,8 @@ function LongHistory({
 }
 export const Timeline = memo(function Timeline({
   turns,
+  planKey,
+  openPlanPreview,
   enhanced,
   partials,
   active,
@@ -164,6 +172,8 @@ export const Timeline = memo(function Timeline({
   openProxy,
 }: {
   turns?: Turn[];
+  planKey?: string;
+  openPlanPreview?: () => void;
   enhanced?: boolean;
   partials?: Record<string, { id: string; text: string }>;
   active?: string;
@@ -184,7 +194,13 @@ export const Timeline = memo(function Timeline({
           )
         )
           continue;
-        result.push({ key: t.id + ":" + item.id, item, chat });
+        const key = t.id + ":" + item.id;
+        result.push({
+          key,
+          item,
+          chat,
+          openPlanPreview: key === planKey ? openPlanPreview : undefined,
+        });
       }
       const fragment = partials?.[t.id];
       if (
@@ -214,7 +230,7 @@ export const Timeline = memo(function Timeline({
       if (notice) result.push({ key: t.id + ":notice", notice });
     }
     return result;
-  }, [turns, active, enhanced, partials]);
+  }, [turns, active, enhanced, partials, planKey, openPlanPreview]);
   useLayoutEffect(() => {
     const saved = reading.current;
     const el = scroll.current;

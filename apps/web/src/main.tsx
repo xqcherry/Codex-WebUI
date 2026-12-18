@@ -1710,6 +1710,14 @@ export default function App({
       U(false);
     }
   }
+  // Match the latest completed turn and its last plan, as lookupPlan does.
+  const lastPlan = planTurn?.status === "completed"
+    ? planTurn.items.findLast((item: Turn["items"][number]) => item.type === "plan")
+    : undefined;
+  const openPlanPreview = useCallback(() => {
+    E("");
+    M("实施已批准的计划");
+  }, []);
   const canApprovePlan =
     !!id &&
     !!status.planApproval &&
@@ -1721,8 +1729,7 @@ export default function App({
     !unknown &&
     !account.loginRequired &&
     !current?.archived &&
-    planTurn?.status === "completed" &&
-    planTurn.items.some((item: any) => item.type === "plan");
+    !!lastPlan;
   const [planReceipt, rememberPlanReceipt] = useState<{
     key: string;
     source: string;
@@ -3663,6 +3670,12 @@ export default function App({
                         openProxy={released("config") ? openProxy : undefined}
                         key={id}
                         turns={timelineTurns}
+                        planKey={
+                          canApprovePlan && !planReceipt && uncertainPlan?.source !== id
+                            ? planTurn.id + ":" + lastPlan.id
+                            : undefined
+                        }
+                        openPlanPreview={openPlanPreview}
                         partials={partials}
                         enhanced={!!expression.preferences?.enabled}
                         active={displayed?.turnId}
@@ -3748,17 +3761,6 @@ export default function App({
               }}
             >
               {tr("预览项目指令")}
-            </button>
-          )}
-          {canApprovePlan && !planReceipt && uncertainPlan?.source !== id && (
-            <button
-              className="turn-control"
-              onClick={() => {
-                E("");
-                M("实施已批准的计划");
-              }}
-            >
-              {tr("在新会话实施计划")}
             </button>
           )}
           {uncertainPlan?.source === id && (

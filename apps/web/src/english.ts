@@ -1767,6 +1767,8 @@ export const english: Readonly<Record<string, string>> = {
     "The original conversation or an implementation of its approved plan is still running",
   "计划已变化，请重新预览": "The plan changed. Preview it again",
   实施已批准的计划: "Implement approved plan",
+  复制计划: "Copy plan",
+  实施计划: "Implement plan",
   在新会话实施计划: "Implement in a new conversation",
   核对计划实施回执: "Check implementation receipt",
   计划实施回执待核对: "The implementation receipt needs verification",
