@@ -41,6 +41,7 @@ When Chat is selected, the service passes a turn-scoped presentation preference 
 - **Browser:** Stores preferences such as language, light or dark mode and spacing. Clearing site data doesn't delete native conversations.
 - **Local service:** Listens on `127.0.0.1:43101` by default. It checks Host, Origin, session and page credentials. Pairing links grant workspace access. Keep them out of logs and public messages.
 - **Codex CLI:** Stores native history and configuration in `CODEX_HOME`. Web UI data lives in its `webui/` subdirectory. Run only one Web UI instance per data directory.
+- **Read-only preview folders:** Grants are separate from projects, stored in `CODEX_HOME/webui/preview-roots.json` and shared by paired devices on this instance. Each preview rechecks the folder identity. A grant does not provide project, edit, download or terminal access or send contents to a model.
 - **Projects and terminals:** Use the host or container filesystem. Model approval rules don't govern commands you type in a terminal. Those run with the service account's system permissions.
 
 For remote access, use [SSH port forwarding](installation.en.md#access-and-data). See [Docker deployment](docker.en.md) for mounts, persistence and isolation limits.

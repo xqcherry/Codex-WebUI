@@ -10,7 +10,7 @@ const st = await lstat(dir);
 if (!st.isDirectory() || st.uid !== process.getuid!() || st.mode & 0o077)
   throw Error("项目配置目录权限异常");
 type Name =
-  "projects" | "preferences" | "automations" | "environments" | "network" | "expressions";
+  "projects" | "preview-roots" | "preferences" | "automations" | "environments" | "network" | "expressions";
 async function read(name: Name) {
   const handle = await open(
     join(dir, name + ".json"),

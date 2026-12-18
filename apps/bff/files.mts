@@ -12,24 +12,12 @@ import {
 import { authorized } from "./projects.mts";
 import { Problem } from "./native.mts";
 import { z } from "zod";
-const sensitive =
-  /^(?:\.(?:git|ssh|gnupg|aws|azure|kube|codex|docker|config|npmrc|pypirc|netrc|env.*)|auth\.json|credentials.*|id_(?:rsa|dsa|ecdsa|ed25519).*|.*\.(?:pem|key|p12|pfx|jks))$/i;
-export function parts(path: string) {
-  if (!path) return [];
-  const names = path.split("/");
-  if (
-    names.some(
-      (n) =>
-        !n ||
-        n === "." ||
-        n === ".." ||
-        sensitive.test(n) ||
-        /[\x00-\x1f]/.test(n),
-    )
-  )
-    throw new Problem("路径受保护");
-  return names;
-}
+import { dirname } from "node:path";
+import { parts, previewPath, sensitive, template } from "./file-path.mts";
+import { authorizePreview, previewRoot } from "./preview-roots.mts";
+import { repository } from "./repository.mts";
+export { parts } from "./file-path.mts";
+
 export const fileRequest = z.strictObject({
   cwd: z.string(),
   path: z.string().max(4096),
@@ -57,15 +45,24 @@ export async function withHandle<T>(
   mode: "preview" | "list",
   fn: (handle: FileHandle) => Promise<T>,
 ) {
-  const names = parts(path);
+  return checkedHandle(cwd, parts(path), mode, authorized, fn);
+}
+
+async function checkedHandle<T>(
+  cwd: string,
+  names: string[],
+  mode: "preview" | "list",
+  check: (cwd: string) => Promise<unknown>,
+  fn: (handle: FileHandle) => Promise<T>,
+) {
   const flags = f.O_RDONLY | f.O_NOFOLLOW | f.O_NONBLOCK;
   const stack: FileHandle[] = [];
   try {
-    await authorized(cwd);
+    await check(cwd);
     let handle = await open(cwd, flags | f.O_DIRECTORY);
     stack.push(handle);
     const root = await handle.stat();
-    await authorized(cwd);
+    await check(cwd);
     const current = await lstat(cwd);
     if (current.dev !== root.dev || current.ino !== root.ino)
       throw new Problem("项目目录已改变");
@@ -81,7 +78,11 @@ export async function withHandle<T>(
       handle = await open(child, flags | (dir ? f.O_DIRECTORY : 0));
       stack.push(handle);
       const checked = await handle.stat();
-      if (checked.ino !== st.ino || checked.dev !== st.dev)
+      if (
+        checked.ino !== st.ino ||
+        checked.dev !== st.dev ||
+        (!dir && checked.nlink !== 1)
+      )
         throw new Problem("文件已改变");
     }
     return await fn(handle);
@@ -97,14 +98,22 @@ export async function withHandle<T>(
   }
 }
 
-export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
+type FileView = Partial<Awaited<ReturnType<typeof readPreview>>> & {
+  entries?: { name: string; dir: boolean }[];
+};
+export async function browse(
+  { cwd, path, mode }: z.infer<typeof fileRequest>,
+  includeTemplates = false,
+): Promise<FileView> {
   return withHandle(cwd, path, mode, async (handle) => {
     if (mode === "list") {
       const entries = (
         await readdir("/proc/self/fd/" + handle.fd, { withFileTypes: true })
       )
         .filter(
-          (e) => !sensitive.test(e.name) && (e.isFile() || e.isDirectory()),
+          (e) =>
+            (!sensitive.test(e.name) && (e.isFile() || e.isDirectory())) ||
+            (includeTemplates && e.isFile() && template.test(e.name)),
         )
         .map((e) => ({ name: e.name, dir: e.isDirectory() }));
       return {
@@ -116,54 +125,111 @@ export async function browse({ cwd, path, mode }: z.infer<typeof fileRequest>) {
     }
     if (!path) throw new Problem("请选择文件");
 
-    const data = Buffer.alloc(limit + 1);
-    const before = await handle.stat({ bigint: true });
-    let bytesRead = 0;
-    while (bytesRead < data.length) {
-      const n = await handle.read(
-        data,
-        bytesRead,
-        data.length - bytesRead,
-        bytesRead,
-      );
-      if (!n.bytesRead) break;
-      bytesRead += n.bytesRead;
-    }
-    const after = await handle.stat({ bigint: true });
-    if (
-      before.ctimeNs !== after.ctimeNs ||
-      before.size !== after.size ||
-      BigInt(bytesRead) !==
-        (after.size > BigInt(data.length) ? BigInt(data.length) : after.size)
-    )
-      throw new Problem("读取期间文件发生变化，请刷新");
-    const bytes = data.subarray(0, Math.min(limit, bytesRead));
-    const mime = imageMime(bytes);
-    if (mime && bytesRead <= limit)
-      return {
-        binary: true,
-        image: "data:" + mime + ";base64," + bytes.toString("base64"),
-      };
-    if (bytes.includes(0)) return { binary: true };
-    try {
-      return {
-        text: new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
-          stream: bytesRead > limit,
-        }),
-        truncated: bytesRead > limit,
-        version:
-          bytesRead > limit
-            ? undefined
-            : createHash("sha256")
-                .update([before.dev, before.ino, before.ctimeNs].join(":"))
-                .update(bytes)
-                .digest("hex"),
-        bom: bytes.subarray(0, 3).equals(Buffer.from([239, 187, 191])),
-      };
-    } catch {
-      return { binary: true };
-    }
+    return readPreview(handle);
   });
+}
+
+async function readPreview(handle: FileHandle, readOnly = false) {
+  const data = Buffer.alloc(limit + 1);
+  const before = await handle.stat({ bigint: true });
+  let bytesRead = 0;
+  while (bytesRead < data.length) {
+    const n = await handle.read(
+      data,
+      bytesRead,
+      data.length - bytesRead,
+      bytesRead,
+    );
+    if (!n.bytesRead) break;
+    bytesRead += n.bytesRead;
+  }
+  const after = await handle.stat({ bigint: true });
+  if (
+    before.ctimeNs !== after.ctimeNs ||
+    before.size !== after.size ||
+    BigInt(bytesRead) !==
+      (after.size > BigInt(data.length) ? BigInt(data.length) : after.size)
+  )
+    throw new Problem("读取期间文件发生变化，请刷新");
+  const bytes = data.subarray(0, Math.min(limit, bytesRead));
+  const mime = imageMime(bytes);
+  if (mime && bytesRead <= limit)
+    return {
+      binary: true,
+      image: "data:" + mime + ";base64," + bytes.toString("base64"),
+    };
+  if (bytes.includes(0)) return { binary: true };
+  try {
+    return {
+      text: new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
+        stream: bytesRead > limit,
+      }),
+      truncated: bytesRead > limit,
+      version:
+        readOnly || bytesRead > limit
+          ? undefined
+          : createHash("sha256")
+              .update([before.dev, before.ino, before.ctimeNs].join(":"))
+              .update(bytes)
+              .digest("hex"),
+      bom: bytes.subarray(0, 3).equals(Buffer.from([239, 187, 191])),
+    };
+  } catch {
+    return { binary: true };
+  }
+}
+
+const previewRequest = z.strictObject({
+  cwd: z.string().min(1).max(4096).optional(),
+  path: z.string().min(1).max(4096),
+});
+
+// No client-provided permission flag. A relative path always requires an
+// authorized project. Absolute paths use only the separate preview grants.
+export async function sidebarPreview(body: unknown) {
+  const { cwd, path } = previewRequest.parse(body);
+  if (cwd) {
+    const { names, localDocs, example } = previewPath(path);
+    if (!localDocs && !example) return browse({ cwd, path, mode: "preview" });
+    // repository() verifies both registrations and both Git pointers for
+    // a linked worktree. Never follow an arbitrary gitfile to another root.
+    const root = localDocs ? (await repository(cwd)).main : cwd;
+    return checkedHandle(
+      root,
+      names,
+      "preview",
+      authorized,
+      async (handle) => ({
+        ...(await readPreview(handle, true)),
+        readOnly: true,
+      }),
+    );
+  }
+  if (!path.startsWith("/") || path.startsWith("//"))
+    throw new Problem("请输入绝对路径");
+  const root = previewRoot(path);
+  if (!root) {
+    // Derive a suggestion without probing the existence of the path.
+    const marker = path.indexOf("/.git/local-docs/");
+    const candidate = marker < 0 ? dirname(path) : path.slice(0, marker);
+    if (!candidate || candidate === "/" || !path.startsWith(candidate + "/"))
+      throw new Problem("请选择具体的非系统目录");
+    previewPath(candidate.slice(1), true);
+    previewPath(path.slice(candidate.length + 1));
+    return { needsAccess: candidate };
+  }
+  const { names } = previewPath(path.slice(root.cwd.length + 1));
+  return checkedHandle(
+    root.cwd,
+    names,
+    "preview",
+    authorizePreview,
+    async (handle) => {
+      const data = await readPreview(handle, true);
+      await authorizePreview(root.cwd);
+      return { ...data, readOnly: true };
+    },
+  );
 }
 
 export const downloadRequest = fileRequest.pick({ cwd: true, path: true });
