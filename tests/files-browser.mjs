@@ -10,6 +10,20 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   const files = () =>
     page.getByRole("button", { name: "文件", exact: true }).click();
   await files();
+  const notes = l('.file-tree .node[title="notes.md"]');
+  await notes.click({ button: "right" });
+  const menu = l(".tree-menu");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    menu.getByText("下载文件").click(),
+  ]);
+  assert.equal(download.suggestedFilename(), "notes.md");
+  assert.equal(await readFile(await download.path(), "utf8"), "one\ntwo\n");
+  await l('.tree-row:has([title="src"]) .tree-more').first().click();
+  await menu.getByText("复制相对路径").waitFor();
+  assert.equal(await menu.getByText("下载文件").count(), 0);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
   const search = page.getByRole("searchbox", { name: "搜索项目文件" });
   await search.fill("文件");
   await l(".file-search button").first().waitFor();

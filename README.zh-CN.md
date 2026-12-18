@@ -1,22 +1,25 @@
 # Codex Web UI
 
-**为 Codex CLI 打造的开源 Web 工作区。**
+**Codex CLI 的内核，桌面端的体验。**
 
-[![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-24292f?logo=github)](https://github.com/xqcherry/Codex-WebUI/releases)
-[![Platform: Linux x64 / ARM64](https://img.shields.io/badge/platform-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#快速开始)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+把工作区装在项目所在的 Linux 电脑或服务器上。打开浏览器，就能接着上次的 CLI 会话，边看对话边审查代码。
 
-[English](README.md) · **简体中文**
+[快速安装](#快速开始) · [一分钟图解](#一分钟图解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [English](README.md)
 
-Codex Web UI 是面向 Linux 的浏览器客户端。你可以在同一个工作区里与 Codex 对话、编辑代码、运行测试，审查并提交变更。
+[![8 秒循环：从 CLI 续聊到深色模式预览](docs/screenshots/workflow.gif)](docs/screenshots/workflow.gif)
 
-服务运行在项目所在的 Linux 电脑或服务器上，复用该环境中的 Codex CLI 登录、配置和会话历史。远程开发时，通过 SSH 端口转发访问工作区，代码和终端留在远端。
+**本地会话 · 原生 CLI · 自托管 · 跨设备访问**
 
-- **开发工作区** — 文件浏览、代码编辑、交互式终端、Git 差异审查与分块暂存。
-- **多任务协作** — 并行会话、子代理、独立 Git 工作树和定时任务。
-- **模型与扩展** — 模型切换、权限管理、Skills、MCP 和 54 项斜杠命令。
+## 一分钟图解
 
-[项目介绍](docs/overview.md) · [功能指南](docs/features.md) · [命令参考](docs/commands.md) · [技术架构](docs/architecture.md)
+给仪表盘加个深色模式，从终端里的一个问题开始。
+
+1. **接着聊。** 在 Codex CLI 里讨论方案，交接后在网页打开同一条会话，要求「只改 theme.js，记住用户的选择，然后运行测试」。
+2. **审查修改。** 打开 Git 面板，检查主题切换和本地存储逻辑，只暂存这一个差异块。
+3. **验证结果。** 切换到深色模式，刷新仪表盘确认设置仍然保留。手机上也能查看这条会话。
+4. **回到终端。** [交还写入权](docs/privacy.md)，用 `codex resume` 继续这条会话。
+
+动图使用隔离项目、真实模型和 Git 操作，等待过程已压缩。终端文字按实录排版，手机画面来自移动端视口。
 
 ## 快速开始
 
@@ -54,7 +57,35 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 
 打开命令输出的本机链接。默认端口 `43101`，可在 `.env` 中设置 `CODEX_WEBUI_PORT`。
 
-## 界面截图
+## 四种用法
+
+- **本机开发**：在对话旁打开文件，编辑后直接运行项目测试。在侧边栏右键点击文件可复制路径或下载文件。
+- **远程开发**：通过 SSH 转发到 Linux 服务器，不必在笔记本上再克隆一份仓库。
+- **手机跟进**：手机建立隧道后，查看任务、回复问题、处理审批或审查差异。
+- **并行开发**：用 Git 工作树分开不同分支，在任务中心查看哪些会话需要你处理。
+
+![阅读进度示例（回环模型）：电脑和手机](docs/screenshots/devices.png)
+
+## 会话和隐私
+
+原生安装复用同一 Linux 用户和 `CODEX_HOME` 下的 CLI 配置与历史。Docker 默认使用独立卷。自托管不等于离线推理，模型请求可能包含代码。请勿公开配对链接。[了解存储位置、写入交接与远程访问](docs/privacy.md)
+
+**如何选择？** 偏好键盘和脚本，用 Codex CLI；习惯独立应用窗口，用桌面客户端；希望通过浏览器访问 Linux 上的项目、终端和 Git，用 Codex Web UI。这是独立开源项目，不是官方桌面客户端。
+
+## 更多工具
+
+可切换模型、管理权限、使用 Skills、MCP 和 54 项斜杠命令。
+
+[项目介绍](docs/overview.md) · [功能](docs/features.md) · [命令](docs/commands.md) · [架构](docs/architecture.md) · [反馈问题](https://github.com/xqcherry/Codex-WebUI/issues)
+
+<details>
+<summary>更多实机截图</summary>
+
+以下是另一个阅读进度示例，使用回环模型和预置差异。
+
+[![浏览器里的 Codex 对话与 Git 差异](docs/screenshots/hero.png)](docs/screenshots/panorama.png)
+
+![Git diff](docs/screenshots/git-detail.png)
 
 ![项目侧栏、对话与模型选择](docs/screenshots/workspace.png)
 
@@ -77,6 +108,8 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 | 标题字段排序 | 分步迁移 | 代码主题 |
 | :---: | :---: | :---: |
 | ![标题字段排序](docs/screenshots/title-mobile.png) | ![分步迁移](docs/screenshots/import-mobile.png) | ![代码主题](docs/screenshots/theme-mobile.png) |
+
+</details>
 
 ---
 

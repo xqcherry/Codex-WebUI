@@ -22,6 +22,7 @@ class DocsGuard(unittest.TestCase):
             "README*.md",
             "LICENSE",
             "docs/*.md",
+            "docs/screenshots/workflow.gif",
             "package.json",
             "compose*.yaml",
             "deploy/START.md",
