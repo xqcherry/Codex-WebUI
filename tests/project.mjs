@@ -313,7 +313,14 @@ test("registered file tree and isolated Git views", async (t) => {
       await write(doc, "# local review\n");
       await write(".env.example", "NAME=example");
       const list = await browse({ cwd, path: "", mode: "list" }, true);
-      assert(list.entries.some((item) => item.name === ".env.example"));
+      assert.deepEqual(
+        list.entries.find((item) => item.name === ".env.example"),
+        {
+          name: ".env.example",
+          dir: false,
+          readOnly: true,
+        },
+      );
       assert(!list.entries.some((item) => item.name === ".env.local"));
       assert((await sidebarPreview({ cwd, path: name })).version);
       for (const path of [doc, ".env.example"]) {

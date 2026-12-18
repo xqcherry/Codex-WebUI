@@ -6,6 +6,8 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await mkdir(join(cwd, "src"));
   await writeFile(join(cwd, "src", "文件.ts"), "const value = 42;\n");
   await writeFile(join(cwd, "notes.md"), "one\ntwo\n");
+  await writeFile(join(cwd, ".env.example"), "EXAMPLE=demo");
+  await writeFile(join(cwd, ".env"), "not a template");
   await click("变更");
   const files = () =>
     page.getByRole("button", { name: "文件", exact: true }).click();
@@ -24,6 +26,21 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   assert.equal(await menu.getByText("下载文件").count(), 0);
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
+  assert.equal(await l('.file-tree .node[title=".env"]').count(), 0);
+  const template = l('.file-tree .node[title=".env.example"]');
+  await template.press("Shift+F10");
+  await menu.getByText("打开文件").waitFor();
+  assert.equal(await menu.getByText("下载文件").count(), 0);
+  assert.equal(await menu.getByText("引用路径").count(), 0);
+  await menu.getByText("复制相对路径").waitFor();
+  await menu.getByText("打开文件").click();
+  await l(".preview").getByText("只读预览").waitFor();
+  await l(".preview pre").filter({ hasText: "EXAMPLE=demo" }).waitFor();
+  assert.equal(await l(".preview").getByText("编辑文件").count(), 0);
+  await click("关闭 .env.example");
+  console.log(
+    "Read-only template menu offers open and copy, not download or insert OK",
+  );
   const search = page.getByRole("searchbox", { name: "搜索项目文件" });
   await search.fill("文件");
   await l(".file-search button").first().waitFor();

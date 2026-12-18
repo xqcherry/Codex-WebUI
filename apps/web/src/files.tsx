@@ -31,7 +31,7 @@ import {
 import { post, PreviewUnavailable } from "./api";
 import { PreviewGrant } from "./preview-folders";
 
-type Entry = { name: string; dir: boolean };
+type Entry = { name: string; dir: boolean; readOnly?: boolean };
 type FileData = {
   readOnly?: boolean;
   needsAccess?: string;
@@ -98,7 +98,7 @@ async function downloadFile(cwd: string, path: string) {
 
 type Target = {
   path: string;
-  dir: boolean;
+  kind: "file" | "dir" | "preview";
   x: number;
   y: number;
   trigger: HTMLElement;
@@ -112,7 +112,7 @@ type TreeProps = {
 };
 function treeActions(
   path: string,
-  dir: boolean,
+  kind: Target["kind"],
   menu: TreeProps["menu"],
   label: string,
 ) {
@@ -123,7 +123,7 @@ function treeActions(
     const pointer = e.type === "contextmenu" && (e.clientX || e.clientY);
     menu({
       path,
-      dir,
+      kind,
       trigger,
       x: pointer ? e.clientX : rect.left,
       y: pointer ? e.clientY : rect.bottom,
@@ -136,7 +136,7 @@ function treeActions(
         e.preventDefault();
         const trigger = e.currentTarget;
         const rect = trigger.getBoundingClientRect();
-        menu({ path, dir, trigger, x: rect.left, y: rect.bottom });
+        menu({ path, kind, trigger, x: rect.left, y: rect.bottom });
       }
     },
     more: (
@@ -154,7 +154,7 @@ function treeActions(
 function Branch({ cwd, path, choose, selected, menu }: TreeProps) {
   const [expanded, set] = useState(false);
   const { t: tr } = useLocale();
-  const { more, ...events } = treeActions(path, true, menu, tr("更多操作"));
+  const { more, ...events } = treeActions(path, "dir", menu, tr("更多操作"));
   const name = path.split("/").at(-1);
   return (
     <li>
@@ -203,7 +203,7 @@ function Directory({ cwd, path, choose, selected, menu }: TreeProps) {
           );
         const { more, ...events } = treeActions(
           item,
-          false,
+          e.readOnly ? "preview" : "file",
           menu,
           tr("更多操作"),
         );
@@ -217,7 +217,11 @@ function Directory({ cwd, path, choose, selected, menu }: TreeProps) {
                 title={item}
                 aria-current={item === selected ? "true" : undefined}
               >
-                <File />
+                {e.readOnly ? (
+                  <LockKeyhole aria-label={tr("只读预览")} />
+                ) : (
+                  <File />
+                )}
                 <span>{e.name}</span>
               </button>
               {more}
@@ -935,7 +939,7 @@ function TreeMenu({
 }) {
   const { t: tr } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
-  const { path, dir, trigger, x, y } = target;
+  const { path, kind, trigger, x, y } = target;
   const name = path.split("/").at(-1)!;
   const [notice, report] = useState("");
   useLayoutEffect(() => {
@@ -1006,7 +1010,7 @@ function TreeMenu({
       }}
     >
       <small title={path}>{path}</small>
-      {!dir && (
+      {kind !== "dir" && (
         <button
           onClick={() => {
             dismiss();
@@ -1017,7 +1021,7 @@ function TreeMenu({
           {tr("打开文件")}
         </button>
       )}
-      {insert && (
+      {insert && kind !== "preview" && (
         <button
           onClick={() => {
             dismiss();
@@ -1036,7 +1040,7 @@ function TreeMenu({
         <Copy />
         {tr("复制相对路径")}
       </button>
-      {!dir && (
+      {kind === "file" && (
         <button
           onClick={() => {
             dismiss();

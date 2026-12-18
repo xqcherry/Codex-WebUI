@@ -107,7 +107,7 @@ async function checkedHandle<T>(
 }
 
 type FileView = Partial<Awaited<ReturnType<typeof readPreview>>> & {
-  entries?: { name: string; dir: boolean }[];
+  entries?: { name: string; dir: boolean; readOnly?: boolean }[];
 };
 export async function browse(
   { cwd, path, mode }: z.infer<typeof fileRequest>,
@@ -123,7 +123,13 @@ export async function browse(
             (!sensitive.test(e.name) && (e.isFile() || e.isDirectory())) ||
             (includeTemplates && e.isFile() && template.test(e.name)),
         )
-        .map((e) => ({ name: e.name, dir: e.isDirectory() }));
+        .map((e) => ({
+          name: e.name,
+          dir: e.isDirectory(),
+          ...(includeTemplates && template.test(e.name)
+            ? { readOnly: true }
+            : {}),
+        }));
       return {
         entries: entries.sort(
           (a, b) =>
