@@ -59,7 +59,7 @@ Open the local URL printed by the last command. Set `CODEX_WEBUI_PORT` in `.env`
 
 ## Four ways to work
 
-- **On your workstation:** Edit a file alongside the conversation, then run tests in the project terminal.
+- **On your workstation:** Edit a file alongside the conversation, then run tests in the project terminal. Right-click a file in the sidebar to copy its path or download it.
 - **On a server:** Forward the port over SSH instead of cloning the repository onto your laptop.
 - **On your phone:** Connect through a tunnel to check tasks, reply, handle approvals or inspect diffs.
 - **Across branches:** Keep changes in separate Git worktrees and use the task center to see which sessions need attention.
