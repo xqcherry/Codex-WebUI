@@ -31,11 +31,12 @@ cp deploy/{codex-webui,checks.sh,maintenance.py,service.mjs,codex-webui.service.
 ln -s deploy/desktop.py "$dest/Codex Web UI"
 cp deploy/START.md "$dest/START.md"
 # Publish only reviewed docs, not internal handoff paths or temporary unit names.
-cp docs/{overview,features,commands,architecture,installation,docker}{,.en}.md "$dest/docs/"
+cp docs/{overview,features,commands,architecture,installation,docker,privacy}{,.en}.md "$dest/docs/"
 mkdir -p "$dest/docs/third-party"
 cp docs/third-party/syntax-themes.md "$dest/docs/third-party/"
 mkdir -p "$dest/docs/screenshots"
 cp docs/screenshots/{workspace,review,commands,agents,theme,import,presets,title-mobile,import-mobile,theme-mobile}.png "$dest/docs/screenshots/"
+cp docs/screenshots/{devices,git-detail,hero,panorama}.png docs/screenshots/workflow.gif "$dest/docs/screenshots/"
 python3 .agents/skills/codex-webui-docs/scripts/check.py --package "$dest"
 sed -e "s/@VERSION@/$ui_version/g" -e '/^# EMBED_CHECKS$/r deploy/checks.sh'  deploy/install.sh > "$stage/$installer"
 chmod 0755 "$stage/$installer"
