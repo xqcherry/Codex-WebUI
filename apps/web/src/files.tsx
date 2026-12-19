@@ -1,11 +1,23 @@
 import { useLocale } from "./i18n";
 import { createTwoFilesPatch } from "diff";
 import { Code, CopyButton, Diff } from "./code";
-import { useMemo, useState, useEffect, useRef, useCallback } from "react";
+import {
+  useLayoutEffect,
+  type MouseEvent,
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from "react";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import type { LineRange } from "./resource-link";
 import {
+  Ellipsis,
+  Download,
+  Copy,
+  FileText,
   Folder,
   FolderOpen,
   File,
@@ -56,32 +68,97 @@ function useFile(cwd: string, path: string, mode: "list" | "preview") {
   return { data, retry: () => refresh((n) => n + 1) };
 }
 
+async function downloadFile(cwd: string, path: string) {
+  const blob: Blob = await post("files/download", { cwd, path });
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = path.split("/").at(-1) || "file";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(href), 30000);
+}
+
+type Target = {
+  path: string;
+  dir: boolean;
+  x: number;
+  y: number;
+  trigger: HTMLElement;
+};
 type TreeProps = {
+  menu: (target: Target) => void;
   cwd: string;
   path: string;
   choose: (p: string) => void;
   selected: string;
 };
-function Branch({ cwd, path, choose, selected }: TreeProps) {
+function treeActions(
+  path: string,
+  dir: boolean,
+  menu: TreeProps["menu"],
+  label: string,
+) {
+  function open(e: MouseEvent<HTMLElement>) {
+    e.preventDefault();
+    const trigger = e.currentTarget;
+    const rect = trigger.getBoundingClientRect();
+    const pointer = e.type === "contextmenu" && (e.clientX || e.clientY);
+    menu({
+      path,
+      dir,
+      trigger,
+      x: pointer ? e.clientX : rect.left,
+      y: pointer ? e.clientY : rect.bottom,
+    });
+  }
+  return {
+    onContextMenu: open,
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+        e.preventDefault();
+        const trigger = e.currentTarget;
+        const rect = trigger.getBoundingClientRect();
+        menu({ path, dir, trigger, x: rect.left, y: rect.bottom });
+      }
+    },
+    more: (
+      <button
+        className="tree-more"
+        aria-label={label + " · " + path}
+        onClick={open}
+      >
+        <Ellipsis />
+      </button>
+    ),
+  };
+}
+
+function Branch({ cwd, path, choose, selected, menu }: TreeProps) {
   const [expanded, set] = useState(false);
+  const { t: tr } = useLocale();
+  const { more, ...events } = treeActions(path, true, menu, tr("更多操作"));
   const name = path.split("/").at(-1);
   return (
     <li>
-      <button
-        className="node"
-        aria-expanded={expanded}
-        onClick={() => set(!expanded)}
-        title={path}
-      >
-        <ChevronRight />
-        {expanded ? <FolderOpen /> : <Folder />}
-        <span>{name}</span>
-      </button>
-      {expanded && <Directory {...{ cwd, path, choose, selected }} />}
+      <div className="tree-row">
+        <button
+          {...events}
+          className="node"
+          aria-expanded={expanded}
+          onClick={() => set(!expanded)}
+          title={path}
+        >
+          <ChevronRight />
+          {expanded ? <FolderOpen /> : <Folder />}
+          <span>{name}</span>
+        </button>
+        {more}
+      </div>
+      {expanded && <Directory {...{ cwd, path, choose, selected, menu }} />}
     </li>
   );
 }
-function Directory({ cwd, path, choose, selected }: TreeProps) {
+function Directory({ cwd, path, choose, selected, menu }: TreeProps) {
   const { t: tr } = useLocale();
   const { data, retry } = useFile(cwd, path, "list");
   const [limit, show] = useState(100);
@@ -98,19 +175,35 @@ function Directory({ cwd, path, choose, selected }: TreeProps) {
     <ul>
       {data.entries.slice(0, limit).map((e) => {
         const item = path ? path + "/" + e.name : e.name;
-        return e.dir ? (
-          <Branch key={item} {...{ cwd, choose, selected }} path={item} />
-        ) : (
+        if (e.dir)
+          return (
+            <Branch
+              key={item}
+              {...{ cwd, choose, selected, menu }}
+              path={item}
+            />
+          );
+        const { more, ...events } = treeActions(
+          item,
+          false,
+          menu,
+          tr("更多操作"),
+        );
+        return (
           <li key={item}>
-            <button
-              className="node leaf"
-              onClick={() => choose(item)}
-              title={item}
-              aria-current={item === selected ? "true" : undefined}
-            >
-              <File />
-              <span>{e.name}</span>
-            </button>
+            <div className="tree-row">
+              <button
+                {...events}
+                className="node leaf"
+                onClick={() => choose(item)}
+                title={item}
+                aria-current={item === selected ? "true" : undefined}
+              >
+                <File />
+                <span>{e.name}</span>
+              </button>
+              {more}
+            </div>
           </li>
         );
       })}
@@ -246,13 +339,7 @@ function Preview({
     setDownloading(true);
     fail("");
     try {
-      const blob: Blob = await post("files/download", { cwd, path });
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = href;
-      a.download = path.split("/").at(-1) || "file";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(href), 30000);
+      await downloadFile(cwd, path);
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -723,6 +810,138 @@ function SearchFiles({
     </div>
   );
 }
+function TreeMenu({
+  target,
+  close,
+  choose,
+  insert,
+  download,
+}: {
+  target: Target;
+  close: () => void;
+  choose: (p: string) => void;
+  insert?: Reference;
+  download: () => void;
+}) {
+  const { t: tr } = useLocale();
+  const ref = useRef<HTMLDivElement>(null);
+  const { path, dir, trigger, x, y } = target;
+  const name = path.split("/").at(-1)!;
+  const [notice, report] = useState("");
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    // Firefox fires contextmenu before pointerup, which dismisses an auto popover.
+    function outside(e: Event) {
+      if (!el.contains(e.target as Node)) el.hidePopover();
+    }
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    el.showPopover();
+    const place = () => {
+      el.style.left =
+        Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + "px";
+      el.style.top =
+        Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + "px";
+    };
+    place();
+    el.querySelector("button")?.focus({ preventScroll: true });
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    window.addEventListener("resize", place);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside, true);
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [target]);
+  function dismiss() {
+    trigger.focus({ preventScroll: true });
+    close();
+  }
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      report("已复制");
+    } catch {
+      report("复制失败，请手动选择");
+    }
+  }
+  return (
+    <div
+      ref={ref}
+      className="thread-menu tree-menu"
+      popover="manual"
+      role="group"
+      aria-label={path}
+      onToggle={(e) => {
+        if (!e.currentTarget.matches(":popover-open")) close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          dismiss();
+        }
+        if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+          e.preventDefault();
+          const rows = Array.from(e.currentTarget.querySelectorAll("button"));
+          rows[
+            (rows.indexOf(document.activeElement as HTMLButtonElement) +
+              (e.key === "ArrowDown" ? 1 : -1) +
+              rows.length) %
+              rows.length
+          ]?.focus();
+        }
+      }}
+    >
+      <small title={path}>{path}</small>
+      {!dir && (
+        <button
+          onClick={() => {
+            dismiss();
+            choose(path);
+          }}
+        >
+          <FileText />
+          {tr("打开文件")}
+        </button>
+      )}
+      {insert && (
+        <button
+          onClick={() => {
+            dismiss();
+            insert(path);
+          }}
+        >
+          <AtSign />
+          {tr("引用路径")}
+        </button>
+      )}
+      <button onClick={() => copy(name)}>
+        <Copy />
+        {tr("复制名称")}
+      </button>
+      <button onClick={() => copy(path)}>
+        <Copy />
+        {tr("复制相对路径")}
+      </button>
+      {!dir && (
+        <button
+          onClick={() => {
+            dismiss();
+            download();
+          }}
+        >
+          <Download />
+          {tr("下载文件")}
+        </button>
+      )}
+      {notice && <small role="status">{tr(notice)}</small>}
+    </div>
+  );
+}
+
 export function Files({
   cwd,
   insert,
@@ -738,6 +957,18 @@ export function Files({
     [error, fail] = useState("");
   const [selected, remember] = useState("");
   const [revision, refresh] = useState(0);
+  const [target, menu] = useState<Target>();
+  const [transfer, status] = useState("");
+  async function download(item: string) {
+    if (transfer === "正在读取…") return;
+    status("正在读取…");
+    try {
+      await downloadFile(cwd, item);
+      status("");
+    } catch (e) {
+      status((e as Error).message);
+    }
+  }
   const tree = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
   function choose(next: string) {
@@ -834,7 +1065,19 @@ export function Files({
             {error && <p role="alert">{tr(error)}</p>}
           </form>
         )}
+        {transfer && <small role="status">{tr(transfer)}</small>}
+        {!path && target && (
+          <TreeMenu
+            key={target.path}
+            target={target}
+            choose={choose}
+            insert={insert}
+            close={() => menu(undefined)}
+            download={() => download(target.path)}
+          />
+        )}
         <Directory
+          menu={menu}
           key={revision}
           cwd={cwd}
           path=""

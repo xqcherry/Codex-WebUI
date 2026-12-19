@@ -33,26 +33,30 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await panel.getByLabel("储藏说明").fill("local work");
   const run = async (name) => {
     await action(name);
-    await action("确认" + name);
-    await panel.getByText(name + "完成", { exact: true }).waitFor();
+    await action("确认 " + name);
+    await panel.getByText(name + " 完成", { exact: true }).waitFor();
   };
   await run("储藏修改");
   assert.equal(await readFile(file, "utf8"), "main\n");
   await run("弹出储藏");
   assert.equal(await readFile(file, "utf8"), "unsaved\n");
-  await action("恢复文件 · notes");
+  await action("恢复");
+  await action("请选择文件");
+  await panel.getByRole("option", { name: "notes", exact: true }).click();
+  await action("恢复文件");
   await panel.locator(".patch .plus").filter({ hasText: "unsaved" }).waitFor();
   await writeFile(file, "updated\n");
-  await action("确认恢复文件");
+  await action("确认 恢复文件");
   await panel.getByRole("alert").filter({ hasText: "已变化" }).waitFor();
   assert.equal(await readFile(file, "utf8"), "updated\n");
   await action("返回");
-  await action("恢复文件 · notes");
-  await action("确认恢复文件");
-  await panel.getByText("恢复文件完成").waitFor();
+  await action("恢复文件");
+  await action("确认 恢复文件");
+  await panel.getByText("恢复文件 完成").waitFor();
+  await action("整合");
   for (const op of ["变基", "合并"]) {
     await action(op);
-    await action("确认" + op);
+    await action("确认 " + op);
     await panel.getByText(/发生冲突/).waitFor();
     if (op === "变基") {
       await run("中止操作");
@@ -62,7 +66,7 @@ await localBrowser(async ({ cwd, page, l, click }) => {
       const editor = page.getByLabel("冲突处理结果");
       assert.match(await editor.inputValue(), /<<<<<<< /);
       await editor.fill("resolved\n");
-      await action("确认解决冲突");
+      await action("确认 解决冲突");
       await run("继续操作");
       assert.equal(git("show", "HEAD:notes"), "resolved");
       assert.equal(git("show", "-s", "--format=%P").split(" ").length, 2);

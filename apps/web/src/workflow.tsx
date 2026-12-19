@@ -64,11 +64,13 @@ export function Workflow({
     [request, choose] = useState<Request>();
   const [branch, pick] = useState(""),
     [stash, select] = useState(""),
+    [file, selectFile] = useState(""),
     [message, note] = useState(""),
     [includeNew, include] = useState(false);
   const [name, author] = useState(""),
     [email, address] = useState(""),
     [text, edit] = useState("");
+  const [group, switchGroup] = useState("stash");
   const ready = info && !info.current && !info.conflicts.length;
   const branches = info?.refs.filter((r) => r.id !== info.head) ?? [];
   const identity =
@@ -85,6 +87,7 @@ export function Workflow({
       author((old) => old || data.name || "");
       address((old) => old || data.email || "");
       pick(data.refs.find((r) => r.id !== data.head)?.ref ?? "");
+      selectFile(data.modified[0] ?? "");
       select(data.stashes[0]?.ref ?? "");
     } catch (e) {
       fail((e as Error).message);
@@ -238,101 +241,142 @@ export function Workflow({
               <fieldset disabled={busy}>
                 {ready && (
                   <>
-                    <strong>{tr("储藏 · Stash")}</strong>
-                    <input
-                      placeholder={tr("储藏说明（可选）")}
-                      aria-label={tr("储藏说明")}
-                      maxLength={256}
-                      value={message}
-                      onChange={(e) => note(e.target.value)}
-                    />
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={includeNew}
-                        onChange={(e) => include(e.target.checked)}
-                      />
-                      {tr("包含未跟踪文件")}
-                    </label>
-                    <button
-                      onClick={() =>
-                        preview({ op: "stash", message, includeNew })
-                      }
-                    >
-                      {tr("储藏修改")}
-                    </button>
-                    {!!info.stashes.length && (
+                    <div className="workflow-groups">
+                      {[
+                        ["stash", "储藏"],
+                        ["merge", "整合"],
+                        ["restore", "恢复"],
+                      ].map(([key, label]) => (
+                        <button
+                          key={key}
+                          aria-pressed={group === key}
+                          onClick={() => {
+                            switchGroup(key);
+                            report("");
+                            fail("");
+                          }}
+                        >
+                          {tr(label)}
+                        </button>
+                      ))}
+                    </div>
+                    {group === "stash" && (
                       <>
-                        <ChoiceMenu
-                          label={tr("储藏记录")}
-                          value={stash}
-                          choices={info.stashes.map((s) => [
-                            s.ref,
-                            s.ref + " · " + s.title,
-                          ])}
-                          change={select}
+                        <input
+                          placeholder={tr("储藏说明（可选）")}
+                          aria-label={tr("储藏说明")}
+                          maxLength={256}
+                          value={message}
+                          onChange={(e) => note(e.target.value)}
                         />
-                        <div className="git-buttons">
-                          {(["apply", "pop", "drop"] as const).map((op) => (
+                        <label>
+                          <input
+                            className="panel-check"
+                            type="checkbox"
+                            checked={includeNew}
+                            onChange={(e) => include(e.target.checked)}
+                          />
+                          {tr("包含未跟踪文件")}
+                        </label>
+                        <button
+                          onClick={() =>
+                            preview({ op: "stash", message, includeNew })
+                          }
+                        >
+                          {tr("储藏修改")}
+                        </button>
+                        {!!info.stashes.length && (
+                          <>
+                            <small>{tr("储藏记录")}</small>
+                            <ChoiceMenu
+                              label={tr("储藏记录")}
+                              value={stash}
+                              choices={info.stashes.map((s) => [
+                                s.ref,
+                                s.ref + " · " + s.title,
+                              ])}
+                              change={select}
+                            />
+                            <div className="git-buttons">
+                              {(["apply", "pop", "drop"] as const).map((op) => (
+                                <button
+                                  key={op}
+                                  onClick={() => preview({ op, target: stash })}
+                                >
+                                  {tr(labels[op])}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
+                    {group === "merge" &&
+                      (branches.length ? (
+                        <>
+                          <strong>
+                            {tr("整合到")} {info.branch}
+                          </strong>
+                          <small>{tr("来源分支")}</small>
+                          <ChoiceMenu
+                            label={tr("来源分支")}
+                            value={branch}
+                            choices={branches.map((r) => [
+                              r.ref,
+                              (r.remote ? tr("远端 · ") : "") + r.name,
+                            ])}
+                            change={pick}
+                          />
+                          <div className="git-buttons">
+                            {(["merge", "rebase", "cherry-pick"] as const).map(
+                              (op) => (
+                                <button
+                                  key={op}
+                                  onClick={() =>
+                                    preview({ op, target: branch })
+                                  }
+                                >
+                                  {tr(labels[op])}
+                                </button>
+                              ),
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <small>{tr("没有可整合的其他分支")}</small>
+                      ))}
+                    {group === "restore" && (
+                      <>
+                        <strong>{tr("恢复与撤销")}</strong>
+                        {!!info.modified.length && (
+                          <>
+                            <ChoiceMenu
+                              label={tr("请选择文件")}
+                              value={file}
+                              choices={info.modified.map((p) => [p, p])}
+                              change={selectFile}
+                            />
                             <button
-                              key={op}
-                              onClick={() => preview({ op, target: stash })}
+                              onClick={() =>
+                                preview({ op: "restore", target: file })
+                              }
                             >
-                              {tr(labels[op])}
+                              {tr("恢复文件")}
                             </button>
-                          ))}
-                        </div>
+                          </>
+                        )}
+                        <button onClick={() => preview({ op: "undo" })}>
+                          {tr("撤销上次提交")}
+                        </button>
                       </>
                     )}
-                    {!!branches.length && (
-                      <>
-                        <strong>
-                          {tr("整合到")} {info.branch}
-                        </strong>
-                        <ChoiceMenu
-                          label={tr("来源分支")}
-                          value={branch}
-                          choices={branches.map((r) => [
-                            r.ref,
-                            (r.remote ? tr("远端 · ") : "") + r.name,
-                          ])}
-                          change={pick}
-                        />
-                        <div className="git-buttons">
-                          {(["merge", "rebase", "cherry-pick"] as const).map(
-                            (op) => (
-                              <button
-                                key={op}
-                                onClick={() => preview({ op, target: branch })}
-                              >
-                                {tr(labels[op])}
-                              </button>
-                            ),
-                          )}
-                        </div>
-                      </>
-                    )}
-                    <strong>{tr("恢复与撤销")}</strong>
-                    {info.modified.map((target) => (
-                      <button
-                        key={target}
-                        onClick={() => preview({ op: "restore", target })}
-                      >
-                        {tr("恢复文件 ·")} {target}
-                      </button>
-                    ))}
-                    <button onClick={() => preview({ op: "undo" })}>
-                      {tr("撤销上次提交")}
-                    </button>
                   </>
                 )}
                 {info.current === "other" && (
                   <p role="alert">{tr("仓库存在其他未结束的 Git 操作")}</p>
                 )}
                 {info.current === "rebase" && (
-                  <p>
-                    {tr("变基中：当前方为新基线，另一方为正在重放的提交")}
-                  </p>
+                  <p>{tr("变基中：当前方为新基线，另一方为正在重放的提交")}</p>
                 )}
                 {info.conflicts.map((target) => (
                   <div key={target}>

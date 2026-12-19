@@ -2495,7 +2495,7 @@ textarea.file-editor {
 }
 .workflow fieldset > strong,
 .workflow fieldset > p,
-.workflow fieldset > div,
+.workflow fieldset > div:not(.choice-popup),
 .workflow details,
 .workflow .choice-trigger,
 .workflow fieldset > pre {
@@ -4397,12 +4397,12 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 .defaultsPanel .choice-popup button { white-space: normal; text-align: start; gap: 10px; min-height: 38px; }
 .defaultsPanel .choice-popup [aria-selected=true] { color: var(--fg); background: var(--side); }
 .defaultsPanel .choice-popup button:is(:hover,:focus-visible) { background: var(--hover); }
-.defaultsPanel input:is(.panel-check,.panel-switch)[type=checkbox] {
+:is(.defaultsPanel,.workflow) input:is(.panel-check,.panel-switch)[type=checkbox] {
   appearance: none; display: inline-grid; align-items: center; flex: none;
   width: 18px; height: 18px; margin: 0; padding: 0; border-radius: 5px;
   border: 1px solid var(--muted); background: var(--bg); cursor: pointer;
 }
-.defaultsPanel input:is(.panel-check,.panel-switch):checked { background: var(--fg); border-color: var(--fg); }
+:is(.defaultsPanel,.workflow) input:is(.panel-check,.panel-switch):checked { background: var(--fg); border-color: var(--fg); }
 .panel-check:checked::after { content: ""; justify-self: center; width: 4px; height: 9px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .defaultsPanel input.panel-switch[type=checkbox] { width: 36px; height: 21px; padding: 2px; border-radius: 20px; }
 .panel-switch::after { content: ""; width: 15px; height: 15px; border-radius: 50%; background: var(--muted); }
@@ -4603,3 +4603,43 @@ dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh;
   line-height: 1.4;
 }
 .chat-answer .katex svg { stroke-width: inherit; width: revert; height: revert; }
+
+/* Project tree and Git workflow */
+.tree-row { display: flex; align-items: center; border-radius: var(--radius-control); }
+.tree-row:hover { background: var(--hover); }
+.tree-row .node { min-width: 0; flex: 1; }
+.tree-row .node.leaf { padding-inline-start: 28px; }
+.tree-row .node span, .workflow .choice-trigger > span {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.tree-more { flex: none; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .tree-row:not(:hover,:focus-within) .tree-more { opacity: 0; }
+}
+.tree-menu { inset: auto; margin: 0; color: var(--fg); }
+.tree-menu small { color: var(--muted); white-space: nowrap; user-select: text; }
+.tree-menu button { justify-content: flex-start; gap: 10px; min-height: 34px; }
+.tree-menu button svg { color: var(--muted); }
+.workflow fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 8px 4px 12px;
+}
+.workflow-groups {
+  display: flex; gap: 2px; padding: 3px;
+  background: var(--side); border-radius: 10px;
+}
+.workflow-groups button { flex: 1; justify-content: center; color: var(--muted); }
+.workflow-groups [aria-pressed="true"] {
+  background: var(--bg); color: var(--fg); box-shadow: 0 1px 4px #0002;
+}
+.workflow label { cursor: pointer; color: var(--muted); }
+.workflow .choice-trigger, .workflow fieldset > input {
+  border: 1px solid var(--line); background: var(--bg); padding: 8px 10px;
+}
+.workflow .choice-trigger[aria-expanded="true"] { border-color: var(--accent); }
+.workflow fieldset > button:not(.choice-trigger), .workflow fieldset .git-buttons button:not(.solid) {
+  border: 1px solid var(--line); justify-content: center; white-space: normal;
+}
+.workflow fieldset .git-buttons button { flex: 1 1 auto; }
