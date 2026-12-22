@@ -20,7 +20,7 @@ const model = createServer(async (req, res) => {
     n < 3
       ? "<proposed_plan>\n# " +
         (n === 1 ? "obsolete plan marker" : "approved plan marker") +
-        "\nRead the test fixture.\n</proposed_plan>"
+        "\n\n| Item | Count | Price | Total |\n|:---|:---:|---:|---:|\n| Sample | 2 | 3 | 6 |\n\n- [ ] Read the test fixture and check the layout on narrow screens.\n- [x] Ready\n</proposed_plan>"
       : "fresh implementation result";
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   for (const e of [
@@ -62,6 +62,39 @@ try {
           name: "在新会话实施计划",
         });
         await button.waitFor();
+        const layout = await card(marker).evaluate((plan) => {
+          const table = plan.querySelector("table");
+          const wrap = table.parentElement;
+          const task = plan.querySelector(".task-list-item");
+          const box = task.querySelector("input");
+          return {
+            full: table.offsetWidth >= wrap.clientWidth - 1,
+            overflow: wrap.scrollWidth > wrap.clientWidth,
+            contained: plan.scrollWidth <= plan.clientWidth + 1,
+            align: [...table.rows[0].cells].map(
+              (c) => getComputedStyle(c).textAlign,
+            ),
+            marker: getComputedStyle(task).listStyleType,
+            size: box.offsetWidth >= 12 && box.offsetWidth <= 20,
+            disabled: box.disabled,
+            aligned:
+              Math.abs(
+                box.offsetTop +
+                  box.offsetHeight / 2 -
+                  parseFloat(getComputedStyle(task).lineHeight) / 2,
+              ) < 2,
+          };
+        });
+        assert.deepEqual(layout, {
+          full: true,
+          overflow: page.viewportSize().width === 320,
+          contained: true,
+          align: ["left", "center", "right", "right"],
+          marker: "none",
+          size: true,
+          disabled: true,
+          aligned: true,
+        });
         assert.equal(await implement.count(), 1);
         assert.equal(await button.innerText(), "实施计划");
         assert.equal(

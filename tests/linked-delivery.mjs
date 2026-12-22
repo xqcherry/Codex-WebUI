@@ -153,9 +153,9 @@ setInterval(()=>writeFileSync("watching",String(value)+":"+Date.now()),200);
 export async function verifyReopen({ page, cwd, click, l }) {
   await l("nav .folder")
     .filter({
-      has: page.getByTitle("~/" + relative(process.env.HOME, cwd), {
-        exact: true,
-      }),
+      has: page.locator(
+        `button[aria-description="~/${relative(process.env.HOME, cwd)}"]`,
+      ),
     })
     .getByTitle("新建项目对话")
     .click();

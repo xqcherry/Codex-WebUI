@@ -1,3 +1,4 @@
+import { ProjectButton } from "./project-button";
 import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
 import { OutgoingMessage, useOutgoing, type QueueEntry, type SentDraft } from "./outgoing";
@@ -3496,8 +3497,8 @@ export default function App({
               .map((path) => (
                 <section key={path}>
                   <div className="folder">
-                    <button
-                      title={displayPath(path, profile.homeDirectory)}
+                    <ProjectButton
+                      path={displayPath(path, profile.homeDirectory)}
                       aria-expanded={expanded.has(path)}
                       onClick={() =>
                         setExpandedPaths((old) =>
@@ -3520,7 +3521,7 @@ export default function App({
                           {tr(projectActivity.get(path)!)}
                         </small>
                       )}
-                    </button>
+                    </ProjectButton>
                     <button
                       title={tr("新建项目对话")}
                       onClick={() => select(path)}

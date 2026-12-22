@@ -164,7 +164,7 @@ try {
 
       // Two native sessions, then update the older one after the newer session.
       await l("nav .folder")
-        .filter({ has: page.getByTitle("~/project", { exact: true }) })
+        .filter({ has: page.locator('button[aria-description="~/project"]') })
         .getByTitle("新建项目对话")
         .click();
       const secondTitle = "Picker fixture second session";
