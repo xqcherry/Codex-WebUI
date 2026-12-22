@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 3.1.3
+
+- Keep the selected model, reasoning effort, permissions and service tier when implementing a plan in a new conversation. The new conversation starts in Default mode, and the original stays in Plan mode.
+- Find release notes for current and past versions in the English changelog.
+
 ## 3.1.2
 
 - Fix a bug that hid sandbox permissions, memory, plugins and appearance settings after a Codex CLI upgrade. Check each feature when the CLI connects or reconnects instead of relying on its version number.
