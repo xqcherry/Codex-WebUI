@@ -905,13 +905,9 @@ export function chat(
           a.files ||
           a.skill ||
           a.mode ||
-          a.model ||
-          a.effort ||
           a.subagentRoot ||
           a.goal ||
-          a.reviewTarget ||
-          a.permission ||
-          a.serviceTier))
+          a.reviewTarget))
     )
       throw new Problem("计划实施必须在同项目的新会话启动");
 
@@ -937,12 +933,9 @@ export function chat(
       throw new Problem("子代理操作只接受只读追问或停止");
     const goal = a.op === "goal" ? a.goal : undefined;
     const activatingGoal = goal?.kind === "start" || goal?.kind === "resume";
-    if (
-      a.serviceTier &&
-      ((!activatingGoal && !continuing && a.op !== "send") ||
-        bind ||
-        !native.state().serviceTiers)
-    )
+    const acceptsSettings =
+      a.op === "send" || implementingPlan || continuing || activatingGoal;
+    if (a.serviceTier && (!acceptsSettings || bind || !native.state().serviceTiers))
       throw new Problem("此操作不支持选择服务档位");
     if (
       (a.op === "goal") !== !!a.goal ||
@@ -961,12 +954,7 @@ export function chat(
       throw new Problem("目标操作不接受聊天消息参数");
     if (a.permission) requireCapability(native, "permissionProfiles");
     if (a.permission?.kind === "inherit") requireCapability(native, "configRead");
-    if (
-      a.permission &&
-      ((a.op !== "send" && !continuing && !activatingGoal) ||
-        a.readOnly ||
-        bind)
-    )
+    if (a.permission && (!acceptsSettings || a.readOnly || bind))
       throw new Problem("此操作不支持选择权限配置");
     if (
       reviewing &&
@@ -1349,7 +1337,7 @@ export function chat(
           throw new Problem("原生线程已不可用");
       }
     } else {
-      if (activatingGoal)
+      if (activatingGoal || implementingPlan)
         await checkModel(native, a.model, a.effort, false, cwd);
       const requestedTier =
         a.serviceTier === "inherit"
@@ -1367,7 +1355,7 @@ export function chat(
         !reviewing &&
         !compacting &&
         !fork &&
-        (a.op === "send" || continuing || activatingGoal || implementingPlan) &&
+        acceptsSettings &&
         native.state().permissionProfiles &&
         native.state().configRead
       ) {

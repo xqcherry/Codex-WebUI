@@ -12,6 +12,8 @@ Choose a model and reasoning effort in the composer. The lightning bolt next to 
 
 Permission options blocked by project policy stay visible but disabled. If a feature is missing, check **Settings → Local diagnostics → Advanced diagnostics** for a missing method or incompatible field. After updating the CLI with its installer, wait for tasks and approvals to finish, then check and confirm the reload under **Settings → About & updates → CLI version & updates**. Web UI checks each feature again rather than relying on the version number.
 
+When you confirm **Implement plan** in Plan mode, Codex starts a new conversation in Default mode in the same project. It keeps the model, reasoning effort, permissions and service tier. Only the approved plan carries over, not the message history, drafts, attachments or queued tasks.
+
 ### Switch response styles
 
 To explore an idea before editing, enable **Chat mode** under **Settings → Appearance & Interaction → Response style**. It's off by default. The composer now lets you switch between **Chat** and **Work**. This changes how Codex responds, **not the model, Plan mode, tools or approval policy**. Codex can still edit files and run commands in Chat.
