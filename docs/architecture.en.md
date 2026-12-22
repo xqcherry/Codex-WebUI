@@ -23,14 +23,16 @@ flowchart TD
 | --- | --- | --- |
 | `apps/web` | React, TypeScript, Vite, xterm.js | Displays conversations, changes and terminals. Handles drafts, command selection and approvals. |
 | `apps/bff` | Node.js, Fastify, Zod, node-pty | Serves static files and same-origin APIs, validates requests and paths, and manages CLI processes, events and local tools. |
-| `packages/protocol` | TypeScript | Shares protocol types, field parsers and compatibility rules so both sides can identify CLI capabilities and parameters. |
+| `packages/protocol` | TypeScript | Shares protocol types, field parsers and the capability flags reported by the service. |
 
 ## How a message travels
 
-1. **Connect.** The service starts `codex app-server --stdio` and checks its version, capabilities and data directory. An access link pairs the browser with the service. The CLI manages provider authentication separately.
+1. **Connect.** The service starts `codex app-server --stdio`, verifies the data directory and checks each protocol and configuration capability. An access link pairs the browser with the service. The CLI manages provider authentication separately.
 2. **Submit.** The browser posts a message to `/api/v1/action`. The service checks the project and session, calls `thread/start` or `thread/resume`, then begins the turn with `turn/start`.
 3. **Stream.** The service converts CLI notifications into events and streams them through `/api/v1/events` as `text/event-stream`. The browser sends approvals and requested input to `/api/v1/answer`.
 4. **Recover.** After a brief disconnect, the browser can request missed events by generation and sequence number. After a restart or when events fall outside the cache window, the service returns a state snapshot. Reopening a conversation reads messages from native history, not the event cache.
+
+On each connection or reconnection, the service checks RPC parameters and response shapes and reads the current configuration. It tests writes, revision conflicts and readback in a temporary `HOME` and `CODEX_HOME` without changing user settings. The browser uses the reported capabilities. The service also checks policy and actual results when handling a request.
 
 These APIs are internal to the Web UI. Slash commands are UI shortcuts and need not correspond to CLI methods. For example, `/density` changes browser spacing and `/diff` opens the changes view.
 

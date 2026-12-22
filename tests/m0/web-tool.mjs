@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { chineseUI } from "../chinese-ui.mjs";
 const { origin, code, project, markers, tid } = JSON.parse(
   readFileSync(0, "utf8"),
 );
@@ -10,6 +11,7 @@ assert(!origin.endsWith(":43101"));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage();
+  await chineseUI(page);
   const errors = [],
     writes = [];
   page.setDefaultTimeout(15000);
@@ -33,6 +35,7 @@ try {
     await page.getByText("手动输入路径", { exact: true }).click();
     await page.getByLabel("本机目录", { exact: true }).fill(project);
   } else {
+    await page.locator(".folder button[aria-expanded=false]").first().click();
     await page.locator("nav .thread").first().click();
     await page
       .locator(".scroll article")

@@ -11,8 +11,10 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 
-from native import CODEX, WEB, check, env, server, terminal, version, wait_tui
+from native import CODEX, WEB, check, env, server, terminal, wait_tui
+from schema import check_contract
 
 ROOT = Path.home() / '.local/state/codex-webui/m0-live'
 HOME = ROOT / 'A'
@@ -33,8 +35,10 @@ def profile():
         raise SystemExit('Unsafe test directory')
     if STAMP.is_symlink() or STAMP.read_text() != RECIPE:
         raise SystemExit('Missing isolated profile marker')
-    if not (Path(__file__).parent / ('protocol-' + version(ROOT).removeprefix('codex-cli ') + '.json')).is_file():
-        raise SystemExit('Revalidate protocol for this CLI version first')
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix='schema-') as out:
+        subprocess.run([CODEX, 'app-server', 'generate-json-schema', '--out', out],
+                       cwd=PROJECT, env=env(ROOT), capture_output=True, check=True, timeout=60)
+        check_contract(Path(out))
 
 
 def prepare():

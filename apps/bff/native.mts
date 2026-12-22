@@ -1,4 +1,11 @@
 import { realpath } from "node:fs/promises";
+import type { z } from "zod";
+import {
+  capabilityReasons,
+  type NativeCapability,
+} from "../../packages/protocol/src/native-capabilities.mts";
+import { capabilityState } from "./capability-schema.mts";
+import { configCapabilities } from "./config-capabilities.mts";
 import { codexLauncher, probe, SetupProblem } from "./compat.mts";
 export { SetupProblem };
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,55 +25,69 @@ import { importedSessionOrigin } from "./session-import-origin.mts";
 import type { createWarningJournal } from "./warnings.mts";
 export class Problem extends Error {}
 
-export class NativeRejection extends Problem {}
+export class NativeRejection extends Problem {
+  readonly configError?: "configVersionConflict" | "configValidationError";
+  constructor(message: string, code?: unknown) {
+    super(message);
+    if (code === "configVersionConflict" || code === "configValidationError")
+      this.configError = code;
+  }
+}
 export class NativeTimeout extends Problem {}
-async function start(
-  proxy: ProxyMode,
-  observeWarning?: (packet: { method?: unknown; params?: unknown }) => void,
+
+export function protocolProblem(field: string) {
+  const error = new Problem(capabilityReasons.incompatible + " · " + field);
+  // Keep the method/field even if an uncertain mutation has to return a
+  // more conservative message to the caller. Never log the native payload.
+  console.warn(error.message);
+  return error;
+}
+
+type Native = Awaited<ReturnType<typeof connectNative>>;
+export function requireCapability(native: Native, key: NativeCapability) {
+  const state = native.state();
+  if (!state[key]) {
+    const issue = state.capabilityIssues?.[key];
+    const reason = capabilityReasons[issue?.kind ?? "missing"];
+    throw new Problem(reason + " · " + (issue?.detail ?? key));
+  }
+  return state.generation;
+}
+
+// Native output is not user input. Report a contract failure (not a 400)
+// without forwarding raw values, paths, credentials or process output.
+export function nativeResult<T>(
+  method: string,
+  schema: z.ZodType<T>,
+  result: unknown,
+): T {
+  const parsed = schema.safeParse(result);
+  if (!parsed.success) {
+    const field = parsed.error.issues[0].path.filter((v) =>
+      /^\w{1,64}$/.test(String(v)),
+    );
+    throw protocolProblem([method, ...field].join("."));
+  }
+  return parsed.data;
+}
+
+type Observe = (packet: { method?: unknown; params?: unknown }) => void;
+
+function stdio(
+  exe: string,
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  observeWarning?: Observe,
 ) {
-  const exe = await realpath(await codexLauncher());
-  const env = { ...process.env, CODEX_HOME: home };
-  for (const k of [
-    "CODEX_THREAD_ID",
-    "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-    "CODEX_MANAGED_BY_NPM",
-    "CODEX_MANAGED_PACKAGE_ROOT",
-    "CODEX_MANAGED_BY_BUN",
-    "CODEX_SANDBOX",
-  ])
-    Reflect.deleteProperty(env, k);
-  const {
-    permissionProfiles,
-    projectImport,
-    threadDeletion,
-    memories,
-    pluginCatalog,
-    marketplaceSources,
-    windowTitle,
-    statusLine,
-    syntaxTheme,
-    version,
-    compact,
-    review,
-    goals,
-    serviceTiers,
-    experimentalFeatures,
-    temporarySide,
-    backgroundTerminals,
-    subagents,
-    chatContext,
-    collaborationModes,
-    nativeQueue,
-    planApproval,
-    mcpInventory,
-  } = await probe(exe, env);
-  const route = await proxyEnvironment(env, proxy);
   const child = spawn(exe, ["app-server", "--stdio"], {
-    cwd: home,
-    env: route.env,
+    cwd,
+    env,
     stdio: ["pipe", "pipe", "ignore"],
     detached: true,
   });
+  const exited = new Promise<void>((resolve) =>
+    child.once("close", () => resolve()),
+  );
   const events = new EventEmitter();
   let seq = 0,
     closed = false,
@@ -108,6 +129,16 @@ async function start(
           );
         }
         if (msg.error) {
+          const configError =
+            method === "config/batchWrite"
+              ? msg.error.data?.config_write_error_code
+              : undefined;
+          if (configError === "configVersionConflict") {
+            failure = "config/batchWrite · expectedVersion";
+            return fail(
+              new NativeRejection("配置已变化，请重新读取后确认", configError),
+            );
+          }
           const m = String(msg.error.message);
           if (
             method === "thread/read" &&
@@ -129,6 +160,7 @@ async function start(
                   ? "Codex 无法读取模型指令文件，请检查当前实例 config.toml 中的 model_instructions_file"
                   : (networkIssue(msg.error.data ?? msg.error)?.message ??
                     method + " 失败 (" + msg.error.code + ")"),
+              configError,
             ),
           );
         }
@@ -155,26 +187,96 @@ async function start(
       events.emit("notice", msg);
     }
   });
+  return {
+    async close() {
+      stop();
+      const force = setTimeout(() => {
+        if (child.pid && child.exitCode === null && !child.signalCode) {
+          try {
+            process.kill(-child.pid, "SIGKILL");
+          } catch {}
+        }
+      }, 1000).unref();
+      await exited;
+      clearTimeout(force);
+    },
+    call,
+    stop,
+    send,
+    events,
+    alive: () => !closed && !retiring,
+    retiring: () => retiring,
+    canRetire: () => !closed && !retiring && !pending.size,
+    // A successful unsubscribe does not imply that Codex released its writer.
+    // Close only our idle stdio session, then use the normal reconnect path.
+    async retire() {
+      if (closed || retiring || pending.size)
+        throw new Problem("本机仍有请求，请稍后重试");
+      retiring = true;
+      const exit = once(child, "exit", { signal: AbortSignal.timeout(8000) });
+      child.stdin.end();
+      await exit.catch(() => {
+        throw new Problem("尚未确认写入已释放，请核对本机连接状态");
+      });
+    },
+    metrics: () => ({ pending: pending.size, lastSync, failure }),
+  };
+}
+
+async function start(proxy: ProxyMode, observeWarning?: Observe) {
+  const exe = await realpath(await codexLauncher());
+  const env = { ...process.env, CODEX_HOME: home };
+  for (const k of [
+    "CODEX_THREAD_ID",
+    "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+    "CODEX_MANAGED_BY_NPM",
+    "CODEX_MANAGED_PACKAGE_ROOT",
+    "CODEX_MANAGED_BY_BUN",
+    "CODEX_SANDBOX",
+  ])
+    Reflect.deleteProperty(env, k);
+  const protocol = await probe(exe, env);
+  const {
+    projectImport,
+    threadDeletion,
+    version,
+    compact,
+    review,
+    goals,
+    serviceTiers,
+    experimentalFeatures,
+    temporarySide,
+    backgroundTerminals,
+    subagents,
+    chatContext,
+    collaborationModes,
+    nativeQueue,
+    planApproval,
+    mcpInventory,
+  } = protocol;
+  const route = await proxyEnvironment(env, proxy);
+  const client = stdio(exe, route.env, home, observeWarning);
+  const { call, send, stop } = client;
   try {
+    const capabilities = protocol.experimentalApi
+      ? { experimentalApi: true }
+      : undefined;
     const info = await call(
       "initialize",
       {
-        capabilities:
-          chatContext || collaborationModes || nativeQueue || temporarySide ||
-          subagents || backgroundTerminals || projectImport || threadDeletion ||
-          permissionProfiles || memories || pluginCatalog
-            ? { experimentalApi: true }
-            : undefined,
+        capabilities,
         clientInfo: { name: WEB_ORIGIN, version: "1.5.1" },
       },
       10000,
     );
+    const agent =
+      typeof info?.userAgent === "string" ? info.userAgent.split(" ")[0] : "";
     if (
       info?.platformOs !== "linux" ||
-      typeof info.userAgent !== "string" ||
-      info.userAgent.split(" ")[0] !== WEB_ORIGIN + "/" + version
+      !agent.startsWith(WEB_ORIGIN + "/") ||
+      agent.length <= WEB_ORIGIN.length + 1
     )
-      throw new SetupProblem("app-server 握手版本或平台不匹配");
+      throw new SetupProblem("app-server 握手标识或平台不匹配");
     if (info.codexHome !== home)
       throw new SetupProblem("app-server 返回的 CODEX_HOME 不匹配");
     send({ method: "initialized" });
@@ -221,16 +323,30 @@ async function start(
       !(loaded.nextCursor === null || typeof loaded.nextCursor === "string")
     )
       throw new SetupProblem("thread/loaded/list 响应不兼容");
+    const negotiated = await configCapabilities(
+      protocol.capabilityIssues,
+      call,
+      home,
+      (folder) =>
+        stdio(
+          exe,
+          {
+            PATH: process.env.PATH,
+            LANG: "C.UTF-8",
+            HOME: folder,
+            CODEX_HOME: folder,
+          },
+          folder,
+        ),
+      capabilities,
+    );
     return {
+      ...client,
+      capabilities: negotiated,
       projectImport,
       threadDeletion,
-      memories,
-      pluginCatalog,
-      marketplaceSources,
-      windowTitle,
-      statusLine,
-      syntaxTheme,
       version,
+      versionMismatch: version && agent !== WEB_ORIGIN + "/" + version,
       proxySource: route.source,
       chatContext,
       planMode,
@@ -246,34 +362,13 @@ async function start(
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue,
       temporarySide,
-      permissionProfiles,
       threads,
-      call,
-      stop,
-      send,
-      events,
-      alive: () => !closed && !retiring,
-      retiring: () => retiring,
-      canRetire: () => !closed && !retiring && !pending.size,
-      // A successful unsubscribe does not imply that Codex released its writer.
-      // Close only our idle stdio session, then use the normal reconnect path.
-      async retire() {
-        if (closed || retiring || pending.size)
-          throw new Problem("本机仍有请求，请稍后重试");
-        retiring = true;
-        const exit = once(child, "exit", { signal: AbortSignal.timeout(8000) });
-        child.stdin.end();
-        await exit.catch(() => {
-          throw new Problem("尚未确认写入已释放，请核对本机连接状态");
-        });
-      },
-      metrics: () => ({ pending: pending.size, lastSync, failure }),
     };
   } catch (e) {
     stop();
     throw new SetupProblem(
       "Codex CLI " +
-        version +
+        (version ?? "?") +
         " · " +
         (e instanceof SetupProblem
           ? e.message
@@ -314,19 +409,13 @@ export async function connectNative(
       attempt,
       version: child?.version,
       proxySource: child?.alive() ? child.proxySource : undefined,
+      ...(child?.alive() ? child.capabilities : capabilityState()),
       chatContext: !!child?.chatContext,
       planMode: !!child?.planMode,
       nativeQueue: !!child?.nativeQueue,
       temporarySide: !!child?.temporarySide,
-      pluginCatalog: !!child?.pluginCatalog,
-      marketplaceSources: !!child?.marketplaceSources,
-      windowTitle: !!child?.windowTitle,
-      statusLine: !!child?.statusLine,
-      syntaxTheme: !!child?.syntaxTheme,
       projectImport: !!child?.projectImport,
       threadDeletion: !!child?.threadDeletion,
-      memories: !!child?.memories,
-      permissionProfiles: !!child?.permissionProfiles,
       compact: !!child?.compact,
       review: !!child?.review,
       goals: !!child?.goals,
@@ -338,7 +427,9 @@ export async function connectNative(
       mcpInventory: !!child?.mcpInventory,
       fastMode: !!child?.fastMode,
       compatibility: child?.alive()
-        ? "稳定协议、stdio 握手和只读探测通过" +
+        ? "稳定协议和 stdio 握手通过" +
+          (child.versionMismatch ? " · CLI 与 app-server 版本标识不同" : "") +
+          (child.version ? "" : " · CLI 版本未知") +
           (child.planMode ? " · Plan 已探测" : "")
         : fault,
     };

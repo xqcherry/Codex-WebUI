@@ -35,10 +35,12 @@ import {
   nativePermission,
   configuredReviewer,
   permissionChoice,
-  permissionProfiles,
+  permissionOptions,
+  permissionPolicy,
   type PermissionChoice,
 } from "./permissions.mts";
 import { isDeepStrictEqual } from "node:util";
+import { permissionPreset } from "../../packages/protocol/src/permission-preset.mts";
 import { lstat } from "node:fs/promises";
 import {
   checkModel,
@@ -72,6 +74,8 @@ import {
   NativeRejection,
   NativeTimeout,
   Problem,
+  protocolProblem,
+  requireCapability,
   type connectNative,
 } from "./native.mts";
 import type { access } from "./access.mts";
@@ -142,12 +146,10 @@ export function chat(
     }
   });
   app.post("/api/v1/permission-profiles", async (r) => {
-    const { cwd } = z
-      .strictObject({ cwd: z.string().min(1).max(4096) })
+    const { cwd, preset } = z
+      .strictObject({ cwd: z.string().min(1).max(4096), preset: permissionPreset.optional() })
       .parse(r.body);
-    if (!native.state().permissionProfiles)
-      throw new Problem("当前 CLI 未协商权限配置协议");
-    return { profiles: await permissionProfiles(call, await authorized(cwd)) };
+    return permissionOptions(native, await authorized(cwd), preset);
   });
   app.post("/api/v1/permission-preset", async (r) => {
     const { cwd, choice } = z
@@ -156,13 +158,14 @@ export function chat(
         choice: permissionChoice.optional(),
       })
       .parse(r.body);
-    if (!native.state().permissionProfiles)
-      throw new Problem("当前 CLI 未协商权限配置协议");
+    requireCapability(native, "permissionProfiles");
+    if (!choice || choice.kind === "inherit") requireCapability(native, "configRead");
     return {
       input: await capturePermissionPreset(
         call,
         await authorized(cwd),
         choice ?? { kind: "inherit" },
+        await permissionPolicy(native),
       ),
     };
   });
@@ -956,12 +959,13 @@ export function chat(
         (!activatingGoal && (a.model || a.effort)))
     )
       throw new Problem("目标操作不接受聊天消息参数");
+    if (a.permission) requireCapability(native, "permissionProfiles");
+    if (a.permission?.kind === "inherit") requireCapability(native, "configRead");
     if (
       a.permission &&
       ((a.op !== "send" && !continuing && !activatingGoal) ||
         a.readOnly ||
-        bind ||
-        !native.state().permissionProfiles)
+        bind)
     )
       throw new Problem("此操作不支持选择权限配置");
     if (
@@ -1354,7 +1358,7 @@ export function chat(
       if (requestedTier === "priority" && !continuing)
         await checkFastTier(native, a.model, cwd);
       const selected = a.permission
-        ? await nativePermission(call, cwd, a.permission)
+        ? await nativePermission(call, cwd, a.permission, await permissionPolicy(native))
         : undefined;
       let reviewerChoice = selected?.approvalsReviewer ?? "user";
       if (
@@ -1364,7 +1368,8 @@ export function chat(
         !compacting &&
         !fork &&
         (a.op === "send" || continuing || activatingGoal || implementingPlan) &&
-        native.state().permissionProfiles
+        native.state().permissionProfiles &&
+        native.state().configRead
       ) {
         const { config } = await call("config/read", {
           cwd,
@@ -1402,7 +1407,9 @@ export function chat(
           cwd,
         },
       );
-      const thread = state.thread;
+      const thread = state?.thread;
+      if (typeof thread?.id !== "string" || !thread.id)
+        throw protocolProblem((fork ? "thread/fork" : t ? "thread/resume" : "thread/start") + ".thread.id");
       threadId = thread.id;
       const resumedImport =
         !fork && t?.imported && threadId === t.id && importedRoot(thread);
@@ -1720,6 +1727,8 @@ export function chat(
                 }
               : { model: a.model, effort: a.effort }),
           });
+      if (typeof result?.turn?.id !== "string" || !result.turn.id)
+        throw protocolProblem((continuing ? "thread/queue/start" : "turn/start") + ".turn.id");
       next.turnId = result.turn.id;
       await record(next);
       if (runs.get(threadId) === next) emit("run", next);

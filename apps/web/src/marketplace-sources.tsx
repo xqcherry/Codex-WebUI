@@ -29,9 +29,11 @@ type Plan = SourceInfo & {
 export function MarketplaceSources({
   back,
   home,
+  fromSettings,
 }: {
   back: () => void;
   home?: string;
+  fromSettings?: boolean;
 }) {
   const { t } = useLocale();
   const [rows, show] = useState<Source[]>();
@@ -102,7 +104,7 @@ export function MarketplaceSources({
   return (
     <section className="defaultsPanel marketplace-sources">
       <button onClick={back} disabled={busy}>
-        {t("返回插件市场")}
+        {fromSettings ? t("返回设置") : t("返回插件市场")}
       </button>
       <p>
         {t("可登记主目录内的本机市场或 Git 市场。插件安装规则由 CLI 处理")}

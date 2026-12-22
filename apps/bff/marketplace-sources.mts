@@ -1,9 +1,21 @@
+import { isUserLayer } from "./config-capabilities.mts";
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
-import { configFile, documentOf, exclusiveConfig } from "./config-file.mts";
-import { Problem, NativeRejection, type connectNative } from "./native.mts";
+import {
+  configFile,
+  readSettings,
+  documentOf,
+  exclusiveConfig,
+} from "./config-file.mts";
+import {
+  Problem,
+  NativeRejection,
+  requireCapability,
+  nativeResult,
+  type connectNative,
+} from "./native.mts";
 import { catalogPending, catalogUncertain } from "./plugin-catalog.mts";
 import { resolveProject } from "./projects.mts";
 import { hash, home, profile } from "./runtime.mts";
@@ -236,31 +248,27 @@ export async function marketplaceSources(
   a: z.infer<typeof marketSourceRequest>,
   lock: () => () => void,
 ) {
-  if (!native.state().marketplaceSources)
-    throw new Problem("当前 CLI 未验证插件市场功能");
+  requireCapability(native, "marketplaceSources");
 
   async function snapshot() {
     const generation = native.state().generation;
     const file = await configFile();
     const local = documentOf(file.original);
-    const effective = await native.call("config/read", { includeLayers: true });
-    const { marketplaces } = listing.parse(
+    const effective = await readSettings(
+      native,
+      "marketplaceSources",
+      file.path,
+    );
+    const { marketplaces } = nativeResult(
+      "plugin/list",
+      listing,
       await native.call("plugin/list", {
         cwds: [],
         marketplaceKinds: ["local"],
       }),
     );
-    const isUser = (name: any) =>
-      name?.type === "user" && name.file === file.path && name.profile == null;
-    const layer = Array.isArray(effective?.layers)
-      ? effective.layers.find((row: any) => isUser(row?.name))
-      : null;
-    if (
-      !effective?.config ||
-      !effective.origins ||
-      typeof layer?.version !== "string"
-    )
-      throw changed();
+    const { layer } = effective;
+    if (layer.disabledReason) throw changed();
     const configured = effective.config.marketplaces ?? {};
     const refs = new Set([
       ...Object.keys(local.plugins ?? {}),
@@ -280,7 +288,7 @@ export async function marketplaceSources(
         const managed =
           !resolved.success ||
           JSON.stringify(sourceInfo(resolved.data)) !== JSON.stringify(info) ||
-          !isUser(scoped);
+          !isUserLayer(scoped, file.path);
         const inUse =
           [...refs].some((key) => key.endsWith("@" + name)) ||
           marketplaces.some(
@@ -428,29 +436,37 @@ export async function marketplaceSources(
       let unchanged = false;
       if (a.op === "add" || a.op === "add-git") {
         const git = kind === "git";
-        const result = await native.call(
+        const result = nativeResult(
           "marketplace/add",
-          git ? { source, refName: ref, sparsePaths: sparse } : { source },
+          z.object({
+            marketplaceName,
+            installedRoot: z.string(),
+            alreadyAdded: z.boolean(),
+          }),
+          await native.call(
+            "marketplace/add",
+            git ? { source, refName: ref, sparsePaths: sparse } : { source },
+          ),
         );
-        if (git) name = marketplaceName.parse(result?.marketplaceName);
+        if (git) name = result.marketplaceName;
         if (
           !name ||
-          result?.marketplaceName !== name ||
+          result.marketplaceName !== name ||
           result.installedRoot !== (git ? gitRoot(name) : source) ||
           result.alreadyAdded !== false ||
           Object.hasOwn(before.configured, name)
         )
           throw catalogUncertain();
       } else if (a.op === "upgrade" && name) {
-        const result = z
-          .object({
+        const result = nativeResult(
+          "marketplace/upgrade",
+          z.object({
             selectedMarketplaces: z.tuple([z.literal(name)]),
             upgradedRoots: z.array(z.literal(gitRoot(name))).max(1),
             errors: z.array(z.unknown()),
-          })
-          .parse(
-            await native.call("marketplace/upgrade", { marketplaceName: name }),
-          );
+          }),
+          await native.call("marketplace/upgrade", { marketplaceName: name }),
+        );
         if (result.errors.length) {
           // A native error that leaves the selected config and catalog intact
           // is retryable. Never expose clone output containing remote URLs.
@@ -467,11 +483,13 @@ export async function marketplaceSources(
         }
         unchanged = result.upgradedRoots.length === 0;
       } else if (a.op === "remove" && name) {
-        const result = await native.call("marketplace/remove", {
-          marketplaceName: name,
-        });
+        const result = nativeResult(
+          "marketplace/remove",
+          z.object({ marketplaceName, installedRoot: z.string().nullable() }),
+          await native.call("marketplace/remove", { marketplaceName: name }),
+        );
         if (
-          result?.marketplaceName !== name ||
+          result.marketplaceName !== name ||
           !(
             result.installedRoot === null ||
             (kind === "git" && result.installedRoot === gitRoot(name))

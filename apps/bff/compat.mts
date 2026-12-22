@@ -4,6 +4,7 @@ import { access, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
+import { inspectCapabilities } from "./capability-schema.mts";
 
 export class SetupProblem extends Error {}
 const run = promisify(execFile);
@@ -59,7 +60,6 @@ const required = {
     "turn/start",
     "turn/steer",
     "turn/interrupt",
-    "config/read",
     "account/read",
     "model/list",
   ],
@@ -133,7 +133,7 @@ export async function checkSchema(dir: string) {
       if (
         Array.isArray(method) &&
         method.length === 1 &&
-        variant.required?.includes("method")
+        Array.isArray(variant.required) && variant.required.includes("method")
       )
         names.add(method[0]);
     }
@@ -239,10 +239,11 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
     killSignal: "SIGKILL" as const,
     maxBuffer: 1024 * 1024,
   };
-  const output = await run(exe, ["--version"], options).catch(() => {
-    throw new SetupProblem("无法执行 Codex CLI --version，请检查入口和权限");
-  });
-  const version = parseVersion(output.stdout);
+  // Identity is useful for diagnostics and the reload preview, not an API
+  // contract. An unrecognized build label must not veto a valid handshake.
+  const version = await run(exe, ["--version"], options)
+    .then(({ stdout }) => parseVersion(stdout))
+    .catch(() => undefined);
   let dir: string | undefined;
   try {
     dir = await mkdtemp(join(tmpdir(), "codex-webui-schema-"));
@@ -251,18 +252,26 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       timeout: 15000,
     });
     const stable = await checkSchema(dir);
+    // Never satisfy a missing experimental type with a stale stable file.
+    // A CLI without the experimental exporter can still support stable settings.
+    const experimentalDir = join(dir, "experimental");
     const experimental = await run(
       exe,
-      ["app-server", "generate-json-schema", "--experimental", "--out", dir],
+      ["app-server", "generate-json-schema", "--experimental", "--out", experimentalDir],
       {
         ...options,
         timeout: 15000,
       },
     )
       .then(async () => {
+        const dir = experimentalDir;
         const schema = JSON.parse(
-          await readFile(join(dir!, "ClientRequest.json"), "utf8"),
+          await readFile(join(dir, "ClientRequest.json"), "utf8"),
         );
+        // Never select experimental contracts if initialize cannot opt in.
+        const defs = schema.definitions ?? schema.$defs;
+        if (defs?.InitializeCapabilities?.properties?.experimentalApi?.type !== "boolean")
+          return null;
         const names = new Set<string>(
           schema.oneOf.map((v: any) => v?.properties?.method?.enum?.[0]),
         );
@@ -274,7 +283,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
           if (!names.has(method)) return false;
           try {
             const schema = JSON.parse(
-              await readFile(join(dir!, "v2", type + "Params.json"), "utf8"),
+              await readFile(join(dir, "v2", type + "Params.json"), "utf8"),
             );
             return keys.every((key) => Object.hasOwn(schema.properties, key));
           } catch {
@@ -284,7 +293,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
         // A similarly named field is not enough: the RPC must accept a
         // keyed application entry without replacing collaboration settings.
         const turn = await readFile(
-          join(dir!, "v2", "TurnStartParams.json"),
+          join(dir, "v2", "TurnStartParams.json"),
           "utf8",
         ).then(JSON.parse).catch(() => null);
         const entry = turn?.definitions?.AdditionalContextEntry;
@@ -297,27 +306,13 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
           entry.properties.value?.type === "string" &&
           (entry.required ?? []).every((key: string) => ["kind", "value"].includes(key)) &&
           Array.isArray(kinds) && kinds.includes("application");
-        // Configuration paths are not described by the RPC schema.
-        const verifiedConfig = ["0.177.4", "0.178.0"].includes(version) &&
-          names.has("config/read") && await supports("config/batchWrite", "ConfigBatchWrite", "edits", "expectedVersion");
-        const pluginCatalog = verifiedConfig &&
-          ["list", "read", "installed", "install", "uninstall"].every(op => names.has("plugin/" + op));
         return {
+          schema,
           chatContext,
-          permissionProfiles: verifiedConfig &&
-            await supports("permissionProfile/list","PermissionProfileList","cwd") &&
-            await supports("turn/start","TurnStart","permissions") &&
-            await supports("thread/start","ThreadStart","permissions"),
           projectImport: names.has("externalAgentConfig/import/readHistories") &&
             await supports("externalAgentConfig/detect", "ExternalAgentConfigDetect", "cwds", "includeHome") &&
             await supports("externalAgentConfig/import", "ExternalAgentConfigImport", "migrationItems"),
           threadDeletion: await supports("thread/delete", "ThreadDelete", "threadId", "savedSideChatIds"),
-          memories: verifiedConfig && names.has("memory/status") && names.has("memory/reset"),
-          pluginCatalog,
-          marketplaceSources: pluginCatalog && ["add", "upgrade", "remove"].every(op => names.has("marketplace/" + op)),
-          windowTitle: verifiedConfig,
-          statusLine: verifiedConfig,
-          syntaxTheme: verifiedConfig,
           temporarySide:
             names.has("thread/delete") &&
             (await supports("thread/list", "ThreadList", "attachedToThreadId")) &&
@@ -356,7 +351,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
               "ThreadBackgroundTerminalsClean",
               "threadId",
             )),
-          ...await conversationCapabilities(dir!, names),
+          ...await conversationCapabilities(dir, names),
           subagents:
             (await supports("thread/list", "ThreadList", "parentThreadId")) &&
             (await supports(
@@ -371,15 +366,13 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       .catch(() => null);
     return {
       version,
-      permissionProfiles: !!experimental?.permissionProfiles,
+      experimentalApi: !!experimental,
+      ...await inspectCapabilities(
+        experimental ? experimentalDir : dir,
+        experimental?.schema ?? JSON.parse(await readFile(join(dir, "ClientRequest.json"), "utf8")),
+      ),
       projectImport: !!experimental?.projectImport,
       threadDeletion: !!experimental?.threadDeletion,
-      memories: !!experimental?.memories,
-      pluginCatalog: !!experimental?.pluginCatalog,
-      marketplaceSources: !!experimental?.marketplaceSources,
-      windowTitle: !!experimental?.windowTitle,
-      statusLine: !!experimental?.statusLine,
-      syntaxTheme: !!experimental?.syntaxTheme,
       temporarySide: !!experimental?.temporarySide,
       backgroundTerminals: !!experimental && experimental.backgroundTerminals,
       subagents: !!experimental && experimental.subagents,
@@ -392,7 +385,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
   } catch (error) {
     throw new SetupProblem(
       "Codex CLI " +
-        version +
+        (version ?? "?") +
         " · app-server " +
         (error instanceof SetupProblem
           ? error.message

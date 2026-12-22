@@ -1,3 +1,9 @@
+import {
+  capabilityReasons,
+  nativeCapabilities,
+  type NativeCapability,
+  type NativeCapabilityState,
+} from "../../../packages/protocol/src/native-capabilities.mts";
 import { ProjectButton } from "./project-button";
 import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
@@ -205,6 +211,22 @@ type Thread = {
 };
 
 const base = (p: string) => p.split("/").pop();
+const capabilityLabels: Record<NativeCapability, string> = {
+  configRead: "读取 CLI 配置",
+  permissionProfiles: "沙箱权限",
+  permissionPolicy: "权限策略",
+  permissionDefaults: "默认权限",
+  memories: "本机记忆",
+  memoryMode: "当前会话记忆",
+  pluginCatalog: "插件市场",
+  marketplaceSources: "管理市场来源",
+  windowTitle: "窗口标题",
+  statusLine: "CLI 状态栏",
+  syntaxTheme: "语法主题",
+  sessionPicker: "会话列表布局",
+  reasoningSummary: "推理摘要设置",
+  nativePresets: "预设",
+};
 const ShellPanel = lazy(() => import("./terminal"));
 export default function App({
   profile,
@@ -226,7 +248,7 @@ export default function App({
   });
   const [handoff, reportHandoff] = useState("");
   const [shell, showShell] = useState(false);
-  const [status, connection] = useState<any>({});
+  const [status, connection] = useState<Partial<NativeCapabilityState> & Record<string, any>>({});
   const [tab, setTab] = useState("本轮变更");
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>("account");
@@ -2151,7 +2173,8 @@ export default function App({
           ? tr("1.5 倍速度")
           : fastDescription || tr("快速模式会增加用量"),
   };
-  const legacySettings = released("config") && connected && status.version === "0.177.4";
+  const pickerAvailable = released("config") && connected && !!status.sessionPicker;
+  const summaryAvailable = released("config") && connected && !!status.reasoningSummary;
   const titleAvailable = released("title") && connected && !!status.windowTitle;
   const lineAvailable = released("statusline") && connected && !!status.statusLine;
   const themeAvailable = released("theme") && connected && !!status.syntaxTheme;
@@ -2352,9 +2375,14 @@ export default function App({
     !current?.archived &&
     !run?.reviewing &&
     !account.loginRequired;
-  function capabilityReason(supported: boolean) {
+  function capabilityIssue(key: NativeCapability) {
+    const issue = status.capabilityIssues?.[key];
+    if (!issue) return;
+    return tr(capabilityReasons[issue.kind]) + " · " + issue.detail;
+  }
+  function capabilityReason(supported: boolean, key?: NativeCapability) {
     if (!connected) return tr("等待 CLI 连接");
-    if (!supported) return tr("当前 CLI 缺少所需协议");
+    if (!supported) return (key && capabilityIssue(key)) || tr("当前 CLI 缺少所需协议");
   }
   function commandReason(supported: boolean, side = false) {
     if (!connected) return tr("等待 CLI 连接");
@@ -2442,7 +2470,7 @@ export default function App({
       name: "theme",
       label: tr("语法主题"),
       available: themeAvailable,
-      disabledReason: capabilityReason(themeAvailable),
+      disabledReason: capabilityReason(themeAvailable, "syntaxTheme"),
       run: () => M("语法主题"),
     },
     {
@@ -2450,7 +2478,7 @@ export default function App({
       label: tr("窗口标题"),
       argument: tr("标题字段或 --clear"),
       available: titleAvailable,
-      disabledReason: capabilityReason(titleAvailable),
+      disabledReason: capabilityReason(titleAvailable, "windowTitle"),
       run: (arg = "") => {
         if (!arg) {
           M("窗口标题");
@@ -2471,7 +2499,7 @@ export default function App({
       label: tr("CLI 状态栏"),
       argument: tr("状态栏字段或选项"),
       available: lineAvailable,
-      disabledReason: capabilityReason(lineAvailable),
+      disabledReason: capabilityReason(lineAvailable, "statusLine"),
       run: (arg = "") => {
         if (!arg) {
           M("CLI 状态栏");
@@ -2490,7 +2518,11 @@ export default function App({
         E("");
       },
     },
-    { name: "presets", label: tr("预设"), run: () => M("预设") },
+    {
+      name: "presets", label: tr("预设"), run: () => M("预设"),
+      available: !!status.nativePresets && connected,
+      disabledReason: capabilityReason(!!status.nativePresets, "nativePresets"),
+    },
     {
       name: "init",
       label: tr("生成项目指令"),
@@ -2656,7 +2688,7 @@ export default function App({
       name: "memories",
       label: tr("本机记忆"),
       available: !!status.memories && connected,
-      disabledReason: capabilityReason(!!status.memories),
+      disabledReason: capabilityReason(!!status.memories, "memories"),
       run: () => M("本机记忆"),
     },
     {
@@ -2757,7 +2789,7 @@ export default function App({
       name: "plugins",
       label: tr("插件市场"),
       available: !!status.pluginCatalog && connected,
-      disabledReason: capabilityReason(!!status.pluginCatalog),
+      disabledReason: capabilityReason(!!status.pluginCatalog, "pluginCatalog"),
       run: () => M("插件市场"),
     },
     {
@@ -2923,16 +2955,17 @@ export default function App({
         );
       case "默认模型与权限":
         return (
-          <DefaultsPanel key={cwd} cwd={scope} models={models} back={back} />
+          <DefaultsPanel key={cwd + status.generation} cwd={scope} models={models} back={back}
+            permissionDefaults={connected && !!status.permissionDefaults} />
         );
       case "本机记忆":
-        return <Memories back={back} />;
+        return <Memories key={status.generation} back={back} />;
       case "窗口标题":
-        return <WindowTitleEditor cancel={back} key={cwd} control={windowTitle} back={back} />;
+        return <WindowTitleEditor cancel={back} key={cwd + status.generation} control={windowTitle} back={back} />;
       case "CLI 状态栏":
-        return <WindowTitleEditor cancel={back} key={cwd} control={statusLine} back={back} />;
+        return <WindowTitleEditor cancel={back} key={cwd + status.generation} control={statusLine} back={back} />;
       case "语法主题":
-        return <SyntaxThemePicker control={syntaxTheme} back={back} />;
+        return <SyntaxThemePicker key={status.generation} control={syntaxTheme} back={back} />;
       case "CLI 警告":
         return <WarningsPanel startupFault={status.startupFault} back={back} />;
       case "会话列表布局":
@@ -2956,13 +2989,15 @@ export default function App({
         return <ExperimentalSettings back={back} />;
       case "Hooks 与扩展":
         return <Extensions key={cwd} cwd={scope} back={back} />;
+      case "管理市场来源":
+        return <MarketplaceSources key={status.generation} home={profile.homeDirectory} back={back} fromSettings />;
       case "插件市场":
-        return <PluginCatalog key={String(scope) + status.generation} cwd={scope} back={back}
+        return <PluginCatalog key={String(scope) + status.generation} cwd={status.configRead ? scope : undefined} back={back}
           extensions={() => M("Hooks 与扩展")}
           sources={status.marketplaceSources ? () => M("管理市场来源") : undefined} />;
 
       case "CLI 版本与更新":
-        return <CliVersion running={status.version} back={back} />;
+        return <CliVersion running={connected ? status.version ?? "?" : undefined} back={back} />;
       case "开发环境":
         return (
           <Environments
@@ -3023,7 +3058,7 @@ export default function App({
               {!models.length && (
                 <p>{tr("模型目录暂不可用。发送时将沿用 CLI 配置")}</p>
               )}
-              {legacySettings && (
+              {summaryAvailable && (
                 <SettingLink
                   label={tr("推理摘要设置")}
                   description={tr("设置新对话请求的推理摘要样式")}
@@ -3065,7 +3100,7 @@ export default function App({
                 />
               </SettingsSection>
             )}
-            {legacySettings && (
+            {pickerAvailable && (
               <SettingsSection title={tr("会话列表布局")}>
                 <SettingLink
                   label={tr("会话列表布局")}
@@ -3162,7 +3197,7 @@ export default function App({
       case "extensions":
         return (
           <SettingsSection title={tr("扩展能力")}>
-            {!!status.memories && (
+            {!!status.memories && connected && (
               <SettingLink
                 label={tr("本机记忆")}
                 description={tr("设置记忆的使用、生成或清空")}
@@ -3192,6 +3227,9 @@ export default function App({
                 description={tr("浏览、安装及卸载本机市场插件")}
                 action={() => open("插件市场")}
               />
+            )}
+            {!status.pluginCatalog && status.marketplaceSources && connected && (
+              <SettingLink label={tr("管理市场来源")} action={() => open("管理市场来源")} />
             )}
             {status.projectImport && (
               <SettingLink
@@ -3265,8 +3303,21 @@ export default function App({
               </SettingRow>
               {status.compatibility && (
                 <SettingRow label={tr("兼容状态")}>
-                  {status.compatibility}
+                  {status.compatibility.split(" · ").map(tr).join(" · ")}
                 </SettingRow>
+              )}
+              {nativeCapabilities.map((key) => {
+                const issue = capabilityIssue(key);
+                return issue && (
+                  <SettingRow key={key} label={tr(capabilityLabels[key])} description={issue} />
+                );
+              })}
+              {nativeCapabilities.some((key) => status.capabilityIssues?.[key]?.kind === "runtime") && (
+                <SettingLink
+                  label={tr("CLI 版本与更新")}
+                  description={tr("检查已安装版本并重载本机 CLI")}
+                  action={() => open("CLI 版本与更新")}
+                />
               )}
               <SettingRow label={tr("在途请求")}>
                 {status.pending ?? 0}
@@ -3384,7 +3435,7 @@ export default function App({
                 <TaskIcon />
                 {tr("任务中心")}
               </button>
-              <button onClick={() => M("预设")}>
+              <button disabled={!connected || !status.nativePresets} onClick={() => M("预设")}>
                 <BookOpenText />
                 {tr("预设")}
               </button>
@@ -4656,7 +4707,8 @@ export default function App({
         {modal === "插件市场" && renderSettingPage(modal, backToSettings)}
         {modal === "管理市场来源" && (
           <MarketplaceSources key={status.generation} home={profile.homeDirectory}
-            back={() => M("插件市场")} />
+            fromSettings={!status.pluginCatalog}
+            back={status.pluginCatalog ? () => M("插件市场") : backToSettings} />
         )}
 
         {modal === "用户插件迁移" && (
@@ -4678,16 +4730,16 @@ export default function App({
           />
         )}
         {modal === "本机记忆" && (
-          <Memories key={id} threadId={id || undefined} />
+          <Memories key={id + status.generation} threadId={id || undefined} />
         )}
         {modal === "窗口标题" && (
-          <WindowTitleEditor cancel={dismissModal} key={cwd} control={windowTitle} />
+          <WindowTitleEditor cancel={dismissModal} key={cwd + status.generation} control={windowTitle} />
         )}
         {modal === "CLI 状态栏" && (
-          <WindowTitleEditor cancel={dismissModal} key={cwd} control={statusLine} />
+          <WindowTitleEditor cancel={dismissModal} key={cwd + status.generation} control={statusLine} />
         )}
         {modal === "语法主题" && (
-          <SyntaxThemePicker control={syntaxTheme} />
+          <SyntaxThemePicker key={status.generation} control={syntaxTheme} />
         )}
         {modal === "CLI 警告" && (
           <WarningsPanel
@@ -4744,6 +4796,7 @@ export default function App({
         {modal === "复制到剪贴板" && <CopyResponse text={copySource} />}
         {modal === "预设" && (
           <Presets
+            key={status.generation}
             run={invokePreset}
             modelInput={currentModelPreset}
             titleInput={titlePresetInput}
@@ -4794,6 +4847,7 @@ export default function App({
         )}
         {modal === "搜索" && (
           <Finder
+            key={status.generation}
             paths={paths}
             choose={select}
             recent={recent}
@@ -4801,7 +4855,7 @@ export default function App({
             running={running}
             waiting={waiting}
             initialQuery={commandQuery}
-            cliLayout={legacySettings}
+            cliLayout={pickerAvailable}
             commands={actions.filter((c) => c.name !== "resume")}
             archived={archive}
           />
@@ -5057,10 +5111,10 @@ export default function App({
         {modal === "模式与权限" && (
           <TurnSettings
             close={dismissModal}
-            key={key}
+            key={key + status.generation}
             options={options}
             cwd={cwd}
-            nativeProfiles={!!status.permissionProfiles}
+            nativeProfiles={connected && !!status.permissionProfiles}
             planMode={!!status.planMode}
             preset={pendingPermission}
             run={run}

@@ -10,6 +10,8 @@ Add a project from the sidebar. The directory is on the machine running the serv
 
 Choose a model and reasoning effort in the composer. The lightning bolt next to the model shows the service tier: outlined for standard, filled for fast. Click it to inspect or change the tier. Check `/permissions` and start with read-only access if you just want to investigate.
 
+Permission options blocked by project policy stay visible but disabled. If a feature is missing, check **Settings → Local diagnostics → Advanced diagnostics** for a missing method or incompatible field. After updating the CLI with its installer, wait for tasks and approvals to finish, then check and confirm the reload under **Settings → About & updates → CLI version & updates**. Web UI checks each feature again rather than relying on the version number.
+
 ### Switch response styles
 
 To explore an idea before editing, enable **Chat mode** under **Settings → Appearance & Interaction → Response style**. It's off by default. The composer now lets you switch between **Chat** and **Work**. This changes how Codex responds, **not the model, Plan mode, tools or approval policy**. Codex can still edit files and run commands in Chat.

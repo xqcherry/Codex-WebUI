@@ -18,7 +18,8 @@ type Values = Record<Key, string>;
 type View = {
   current: Values;
   profiles: { id: string; description: string | null; allowed: boolean }[];
-  reviewers: string[];
+  reviewers: { id: string; allowed: boolean }[];
+  permissionError?: string;
   layer: Values;
   path: string;
   version: string;
@@ -76,10 +77,12 @@ function display(s: string) {
 export function DefaultsPanel({
   cwd,
   models,
+  permissionDefaults,
   back,
 }: {
   cwd?: string;
   models: Model[];
+  permissionDefaults: boolean;
   back: () => void;
 }) {
   const { t: tr } = useLocale();
@@ -100,12 +103,21 @@ export function DefaultsPanel({
         key={project ? cwd : "global"}
         cwd={project ? cwd : undefined}
         models={models}
+        permissionDefaults={permissionDefaults}
       />
       <button onClick={back}>{tr("返回设置")}</button>
     </section>
   );
 }
-function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
+function Layer({
+  cwd,
+  models,
+  permissionDefaults,
+}: {
+  cwd?: string;
+  models: Model[];
+  permissionDefaults: boolean;
+}) {
   const { t: tr } = useLocale();
   const [view, show] = useState<View>(),
     [patch, edit] = useState<Partial<Record<Key, string | null>>>({}),
@@ -171,11 +183,10 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
       model?.fastTier && view?.can.fastEnabled
         ? ["default", "fast"]
         : ["default"],
-    sandbox_mode: view?.can.sandbox ? ["read-only"] : [],
-    approval_policy: view?.can.approval ? ["deny-requests"] : [],
-    default_permissions:
-      view?.profiles.filter((p) => p.allowed).map((p) => p.id) ?? [],
-    approvals_reviewer: view?.reviewers ?? [],
+    sandbox_mode: ["read-only"],
+    approval_policy: ["deny-requests"],
+    default_permissions: view?.profiles.map((p) => p.id) ?? [],
+    approvals_reviewer: view?.reviewers.map((r) => r.id) ?? [],
   };
   return (
     <>
@@ -183,6 +194,9 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
       {view ? (
         <>
           <code>{view.path}</code>
+          {view.permissionError && (
+            <p role="alert">{tr(view.permissionError)}</p>
+          )}
           {message && <p role="status">{tr(message)}</p>}
           {view.disabled && (
             <p role="alert">
@@ -245,8 +259,10 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                 .filter((k) => k !== "service_tier" || view.can.serviceTier)
                 .filter(
                   (k) =>
-                    view.can.named ||
-                    (k !== "default_permissions" && k !== "approvals_reviewer"),
+                    (permissionDefaults && view.can.named) ||
+                    k === "model" ||
+                    k === "model_reasoning_effort" ||
+                    k === "service_tier",
                 )
                 .map((key) => {
                   const canClear =
@@ -308,15 +324,23 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                               ][])
                             : []),
                           ...options[key].map((v) => {
-                            const description =
+                            const profile =
                               key === "default_permissions"
                                 ? view.profiles.find((p) => p.id === v)
-                                    ?.description
-                                : null;
+                                : undefined;
                             return [
                               choiceKey(v),
                               tr(display(v)) +
-                                (description ? " · " + description : ""),
+                                (profile?.description
+                                  ? " · " + profile.description
+                                  : ""),
+                              profile?.allowed === false ||
+                                (key === "sandbox_mode" && !view.can.sandbox) ||
+                                (key === "approval_policy" &&
+                                  !view.can.approval) ||
+                                (key === "approvals_reviewer" &&
+                                  !view.reviewers.find((r) => r.id === v)
+                                    ?.allowed),
                             ] as const;
                           }),
                         ]}
@@ -324,11 +348,13 @@ function Layer({ cwd, models }: { cwd?: string; models: Model[] }) {
                     </div>
                   );
                 })}
-              <small>
-                {tr(
-                  "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求",
-                )}
-              </small>
+              {permissionDefaults && view.can.named && (
+                <small>
+                  {tr(
+                    "拒绝额外授权请求会阻止沙箱外执行、规则扩展、技能授权和 MCP 交互请求",
+                  )}
+                </small>
+              )}
               <button
                 className="solid"
                 disabled={busy || view.disabled || !Object.keys(patch).length}

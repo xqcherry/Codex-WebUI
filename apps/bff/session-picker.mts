@@ -1,9 +1,18 @@
+import {
+  managedSetting,
+  pickerLayout as layout,
+} from "./config-capabilities.mts";
 import { z } from "zod";
-import { configFile, documentOf, exclusiveConfig } from "./config-file.mts";
-import { Problem, type connectNative } from "./native.mts";
+import {
+  configFile,
+  readSettings,
+  writeSettings,
+  documentOf,
+  exclusiveConfig,
+} from "./config-file.mts";
+import { Problem, requireCapability, type connectNative } from "./native.mts";
 import { hash } from "./runtime.mts";
 
-const layout = z.enum(["comfortable", "dense"]);
 const key = "tui.session_picker_view";
 const tui = z.object({ session_picker_view: layout.nullish() }).nullish();
 const stale = () => new Problem("会话布局配置已变化，请重新读取");
@@ -21,34 +30,21 @@ export async function sessionPickerSettings(
   a: z.infer<typeof sessionPickerRequest>,
   checkSession: () => void,
 ) {
-  if (native.state().version !== "0.177.4")
-    throw new Problem("当前 CLI 未验证会话布局设置");
+  requireCapability(native, "sessionPicker");
   async function snapshot() {
     const generation = native.state().generation;
     const file = await configFile();
-    const { config, origins, layers } = await native.call("config/read", {
-      includeLayers: true,
-    });
-    const isUser = (name: any) =>
-      name?.type === "user" && name.file === file.path && name.profile == null;
-    const layer =
-      Array.isArray(layers) && layers.find((row) => isUser(row?.name));
-    const resolve = tui.safeParse(config?.tui);
+    const { config, origins, layer } = await readSettings(
+      native,
+      "sessionPicker",
+      file.path,
+    );
     const local = tui.safeParse(documentOf(file.original).tui);
-    if (
-      !resolve.success ||
-      !local.success ||
-      !config ||
-      !origins ||
-      typeof layer?.version !== "string"
-    )
-      throw new Problem("CLI 未公开兼容的会话布局设置");
-    const configured = resolve.data?.session_picker_view ?? null;
+    if (!local.success) throw new Problem("CLI 未公开兼容的会话布局设置");
+    const configured = config.tui?.session_picker_view ?? null;
     const preferred = local.data?.session_picker_view ?? null;
-    const origin =
-      origins[key] ?? (configured !== null ? origins.tui : undefined);
-    const locked = !!origin && !isUser(origin.name);
-    // CLI 0.177.4 SessionPickerViewMode::default is Dense.
+    const locked =
+      !!layer.disabledReason || managedSetting(origins, key, file.path);
     const effective = configured ?? "dense";
     if (
       (!locked && configured !== preferred) ||
@@ -87,18 +83,14 @@ export async function sessionPickerSettings(
     if (before.view.locked) throw new Problem("会话布局由其他配置层控制");
     checkSession();
     if (a.layout === before.view.preferred) return before.view;
-    const written = await native.call("config/batchWrite", {
-      edits: [{ keyPath: key, mergeStrategy: "replace", value: a.layout }],
-      filePath: before.file.path,
-      expectedVersion: before.layer.version,
-      reloadUserConfig: false,
-    });
-    const after = await snapshot();
+    const after = await writeSettings(
+      native,
+      "sessionPicker",
+      before,
+      [{ keyPath: key, value: a.layout }],
+      snapshot,
+    );
     if (
-      written?.status !== "ok" ||
-      written.filePath !== before.file.path ||
-      written.version !== after.layer.version ||
-      after.generation !== before.generation ||
       after.view.preferred !== a.layout ||
       after.view.effective !== (a.layout ?? "dense")
     )

@@ -1,3 +1,4 @@
+import { managedSetting } from "./config-capabilities.mts";
 import { DOMParser } from "@xmldom/xmldom";
 import { constants } from "node:fs";
 import { open, readdir, readFile, realpath } from "node:fs/promises";
@@ -7,8 +8,13 @@ import type {
   SyntaxPalette,
   SyntaxSelection,
 } from "../../packages/protocol/src/syntax-theme.mts";
-import { configFile, exclusiveConfig } from "./config-file.mts";
-import { type connectNative, Problem } from "./native.mts";
+import {
+  configFile,
+  readSettings,
+  writeSettings,
+  exclusiveConfig,
+} from "./config-file.mts";
+import { type connectNative, requireCapability, Problem } from "./native.mts";
 import { hash, home } from "./runtime.mts";
 
 const path = "tui.theme";
@@ -259,36 +265,20 @@ export async function syntaxThemes(
   request: z.infer<typeof syntaxThemeRequest>,
   checkSession: () => void,
 ) {
-  if (!native.state().syntaxTheme)
-    throw new Problem("当前 CLI 未验证语法主题");
+  requireCapability(native, "syntaxTheme");
   async function snapshot() {
     const generation = native.state().generation;
     const file = await configFile();
-    const { config, origins, layers } = await native.call("config/read", {
-      includeLayers: true,
-    });
-    const isUser = (value: any) =>
-      value?.type === "user" &&
-      value.file === file.path &&
-      value.profile == null;
-    const layer = Array.isArray(layers) && layers.find((l) => isUser(l?.name));
-    const selected = z
-      .string()
-      .max(512)
-      .nullish()
-      .safeParse(config?.tui?.theme);
-    if (
-      !selected.success ||
-      !config ||
-      !origins ||
-      typeof layer?.version !== "string"
-    )
-      throw new Problem("CLI 未公开兼容的语法主题配置");
-    const origin = origins[path] ?? origins.tui;
-    const locked = !!origin && !isUser(origin.name);
+    const { config, origins, layer } = await readSettings(
+      native,
+      "syntaxTheme",
+      file.path,
+    );
+    const locked =
+      !!layer.disabledReason || managedSetting(origins, path, file.path);
     const all = await catalog();
     if (generation !== native.state().generation) throw stale();
-    const configured = selected.data ?? null;
+    const configured: string | null = config.tui?.theme ?? null;
     const choices = [...all.values()]
       .map(({ name, custom, fingerprint }) => ({ name, custom, fingerprint }))
       .sort((a, b) =>
@@ -338,18 +328,14 @@ export async function syntaxThemes(
     if (next?.fingerprint !== request.fingerprint) throw stale();
     checkSession();
     if (before.view.configured === request.name) return before.view;
-    const result = await native.call("config/batchWrite", {
-      edits: [{ keyPath: path, value: request.name, mergeStrategy: "replace" }],
-      filePath: before.file.path,
-      expectedVersion: before.layer.version,
-      reloadUserConfig: false,
-    });
-    const after = await snapshot();
+    const after = await writeSettings(
+      native,
+      "syntaxTheme",
+      before,
+      [{ keyPath: path, value: request.name }],
+      snapshot,
+    );
     if (
-      result?.status !== "ok" ||
-      result.filePath !== before.file.path ||
-      result.version !== after.layer.version ||
-      after.generation !== before.generation ||
       after.view.configured !== request.name ||
       after.view.current.fingerprint !== request.fingerprint
     )

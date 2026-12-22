@@ -3,9 +3,81 @@ import { link, open, mkdir, rename, unlink, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
+import { z } from "zod";
 import { hash, home, secret } from "./runtime.mts";
-import { Problem } from "./native.mts";
+import {
+  Problem,
+  nativeResult,
+  protocolProblem,
+  requireCapability,
+  type connectNative,
+} from "./native.mts";
+import {
+  inspectConfig,
+  type ConfigCapability,
+} from "./config-capabilities.mts";
 import { authorized } from "./projects.mts";
+
+type Native = Awaited<ReturnType<typeof connectNative>>;
+export async function readSettings(
+  native: Native,
+  key: ConfigCapability,
+  file: string,
+  cwd?: string,
+) {
+  const generation = requireCapability(native, key);
+  const raw = await native.call("config/read", {
+    includeLayers: true,
+    ...(cwd ? { cwd } : {}),
+  });
+  if (generation !== native.state().generation)
+    throw new Problem("本机服务切换，请重新读取");
+  const { layer, issue } = inspectConfig(key, raw, file);
+  if (issue) throw protocolProblem("config/read · " + issue);
+  return { config: raw.config, origins: raw.origins, layer };
+}
+
+const receipt = z.object({
+  status: z.enum(["ok", "okOverridden"]),
+  filePath: z.string().min(1),
+  version: z.string().min(1),
+});
+type Snapshot = {
+  generation: number;
+  file: { path: string };
+  layer: { version: string };
+};
+
+// Each caller has already checked scope, policy, confirmation and its
+// client revision inside exclusiveConfig. Never retry a native write.
+export async function writeSettings<T extends Snapshot>(
+  native: Native,
+  key: Exclude<ConfigCapability, "marketplaceSources" | "permissionDefaults">,
+  before: T,
+  edits: { keyPath: string; value: unknown }[],
+  reread: () => Promise<T>,
+) {
+  if (requireCapability(native, key) !== before.generation)
+    throw new Problem("本机服务切换，请重新读取");
+  const raw = await native.call("config/batchWrite", {
+    edits: edits.map((edit) => ({ ...edit, mergeStrategy: "replace" })),
+    filePath: before.file.path,
+    expectedVersion: before.layer.version,
+    reloadUserConfig: key === "memories",
+  });
+  const after = await reread();
+  const result = nativeResult("config/batchWrite", receipt, raw);
+  if (
+    result.status !== "ok" ||
+    result.filePath !== before.file.path ||
+    result.version === before.layer.version ||
+    result.version !== after.layer.version ||
+    after.generation !== before.generation
+  )
+    throw new Problem("CLI 写入回执与配置不符，请重新读取核对");
+  // Callers additionally compare their specific effective values.
+  return after;
+}
 
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
 const changed = () => new Problem("配置已变化，请重新读取后确认");

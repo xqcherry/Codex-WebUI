@@ -1,8 +1,19 @@
+import { isUserLayer, managedSetting } from "./config-capabilities.mts";
 import { lstat, opendir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { configFile, exclusiveConfig } from "./config-file.mts";
-import { Problem, type connectNative } from "./native.mts";
+import {
+  configFile,
+  readSettings,
+  writeSettings,
+  exclusiveConfig,
+} from "./config-file.mts";
+import {
+  Problem,
+  requireCapability,
+  nativeResult,
+  type connectNative,
+} from "./native.mts";
 import { authorized } from "./projects.mts";
 import { hash, home, secret } from "./runtime.mts";
 import type { Summary } from "../../packages/protocol/src/local-threads.mts";
@@ -31,38 +42,14 @@ const keys = [
   "memories.use_memories",
   "memories.generate_memories",
 ];
-const readConfig = z.object({
-  config: z.object({
-    features: z.object({ memories: z.boolean() }),
-    memories: z
-      .object({
-        use_memories: z.boolean().optional(),
-        generate_memories: z.boolean().optional(),
-      })
-      .nullish(),
-  }),
-  origins: z.record(
-    z.string(),
-    z.object({
-      name: z.object({
-        type: z.string(),
-        file: z.string().optional(),
-        profile: z.string().nullish(),
-      }),
-    }),
-  ),
-  layers: z
-    .array(
-      z.object({
-        name: z.object({
-          type: z.string(),
-          file: z.string().optional(),
-          profile: z.string().nullish(),
-        }),
-        version: z.string(),
-      }),
-    )
-    .nullable(),
+const memoryRequirements = z.object({
+  requirements: z
+    .object({
+      featureRequirements: z
+        .object({ memories: z.boolean().optional() })
+        .nullish(),
+    })
+    .nullish(),
 });
 const salt = secret();
 const changed = () => new Problem("记忆设置已变化，请刷新后重新确认");
@@ -103,37 +90,40 @@ export async function memories(
   lock: () => () => void,
   checkSession: () => void,
 ) {
-  if (!native.state().memories)
-    throw new Problem("当前 CLI 未验证本机记忆协议");
+  requireCapability(native, "memories");
   async function snapshot() {
     const generation = native.state().generation;
     const t = a.threadId ? await visible(a.threadId) : undefined;
     const cwd = t && (await authorized(t.cwd));
     const file = await configFile();
-    const options = { includeLayers: true };
-    const user = readConfig.parse(await native.call("config/read", options));
+    const user = await readSettings(native, "memories", file.path);
     const effective = cwd
-      ? readConfig.parse(await native.call("config/read", { ...options, cwd }))
+      ? await readSettings(native, "memories", file.path, cwd)
       : user;
-    const isUser = (name?: (typeof user.origins)[string]["name"]) =>
-      name?.type === "user" && name.file === file.path && name.profile == null;
-    const layer = user.layers?.find((item) => isUser(item.name));
-    if (!layer) throw new Problem("CLI 未公开本机用户配置版本");
-    const { requirements } = await native.call("configRequirements/read", {});
+    const { layer } = user;
+    const { requirements } = nativeResult(
+      "configRequirements/read",
+      memoryRequirements,
+      await native.call("configRequirements/read", null),
+    );
     const locked = keys.map(
       (key, i) =>
-        [user, effective].some(({ origins }) => {
-          const origin = origins[key] ?? origins[key.split(".")[0]];
-          return !!origin && !isUser(origin.name);
-        }) ||
+        [user, effective].some(
+          ({ origins, layer }) =>
+            !!layer.disabledReason || managedSetting(origins, key, file.path),
+        ) ||
         (i === 0 &&
           typeof requirements?.featureRequirements?.memories === "boolean"),
     );
-    const status = stateInfo.parse(await native.call("memory/status", {}));
+    const status = nativeResult(
+      "memory/status",
+      stateInfo,
+      await native.call("memory/status", {}),
+    );
     if (native.state().generation !== generation) throw changed();
     const generate = effective.config.memories?.generate_memories ?? true;
     const use = effective.config.memories?.use_memories ?? true;
-    const enabled = effective.config.features.memories;
+    const enabled = effective.config.features?.memories ?? false;
     const version = hash(
       JSON.stringify([
         salt,
@@ -160,9 +150,14 @@ export async function memories(
         use,
         generate,
         locked,
-        sources: keys.map((key,i) => {
-          const origin = effective.origins[key] ?? effective.origins[key.split(".")[0]];
-          return locked[i] ? "managed" : origin && isUser(origin.name) ? "user" : "default";
+        sources: keys.map((key, i) => {
+          const origin =
+            effective.origins[key] ?? effective.origins[key.split(".")[0]];
+          return locked[i]
+            ? "managed"
+            : origin && isUserLayer(origin.name, file.path)
+              ? "user"
+              : "default";
         }),
         status,
         archived: !!t?.archived,
@@ -178,7 +173,8 @@ export async function memories(
   return exclusiveConfig(async () => {
     const release = lock();
     try {
-      const { info, file, layer, generation, t } = await snapshot();
+      const before = await snapshot();
+      const { info, generation, t } = before;
       if (a.version !== info.version) throw changed();
       checkSession();
       if (a.op === "reset") {
@@ -187,9 +183,15 @@ export async function memories(
         checkSession();
         if (native.state().generation !== generation) throw changed();
         try {
-          ack.parse(await native.call("memory/reset", {}));
+          nativeResult(
+            "memory/reset",
+            ack,
+            await native.call("memory/reset", null),
+          );
           await checkRoots(true);
-          const status = stateInfo.parse(
+          const status = nativeResult(
+            "memory/status",
+            stateInfo,
             await native.call("memory/status", {}),
           );
           if (
@@ -202,14 +204,10 @@ export async function memories(
           throw resetUnconfirmed();
         }
       }
-      const edits: {
-        keyPath: string;
-        value: boolean;
-        mergeStrategy: "replace";
-      }[] = [];
+      const edits: { keyPath: string; value: boolean }[] = [];
       const add = (i: number, value: boolean) => {
         if (info.locked[i]) throw new Problem("记忆设置受项目或管理员配置覆盖");
-        edits.push({ keyPath: keys[i], value, mergeStrategy: "replace" });
+        edits.push({ keyPath: keys[i], value });
       };
       if (a.op === "enable") {
         if (info.enabled) throw changed();
@@ -235,29 +233,28 @@ export async function memories(
       }
       checkSession();
       if (native.state().generation !== generation) throw changed();
-      const result = await native.call("config/batchWrite", {
+      const after = await writeSettings(
+        native,
+        "memories",
+        before,
         edits,
-        filePath: file.path,
-        expectedVersion: layer.version,
-        reloadUserConfig: true,
-      });
-      const after = await snapshot();
+        snapshot,
+      );
       if (
-        result?.status !== "ok" ||
-        result.filePath !== file.path ||
-        result.version !== after.layer.version ||
-        after.generation !== generation ||
-        (a.op === "enable"
+        a.op === "enable"
           ? !after.info.enabled
           : !after.info.enabled ||
             after.info.use !== a.use ||
-            after.info.generate !== a.generate)
+            after.info.generate !== a.generate
       )
         throw new Problem("CLI 写入已返回，请刷新后核对记忆设置");
       if (a.op === "save" && a.generate !== info.generate && t && !t.archived) {
         try {
           checkSession();
-          ack.parse(
+          requireCapability(native, "memoryMode");
+          nativeResult(
+            "thread/memoryMode/set",
+            ack,
             await native.call("thread/memoryMode/set", {
               threadId: t.id,
               mode: a.generate ? "enabled" : "disabled",

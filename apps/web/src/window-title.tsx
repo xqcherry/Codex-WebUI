@@ -77,6 +77,10 @@ export function useSurfacePreference(
   const [draftFields, previewFields] = useState<string[]>();
   const scope = JSON.stringify([cwd, generation, enabled]);
   useEffect(() => {
+    override(undefined);
+    previewFields(undefined);
+  }, [generation]);
+  useEffect(() => {
     if (!enabled) return;
     let pending: AbortController | undefined;
     function load() {

@@ -2216,7 +2216,7 @@ textarea {
 dialog.turn-dialog[open] {
   display: flex;
   flex-direction: column;
-  height: min(620px, 90dvh);
+  height: min(680px, 90dvh);
   overflow: hidden;
   padding-bottom: 0;
 }
@@ -3207,6 +3207,7 @@ form details {
 .settings-diagnostics summary {
   border-bottom: 1px solid var(--line);
 }
+.settings-diagnostics .setting-label small { overflow-wrap: anywhere; }
 .settings-diagnostics summary svg {
   margin-inline-start: auto;
 }
