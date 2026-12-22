@@ -16,6 +16,31 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
+def check_contract(out):
+    """Validate what the live probe uses, not a version-specific tree hash."""
+    requests = json.loads((out / 'ClientRequest.json').read_text())
+    methods = {entry['properties']['method']['enum'][0] for entry in requests['oneOf']}
+    required = set('initialize account/read config/read thread/start thread/list thread/read '
+                   'thread/turns/list thread/resume turn/start'.split())
+    if not required <= methods:
+        raise RuntimeError('missing live RPCs: ' + str(required - methods))
+    for name, fields in {
+        'ThreadStartParams': 'threadSource sandbox ephemeral approvalPolicy cwd',
+        'ThreadStartResponse': 'thread sandbox approvalPolicy instructionSources modelProvider',
+        'ThreadTurnsListParams': 'threadId itemsView sortDirection',
+        'ThreadTurnsListResponse': 'data nextCursor',
+        'TurnStartParams': 'threadId input',
+        'TurnStartResponse': 'turn',
+        'ConfigReadParams': 'cwd',
+        'ConfigReadResponse': 'config',
+        'GetAccountResponse': 'account',
+    }.items():
+        schema = json.loads((out / 'v2' / (name + '.json')).read_text())
+        missing = set(fields.split()) - schema['properties'].keys()
+        if missing:
+            raise RuntimeError(f'missing {name} fields: {missing}')
+
+
 def manifest(root):
     with contextlib.redirect_stdout(sys.stderr):
         setup(root)
@@ -45,6 +70,8 @@ def manifest(root):
             else:
                 for p in files:
                     json.loads(p.read_text())
+                if not experimental:
+                    check_contract(out)
     required = set('initialize thread/start thread/list thread/read thread/turns/list thread/items/list thread/resume thread/archive thread/unarchive thread/name/set thread/fork turn/start turn/steer turn/interrupt'.split())
     if not required <= requests[False]:
         raise RuntimeError('missing stable methods: ' + str(required - requests[False]))
@@ -59,14 +86,4 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--print']:
         print(json.dumps(observed, indent=2))
     else:
-        reference = Path(__file__).with_name('protocol-' + observed['version'].removeprefix('codex-cli ') + '.json')
-        if not reference.exists():
-            raise SystemExit('No historical fingerprint; inspect --print output')
-        expected = json.loads(reference.read_text())
-        # The standalone launcher is the native executable, not the npm wrapper.
-        # Require the exact recorded native digest in that case, not an arbitrary launcher.
-        if observed['launcherSha256'] == observed['binarySha256']:
-            expected['launcherSha256'] = expected['binarySha256']
-        if observed != expected:
-            raise SystemExit('Protocol drift: review --print output before accepting a new baseline')
-        print('OK binary, launcher, generated files and request sets match')
+        print('OK', observed['version'], 'generated bindings, required RPCs and fields')

@@ -1,13 +1,21 @@
 import { z } from "zod";
-import { Problem, type connectNative } from "./native.mts";
+import { isDeepStrictEqual } from "node:util";
+import {
+  Problem,
+  nativeResult,
+  requireCapability,
+  type connectNative,
+} from "./native.mts";
 import {
   formatPermissionPreset,
   permissionPreset,
   reviewerId,
   nativeApproval,
+  type PermissionPreset,
 } from "../../packages/protocol/src/permission-preset.mts";
 
-type NativeCall = Awaited<ReturnType<typeof connectNative>>["call"];
+type Native = Awaited<ReturnType<typeof connectNative>>;
+type NativeCall = Native["call"];
 
 export const permissionReviewers = ["user", "auto_review"] as const;
 export const configuredReviewer = reviewerId;
@@ -37,28 +45,124 @@ const catalog = z.object({
     z.object({
       id: profileId,
       allowed: z.boolean(),
-      description: z.string().nullable(),
+      description: z.string().nullish(),
     }),
   ),
-  nextCursor: z.null(),
+  nextCursor: z.string().min(1).nullable(),
 });
 
-export async function permissionProfiles(call: NativeCall, cwd?: string) {
-  const result = catalog.safeParse(
-    await call("permissionProfile/list", { cwd }),
-  );
-  if (
-    !result.success ||
-    new Set(result.data.data.map((p) => p.id)).size !== result.data.data.length
-  )
+const constraints = z.object({
+  requirements: z
+    .object({
+      defaultPermissions: profileId.nullish(),
+      allowedPermissionProfiles: z.record(z.string(), z.boolean()).nullish(),
+      allowedApprovalsReviewers: z.array(z.string()).nullish(),
+      allowedApprovalPolicies: z.array(nativeApproval).nullish(),
+      allowedSandboxModes: z.array(z.string()).nullish(),
+    })
+    .nullable(),
+});
+type Policy = z.infer<typeof constraints>["requirements"];
+
+export async function permissionPolicy(native: Native) {
+  const state = native.state();
+  if (!state.permissionPolicy) {
+    // Older protocols can still report per-profile eligibility. Never
+    // silently disregard a policy that exists but has an unreadable shape.
+    if (state.capabilityIssues?.permissionPolicy?.kind === "incompatible")
+      requireCapability(native, "permissionPolicy");
+    return null;
+  }
+  return nativeResult(
+    "configRequirements/read",
+    constraints,
+    await native.call("configRequirements/read", null),
+  ).requirements;
+}
+
+const modes = new Map([
+  [":workspace", "workspace-write"],
+  [":read-only", "read-only"],
+  [":danger-full-access", "danger-full-access"],
+]);
+export async function permissionProfiles(
+  call: NativeCall,
+  cwd?: string,
+  policy?: Policy,
+) {
+  const rows: z.infer<typeof catalog>["data"] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = nativeResult(
+      "permissionProfile/list",
+      catalog,
+      await call("permissionProfile/list", { cwd, cursor }),
+    );
+    rows.push(...page.data);
+    cursor = page.nextCursor ?? undefined;
+    if (!cursor) break;
+    if (seen.has(cursor) || seen.size >= 99)
+      throw new Problem("CLI 返回的权限配置列表不受支持");
+    seen.add(cursor);
+  } while (cursor);
+  if (new Set(rows.map((p) => p.id)).size !== rows.length)
     throw new Problem("CLI 返回的权限配置列表不受支持");
-  return result.data.data;
+  return rows.map((p) => {
+    const mode = modes.get(p.id);
+    return {
+      ...p,
+      allowed:
+        p.allowed &&
+        policy?.allowedPermissionProfiles?.[p.id] !== false &&
+        (!mode ||
+          !policy?.allowedSandboxModes ||
+          policy.allowedSandboxModes.includes(mode)),
+    };
+  });
+}
+
+function permits(policy: Policy, reviewer: string, approval?: unknown) {
+  return (
+    (!policy?.allowedApprovalsReviewers ||
+      policy.allowedApprovalsReviewers.includes(reviewer)) &&
+    (approval === undefined ||
+      !policy?.allowedApprovalPolicies ||
+      policy.allowedApprovalPolicies.some((v) =>
+        isDeepStrictEqual(v, approval),
+      ))
+  );
+}
+
+export async function permissionOptions(
+  native: Native,
+  cwd: string,
+  preset?: PermissionPreset,
+) {
+  const generation = requireCapability(native, "permissionProfiles");
+  const policy = await permissionPolicy(native);
+  const profiles = await permissionProfiles(native.call, cwd, policy);
+  if (generation !== native.state().generation)
+    throw new Problem("本机服务切换，请重新读取");
+  return {
+    profiles,
+    choices: {
+      inherit: native.state().configRead,
+      command: !preset || permits(policy, preset.reviewer, preset.policy),
+      ask: permits(policy, "user", "on-request"),
+      auto: permits(policy, "auto_review", "on-request"),
+      readOnly: permits(policy, "user", "on-request"),
+      full: permits(policy, "user", "never"),
+      profile: permits(policy, "user"),
+    },
+  };
 }
 
 export async function nativePermission(
   call: NativeCall,
   cwd: string,
   choice: PermissionChoice,
+  policy: Policy = null,
 ): Promise<{
   permissions?: string;
   sandbox?: "read-only" | "workspace-write" | "danger-full-access";
@@ -81,17 +185,33 @@ export async function nativePermission(
         approvals_reviewer: z
           .enum(["user", "auto_review", "guardian_subagent"])
           .nullish(),
+        approval_policy: nativeApproval.nullish(),
       })
       .safeParse(config);
     if (!base.success) throw new Problem("CLI 未确认默认权限配置");
     const profile = base.data.default_permissions;
+    const reviewer = base.data.approvals_reviewer ?? "user";
+    const approval = config.approval_policy ?? "on-request";
+    if (
+      !permits(policy, reviewer, approval) ||
+      (!profile &&
+        policy?.allowedSandboxModes &&
+        !policy.allowedSandboxModes.includes(
+          base.data.sandbox_mode ?? "workspace-write",
+        )) ||
+      (profile &&
+        !(await permissionProfiles(call, cwd, policy)).some(
+          (p) => p.id === profile && p.allowed,
+        ))
+    )
+      throw new Problem("当前项目不允许选择此权限配置");
     return {
       ...(profile
         ? { permissions: profile }
         : { sandbox: base.data.sandbox_mode ?? "workspace-write" }),
-      approvalsReviewer: base.data.approvals_reviewer ?? "user",
+      approvalsReviewer: reviewer,
       // Keep the structured policy from the native config, including granular.
-      approvalPolicy: config.approval_policy ?? "on-request",
+      approvalPolicy: approval,
     };
   }
   const profile =
@@ -104,24 +224,27 @@ export async function nativePermission(
           : choice.kind === "readOnly"
             ? ":read-only"
             : ":workspace";
-  const profiles = await permissionProfiles(call, cwd);
+  const profiles = await permissionProfiles(call, cwd, policy);
+  const command = choice.kind === "command" ? choice.settings : undefined;
+  const approvalsReviewer =
+    command?.reviewer ?? (choice.kind === "auto" ? "auto_review" : "user");
+  const approvalPolicy =
+    command?.policy ??
+    (choice.kind === "profile"
+      ? undefined
+      : choice.kind === "full"
+        ? "never"
+        : "on-request");
   if (
     (choice.kind === "profile" && profile.startsWith(":")) ||
+    !permits(policy, approvalsReviewer, approvalPolicy) ||
     !profiles.some((entry) => entry.id === profile && entry.allowed)
   )
     throw new Problem("当前项目不允许选择此权限配置");
-  if (choice.kind === "command")
-    return {
-      permissions: profile,
-      approvalPolicy: choice.settings.policy,
-      approvalsReviewer: choice.settings.reviewer,
-    };
   return {
     permissions: profile,
-    ...(choice.kind !== "profile"
-      ? { approvalPolicy: choice.kind === "full" ? "never" : "on-request" }
-      : {}),
-    approvalsReviewer: choice.kind === "auto" ? "auto_review" : "user",
+    ...(approvalPolicy !== undefined ? { approvalPolicy } : {}),
+    approvalsReviewer,
   };
 }
 
@@ -129,8 +252,9 @@ export async function capturePermissionPreset(
   call: NativeCall,
   cwd: string,
   choice: PermissionChoice,
+  constraints: Policy = null,
 ) {
-  const resolved = await nativePermission(call, cwd, choice);
+  const resolved = await nativePermission(call, cwd, choice, constraints);
   const profile =
     resolved.permissions ??
     (resolved.sandbox === "read-only" ? ":read-only" : ":workspace");
@@ -144,9 +268,9 @@ export async function capturePermissionPreset(
     )
       throw new Problem("当前沙箱设置未对应到原生权限配置");
   }
-  if (!resolved.permissions || choice.kind === "inherit") {
+  if (!resolved.permissions) {
     if (
-      !(await permissionProfiles(call, cwd)).some(
+      !(await permissionProfiles(call, cwd, constraints)).some(
         (entry) => entry.id === profile && entry.allowed,
       )
     )

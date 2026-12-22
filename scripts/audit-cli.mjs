@@ -140,7 +140,12 @@ stream_max_retries = 0
   };
   if (args[0] === "--check") {
     const path = args[1];
-    assert.deepEqual(output, JSON.parse(await readFile(path, "utf8")));
+    // Keep build labels in inventories for diagnostics, not as a pass criterion.
+    const { version: _observed, ...surface } = output;
+    const { version: _recorded, ...expected } = JSON.parse(
+      await readFile(path, "utf8"),
+    );
+    assert.deepEqual(surface, expected);
     const matrix = await readFile(
       path.replace(/\.inventory\.json$/, ".md"),
       "utf8",

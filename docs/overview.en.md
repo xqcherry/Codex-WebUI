@@ -17,7 +17,7 @@ Codex Web UI is an open-source browser workspace for Linux. It brings Codex conv
 
 The Web UI uses the Codex CLI `app-server`. It doesn't provide a separate account or model. With the same `CODEX_HOME`, both clients share configuration and native history. Sign in separately if you switch to a container or a different data directory.
 
-Running locally doesn't mean inference happens offline. The CLI sends model requests to its configured provider. Available models, permissions and extensions depend on your account, CLI version and project.
+Running locally doesn't mean inference happens offline. The CLI sends model requests to its configured provider. Available models, permissions and extensions depend on your account, the capabilities of the installed CLI and project policy.
 
 ## Getting started
 

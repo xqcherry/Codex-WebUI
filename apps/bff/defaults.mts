@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   configFile,
@@ -7,11 +7,26 @@ import {
   replaceFields,
   exclusiveConfig,
 } from "./config-file.mts";
-import { hash } from "./runtime.mts";
-import { Problem, type connectNative } from "./native.mts";
+import { hash, home } from "./runtime.mts";
+import {
+  Problem,
+  requireCapability,
+  protocolProblem,
+  type connectNative,
+} from "./native.mts";
+import {
+  configFieldIssue,
+  denyRequests as denied,
+  inspectConfig,
+  managedSetting,
+} from "./config-capabilities.mts";
 import { approvalName } from "./review.mts";
 import { checkModel, checkFastTier, tierName } from "./models.mts";
-import { permissionProfiles, permissionReviewers } from "./permissions.mts";
+import {
+  permissionProfiles,
+  permissionPolicy,
+  permissionReviewers,
+} from "./permissions.mts";
 
 type Native = Awaited<ReturnType<typeof connectNative>>;
 const fields = z.strictObject({
@@ -52,15 +67,6 @@ type Layer = {
   disabledReason?: string;
   config?: Record<string, unknown>;
   version: string;
-};
-const denied = {
-  granular: {
-    sandbox_approval: false,
-    rules: false,
-    skill_approval: false,
-    request_permissions: false,
-    mcp_elicitations: false,
-  },
 };
 function summary(config: Record<string, unknown>) {
   const text = (x: unknown) => (typeof x === "string" ? x : "");
@@ -125,12 +131,70 @@ function restorable(
 
 export async function defaults(native: Native, a: Request) {
   const { cwd } = a;
+  const generation = native.state().generation;
+  const permissionFields = [
+    "default_permissions",
+    "approvals_reviewer",
+    "sandbox_mode",
+    "approval_policy",
+  ];
+  const changingPermissions =
+    a.op === "save" &&
+    permissionFields.some((key) => Object.hasOwn(a.patch, key));
+  if (changingPermissions) requireCapability(native, "permissionDefaults");
   const file = await configFile(cwd);
+  // The model editor must still work without the optional permission RPCs.
+  async function permissions(raw: any, layer?: Layer) {
+    const unavailable = {
+      profiles: [],
+      requirements: null,
+      error: "",
+      locked: permissionFields,
+    };
+    if (!native.state().permissionDefaults) return unavailable;
+    try {
+      const userFile = join(home, "config.toml");
+      const issue =
+        inspectConfig("permissionDefaults", raw, userFile).issue ??
+        configFieldIssue("permissionDefaults", layer?.config ?? {});
+      if (issue) throw protocolProblem("config/read · " + issue);
+      const locked = permissionFields.filter((key) =>
+        managedSetting(raw.origins, key, userFile, cwd && dirname(file.path)),
+      );
+      const requirements = await permissionPolicy(native);
+      const profiles = (
+        await permissionProfiles(native.call, cwd, requirements)
+      ).map((p) => ({
+        ...p,
+        allowed:
+          p.allowed &&
+          !locked.includes("default_permissions") &&
+          (!requirements?.defaultPermissions ||
+            p.id === requirements.defaultPermissions),
+      }));
+      return { profiles, requirements, locked, error: "" };
+    } catch (e) {
+      if (changingPermissions) throw e;
+      return {
+        ...unavailable,
+        error: e instanceof Problem ? e.message : "读取权限配置失败，请重试",
+      };
+    }
+  }
   const load = async () => {
-    const { config, layers } = await native.call("config/read", {
+    const raw = await native.call("config/read", {
       cwd,
       includeLayers: true,
     });
+    const { config, layers } = raw ?? {};
+    if (
+      !config ||
+      !Array.isArray(layers) ||
+      layers.some(
+        (l) => !l?.name || !l.version || typeof l.version !== "string",
+      )
+    )
+      throw protocolProblem("config/read · layers");
     const layer = (layers as Layer[] | null)?.find((l) =>
       cwd
         ? l.name.type === "project" &&
@@ -139,7 +203,11 @@ export async function defaults(native: Native, a: Request) {
           !l.name.profile &&
           l.name.file === file.path,
     );
+    const access = await permissions(raw, layer);
+    if (native.state().generation !== generation)
+      throw new Problem("本机服务切换，请重新读取");
     return {
+      access,
       effective: summary(config),
       enabled: !!layer && !layer.disabledReason,
       disabled: !!layer?.disabledReason,
@@ -150,24 +218,24 @@ export async function defaults(native: Native, a: Request) {
     };
   };
   const state = await load();
-  const { requirements } = await native.call("configRequirements/read", {});
+  const {
+    requirements,
+    profiles,
+    locked,
+    error: permissionError,
+  } = state.access;
   const allowed = (list: unknown, value: string) =>
     list == null || (Array.isArray(list) && list.includes(value));
   const current = state.effective;
-  const namedSupported = !!native.state().permissionProfiles;
-  const profiles = namedSupported
-    ? (await permissionProfiles(native.call, cwd)).map((p) => ({
-        ...p,
-        allowed:
-          p.allowed &&
-          (!requirements?.defaultPermissions ||
-            p.id === requirements.defaultPermissions),
-      }))
-    : [];
+  const namedSupported =
+    !!native.state().permissionDefaults && !permissionError;
   const reviewers = namedSupported
-    ? permissionReviewers.filter((v) =>
-        allowed(requirements?.allowedApprovalsReviewers, v),
-      )
+    ? permissionReviewers.map((id) => ({
+        id,
+        allowed:
+          !locked.includes("approvals_reviewer") &&
+          allowed(requirements?.allowedApprovalsReviewers, id),
+      }))
     : [];
   const layer = summary(documentOf(file.original));
   const can = {
@@ -177,15 +245,23 @@ export async function defaults(native: Native, a: Request) {
     clearTier: !!native.state().serviceTiers && !!layer.service_tier,
     clearProfile:
       namedSupported &&
+      !locked.includes("default_permissions") &&
       !!layer.default_permissions &&
       !requirements?.defaultPermissions,
-    clearReviewer: namedSupported && !!layer.approvals_reviewer,
+    clearReviewer:
+      namedSupported &&
+      !locked.includes("approvals_reviewer") &&
+      !!layer.approvals_reviewer,
     sandbox:
+      namedSupported &&
+      !locked.includes("sandbox_mode") &&
       !current.default_permissions &&
       !requirements?.defaultPermissions &&
       current.sandbox_mode !== "read-only" &&
       allowed(requirements?.allowedSandboxModes, "read-only"),
     approval:
+      namedSupported &&
+      !locked.includes("approval_policy") &&
       (!current.approval_policy || current.approval_policy === "on-request") &&
       (requirements?.allowedApprovalPolicies == null ||
         requirements.allowedApprovalPolicies.some((v: unknown) =>
@@ -193,14 +269,7 @@ export async function defaults(native: Native, a: Request) {
         )),
   };
   const version = hash(
-    JSON.stringify([
-      file.version,
-      state,
-      can,
-      profiles,
-      reviewers,
-      native.state().generation,
-    ]),
+    JSON.stringify([file.version, state, can, reviewers, generation]),
   );
   const restore = restorable(file.original, file.previous);
   const view = {
@@ -209,6 +278,7 @@ export async function defaults(native: Native, a: Request) {
     current,
     profiles,
     reviewers,
+    permissionError,
     can,
     disabled: state.disabled,
     layer,
@@ -237,7 +307,9 @@ export async function defaults(native: Native, a: Request) {
       (patch.approvals_reviewer !== undefined &&
         (patch.approvals_reviewer === null
           ? !can.clearReviewer
-          : !reviewers.includes(patch.approvals_reviewer))) ||
+          : !reviewers.some(
+              (r) => r.id === patch.approvals_reviewer && r.allowed,
+            ))) ||
       (patch.sandbox_mode && patch.default_permissions !== undefined)
     )
       throw new Problem("当前原生权限策略不允许此变更");

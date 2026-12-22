@@ -8,7 +8,13 @@ import {
   projectPluginText,
 } from "./project-plugin-config.mts";
 import { configFile, documentOf, exclusiveConfig } from "./config-file.mts";
-import { NativeRejection, Problem, type connectNative } from "./native.mts";
+import {
+  NativeRejection,
+  Problem,
+  nativeResult,
+  requireCapability,
+  type connectNative,
+} from "./native.mts";
 import { hash } from "./runtime.mts";
 
 const token = z.string().regex(/^[a-f\d]{64}$/);
@@ -111,8 +117,7 @@ export async function pluginCatalog(
   checkSession: () => void,
   lockIdle: () => () => void,
 ) {
-  if (!native.state().pluginCatalog)
-    throw new Problem("当前 CLI 未验证插件市场功能");
+  requireCapability(native, "pluginCatalog");
   const scope = "cwd" in a && a.cwd ? await authorized(a.cwd) : undefined;
   const folder = scope && join(scope, ".codex");
   const trusted = () => new Problem("CLI 尚未信任此项目，项目插件设置未开放");
@@ -122,6 +127,7 @@ export async function pluginCatalog(
   };
 
   async function projectConfig() {
+    requireCapability(native, "configRead");
     if (!scope || (await authorized(scope)) !== scope) throw stale();
     const raw = await native.call("config/read", {
       cwd: scope,
@@ -160,9 +166,11 @@ export async function pluginCatalog(
   // All selectors are resolved from CLI discovery within the chosen scope.
   // A project read never falls through to the user's marketplaces.
   async function readCatalog() {
-    const generation = native.state().generation;
+    const generation = requireCapability(native, "pluginCatalog");
     if (scope) await projectConfig();
-    const nativeList = inventory.parse(
+    const nativeList = nativeResult(
+      "plugin/list",
+      inventory,
       await native.call("plugin/list", listParams),
     );
     const catalog = [];
@@ -249,7 +257,7 @@ export async function pluginCatalog(
     const row = matches[0];
     const params = { marketplacePath: row.path, pluginName: row.plugin.name };
     const raw = await native.call("plugin/read", params);
-    const { plugin } = detail.parse(raw);
+    const { plugin } = nativeResult("plugin/read", detail, raw);
     if (
       plugin.marketplaceName !== row.market ||
       plugin.marketplacePath !== row.path ||
@@ -410,17 +418,23 @@ export async function pluginCatalog(
     try {
       catalogPending.set(native, current.generation);
       if (installing) {
-        const result = installResult.parse(
+        const result = nativeResult(
+          "plugin/install",
+          installResult,
           await native.call("plugin/install", current.params),
         );
         apps = labels(result.appsNeedingAuth.map(({ name }) => name));
       } else {
-        uninstallResult.parse(
+        nativeResult(
+          "plugin/uninstall",
+          uninstallResult,
           await native.call("plugin/uninstall", { pluginId: row.plugin.id }),
         );
       }
       completedWrite = true;
-      const verified = inventory.parse(
+      const verified = nativeResult(
+        installing ? "plugin/installed" : "plugin/list",
+        inventory,
         await native.call(
           installing ? "plugin/installed" : "plugin/list",
           installing ? { cwds: [] } : { cwds: [], marketplaceKinds: ["local"] },

@@ -223,7 +223,7 @@ esac
   );
   await trial(
     { ...base, CODEX_BIN: mock, FAULT: "handshake" },
-    /7\.8\.9.*握手版本或平台不匹配/,
+    /7\.8\.9.*握手标识或平台不匹配/,
   );
   assert.deepEqual(
     (await readFile(join(root, "commands"), "utf8"))
@@ -235,6 +235,7 @@ esac
       "app-server generate-json-schema",
       "--version",
       "app-server generate-json-schema",
+      "app-server generate-json-schema", // experimental contracts
       "app-server --stdio",
     ],
   );

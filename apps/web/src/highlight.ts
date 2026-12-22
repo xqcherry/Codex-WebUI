@@ -1,4 +1,4 @@
-import {githubDark} from "./syntax-theme-context";
+import { githubDark } from "./syntax-theme-context.ts";
 import type {
   SyntaxPalette,
   SyntaxSelection,

@@ -66,9 +66,11 @@ export function CliVersion({
             {tr("安装版本 ·")} {plan.installed}
           </strong>
           <p>
-            {plan.installed === plan.running
-              ? tr("版本一致")
-              : tr("安装版本有变化，重载后生效")}{" "}
+            {plan.installed === "?" || plan.running === "?"
+              ? tr("CLI 版本未知")
+              : plan.installed === plan.running
+                ? tr("版本一致")
+                : tr("安装版本有变化，重载后生效")}{" "}
             {tr("· 协议检查通过 · 当前代次")} {plan.generation}
           </p>
           <button

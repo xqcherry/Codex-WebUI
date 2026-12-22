@@ -13,7 +13,7 @@ ALL = {"build", "core", "browser", "deploy", "automation", "docker"}
 
 
 CORE_TESTS = (
-    "core", "project", "access", "chat", "events", "terminal",
+    "core", "cli-capabilities", "project", "access", "chat", "events", "terminal",
     "delivery/release-gate.test",
 )
 CORE_PATHS = {f"tests/{name}.mjs" for name in CORE_TESTS} | {"tests/production-pty.mjs"}

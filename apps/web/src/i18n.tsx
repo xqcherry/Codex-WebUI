@@ -6,15 +6,17 @@ import {
   type ReactNode,
 } from "react";
 import { english } from "./english";
+import { capabilityReasons } from "../../../packages/protocol/src/native-capabilities.mts";
 
 type Locale = "en" | "zh-CN";
 const key = "webui-language";
+const reasons = Object.values(capabilityReasons);
 function translate(source: string) {
   if (!source) return "";
   const id = source.trim();
-  return Object.hasOwn(english, id)
-    ? source.replace(id, () => english[id])
-    : source;
+  if (Object.hasOwn(english, id)) return source.replace(id, () => english[id]);
+  const reason = reasons.find((s) => id.startsWith(s + " · "));
+  return reason ? source.replace(reason, english[reason]) : source;
 }
 const context = createContext<{
   locale: Locale;

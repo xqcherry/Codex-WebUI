@@ -36,8 +36,8 @@ export async function cliVersion(
     if (!expected)
       return {
         expected: token,
-        running: state.version,
-        installed: version,
+        running: state.version ?? "?",
+        installed: version ?? "?",
         generation: state.generation,
       };
     if (expected !== token)
@@ -73,7 +73,7 @@ export async function cliVersion(
         if (current.online && current.generation > state.generation) {
           if (current.version !== version)
             throw new Problem("重连后实际版本与预览不符，请重新核对");
-          return { version, generation: current.generation };
+          return { version: version ?? "?", generation: current.generation };
         }
         if (current.attempt === -1) break;
         await delay(200);

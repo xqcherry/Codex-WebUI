@@ -165,29 +165,46 @@ export function TurnSettings({
   const { t: tr } = useLocale();
   const [value, set] = useState(options);
   const [profiles, setProfiles] = useState<Profile[]>();
+  const [choices, setChoices] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const [confirming, confirm] = useState<Permission | undefined>(
     preset && { kind: "command", settings: preset, confirmed: true },
   );
   const [attempt, retry] = useState(0);
+  const recipe =
+    preset ??
+    (options.permission?.kind === "command"
+      ? options.permission.settings
+      : undefined);
   useEffect(() => {
     setProfiles(undefined);
+    setChoices({});
     setError("");
     if (!cwd || !nativeProfiles) return;
     const controller = new AbortController();
-    post("permission-profiles", { cwd }, controller.signal)
-      .then(({ profiles }) => {
-        if (!controller.signal.aborted) setProfiles(profiles);
+    post("permission-profiles", { cwd, preset: recipe }, controller.signal)
+      .then(({ profiles, choices }) => {
+        if (controller.signal.aborted) return;
+        setProfiles(profiles);
+        setChoices(choices ?? {});
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [cwd, nativeProfiles, attempt]);
+  }, [cwd, nativeProfiles, attempt, recipe]);
   const choose = (permission?: Permission, readOnly = false) =>
     set({ ...value, permission, readOnly });
   const allowed = (profile: string) =>
     profiles?.some((entry) => entry.id === profile && entry.allowed);
+  function permitted(p?: Permission) {
+    if (!p) return true;
+    if (!nativeProfiles || choices[p.kind] === false) return false;
+    if (p.kind === "inherit") return true;
+    if (p.kind === "command") return allowed(p.settings.profile);
+    if (p.kind === "profile") return allowed(p.id);
+    return allowed(presets.find((entry) => entry.kind === p.kind)!.id);
+  }
   const selection = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const previous = useRef<HTMLButtonElement | null>(null);
@@ -279,6 +296,7 @@ export function TurnSettings({
           <PermissionRow
             label={tr("沿用 CLI")}
             detail={tr("使用项目的 CLI 默认权限")}
+            disabled={nativeProfiles && choices.inherit === false}
             selected={
               !value.readOnly &&
               (!value.permission || value.permission.kind === "inherit")
@@ -302,7 +320,7 @@ export function TurnSettings({
                 label={tr(label)}
                 detail={tr(detail)}
                 selected={value.permission?.kind === kind}
-                disabled={!allowed(id)}
+                disabled={!allowed(id) || choices[kind] === false}
                 choose={() =>
                   kind === "full"
                     ? review({ kind, confirmed: true })
@@ -322,7 +340,7 @@ export function TurnSettings({
                     value.permission?.kind === "profile" &&
                     value.permission.id === p.id
                   }
-                  disabled={!p.allowed}
+                  disabled={!p.allowed || choices.profile === false}
                   choose={() =>
                     review({ kind: "profile", id: p.id, confirmed: true })
                   }
@@ -358,7 +376,7 @@ export function TurnSettings({
           {command && (
             <>
               <PermissionPresetDetails settings={command} />
-              {profiles && !allowed(command.profile) && (
+              {profiles && !permitted(confirming) && (
                 <p role="alert">{tr("当前项目不允许选择此权限配置")}</p>
               )}
               {profileStatus}
@@ -381,7 +399,7 @@ export function TurnSettings({
           {confirming ? (
             <button
               className={risky ? "solid risky" : "solid"}
-              disabled={busy || (!!command && !allowed(command.profile))}
+              disabled={busy || !permitted(confirming)}
               onClick={() => {
                 choose(confirming);
                 confirm(undefined);
@@ -395,11 +413,7 @@ export function TurnSettings({
               aria-label={tr("应用到当前对话")}
               disabled={
                 busy ||
-                (!!value.permission &&
-                  value.permission.kind !== "inherit" &&
-                  !profiles) ||
-                (value.permission?.kind === "command" &&
-                  !allowed(value.permission.settings.profile)) ||
+                !permitted(value.permission) ||
                 (!planMode && value.mode === "plan")
               }
               onClick={() => apply(value)}

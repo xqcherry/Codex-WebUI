@@ -50,7 +50,8 @@ export function useSyntaxTheme(enabled: boolean, generation: number) {
       throw new Error("浏览器未能保存配色偏好");
     }
   }
-  const [state, set] = useState<SyntaxThemeView>();
+  const [loaded, set] = useState<{ generation: number; value: SyntaxThemeView }>();
+  const state = loaded?.generation === generation ? loaded?.value : undefined;
   const [preview, previewing] = useState<SyntaxSelection>();
   const [error, fail] = useState("");
   const [revision, refresh] = useState(0);
@@ -65,7 +66,7 @@ export function useSyntaxTheme(enabled: boolean, generation: number) {
     const controller = new AbortController();
     post("syntax-theme", { op: "read" }, controller.signal).then(
       (value) => {
-        if (!controller.signal.aborted) set(value);
+        if (!controller.signal.aborted) set({ generation, value });
       },
       (e) => {
         if (!controller.signal.aborted) fail(e.message);
@@ -84,7 +85,7 @@ export function useSyntaxTheme(enabled: boolean, generation: number) {
       ? (preview ?? (local ? githubDark : state?.current))
       : undefined,
     update: (value: SyntaxThemeView) => {
-      set(value);
+      set({ generation, value });
       previewing(undefined);
     },
     reload,

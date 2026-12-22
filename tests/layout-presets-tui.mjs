@@ -16,8 +16,6 @@ import { defaultTitle } from "../packages/protocol/src/title-items.mts";
 
 const codex = await codexLauncher();
 const exec = promisify(execFile);
-const { stdout } = await exec(codex, ["--version"]);
-assert.equal(stdout.trim(), "codex-cli 0.177.4");
 const root = await mkdtemp(join(tmpdir(), "webui-layout-tui-"));
 const project = join(root, "layout-fixture");
 await mkdir(project, { mode: 0o700 });
@@ -54,10 +52,7 @@ async function check(name, title, status, colors, config = "") {
     throw Error(await pane());
   }
   const recallTitle = formatTitlePreset(["app-name", "project-name"]);
-  const recallStatus = formatStatusLinePreset(
-    ["project-name", "codex-version"],
-    false,
-  );
+  const recallStatus = formatStatusLinePreset(["project-name", "model"], false);
   await writeFile(
     join(home, "config.toml"),
     `model_provider = "fixture"
@@ -130,7 +125,7 @@ trust_level = "trusted"
       assert.equal(paneTitle, "codex | layout-fixture");
       await open();
       await keys("5");
-      await waitFor((p) => /layout-fixture\s+.*0\.177\.4/.test(p));
+      await waitFor((p) => /layout-fixture\s+.*m0-offline/.test(p));
     }
   } finally {
     await tmux("kill-server").catch(() => {});

@@ -1,3 +1,7 @@
+import {
+  managedSetting,
+  surfaceFields as list,
+} from "./config-capabilities.mts";
 import { hostname } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -10,14 +14,18 @@ import {
   defaultStatusLine,
   statusField,
 } from "../../packages/protocol/src/status-line-items.mts";
-import { configFile, exclusiveConfig } from "./config-file.mts";
+import {
+  configFile,
+  readSettings,
+  writeSettings,
+  exclusiveConfig,
+} from "./config-file.mts";
 import { readGit } from "./git.mts";
-import { Problem, type connectNative } from "./native.mts";
+import { Problem, requireCapability, type connectNative } from "./native.mts";
 import { authorized } from "./projects.mts";
 import { hash } from "./runtime.mts";
 
 const scope = z.string().min(1).max(4096).optional();
-const list = z.array(z.string().min(1).max(128)).max(128);
 export const titleRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("read"), cwd: scope }),
   z.strictObject({
@@ -72,59 +80,46 @@ async function surfaceSettings(
         ? "状态栏配置已变化，请刷新后重新保存"
         : "标题配置已变化，请刷新后重新保存",
     );
-  if (!(status ? native.state().statusLine : native.state().windowTitle))
-    throw new Problem(
-      status ? "当前 CLI 未验证状态栏配置" : "当前 CLI 未验证标题配置",
-    );
+  const capability = status ? "statusLine" : "windowTitle";
+  requireCapability(native, capability);
   async function snapshot() {
     const generation = native.state().generation;
     const cwd = request.cwd ? await authorized(request.cwd) : undefined;
     const file = await configFile();
-    const { config, origins, layers } = await native.call("config/read", {
-      includeLayers: true,
-      ...(cwd ? { cwd } : {}),
-    });
-    const parsed = list.nullish().safeParse(config?.tui?.[key]);
-    const colorsValue = z
-      .boolean()
-      .nullish()
-      .safeParse(config?.tui?.[colorsField]);
+    const { config, origins, layer } = await readSettings(
+      native,
+      capability,
+      file.path,
+      cwd,
+    );
     const colors = status
-      ? (colorsValue.data ?? defaultStatusColors)
+      ? (config.tui?.[colorsField] ?? defaultStatusColors)
       : undefined;
-    const isUser = (name: any) =>
-      name?.type === "user" && name.file === file.path && name.profile == null;
-    const layer = Array.isArray(layers) && layers.find((l) => isUser(l?.name));
-    if (
-      !parsed.success ||
-      (status && !colorsValue.success) ||
-      !config ||
-      !origins ||
-      typeof layer?.version !== "string"
-    )
-      throw new Problem(
-        status ? "CLI 未公开兼容的状态栏配置" : "CLI 未公开兼容的标题配置",
-      );
     if (generation !== native.state().generation) throw stale();
-    const managed = (keyPath: string) => {
-      const origin = origins[keyPath] ?? origins.tui;
-      return !!origin && !isUser(origin.name);
-    };
+    const managed = (keyPath: string) =>
+      !!layer.disabledReason || managedSetting(origins, keyPath, file.path);
     const locked = managed(path);
     const colorsLocked = status && managed(colorsPath);
-    const raw = parsed.data ?? null;
+    const raw: string[] | null = config.tui?.[key] ?? null;
     const fields = [
       ...new Set(raw?.map((key) => canonical(key) ?? key) ?? fallback),
     ];
     return {
       file,
       generation,
-      nativeVersion: layer.version,
+      layer,
       raw,
       result: {
         fields,
         locked,
-        ...(status ? { configured: raw !== null, colors, colorsLocked, hostname: hostname() } : {}),
+        ...(status
+          ? {
+              configured: raw !== null,
+              colors,
+              colorsLocked,
+              hostname: hostname(),
+            }
+          : {}),
         version: hash(
           JSON.stringify([
             generation,
@@ -170,31 +165,17 @@ async function surfaceSettings(
       throw new Problem(status ? "状态栏字段或参数无效" : "标题字段无效");
     checkSession();
     if (!changeFields && !changeColors) return before.result;
-    const written = await native.call("config/batchWrite", {
-      edits: [
-        ...(changeFields
-          ? [{ keyPath: path, value: request.fields, mergeStrategy: "replace" }]
-          : []),
-        ...(changeColors
-          ? [
-              {
-                keyPath: colorsPath,
-                value: nextColors,
-                mergeStrategy: "replace",
-              },
-            ]
-          : []),
+    const after = await writeSettings(
+      native,
+      capability,
+      before,
+      [
+        ...(changeFields ? [{ keyPath: path, value: request.fields }] : []),
+        ...(changeColors ? [{ keyPath: colorsPath, value: nextColors }] : []),
       ],
-      filePath: before.file.path,
-      expectedVersion: before.nativeVersion,
-      reloadUserConfig: false,
-    });
-    const after = await snapshot();
+      snapshot,
+    );
     if (
-      written?.status !== "ok" ||
-      written.filePath !== before.file.path ||
-      written.version !== after.nativeVersion ||
-      after.generation !== before.generation ||
       (changeFields && !isDeepStrictEqual(after.raw, request.fields)) ||
       (status && after.result.colors !== nextColors)
     )
