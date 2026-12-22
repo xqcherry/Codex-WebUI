@@ -28,7 +28,8 @@ description: 管理 Codex Web UI 的版本评估和标准发布。用于从 dev 
 ## 3. 本地准备
 
 - 先按[开发 Skill](../codex-webui-development/SKILL.md)完成必要测试，检查 `pnpm release:status` 和目标开发提交 CI。需要 Git、gh、Node 24、项目指定 pnpm、Playwright Chromium/Firefox、actionlint 1.7.9 及 Python 3.10+。确认已登录正确仓库，检查可用磁盘。不要切换用户正在使用的其他工作树。
-- 对照完整净变化生成简短中文用户说明，写到仓库外临时文件。从 `1. ` 开始逐行连续编号，至少一项，条数按实际变化决定，不凑数、不设固定上限。不要粘贴提交清单或占位符。正式标签、发行包校验及 Release 统一使用 `.github/releases/vX.Y.Z.md`。
+- 对照完整净变化，用英文写面向用户的变更说明，保存为仓库外临时文件。每行以 `- ` 开头，用动词说明具体变化，例如 `- Keep drafts when switching projects.`。至少一条，按实际变化决定数量，不加标题、版本号、编号、空行、提交清单或占位符。逐条人工复核英文表述。
+- 每次发布只维护一份说明：`.github/releases/vX.Y.Z.md`。带注释的 Git 标签和 GitHub Release 正文只使用本版的英文条目。准备命令自动按版本从新到旧生成根目录 `CHANGELOG.md`，区块标题为 `## X.Y.Z`。手动校对历史条目后运行 `python3 scripts/pipeline/notes.py --write`，不移动或重写已发布的标签。
 - 在干净的 dev 上运行 `pnpm release:prepare --bump patch --notes 说明文件 --pick SHA1 SHA2`，按评估替换 bump 和已验收的非合并提交，按依赖顺序传入，避免直接合入 dev。命令从 main 隔离挑选、同步版本和 Compose、独立提交并创建本地 release/X.Y.Z；不带 --publish 不推送。
 - 对照 main 与候选完整 diff，执行[文档检查](../codex-webui-docs/SKILL.md)，核对双语说明、版本、发行范围及分支差异。正式版 showDeferred=false、43101、~/.codex；dev 保留全部入口、独立服务、43103 和 ~/.codex-webui-dev。不要为通过测试放宽断言。发现遗漏先在开发分支修复，保留已有候选，不覆盖同名分支。
 

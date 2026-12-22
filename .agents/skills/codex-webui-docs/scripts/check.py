@@ -11,6 +11,9 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts/pipeline"))
+from notes import render
+
 GUIDES = ["overview", "features", "commands", "architecture", "installation", "docker"]
 README = ("README.md", "README.zh-CN.md")
 START = "deploy/START.md"
@@ -74,6 +77,22 @@ def check(source, package=None):
     paths = check_links(source, read, expect, package)
     if not paths:
         return errors
+    notes = (
+        source.index
+        if source.index is not None
+        else map(str, Path(".github/releases").glob("*.md"))
+    )
+    entries = (
+        (Path(name).name, read(name))
+        for name in notes
+        if re.fullmatch(r"\.github/releases/[^/]+\.md", name)
+    )
+    expect(
+        read("CHANGELOG.md")
+        == render(json.loads(read("package.json"))["version"], entries),
+        "CHANGELOG.md",
+        "out of sync with release notes; run python3 scripts/pipeline/notes.py --write",
+    )
     check_commands(read, field, expect)
     check_deployment(paths, read, field, expect)
     return errors
@@ -90,7 +109,7 @@ def check_links(source, read, expect, package):
         if re.fullmatch(r"docs/[^/]+\.md", name):
             guides.add(Path(name).stem.removesuffix(".en"))
     pairs = [README] + [(f"docs/{g}.en.md", f"docs/{g}.md") for g in sorted(guides)]
-    paths = [p for pair in pairs for p in pair] + [START]
+    paths = [p for pair in pairs for p in pair] + [START, "CHANGELOG.md"]
     for path in paths:
         expect(source.exists(path), path, "missing published document")
     if not all(source.exists(path) for path in paths):
@@ -128,6 +147,8 @@ def check_links(source, read, expect, package):
                     f"broken anchor {href}",
                 )
 
+    for path in README:
+        expect("CHANGELOG.md" in links[path], path, "missing link to CHANGELOG.md")
     english = {en for en, _ in pairs}
     chinese = {zh for _, zh in pairs}
     for en, zh in pairs:
@@ -287,4 +308,6 @@ if __name__ == "__main__":
         sys.exit(f"Docs check failed: {exc}")
     if failures:
         sys.exit("\n".join(failures))
-    print("Docs OK: bilingual guides, links, commands and deployment contracts")
+    print(
+        "Docs OK: bilingual guides, English changelog, links, commands and deployment contracts"
+    )

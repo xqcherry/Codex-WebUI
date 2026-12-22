@@ -8,7 +8,7 @@
 
 Run the workspace beside your code on Linux. Pick up a CLI conversation in your browser and review the patch next to the discussion that led to it.
 
-[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [简体中文](README.zh-CN.md)
+[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [Changelog](CHANGELOG.md) · [简体中文](README.zh-CN.md)
 
 [![8-second loop: from CLI chat to a dark mode preview](docs/screenshots/workflow.gif)](docs/screenshots/workflow.gif)
 

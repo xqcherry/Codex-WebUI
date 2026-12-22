@@ -12,7 +12,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path("scripts/pipeline").resolve()))
 import bundle
+import notes
 import promote
+
+import release
 
 
 class Rehearsal(unittest.TestCase):
@@ -24,11 +27,13 @@ class Rehearsal(unittest.TestCase):
         os.chdir(self.root)
         self.sha = "a" * 40
         self.tag = "v9.8.7"
-        self.notes = "1. 更新安装流程。\n2. 提供独立镜像。\n"
+        self.notes = "- Simplify installation.\n- Publish standalone images.\n"
         Path("package.json").write_text('{"version":"9.8.7"}')
         Path("compose.release.yaml").write_text("image: test:9.8.7")
         Path(".github/releases").mkdir(parents=True)
+        Path(".github/releases/v9.8.6.md").write_text("- Add an installer.\n")
         Path(".github/releases/v9.8.7.md").write_text(self.notes)
+        Path("CHANGELOG.md").write_text(notes.changelog())
         self.artifacts = self.root / "artifacts"
         for arch in bundle.NATIVE:
             dest = self.artifacts / ("native-" + arch)
@@ -60,6 +65,44 @@ class Rehearsal(unittest.TestCase):
             )
         self.data = bundle.manifest(self.artifacts, self.sha, "123")
 
+    def test_annotated_tag_reads_only_its_committed_notes(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(
+            HOME=str(self.root), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull
+        )
+        with patch.dict(os.environ, env, clear=True):
+            git = release.git
+            git("init", "-q")
+            git("config", "user.name", "Release test")
+            git("config", "user.email", "release@example.invalid")
+            git("add", "CHANGELOG.md", ".github/releases")
+            git("commit", "-qm", "Prepare test notes")
+            sha = git("rev-parse", "HEAD")
+            Path(".github/releases/v9.8.7.md").write_text("- Edit the local copy.\n")
+            release.ensure_tag(sha, self.tag)
+            release.ensure_tag(sha, self.tag)
+            self.assertEqual(git("cat-file", "-t", self.tag), "tag")
+            self.assertEqual(git("rev-parse", self.tag + "^{}"), sha)
+            self.assertEqual(
+                git("for-each-ref", "--format=%(contents)", "refs/tags/" + self.tag),
+                self.notes.strip(),
+            )
+            Path(".github/releases/v9.8.8.md").write_text("- 更新安装流程。\n")
+            git("add", ".github/releases")
+            git("commit", "-qm", "Invalid notes")
+            with self.assertRaisesRegex(ValueError, "English"):
+                release.ensure_tag(git("rev-parse", "HEAD"), "v9.8.8")
+            self.assertFalse(git("tag", "-l", "v9.8.8"))
+
+    def test_seal_covers_the_entire_changelog(self):
+        log = Path("CHANGELOG.md")
+        self.assertEqual(self.data["sha256"]["CHANGELOG.md"], bundle.digest(log))
+        Path(".github/releases/v9.8.6.md").write_text("- Add a Linux installer.\n")
+        with self.assertRaisesRegex(ValueError, "CHANGELOG.md"):
+            bundle.manifest(self.artifacts, self.sha, "123")
+        log.write_text(notes.changelog())
+        self.assertNotEqual(self.data, bundle.manifest(self.artifacts, self.sha, "123"))
+
     def test_seal_and_mutations(self):
         self.assertEqual(len(promote.assets(self.artifacts, "9.8.7")), 6)
         self.assertEqual(self.data, bundle.manifest(self.artifacts, self.sha, "123"))
@@ -79,7 +122,9 @@ class Rehearsal(unittest.TestCase):
         def gh(cmd, check):
             self.assertEqual(cmd[:2], ["gh", "release"])
             if cmd[2] == "create":
-                state.update(draft=True, prerelease=False, body=self.notes, assets=[])
+                body = Path(cmd[cmd.index("--notes-file") + 1]).read_text()
+                self.assertEqual(body, self.notes)
+                state.update(draft=True, prerelease=False, body=body, assets=[])
             elif cmd[2] == "upload":
                 path = cmd[-1]
                 state["assets"].append(

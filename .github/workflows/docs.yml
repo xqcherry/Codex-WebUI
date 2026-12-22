@@ -13,12 +13,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Check public documentation against the checkout
+      - name: Check bilingual guides, English release notes and changelog
         run: python3 .agents/skills/codex-webui-docs/scripts/check.py
-      - name: Validate numbered release notes
-        run: |
-          for file in .github/releases/v*.md; do
-            python3 scripts/pipeline/notes.py "$file"
-          done
       - name: Test the documentation guard in isolation
         run: python3 tests/docs-guard.py

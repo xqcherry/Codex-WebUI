@@ -7,7 +7,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-from notes import validate
+from notes import changelog
 
 NATIVE = ("x64", "arm64")
 IMAGES = ("amd64", "arm64")
@@ -36,8 +36,9 @@ def manifest(root, sha, run):
     v = version()
     require(re.fullmatch("[a-f0-9]{40}", sha) and run.isdigit(), "invalid identity")
     notes = Path(f".github/releases/v{v}.md")
-    validate(notes.read_text())
-    files = [notes, Path("compose.release.yaml")]
+    log = Path("CHANGELOG.md")
+    require(log.read_text(encoding="utf-8") == changelog(), "stale CHANGELOG.md")
+    files = [notes, log, Path("compose.release.yaml")]
     gate = root / "native-x64/gate.json"
     report = json.loads(gate.read_text())
     require(

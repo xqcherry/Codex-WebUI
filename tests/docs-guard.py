@@ -20,6 +20,8 @@ class DocsGuard(unittest.TestCase):
         self.root = Path(temp.name)
         for pattern in (
             "README*.md",
+            "CHANGELOG.md",
+            ".github/releases/*.md",
             "LICENSE",
             "docs/*.md",
             "docs/screenshots/workflow.gif",
@@ -127,11 +129,23 @@ class DocsGuard(unittest.TestCase):
     def test_package(self):
         dest = self.root / "package"
         shutil.copytree(self.root / "docs", dest / "docs")
-        for name in ("README.md", "README.zh-CN.md", "deploy/START.md"):
+        for name in ("README.md", "README.zh-CN.md", "CHANGELOG.md", "deploy/START.md"):
             shutil.copy(self.root / name, dest)
         self.check("--package", dest)
+        (dest / "CHANGELOG.md").write_text("Stale\n")
+        self.check("--package", dest, error="CHANGELOG.md: missing or stale in package")
+        shutil.copy(self.root / "CHANGELOG.md", dest)
         (dest / "docs/docker.en.md").unlink()
         self.check("--package", dest, error="missing or stale in package")
+
+    def test_english_changelog(self):
+        note = next((self.root / ".github/releases").glob("v*.md"))
+        note.write_text("- Fix the session list.\n")
+        self.check(error="CHANGELOG.md: out of sync")
+        note.write_text("- 修复会话列表。\n")
+        self.check(error="write release notes in English")
+        (self.root / "CHANGELOG.md").unlink()
+        self.check(error="CHANGELOG.md: missing published document")
 
     def test_index_and_worktree(self):
         def git(*args):
@@ -144,6 +158,16 @@ class DocsGuard(unittest.TestCase):
 
         git("init", "-q")
         git("add", "-f", ".")
+        note = next((self.root / ".github/releases").glob("v*.md"))
+        original = note.read_text()
+        note.write_text("- Change the session list.\n")
+        self.check(error="CHANGELOG.md: out of sync")
+        self.check("--staged")
+        git("add", str(note))
+        note.write_text(original)
+        self.check()
+        self.check("--staged", error="CHANGELOG.md: out of sync")
+        git("add", str(note))
         path = self.root / "docs/docker.md"
         old = path.read_text()
         path.write_text(

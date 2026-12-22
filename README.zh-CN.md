@@ -8,7 +8,7 @@
 
 把工作区装在项目所在的 Linux 电脑或服务器上。打开浏览器，就能接着上次的 CLI 会话，边看对话边审查代码。
 
-[快速安装](#快速开始) · [一分钟图解](#一分钟图解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [English](README.md)
+[快速安装](#快速开始) · [一分钟图解](#一分钟图解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [版本变更日志（英文）](CHANGELOG.md) · [English](README.md)
 
 [![8 秒循环：从 CLI 续聊到深色模式预览](docs/screenshots/workflow.gif)](docs/screenshots/workflow.gif)
 

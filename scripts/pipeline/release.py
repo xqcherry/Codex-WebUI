@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from bundle import require
-from notes import validate
+from notes import changelog, validate
 from promote import api, candidate, check_recovery_tree, output
 
 REPO = "xqcherry/Codex-WebUI"
@@ -61,7 +61,7 @@ def clean():
 
 def prepare(args):
     clean()
-    notes = validate(args.notes.read_text())
+    notes = validate(args.notes.read_text(encoding="utf-8"))
     main, dev = git("rev-parse", "main"), git("rev-parse", "dev")
     old = json.loads(git("show", "main:package.json"))["version"]
     v = bump(old, args.bump)
@@ -92,13 +92,18 @@ def prepare(args):
             require(text.count(prefix + old) == 1, "unexpected starting version")
             path.write_text(text.replace(prefix + old, prefix + v))
         note = root / f".github/releases/v{v}.md"
-        require(not note.exists() or note.read_text() == notes, "conflicting notes")
-        note.write_text(notes)
+        require(
+            not note.exists() or note.read_text(encoding="utf-8") == notes,
+            "conflicting notes",
+        )
+        note.write_text(notes, encoding="utf-8")
+        (root / "CHANGELOG.md").write_text(changelog(root), encoding="utf-8")
         call(
             "git",
             "add",
             "package.json",
             "compose.release.yaml",
+            "CHANGELOG.md",
             str(note.relative_to(root)),
             cwd=root,
         )
@@ -180,6 +185,19 @@ def seal(rid, sha, v):
     return data
 
 
+def ensure_tag(sha, tag):
+    # Read the sealed commit, not the local dev checkout or the full changelog.
+    notes = validate(git("show", f"{sha}:.github/releases/{tag}.md")).rstrip("\n")
+    if not git("tag", "-l", tag):
+        call("git", "tag", "-a", tag, sha, "-m", notes)
+    require(
+        git("cat-file", "-t", "refs/tags/" + tag) == "tag"
+        and git("rev-parse", tag + "^{commit}") == sha
+        and git("for-each-ref", "--format=%(contents)", "refs/tags/" + tag) == notes,
+        "local tag mismatch",
+    )
+
+
 def integrate(sha, tag, branch, base, dev, upstream, rid, approved):
     with worktree(dev) as root:
         call("git", "merge", "--no-edit", sha, cwd=root)
@@ -229,15 +247,7 @@ def integrate(sha, tag, branch, base, dev, upstream, rid, approved):
         require(
             seal(rid, sha, tag[1:]) == approved, "candidate changed after verification"
         )
-        notes = git("show", f"{sha}:.github/releases/{tag}.md")
-        if not git("tag", "-l", tag):
-            call("git", "tag", "-a", tag, sha, "-m", notes)
-        require(
-            git("rev-parse", tag + "^{commit}") == sha
-            and git("for-each-ref", "--format=%(contents)", "refs/tags/" + tag)
-            == notes,
-            "local tag mismatch",
-        )
+        ensure_tag(sha, tag)
         call(
             "git",
             "push",
@@ -379,7 +389,12 @@ def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     prep = sub.add_parser("prepare")
-    prep.add_argument("--notes", type=Path, required=True)
+    prep.add_argument(
+        "--notes",
+        type=Path,
+        required=True,
+        help="English release notes: one '- ' Markdown bullet per line, no heading",
+    )
     prep.add_argument("--pick", nargs="+", required=True)
     prep.add_argument("--bump", choices=["patch", "minor", "major"], required=True)
     again = sub.add_parser("resume")

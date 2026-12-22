@@ -9,7 +9,7 @@ arch=$(linux_arch)
 [[ "$(node -p 'process.platform+"-"+process.arch')" == "linux-$arch" ]]
 ui_version=$(node -p 'require("./package.json").version')
 [[ "$ui_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-python3 scripts/pipeline/notes.py ".github/releases/v$ui_version.md"
+python3 scripts/pipeline/notes.py
 version=codex-webui-$ui_version-linux-$arch
 installer=install-codex-webui.sh
 for file in "release/$version.tar.gz"{,.sha256} "release/$version-$installer"; do
@@ -22,7 +22,7 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 dest="$stage/$version"
 mkdir -p "$dest"/{apps/web,apps/bff,packages/protocol/src,deploy,docs} release
-cp package.json pnpm-lock.yaml pnpm-workspace.yaml README.md README.zh-CN.md LICENSE "$dest/"
+cp package.json pnpm-lock.yaml pnpm-workspace.yaml README.md README.zh-CN.md CHANGELOG.md LICENSE "$dest/"
 cp apps/bff/*.mts "$dest/apps/bff/"
 cp -r apps/web/dist "$dest/apps/web/"
 cp packages/protocol/src/*.mts "$dest/packages/protocol/src/"
