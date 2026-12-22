@@ -1853,11 +1853,19 @@ export default function App({
     !account.loginRequired &&
     !current?.archived &&
     !!lastPlan;
+  type PlanSettings = { options: TurnOptions; model: string; effort: string };
+  function applyPlanSettings(target: string, settings: PlanSettings) {
+    setModes((old) => ({ ...old, [target]: settings.options }));
+    setModelOverrides((old) => ({
+      ...old,
+      [target]: { model: settings.model, effort: settings.effort },
+    }));
+  }
   const [planReceipt, rememberPlanReceipt] = useState<{
     key: string;
     source: string;
     cwd: string;
-    readOnly: boolean;
+    settings: PlanSettings;
   }>();
   const [uncertainPlan, markUncertainPlan] = useState<{
     source: string;
@@ -1873,7 +1881,11 @@ export default function App({
     )
       return;
     const at = view.current;
-    const readOnly = isReadOnlySelection(options);
+    const settings: PlanSettings = {
+      options: { ...options, mode: "default" },
+      model,
+      effort,
+    };
     writing.current = true;
     U(true);
     E("");
@@ -1885,7 +1897,11 @@ export default function App({
       const out = await writeAction({
         op: "implementPlan",
         cwd,
-        readOnly,
+        readOnly: settings.options.readOnly,
+        permission: settings.options.permission,
+        serviceTier: settings.options.serviceTier,
+        model: settings.model || undefined,
+        effort: settings.effort || undefined,
         approvedPlan: { threadId: id, expected },
       }, clientId);
       if (out.unconfirmed)
@@ -1893,19 +1909,13 @@ export default function App({
       if (out.failure || !out.threadId)
         throw Error(out.failure || "计划实施回执待核对");
       outgoing.settle(clientId, out.threadId);
-      if (at === view.current) {
-        if (readOnly)
-          setModes((old) => ({
-            ...old,
-            [out.threadId]: { mode: "default", readOnly },
-          }));
-        select(cwd, out.threadId);
-      }
+      applyPlanSettings(out.threadId, settings);
+      if (at === view.current) select(cwd, out.threadId);
       reload();
     } catch (e) {
       outgoing.settle(clientId);
       if (e instanceof ReceiptUnknown)
-        rememberPlanReceipt({ key: e.key, source: id, cwd, readOnly });
+        rememberPlanReceipt({ key: e.key, source: id, cwd, settings });
       if (at === view.current) fail(e as Error);
     } finally {
       writing.current = false;
@@ -1929,14 +1939,8 @@ export default function App({
         });
       if (out.failure || !out.threadId)
         throw Error(out.failure || "计划实施回执待核对");
-      if (at === view.current) {
-        if (planReceipt.readOnly)
-          setModes((old) => ({
-            ...old,
-            [out.threadId]: { mode: "default", readOnly: true },
-          }));
-        select(planReceipt.cwd, out.threadId);
-      }
+      applyPlanSettings(out.threadId, planReceipt.settings);
+      if (at === view.current) select(planReceipt.cwd, out.threadId);
       reload();
     } catch (e) {
       if (at === view.current) fail(e as Error);

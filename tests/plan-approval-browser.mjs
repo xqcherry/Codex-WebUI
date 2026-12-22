@@ -1,11 +1,14 @@
 // The fixture emits plans, but only the real CLI persists and transfers them.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { glob, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { codexLauncher } from "../apps/bff/compat.mts";
 import { localBrowser } from "./local-browser.mjs";
 
+let selected;
 const requests = [];
 const model = createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/v1/responses") {
@@ -139,9 +142,8 @@ try {
       assert.equal(requests.length, 2);
 
       const headers = await old.request().allHeaders();
-      const denied = await page.request.post(
-        new URL("/api/v1/action", old.url()).href,
-        {
+      const submit = (expected, settings = {}) =>
+        page.request.post(new URL("/api/v1/action", old.url()).href, {
           headers: Object.fromEntries(
             [
               "origin",
@@ -156,14 +158,25 @@ try {
             key: crypto.randomUUID(),
             op: "implementPlan",
             cwd,
-            approvedPlan: { threadId, expected: obsolete },
+            approvedPlan: { threadId, expected },
+            ...settings,
           },
-        },
-      );
+        });
+      const denied = await submit(obsolete);
       assert.equal(denied.status(), 409);
       assert.match((await denied.json()).error, /计划已变化/);
       assert.equal(requests.length, 2);
 
+      await box.fill(`/model ${selected} --reasoning=xhigh --speed=fast`);
+      await box.press("Enter");
+      const fast = l('.editor [data-fast="true"]');
+      await fast.waitFor();
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      const modes = button("模式与权限");
+      await modes.click();
+      await button("自动判断审批").click();
+      await button("应用到当前对话").click();
+      assert.match(await modes.innerText(), /自动判断审批/);
       await box.fill("keep original conversation draft");
       await checkActions("approved plan marker");
       const previous = card("obsolete plan marker");
@@ -180,6 +193,9 @@ try {
       const copied = await page.evaluate(() => window.copiedPlan);
       assert.match(copied, /obsolete plan marker/);
       assert.doesNotMatch(copied, /approved plan marker|实施计划/);
+      const currentReply = page.waitForResponse(
+        (r) => r.ok() && r.url().endsWith("/approved-plan"),
+      );
       await implement.click();
       await preview
         .getByText("approved plan marker", { exact: true })
@@ -190,6 +206,17 @@ try {
           .count(),
         0,
       );
+      const { expected } = await (await currentReply).json();
+      const invalid = await submit(expected, {
+        model: "missing-plan-model",
+      });
+      assert.match((await invalid.json()).error, /未提供所选模型/);
+      // Exercise both normal delivery and manual receipt recovery in the browser matrix.
+      const recover = process.env.TEST_BROWSER === "firefox";
+      if (recover)
+        await page.route("**/api/v1/receipt", (route) => route.abort(), {
+          times: 1,
+        });
       const accepted = page.waitForResponse(
         (r) =>
           r.ok() &&
@@ -201,7 +228,10 @@ try {
         "**/api/v1/action",
         async (route) => {
           await gate.promise;
-          await route.continue();
+          if (recover) {
+            const response = await route.fetch();
+            await route.fulfill({ response, body: "{" });
+          } else await route.continue();
         },
         { times: 1 },
       );
@@ -213,8 +243,22 @@ try {
         gate.resolve();
       }
       const response = await accepted;
-      const out = await response.json();
+      let result = response;
+      if (recover) {
+        await button("核对计划实施回执").waitFor();
+        if (await preview.isVisible()) await page.keyboard.press("Escape");
+        const receipt = page.waitForResponse(
+          (r) => r.ok() && r.url().endsWith("/api/v1/receipt"),
+        );
+        await button("核对计划实施回执").click();
+        result = await receipt;
+      }
+      const out = await result.json();
       const sent = response.request().postDataJSON();
+      assert.equal(sent.model, selected);
+      assert.equal(sent.effort, "xhigh");
+      assert.equal(sent.serviceTier, "priority");
+      assert.deepEqual(sent.permission, { kind: "auto" });
       assert.equal(sent.threadId, undefined);
       assert.equal(sent.text, undefined);
       assert.equal(sent.approvedPlan.threadId, threadId);
@@ -224,6 +268,11 @@ try {
         .waitFor();
       await l(".execution").waitFor({ state: "hidden" });
       assert.equal(requests.length, 3);
+      await fast.waitFor();
+      assert.match(await modes.innerText(), /自动判断审批/);
+      assert.equal(requests[2].model, selected);
+      assert.equal(requests[2].reasoning.effort, "xhigh");
+      assert.equal(requests[2].service_tier, "priority");
       const implementation = JSON.stringify(requests[2].input);
       assert.match(implementation, /approved plan marker/);
       assert.doesNotMatch(
@@ -233,36 +282,111 @@ try {
       assert.doesNotMatch(implementation, /keep original conversation draft/);
       assert.match(implementation, /Implement the plan\./);
 
-      let turnContexts;
-      for await (const file of glob("sessions/**/*.jsonl", { cwd: home })) {
-        if (!file.endsWith(out.threadId + ".jsonl")) continue;
-        const rows = (await readFile(join(home, file), "utf8"))
-          .trim()
-          .split("\n")
-          .map(JSON.parse);
-        turnContexts = rows
-          .filter((r) => r.type === "turn_context" && r.payload.root_turn_id)
-          .map((r) => r.payload.collaboration_mode?.mode ?? "default");
+      async function firstTurn(id) {
+        for (let attempt = 0; attempt < 100; attempt++) {
+          for await (const file of glob("sessions/**/*.jsonl", { cwd: home })) {
+            if (!file.endsWith(id + ".jsonl")) continue;
+            const rows = (await readFile(join(home, file), "utf8"))
+              .split("\n")
+              .slice(0, -1)
+              .map(JSON.parse);
+            if (!rows.some((r) => r.payload?.type === "task_complete"))
+              continue;
+            const turns = rows.filter(
+              (r) => r.type === "turn_context" && r.payload.root_turn_id,
+            );
+            assert.equal(turns.length, 1);
+            return turns[0].payload;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        assert.fail("Missing completed turn for " + id);
       }
-      assert.deepEqual(turnContexts, ["default"]);
+      const turn = await firstTurn(out.threadId);
+      assert.equal(turn.approvals_reviewer, "auto_review");
+      assert.equal(turn.collaboration_mode?.mode ?? "default", "default");
       assert.match(JSON.stringify(requests[1].input), /Plan Mode/i);
       assert.doesNotMatch(implementation, /Plan Mode/i);
+      assert.doesNotMatch(await modes.innerText(), /Plan/);
+      const next = page.waitForResponse(
+        (r) =>
+          r.ok() &&
+          r.url().endsWith("/api/v1/action") &&
+          r.request().postDataJSON()?.op === "send",
+      );
+      await box.fill("follow up");
+      await box.press("Enter");
+      const follow = (await next).request().postDataJSON();
+      assert.equal(follow.threadId, out.threadId);
+      assert.equal(follow.mode, "default");
+      for (const key of ["model", "effort", "serviceTier", "permission"])
+        assert.deepEqual(follow[key], sent[key]);
+      await l(".scroll")
+        .getByText("fresh implementation result", { exact: true })
+        .nth(1)
+        .waitFor();
+      await l(".execution").waitFor({ state: "hidden" });
       await page
         .getByTitle("parent conversation marker", { exact: true })
         .click();
       assert.equal(await box.inputValue(), "keep original conversation draft");
+      await fast.waitFor();
+      assert.match(await modes.innerText(), /Plan/);
+      assert.match(await modes.innerText(), /自动判断审批/);
       await page.setViewportSize({ width: 320, height: 740 });
       await page.emulateMedia({ colorScheme: "dark" });
       await checkActions("approved plan marker");
       await implement.click();
       await preview.waitFor();
       await page.keyboard.press("Escape");
-      assert.equal(requests.length, 3);
+      assert.equal(requests.length, 4);
+      for (const [permission, policy] of [
+        [undefined, "on-request"],
+        [{ kind: "ask" }, "on-request"],
+        [
+          {
+            kind: "command",
+            confirmed: true,
+            settings: {
+              profile: ":read-only",
+              policy: "never",
+              reviewer: "user",
+            },
+          },
+          "never",
+        ],
+      ]) {
+        const reply = await submit(expected, { permission });
+        const data = await reply.json();
+        assert(
+          reply.ok() && data.threadId && !data.failure,
+          JSON.stringify(data),
+        );
+        const context = await firstTurn(data.threadId);
+        assert.equal(context.approval_policy, policy);
+        assert.equal(context.model, "m0-offline");
+        assert.equal(
+          context.sandbox_policy.type,
+          permission?.kind === "ask" ? "workspace-write" : "read-only",
+        );
+      }
       console.log(
-        "CLI approved plan: stale preview rejected, native fresh-context implementation, default mode and source draft preserved OK",
+        "CLI approved plan: stale preview rejected, model, effort, tier, permissions, default mode and source draft preserved OK",
       );
     },
-    async ({ home }) => {
+    async ({ home, root }) => {
+      const catalog = JSON.parse(
+        execFileSync(await codexLauncher(), ["debug", "models", "--bundled"], {
+          env: { PATH: process.env.PATH, HOME: root, CODEX_HOME: home },
+          encoding: "utf8",
+        }),
+      );
+      selected = catalog.models.find(
+        (m) =>
+          m.visibility === "list" &&
+          m.service_tiers?.some((t) => t.id === "priority") &&
+          m.supported_reasoning_levels.some((r) => r.effort === "xhigh"),
+      ).slug;
       await writeFile(
         join(home, "config.toml"),
         `
