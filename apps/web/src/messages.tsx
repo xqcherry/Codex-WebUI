@@ -4,7 +4,11 @@ import { Activity, Change } from "./activity";
 import { CopyButton } from "./code";
 export { Diff } from "./code";
 import Markdown from "react-markdown";
-import { markdownUrl, messageComponents } from "./message-markdown";
+import {
+  markdownUrl,
+  messageComponents,
+  planComponents,
+} from "./message-markdown";
 import { ChatBoundary, chatChunk } from "./chat-boundary";
 import { inlineFiles } from "./resource-link";
 import gfm from "remark-gfm";
@@ -90,7 +94,7 @@ export const Item = memo(function Item({
             remarkPlugins={[gfm, inlineFiles]}
             skipHtml
             urlTransform={markdownUrl}
-            components={messageComponents}
+            components={i.type === "plan" ? planComponents : messageComponents}
           >
             {i.text}
           </Markdown>

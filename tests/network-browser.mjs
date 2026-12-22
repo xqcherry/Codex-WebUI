@@ -134,7 +134,7 @@ stream_max_retries = 0
   assert.equal(requests, 2);
   await page.getByTitle("停止", { exact: true }).waitFor({ state: "hidden" });
   await page.reload();
-  const group = page.getByTitle("~/project", { exact: true });
+  const group = page.locator('button[aria-description="~/project"]');
   await group.waitFor();
   if ((await group.getAttribute("aria-expanded")) !== "true")
     await group.click();

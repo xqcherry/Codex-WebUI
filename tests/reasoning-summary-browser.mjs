@@ -132,7 +132,7 @@ try {
       // Reload starts at Home. Re-select the registered project before
       // expecting project-specific effective values in settings.
       await l("nav .folder")
-        .filter({ has: page.getByTitle("~/project", { exact: true }) })
+        .filter({ has: page.locator('button[aria-description="~/project"]') })
         .getByTitle("新建项目对话")
         .click();
       await open();

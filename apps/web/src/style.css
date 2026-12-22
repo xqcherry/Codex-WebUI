@@ -2369,11 +2369,57 @@ dialog.turn-dialog:lang(en) { height: min(710px, 90dvh); }
   font-size: var(--nav-size);
   color: var(--muted);
 }
+.project-tip {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  max-width: min(32rem, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  box-shadow: 0 3px 12px #0002;
+  font: var(--nav-size)/var(--nav-leading) var(--ui-font);
+}
 .proposed-plan {
   container-type: inline-size;
-  padding: 14px 18px;
+  padding: 12px clamp(10px, 3vw, 16px);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
+}
+.proposed-plan :is(h1, h2, h3, h4, h5, h6) {
+  margin: .85em 0 .35em;
+  font-size: 1em;
+}
+.proposed-plan h1 { font-size: 1.35em; }
+.proposed-plan h2 { font-size: 1.18em; }
+.proposed-plan h3 { font-size: 1.08em; }
+.proposed-plan > b + :is(h1, h2, h3) { margin-top: .45em; }
+.plan-table { overflow-x: auto; }
+.plan-table table { display: table; width: 100%; }
+.plan-table th[align="center"] { text-align: center; }
+.plan-table th[align="right"] { text-align: right; }
+.plan-table th[align="left"] { text-align: left; }
+.proposed-plan .task-list-item {
+  list-style: none;
+  position: relative;
+  margin-block: .35em;
+}
+.proposed-plan .task-list-item > p { margin-block: .35em; }
+.proposed-plan .task-list-item input[type="checkbox"] {
+  position: absolute;
+  inset-inline-start: -1.5em;
+  top: calc((var(--body-leading) - 1em) / 2);
+  font: inherit;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
 }
 .plan-actions {
   display: flex;

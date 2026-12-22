@@ -1,10 +1,21 @@
 import { localBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 
-await localBrowser(async ({ page, l, click, cwd }) => {
+await localBrowser(async ({ page, l, click }) => {
   const nav = l('aside[data-panel="left"] nav');
   const folder = nav.locator(".folder button[aria-expanded]").first();
   await folder.waitFor();
+  const tip = page.getByRole("tooltip");
+  assert.equal(await folder.getAttribute("title"), null);
+  await folder.hover();
+  assert.equal(await tip.innerText(), "~/project");
+  await page.mouse.move(0, 0);
+  await tip.waitFor({ state: "hidden" });
+  await nav.locator(".folder button").nth(1).focus();
+  await page.keyboard.press("Shift+Tab");
+  await tip.waitFor();
+  await page.keyboard.press("Escape");
+  await tip.waitFor({ state: "hidden" });
   const draft = page.getByLabel("消息", { exact: true });
   await draft.fill("未提交的工作");
   const failed = (route) => route.abort();
@@ -16,7 +27,7 @@ await localBrowser(async ({ page, l, click, cwd }) => {
     await page.route(endpoint, failed);
     await click("刷新");
     await nav.getByText(label).waitFor();
-    assert.equal(await folder.getAttribute("title"), cwd);
+    assert.equal(await folder.getAttribute("aria-description"), "~/project");
     await page.unroute(endpoint, failed);
     await nav.getByRole("button", { name: "重新加载" }).click();
     await nav.locator(".nav-state").waitFor({ state: "detached" });
