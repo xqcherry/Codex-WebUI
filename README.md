@@ -2,6 +2,10 @@
 
 **Your Codex CLI, with a desktop-like experience.**
 
+[![Latest release](https://img.shields.io/github/v/release/xqcherry/Codex-WebUI?display_name=tag&label=release&logo=github)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
+[![Server platform: Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#quick-start)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Run the workspace beside your code on Linux. Pick up a CLI conversation in your browser and review the patch next to the discussion that led to it.
 
 [Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [简体中文](README.zh-CN.md)
