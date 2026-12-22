@@ -41,7 +41,7 @@ class Delivery(unittest.TestCase):
         obj = {"type": "tag", "sha": "annotation"}
         annotation = {
             "tag": "v1.0.0",
-            "message": "1. 实测\n",
+            "message": "- Fix project search.\n",
             "object": {"type": "commit", "sha": "abc"},
         }
         replies = {
@@ -49,12 +49,12 @@ class Delivery(unittest.TestCase):
             "git/tags/annotation": annotation,
         }
         with patch.dict(resolve.__globals__, api=replies.__getitem__):
-            self.assertEqual(resolve("v1.0.0", "1. 实测"), "abc")
+            self.assertEqual(resolve("v1.0.0", "- Fix project search."), "abc")
             with self.assertRaises(ValueError):
-                resolve("v1.0.0", "1. 不一致")
+                resolve("v1.0.0", "- Fix session search.")
             obj["type"] = "commit"
             with self.assertRaises(ValueError):
-                resolve("v1.0.0", "1. 实测")
+                resolve("v1.0.0", "- Fix project search.")
 
     def test_partial_and_conflicting_upload(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,7 +66,11 @@ class Delivery(unittest.TestCase):
                 "digest": "sha256:" + promotion["digest"](f),
                 "state": "uploaded",
             }
-            item = {"body": "1. 更新", "prerelease": False, "assets": [asset]}
+            item = {
+                "body": "- Fix project search.",
+                "prerelease": False,
+                "assets": [asset],
+            }
             self.assertEqual(
                 promotion["pending"](item, item["body"], files), {"two": f}
             )
@@ -98,21 +102,53 @@ class Delivery(unittest.TestCase):
 
 
 class Notes(unittest.TestCase):
-    def test_flexible_count(self):
+    def test_english_markdown_bullets(self):
         validate = runpy.run_path("scripts/pipeline/notes.py")["validate"]
         for n in [1, 3, 4, 7, 12]:
-            text = "".join(f"{i}. 更新说明 {i}\n" for i in range(1, n + 1))
+            text = "".join(f"- Fix issue #{i}.\n" for i in range(1, n + 1))
             self.assertEqual(validate(text), text)
+        text = "- Show `/review` in **Settings → Commands**."
+        self.assertEqual(validate(text), text + "\n")
         for bad in [
             "",
-            "1.   ",
-            "2. 一项",
-            "1. 甲\n3. 乙",
-            "1. 甲\n1. 乙",
-            "1. 甲\n\n",
+            "- ",
+            "-   ",
+            "- 123",
+            "1. Fix a regression.",
+            "## 1.0.0\n\n- Fix a regression.",
+            "- Fix a regression.\nAnother item",
+            "- Fix a regression.\n\n",
+            "- 改进安装流程。",
+            "- Fix 安装.",
+            "- Fix a regression.\n- 修复问题。",
         ]:
-            with self.assertRaises(ValueError):
+            with self.subTest(text=bad), self.assertRaises(ValueError):
                 validate(bad)
+
+    def test_changelog_order_and_identity(self):
+        render = runpy.run_path("scripts/pipeline/notes.py")["render"]
+        entries = [
+            ("v2.9.1.md", "- Add project search.\n"),
+            ("v2.10.0.md", "- Fix project search.\n"),
+            ("v2.9.11.md", "- Keep the search query.\n"),
+        ]
+        text = render("2.10.0", entries)
+        self.assertTrue(text.startswith("# Changelog\n"))
+        self.assertIn("[Semantic Versioning](https://semver.org/)", text)
+        self.assertTrue(
+            text.endswith(
+                "## 2.10.0\n\n- Fix project search.\n\n"
+                "## 2.9.11\n\n- Keep the search query.\n\n"
+                "## 2.9.1\n\n- Add project search.\n"
+            )
+        )
+        self.assertEqual(render("2.10.0", reversed(entries)), text)
+        for invalid in ["v2.09.1.md", "v2.9.md", "release.md", "v2.9.1.md"]:
+            with self.subTest(name=invalid), self.assertRaises(ValueError):
+                render("2.10.0", [*entries, (invalid, "- Fix project search.")])
+        for version in ["2.9.1", "3.0.0"]:
+            with self.assertRaisesRegex(ValueError, "latest"):
+                render(version, entries)
 
 
 class Selection(unittest.TestCase):

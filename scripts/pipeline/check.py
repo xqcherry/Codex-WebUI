@@ -88,8 +88,6 @@ def run(groups, root, install=False):
         subprocess.run(args, cwd=root, check=True, **kwargs)
 
     call("python3", DOCS)
-    for note in sorted((root / ".github/releases").glob("v*.md")):
-        call("python3", "scripts/pipeline/notes.py", str(note))
     if "automation" in groups:
         lint = (
             ["actionlint"]
