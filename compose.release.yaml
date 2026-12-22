@@ -1,7 +1,7 @@
 name: codex-webui
 services:
   codex-webui:
-    image: ${CODEX_WEBUI_IMAGE:-ghcr.io/xqcherry/codex-webui:3.1.0}
+    image: ${CODEX_WEBUI_IMAGE:-ghcr.io/xqcherry/codex-webui:3.1.1}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${CODEX_WEBUI_PORT:-43101}:${CODEX_WEBUI_PORT:-43101}"
