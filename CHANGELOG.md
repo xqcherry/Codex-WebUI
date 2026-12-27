@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 3.1.4
+
+- Copy the original text and line breaks from your own messages without including images.
+- Start a new conversation from a completed reply when supported by the CLI, keeping the original conversation and workspace files unchanged.
+- Open frequently used panels faster by preloading data and reusing recent results.
+- Keep expanded task pages visible during refresh and reduce duplicate reads when loading related tasks.
+- Prevent repeated reconnects during long-running tasks and keep slow clients from interrupting updates in other tabs.
+
 ## 3.1.3
 
 - Keep the selected model, reasoning effort, permissions and service tier when implementing a plan in a new conversation. The new conversation starts in Default mode, and the original stays in Plan mode.
