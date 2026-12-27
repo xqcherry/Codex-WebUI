@@ -119,7 +119,7 @@ try {
       const confirm = () =>
         preview
           .getByRole("button", { name: "确认并开始实施", exact: true })
-          .click();
+          .dblclick();
       async function plan(text, result) {
         await box.fill("/plan " + text);
         await box.press("Enter");
@@ -127,6 +127,15 @@ try {
         await l(".execution").waitFor({ state: "hidden" });
       }
       await plan("parent conversation marker", "obsolete plan marker");
+      await page.route(
+        "**/approved-plan",
+        (route) => route.fulfill({ status: 500, json: { error: "preview failed" } }),
+        { times: 1 },
+      );
+      await implement.click();
+      await preview.getByRole("alert").waitFor();
+      assert.equal(await preview.getByText("确认并开始实施").count(), 0);
+      await page.keyboard.press("Escape");
       const oldReply = page.waitForResponse(
         (r) => r.ok() && r.url().endsWith("/approved-plan"),
       );
@@ -208,6 +217,15 @@ try {
           .count(),
         0,
       );
+      assert.equal(await preview.locator(".plan-path code").innerText(), cwd);
+      assert.equal(await preview.locator(".plan-path svg").count(), 1);
+      assert.equal(await preview.getByText("重新读取").count(), 0);
+      const footer = preview.locator(".sticky-actions");
+      assert.equal(
+        await footer.locator("small").innerText(),
+        "将在新会话中实施，保留原对话和草稿。",
+      );
+      await checkTasks(preview.locator("article"));
       const { expected } = await (await currentReply).json();
       const invalid = await submit(expected, {
         model: "missing-plan-model",
@@ -339,7 +357,26 @@ try {
       await page.emulateMedia({ colorScheme: "dark" });
       await checkActions("approved plan marker");
       await implement.click();
-      await preview.waitFor();
+      await preview.locator(".sticky-actions").waitFor();
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 360 });
+        const body = preview.locator(".plan-preview");
+        await footer.locator("button").click({ trial: true });
+        const before = await footer.boundingBox();
+        await body.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        assert(await body.evaluate((el) => el.scrollTop > 0));
+        assert.deepEqual(await footer.boundingBox(), before);
+        assert(
+          await footer.locator("small").evaluate((note) =>
+            getComputedStyle(note).whiteSpace === "normal" &&
+            note.scrollWidth <= note.clientWidth
+          ),
+        );
+        assert(before.y + before.height <= 360);
+        assert(await preview.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        const start = await footer.locator("button").boundingBox();
+        assert(Math.abs(start.width - before.width) < 1);
+      }
       await page.keyboard.press("Escape");
       assert.equal(requests.length, 4);
       for (const [permission, policy] of [

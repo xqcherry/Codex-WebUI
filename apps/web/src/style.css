@@ -4486,6 +4486,46 @@ dialog.tool-dialog[open] {
 .recap-panel .tool-empty, .library .tool-empty { height: 100%; }
 .finderThread time { float: right; margin-inline-start: 10px; color: var(--muted); font-size: var(--nav-size); }
 
+dialog[open]:has(> .plan-approval) {
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 95vw);
+  padding-bottom: 14px;
+}
+.plan-approval {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.plan-approval .plan-preview { overflow: auto; overscroll-behavior: contain; }
+.plan-approval .plan-path {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: var(--nav-size);
+}
+.plan-approval .plan-path code { background: none; min-width: 0; overflow-wrap: anywhere; }
+.plan-approval .proposed-plan { padding: 0; margin: 0; border: none; }
+.plan-approval .plan-actions,
+.plan-approval .proposed-plan > b:first-child { display: none; }
+.plan-approval .proposed-plan > b + :is(h1,h2,h3) { margin-top: 0; }
+.plan-approval .sticky-actions { flex: none; margin-top: 14px; background: var(--bg); }
+.plan-approval .sticky-actions small {
+  flex: 1 1 220px;
+  white-space: normal;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.plan-approval .solid { padding-inline: 16px; }
+@media (max-width: 540px) {
+  .plan-approval .solid { width: 100%; }
+}
+
 /* Multi-step command and settings panels */
 dialog.manage-dialog[open] { width: min(700px, 95vw); --panel-height: 650px; }
 .manage-dialog .defaultsPanel { grid-auto-rows: max-content; align-content: start; gap: 14px; padding: 2px 4px 8px; min-width: 0; }
