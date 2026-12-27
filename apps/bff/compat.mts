@@ -197,6 +197,8 @@ export async function checkSchema(dir: string) {
     serviceTiers,
     experimentalFeatures,
     mcpInventory,
+    forkAtTurn: !!(await schema("v2/ThreadForkParams").catch(() => null))
+      ?.properties?.lastTurnId,
   };
 }
 

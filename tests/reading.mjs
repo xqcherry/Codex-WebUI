@@ -107,7 +107,7 @@ app.post("/api/v1/:name", async (req, res) => {
       ? Array.from({ length: 10000 }, (_, i) => ({
           type: "userMessage",
           id: String(i),
-          content: [{ text: "历史消息 " + (i + 1) }],
+          content: [{ type: "text", text: "历史消息 " + (i + 1) }],
         }))
       : [
           {
@@ -320,6 +320,17 @@ try {
   await page.getByText("读取全部历史并搜索").click();
   await page.locator(".library .entry").first().click();
   await page.locator(".located").filter({ hasText: "早期提问" }).waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => { window.copied = text; } },
+    });
+  });
+  await page.locator(".located .user-actions button").click();
+  assert.equal(
+    await page.evaluate(() => window.copied),
+    '早期提问\n\n附件 "demo.txt"：\nprivate-attachment\n',
+  );
   console.log("virtual search jump and older page lookup OK");
   const rail = page.getByRole("navigation", { name: "对话快速跳转" });
   const olderMark = rail.getByRole("button", { name: "第 1 轮：早期提问" });

@@ -174,6 +174,13 @@ test("turn lifecycle and approvals", async (t) => {
       method: "turn/completed",
       params: { threadId, turn: { id: turnId, status: "completed" } },
     });
+  await t.test("unsupported turn forks never fall back to a full fork", async () => {
+    const response = await post("action", {
+      op: "fork", key: randomUUID(), threadId: randomUUID(), lastTurnId: randomUUID(), cwd,
+    });
+    assert.match(response.body, /不支持从指定回复创建分支/);
+    assert.equal(count("thread/fork"), 0);
+  });
   await t.test(
     "duplicate keys and lost responses never start a second turn",
     async () => {
