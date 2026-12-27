@@ -1,3 +1,4 @@
+import { sampleMarkdown, checkMarkdown } from "./markdown-layout-browser.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
@@ -128,7 +129,8 @@ try {
       await link("JSON 结果").click();
       await panel
         .locator(".preview pre")
-        .getByText('"value"', { exact: true })
+        .locator(".code-line:has(span)")
+        .filter({ hasText: '"value"' })
         .waitFor();
       assert.match(
         await panel.locator(".preview pre").innerText(),
@@ -161,6 +163,20 @@ try {
       );
       await link("开放文档").click();
       await panel.getByRole("heading", { name: "渲染后的标题" }).waitFor();
+      const preview = panel.locator(".file-markdown");
+      if (process.env.MD_SHOTS)
+        await preview.screenshot({
+          path: join(process.env.MD_SHOTS, "preview.png"),
+        });
+      await checkMarkdown(preview);
+      await checkMarkdown(answer);
+      assert.equal(await link("普通锚点").count(), 1);
+      assert.equal(
+        await preview
+          .locator("a:not([data-footnote-ref],[data-footnote-backref])")
+          .count(),
+        0,
+      );
       await panel
         .getByRole("button", { name: "查看源码", exact: true })
         .click();
@@ -284,6 +300,8 @@ try {
         "[系统目录](file:///etc/ssl/report.txt)",
         "[非文件接口](/api/v1/preferences)",
         "[外部网页](https://example.org/docs)",
+        "[普通锚点](#user-content-fn-1)",
+        sampleMarkdown,
         "```ts\nconst sum = (n: number) => n + 2; // example\nconsole.log('result',sum(1));\n```",
       ].join("\n\n");
       const git = (...args) => execFileSync("git", args, { cwd });
@@ -292,7 +310,10 @@ try {
       git("add", "script.txt");
       await writeFile(join(cwd, "script.txt"), "first\nnew\nthird\n");
       await writeFile(join(cwd, "data.json"), '{"value":7}');
-      await writeFile(join(cwd, "notes.md"), "# 渲染后的标题\n");
+      await writeFile(
+        join(cwd, "notes.md"),
+        "# 渲染后的标题\n\n" + sampleMarkdown,
+      );
       await writeFile(
         join(cwd, "pixel.png"),
         Buffer.from(

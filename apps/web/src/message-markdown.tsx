@@ -26,12 +26,3 @@ export const messageComponents: Components = {
     );
   },
 };
-
-export const planComponents: Components = {
-  ...messageComponents,
-  table: ({ node, ...props }) => (
-    <div className="plan-table">
-      <table {...props} />
-    </div>
-  ),
-};
