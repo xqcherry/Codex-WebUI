@@ -91,6 +91,8 @@ export function listen(receive: (type: string, data: any) => void) {
       p.itemId,
       p.k,
       p.summaryIndex,
+      // A page baseline may fall between adjacent deltas.
+      p.version,
     ]);
     const existing = deltas.get(key);
     if (existing) existing.delta += p.delta;
@@ -98,77 +100,88 @@ export function listen(receive: (type: string, data: any) => void) {
     if (flushTimer === undefined) flushTimer = window.setTimeout(flush, 16);
   }
   let last: { seq: number; generation: string; token: string } | undefined;
+  let retryTimer: number | undefined;
   async function connect() {
+    let delay = 2000, failures = 0;
     while (!controller.signal.aborted) {
+      const attempt = new AbortController();
+      let replaying = true;
+      let stable: number | undefined;
+      const recovering = !!last;
+      let reader: ReadableStreamDefaultReader<string> | undefined;
       try {
         const stream: ReadableStream<Uint8Array<ArrayBuffer>> = await post(
-          "events",
-          { last },
-          controller.signal,
+          "events", { last }, AbortSignal.any([controller.signal, attempt.signal]),
         );
-        const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
-        let replaying = true;
+        reader = stream.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
-        while (true) {
+        while (!controller.signal.aborted) {
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done || controller.signal.aborted) break;
           buffer += value;
           const parts = buffer.split("\n\n");
           buffer = parts.pop()!;
-          for (const line of parts)
-            if (line.startsWith("data: ")) {
-              const e = JSON.parse(line.slice(6));
-              if (e.type === "locked") {
-                controller.abort();
-                clearTimeout(flushTimer);
-                deltas.clear();
-                lock();
-                return;
-              }
-              if (
-                e.type === "caughtUp" &&
-                (!last ||
-                  e.seq !== last.seq ||
-                  e.generation !== last.generation ||
-                  e.payload.token !== last.token)
-              ) {
-                last = undefined;
-                await reader.cancel();
-                throw Error("重放不完整");
-              }
-              if (e.type === "sync" || e.type === "caughtUp") {
-                last = {
-                  seq: e.seq,
-                  generation: e.generation,
-                  token: e.payload.token,
-                };
-              } else if (
-                !last ||
-                e.generation !== last.generation ||
-                e.seq !== last.seq + 1
-              ) {
-                last = undefined;
-                await reader.cancel();
-                throw Error("重新同步");
-              } else last.seq = e.seq;
-              // Approval state is authoritative only once replay has caught up.
-              if (e.type === "caughtUp" || e.type === "sync") replaying = false;
-              if (
-                replaying &&
-                ["request", "resolved", "state"].includes(e.type)
-              )
-                continue;
-              deliver(e.type, e.payload);
+          for (const line of parts) {
+            if (!line.startsWith("data: ")) continue;
+            const e = JSON.parse(line.slice(6));
+            if (e.type === "locked") {
+              controller.abort();
+              clearTimeout(flushTimer);
+              deltas.clear();
+              lock();
+              return;
             }
+            if (!Number.isSafeInteger(e.seq) || e.seq < 0 || !e.generation)
+              throw Error("无效游标");
+            if (e.type === "sync" || e.type === "caughtUp") {
+              if (!replaying || !e.payload.token) throw Error("无效同步");
+              if (e.type === "caughtUp") {
+                if (!last || e.generation !== last.generation || e.payload.token !== last.token) {
+                  last = undefined;
+                  throw Error("重新同步");
+                }
+                if (e.seq !== last.seq) throw Error("重放不完整");
+              }
+              deliver(e.type, e.payload);
+              last = {seq:e.seq, generation:e.generation, token:e.payload.token};
+              replaying = false;
+              failures = 0;
+              stable = window.setTimeout(() => { delay = 2000; }, 30000);
+              continue;
+            }
+            if (!last || e.generation !== last.generation) {
+              last = undefined;
+              throw Error("重新同步");
+            }
+            if (e.seq !== last.seq + 1) throw Error("事件缺失");
+            // Approval state is authoritative only once replay has caught up.
+            if (!replaying || !["request", "resolved", "state"].includes(e.type))
+              deliver(e.type, e.payload);
+            last.seq = e.seq;
+          }
         }
-      } catch {}
+      } catch {
+        // Keep the last complete frame, not the partially decoded tail.
+      } finally {
+        clearTimeout(stable);
+        attempt.abort();
+        await reader?.cancel().catch(() => {});
+      }
       if (controller.signal.aborted) return;
+      if (recovering && replaying && ++failures >= 2) {
+        last = undefined;
+        failures = 0;
+      }
       deliver("offline", null);
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise<void>((resolve) => {
+        retryTimer = window.setTimeout(resolve, Math.min(30000, delay * (0.9 + Math.random() * 0.2)));
+      });
+      delay = Math.min(30000, delay * 2);
     }
   }
   void connect();
   return () => {
+    clearTimeout(retryTimer);
     controller.abort();
     clearTimeout(flushTimer);
     deltas.clear();

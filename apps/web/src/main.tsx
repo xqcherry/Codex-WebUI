@@ -1,3 +1,4 @@
+import { updateRun, updateDelta, useRunContent } from "./run-content";
 import {
   capabilityReasons,
   nativeCapabilities,
@@ -478,6 +479,7 @@ export default function App({
   const [previewPage, preview] = useState<ReturnType<RecentHistory["read"]>>();
   // Keep only the visible turn mounted until its history replacement is ready.
   // This is display-only: completion still unlocks the composer immediately.
+  useRunContent(run, connected, R);
   type VisibleRun = {
     threadId: string;
     turnId: string;
@@ -896,7 +898,7 @@ export default function App({
             )
           )
             keepPartial(visible);
-          R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, r])));
+          R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, updateRun(undefined, r)])));
         }
         W(p.requests);
         reload();
@@ -905,22 +907,7 @@ export default function App({
         R((old) => {
           const run = old[p.threadId];
           if (!run || run.turnId !== p.turnId) return old;
-          const items = run.items.map((item: any) => {
-            if (item.id !== p.itemId) return item;
-            if (p.k === "summary") {
-              if (
-                item.type !== "reasoning" ||
-                p.summaryIndex > item.summary.length
-              )
-                return item;
-              const summary = [...item.summary];
-              summary[p.summaryIndex] =
-                (summary[p.summaryIndex] ?? "") + p.delta;
-              return { ...item, summary };
-            }
-            return { ...item, [p.k]: (item[p.k] ?? "") + p.delta };
-          });
-          return { ...old, [p.threadId]: { ...run, items } };
+          return { ...old, [p.threadId]: updateDelta(run, p) };
         });
       if (type === "run") {
         const visible = displayedRun.current;
@@ -931,7 +918,7 @@ export default function App({
           visible.turnId !== p.turnId
         )
           setQueuedChat(visible);
-        R((old) => ({ ...old, [p.threadId]: p }));
+        R((old) => ({ ...old, [p.threadId]: updateRun(old[p.threadId], p) }));
       }
       if (type === "request") {
         W((old) => [...old, p]);
