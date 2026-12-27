@@ -203,7 +203,7 @@ export default function ChatAnswer({
       ? old
       : { parts: [], offset: 0, checked: 0 };
     const tail = text.slice(prev.offset);
-    if (/\n\s*\[[^\n]+\]:/.test(text))
+    if (/^[ \t]*\[[^\n]+\]:/m.test(text))
       return { parts: [], offset: 0, checked: 0, text };
     if (
       !streaming ||

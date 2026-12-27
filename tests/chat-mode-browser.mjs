@@ -1,3 +1,8 @@
+import {
+  sampleMarkdown,
+  checkMarkdown,
+  checkTasks,
+} from "./markdown-layout-browser.mjs";
 // Real CLI, BFF, persistence and browser; only Responses inference is loopback.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -53,6 +58,7 @@ replies.set(
     ),
     fence("chart", sample),
     "Example first",
+    sampleMarkdown,
   ].join("\n\n"),
 );
 replies.set(
@@ -87,22 +93,25 @@ replies.set(
     fence("chart", { ...sample, series: [{ name: "bad", values: [1] }] }),
     fence("mermaid", "flowchart LR\nclick A javascript:alert(1)"),
     "Example second",
+    sampleMarkdown,
   ].join("\n\n"),
 );
 replies.set("work", fence("chart", sample) + "\n\nExample work");
 const prefix =
   [
+    "[^1]: 开头定义的脚注",
     "## 流式回答",
     ...Array.from(
       { length: 25 },
       (_, i) => "第 " + i + " 段：在上方阅读时，后续图形就绪不应强制跳回底部。",
     ),
     "| 年份 | 金额 |\n| --- | ---: |\n| 1 | 110 |\n| 2 | 121 |",
-    "- 观察\n  - 比较\n  - 计算",
+    "- [ ] 观察\n  - [x] 比较\n  - 计算",
     fence("python", "print('$10')\n\nprint('$20')"),
   ].join("\n\n") + "\n\n";
 const held = prefix + fence("chart", { ...sample, type: "bar" });
 const hold = Promise.withResolvers();
+const finish = Promise.withResolvers();
 const stop = Promise.withResolvers();
 replies.set(
   "more",
@@ -147,7 +156,7 @@ const model = createServer(async (req, res) => {
     id = "response_" + n;
   const text =
     question === "hold" || question === "stop"
-      ? held + "\n\nresult-" + n
+      ? held + "\n\nresult-" + n + "[^1]"
       : (replies.get(question) ?? "result-" + n);
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const event = (obj) => res.write("data: " + JSON.stringify(obj) + "\n\n");
@@ -176,6 +185,7 @@ const model = createServer(async (req, res) => {
     delta(held.slice(0, -4));
     await (question === "stop" ? stop.promise : hold.promise);
     delta(text.slice(held.length - 4));
+    if (question === "hold") await finish.promise;
   }
   for (const event of [
     {
@@ -203,6 +213,7 @@ try {
       const errors = [];
       page.once("close", () => {
         hold.resolve();
+        finish.resolve();
         stop.resolve();
       });
       page.on("pageerror", (e) => {
@@ -392,11 +403,15 @@ try {
       assert.equal(requests.length, 1);
       for (const [width, colorScheme] of [
         [1280, "light"],
+        [375, "light"],
         [390, "dark"],
+        [768, "light"],
+        [1440, "dark"],
         [1280, "dark"],
       ]) {
         await page.setViewportSize({ width, height: 850 });
         await page.emulateMedia({ colorScheme });
+        await checkMarkdown(first);
         await interactive.scrollIntoViewIfNeeded();
         await page.waitForTimeout(250);
         assert(
@@ -421,6 +436,7 @@ try {
       assert.equal(await second.locator(".chat-visual").count(), 6);
       assert.equal(await second.locator(".visual-error").count(), 2);
       assert.equal(await second.locator("img[src^=http]").count(), 0);
+      await checkMarkdown(second);
       await second.locator(".chat-image").click();
       await l(".chat-lightbox[open]").waitFor();
       await page.keyboard.press("Escape");
@@ -503,6 +519,7 @@ try {
       assert(!(await live.innerText()).includes('"values"'));
       assert.equal(await live.locator("table").count(), 1);
       assert.equal(await live.locator("li li").count(), 2);
+      await checkTasks(live);
       assert((await live.innerText()).includes("print('$10')"));
       await page.setViewportSize({ width: 320, height: 660 });
       await input.fill("queued");
@@ -554,6 +571,9 @@ try {
       await l(".latest[data-visible=true]").waitFor();
       const y = (await anchor.boundingBox()).y;
       hold.resolve();
+      await live.getByText(/result-4/).waitFor({ state: "attached" });
+      assert.equal(await live.locator("[data-footnote-ref]").count(), 1);
+      finish.resolve();
       const done = l(".chat-answer").filter({ hasText: "result-4" });
       await done.locator("canvas").waitFor();
       await l(".scroll article").filter({ hasText: "result-5" }).waitFor();
@@ -568,6 +588,7 @@ try {
       );
       await l(".latest[data-visible=true]").click();
       assert.equal(await done.count(), 1);
+      assert.equal(await done.locator("[data-footnote-ref]").count(), 1);
       assert.equal(
         await l(".chat-answer").filter({ hasText: "result-5" }).count(),
         0,
@@ -663,6 +684,7 @@ stream_max_retries = 0
   );
 } finally {
   hold.resolve();
+  finish.resolve();
   stop.resolve();
   model.close();
 }
