@@ -153,6 +153,15 @@ try {
     box = page.locator("textarea");
   await rows.first().click();
   await page.getByText("历史消息 10000", { exact: true }).waitFor();
+  const panelElapsed = await page.locator(".turn-control").evaluate(async (button) => {
+    const start = performance.now();
+    button.click();
+    await new Promise(requestAnimationFrame);
+    if (!document.querySelector(".turn-settings")) throw Error("panel missing");
+    return performance.now() - start;
+  });
+  console.log("10k mode panel ms:", panelElapsed);
+  await page.keyboard.press("Escape");
   if (process.env.BASELINE_DIR) {
     await page.setViewportSize({ width: 1382, height: 1042 });
     await capture("long-history");

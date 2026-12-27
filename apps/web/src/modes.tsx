@@ -1,7 +1,8 @@
+import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import type { ServiceTier } from "./models";
 import { useLocale } from "./i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { post } from "./api";
+
 import { Info, ListChecks, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { PermissionPreset } from "../../../packages/protocol/src/permission-preset.mts";
 
@@ -75,7 +76,9 @@ export function TurnControl({
   options,
   run,
   open,
+  warm,
 }: {
+  warm?: () => void;
   options: TurnOptions;
   run?: ActiveTurn;
   open: () => void;
@@ -100,6 +103,9 @@ export function TurnControl({
   return (
     <button
       className="turn-control"
+      onMouseEnter={warm}
+      onFocus={warm}
+      onTouchStart={warm}
       aria-label={tr("模式与权限")}
       aria-haspopup="dialog"
       title={tr("模式与权限")}
@@ -164,8 +170,7 @@ export function TurnSettings({
 }) {
   const { t: tr } = useLocale();
   const [value, set] = useState(options);
-  const [profiles, setProfiles] = useState<Profile[]>();
-  const [choices, setChoices] = useState<Record<string, boolean>>({});
+
   const [error, setError] = useState("");
   const [confirming, confirm] = useState<Permission | undefined>(
     preset && { kind: "command", settings: preset, confirmed: true },
@@ -176,30 +181,46 @@ export function TurnSettings({
     (options.permission?.kind === "command"
       ? options.permission.settings
       : undefined);
+  const cache = usePanels();
+  const resource = cache.resource<{
+    profiles: Profile[];
+    choices?: Record<string, boolean>;
+  }>("permission-profiles", { cwd, preset: recipe });
+  const [data, update] = usePanelData(resource.peek);
+  const { profiles, choices = {} } = data ?? {};
+  const slow = useSlow(!!nativeProfiles && !!cwd && !profiles && !error);
   useEffect(() => {
-    setProfiles(undefined);
-    setChoices({});
     setError("");
     if (!cwd || !nativeProfiles) return;
     const controller = new AbortController();
-    post("permission-profiles", { cwd, preset: recipe }, controller.signal)
-      .then(({ profiles, choices }) => {
+    let expiry: ReturnType<typeof setTimeout>;
+    resource
+      .read()
+      .then((result) => {
         if (controller.signal.aborted) return;
-        setProfiles(profiles);
-        setChoices(choices ?? {});
+        update(result);
+        expiry = setTimeout(
+          () => retry((n) => n + 1),
+          resource.remaining() + 1,
+        );
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
       });
-    return () => controller.abort();
-  }, [cwd, nativeProfiles, attempt, recipe]);
+    return () => {
+      clearTimeout(expiry);
+      controller.abort();
+    };
+  }, [cache, cwd, nativeProfiles, attempt, recipe]);
   const choose = (permission?: Permission, readOnly = false) =>
     set({ ...value, permission, readOnly });
   const allowed = (profile: string) =>
+    resource.fresh() &&
     profiles?.some((entry) => entry.id === profile && entry.allowed);
   function permitted(p?: Permission) {
     if (!p) return true;
-    if (!nativeProfiles || choices[p.kind] === false) return false;
+    if (!resource.fresh() || !nativeProfiles || choices[p.kind] === false)
+      return false;
     if (p.kind === "inherit") return true;
     if (p.kind === "command") return allowed(p.settings.profile);
     if (p.kind === "profile") return allowed(p.id);
@@ -254,7 +275,7 @@ export function TurnSettings({
       {tr(error)}{" "}
       <button onClick={() => retry(attempt + 1)}>{tr("重试")}</button>
     </p>
-  ) : nativeProfiles && !profiles ? (
+  ) : nativeProfiles && (!cwd || slow) ? (
     <p role="status">
       {tr(cwd ? "正在读取 CLI 权限配置…" : "选择项目后查看 CLI 权限配置")}
     </p>
@@ -296,7 +317,11 @@ export function TurnSettings({
           <PermissionRow
             label={tr("沿用 CLI")}
             detail={tr("使用项目的 CLI 默认权限")}
-            disabled={nativeProfiles && choices.inherit === false}
+            disabled={
+              nativeProfiles &&
+              !!cwd &&
+              (!resource.fresh() || choices.inherit === false)
+            }
             selected={
               !value.readOnly &&
               (!value.permission || value.permission.kind === "inherit")
@@ -313,7 +338,6 @@ export function TurnSettings({
             />
           )}
           {nativeProfiles &&
-            profiles &&
             presets.map(({ kind, id, label, detail }) => (
               <PermissionRow
                 key={kind}
@@ -340,7 +364,9 @@ export function TurnSettings({
                     value.permission?.kind === "profile" &&
                     value.permission.id === p.id
                   }
-                  disabled={!p.allowed || choices.profile === false}
+                  disabled={
+                    !resource.fresh() || !p.allowed || choices.profile === false
+                  }
                   choose={() =>
                     review({ kind: "profile", id: p.id, confirmed: true })
                   }
@@ -401,6 +427,7 @@ export function TurnSettings({
               className={risky ? "solid risky" : "solid"}
               disabled={busy || !permitted(confirming)}
               onClick={() => {
+                if (!permitted(confirming)) return;
                 choose(confirming);
                 confirm(undefined);
               }}
@@ -416,7 +443,7 @@ export function TurnSettings({
                 !permitted(value.permission) ||
                 (!planMode && value.mode === "plan")
               }
-              onClick={() => apply(value)}
+              onClick={() => permitted(value.permission) && apply(value)}
             >
               {tr("应用")}
             </button>

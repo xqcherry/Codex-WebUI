@@ -1,3 +1,4 @@
+import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { ToolEmpty } from "./tool-panel";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
@@ -63,7 +64,9 @@ export function Automations({
   const interval = (n: number) =>
     n ? tr("每隔 ") + n + tr(" 分钟") : tr("仅一次");
 
-  const [data, set] = useState<View>(),
+  const cache = usePanels();
+  const resource = cache.resource<View>("automations", { op: "list" }, rev);
+  const [data, set] = usePanelData(resource.peek),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [nonce, refresh] = useState(0);
@@ -79,17 +82,19 @@ export function Automations({
     [text, edit] = useState(""),
     [time, schedule] = useState(""),
     [minutes, repeat] = useState(0);
+  const slow = useSlow(!data && !error);
   useEffect(() => {
     const c = new AbortController();
-    post("automations", { op: "list" }, c.signal)
+    resource
+      .read()
       .then((r) => {
-        if (!c.signal.aborted) set(r);
+        if (!c.signal.aborted && resource.peek() === r) set(r);
       })
       .catch((e) => {
         if (!c.signal.aborted) warn(e.message);
       });
     return () => c.abort();
-  }, [rev, nonce]);
+  }, [cache, rev, nonce]);
   function populate(job?: Job) {
     setEditing(job);
     warn("");
@@ -134,6 +139,7 @@ export function Automations({
     warn("");
     try {
       const result = await post("automations", req);
+      resource.replace(result);
       set(result);
       preview(undefined);
       if (req.op === "create" || req.op === "edit") {
@@ -150,6 +156,7 @@ export function Automations({
       }
     } catch (e) {
       warn((e as Error).message);
+      cache.invalidate("automations");
       refresh((n) => n + 1);
     } finally {
       wait(false);
@@ -314,7 +321,9 @@ export function Automations({
             ) : (
               <button onClick={add}>{tr("添加项目")}</button>
             )
-          ) : !data ? null : panel === "计划" ? (
+          ) : !data ? (
+            slow && <span role="status">{tr("加载中…")}</span>
+          ) : panel === "计划" ? (
             <>
               {!data.jobs.length && (
                 <ToolEmpty title={tr("暂无计划。选择「新建」设置只读任务")} />
@@ -405,6 +414,7 @@ export function Automations({
             disabled={busy}
             onClick={() => {
               warn("");
+              cache.invalidate("automations");
               refresh((n) => n + 1);
             }}
           >

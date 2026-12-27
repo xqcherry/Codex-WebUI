@@ -1,3 +1,4 @@
+import { PanelCache, Panels } from "./panel-cache";
 import { updateRun, updateDelta, useRunContent } from "./run-content";
 import {
   capabilityReasons,
@@ -267,6 +268,7 @@ export default function App({
   const [projectsState, setProjectsState] = useState<FetchState>("loading");
   const [threadsState, setThreadsState] = useState<FetchState>("loading");
   const [loadingMore, setLoadingMore] = useState(false);
+  const [accountEpoch, changeAccount] = useState(0);
   const [projectRevision, refreshProjects] = useState(0);
   const [projects, P] = useState<Project[]>([]),
     [list, L] = useState<Thread[]>([]),
@@ -862,6 +864,7 @@ export default function App({
         if (p.inbox) setFinished(p.inbox);
         scheduleRefresh((n) => n + 1);
       }
+      if (type === "account" || type === "sync") changeAccount((n) => n + 1);
       if (type === "account") capabilities();
       if (type === "projects") refreshProjects((n) => n + 1);
       if (type === "state") {
@@ -3340,6 +3343,22 @@ export default function App({
         );
     }
   }
+  const panels = useMemo(
+    () => new PanelCache(),
+    [cwd, connected, status.generation, projectRevision, accountEpoch],
+  );
+  const profileBody = { cwd, preset: options.permission?.kind === "command" ? options.permission.settings : undefined };
+  const profiles = connected && registered && status.permissionProfiles && !run
+    ? panels.resource("permission-profiles", profileBody) : undefined;
+  useEffect(() => {
+    if (!profiles) return;
+    if (window.requestIdleCallback) {
+      const handle = window.requestIdleCallback(profiles.warm);
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(profiles.warm, 250);
+    return () => clearTimeout(timer);
+  }, [panels, profiles?.key]);
   const content = (
     <div
       className={
@@ -3424,15 +3443,20 @@ export default function App({
                 {tr("搜索对话")}
                 {searchKey && <small>{shortcutText(searchKey)}</small>}
               </button>
-              <button onClick={() => M("任务中心")}>
+              <button {...(connected && panels.resource("agent-tasks", { query: "" }, refresh + projectRevision).intent)} onClick={() => M("任务中心")}>
                 <TaskIcon />
                 {tr("任务中心")}
               </button>
-              <button disabled={!connected || !status.nativePresets} onClick={() => M("预设")}>
+              <button
+                {...(connected && status.nativePresets && panels.resource("presets", { op: "read" }).intent)}
+                disabled={!connected || !status.nativePresets}
+                onClick={() => M("预设")}
+              >
                 <BookOpenText />
                 {tr("预设")}
               </button>
               <button
+                {...panels.resource("automations", { op: "list" }, scheduleRev).intent}
                 title={tr("自动化与收件箱")}
                 onClick={() => M("自动化与收件箱")}
               >
@@ -4264,6 +4288,7 @@ export default function App({
                     }
                   />
                   <TurnControl
+                    warm={profiles?.warm}
                     options={options}
                     run={run}
                     open={() => openPermissionSettings()}
@@ -5140,5 +5165,9 @@ export default function App({
       </dialog>
     </div>
   );
-  return <SyntaxTheme.Provider value={syntaxTheme.effective}>{content}</SyntaxTheme.Provider>;
+  return (
+    <SyntaxTheme.Provider value={syntaxTheme.effective}>
+      <Panels.Provider value={panels}>{content}</Panels.Provider>
+    </SyntaxTheme.Provider>
+  );
 }

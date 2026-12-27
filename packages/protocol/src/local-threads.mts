@@ -107,12 +107,16 @@ export async function localThreads(expectedHome: string, initializedHome: string
   if (!stat.isDirectory() || stat.uid !== process.getuid?.()) throw new Error('Invalid home owner')
   const positions = new Map<string, Position>()
 
-  async function find(id: string, candidate?: Record<string, unknown>): Promise<TaskSummary | null> {
+  async function find(id: string, candidate?: Record<string, unknown>, reads?: Map<string, Promise<unknown>>): Promise<TaskSummary | null> {
     if (!validId(id)) return null
     const chain = new Map<string, Detail>()
     const origin = await verifyOrigin(id, async ancestor => {
       if (!validId(ancestor)) return null
-      const row = await detail(expectedHome, ancestor, await rpc.read(ancestor))
+      // Share only the native read within this page. Each chain still verifies
+      // origin, file identity, import attestation and candidate metadata.
+      const pending = reads?.get(ancestor) ?? rpc.read(ancestor)
+      reads?.set(ancestor, pending)
+      const row = await detail(expectedHome, ancestor, await pending)
       if (row) chain.set(ancestor, row)
       return row
     }, rpc.attestImport ? async ancestor => {
@@ -143,6 +147,7 @@ export async function localThreads(expectedHome: string, initializedHome: string
       throw new InvalidCursor()
     let after = position?.next ?? null
     const items: TaskSummary[] = []
+    const reads = scope ? new Map<string, Promise<unknown>>() : undefined
     const seen = new Set<string>()
     for (let batch = 0; batch < 8 && items.length < limit; batch++) {
       const n = limit - items.length
@@ -156,7 +161,7 @@ export async function localThreads(expectedHome: string, initializedHome: string
           if (!object(row) || !validId(row.id) || seen.has(row.id) ||
             (scope && (typeof row.cwd !== 'string' || !scope.has(row.cwd)))) return null
           seen.add(row.id)
-          return find(row.id, row)
+          return find(row.id, row, reads)
         }))
         for (const t of rows) {
           if (!t || t.archived !== archived || (cwd !== undefined && cwd !== t.cwd) ||

@@ -1,3 +1,4 @@
+import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
@@ -119,16 +120,20 @@ function Layer({
   permissionDefaults: boolean;
 }) {
   const { t: tr } = useLocale();
-  const [view, show] = useState<View>(),
+  const cache = usePanels();
+  const resource = cache.resource<View>("defaults", { op: "read", cwd });
+  const [view, show] = usePanelData(resource.peek),
     [patch, edit] = useState<Partial<Record<Key, string | null>>>({}),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [plan, preview] = useState<Plan>(),
     [revision, refresh] = useState(0),
     [message, notify] = useState("");
+  const slow = useSlow(!view && !error);
   useEffect(() => {
     const c = new AbortController();
-    post("defaults", { op: "read", cwd }, c.signal)
+    resource
+      .read()
       .then((data) => {
         if (!c.signal.aborted) show(data);
       })
@@ -136,12 +141,13 @@ function Layer({
         if (!c.signal.aborted) warn(e.message);
       });
     return () => c.abort();
-  }, [cwd, revision]);
+  }, [cache, cwd, revision]);
   function reset() {
-    show(undefined);
+    cache.invalidate("permission-profiles");
     preview(undefined);
     edit({});
     warn("");
+    cache.invalidate("defaults");
     refresh((n) => n + 1);
   }
   async function submit(restore: boolean) {
@@ -166,6 +172,7 @@ function Layer({
         );
       }
     } catch (e) {
+      cache.invalidate("defaults", "permission-profiles");
       preview(undefined);
       warn((e as Error).message);
     } finally {
@@ -374,7 +381,7 @@ function Layer({
           )}
         </>
       ) : (
-        !error && <span>{tr("正在读取 CLI 配置…")}</span>
+        slow && <span>{tr("正在读取 CLI 配置…")}</span>
       )}
       {!plan && (
         <button

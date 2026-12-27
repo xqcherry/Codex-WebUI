@@ -118,9 +118,21 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
           return route.fulfill({ status: 409, json: { error: "permissionProfile/list failed" } });
         await route.fulfill({ json: restricted });
       });
-      await l(".turn-control").click();
+      // Expire the successful read; a warm reopen should not hit the route.
+      await l(".turn-control").evaluate((button) => button.click());
+      await group.getByRole("button", { name: "fixture" }).waitFor();
+      assert.equal(attempts, 0);
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => {
+        const now = Date.now;
+        Date.now = () => now() + 31_000;
+        window.restoreTime = () => { Date.now = now; };
+      });
+      await l(".turn-control").evaluate((button) => button.click());
       await page.getByText("permissionProfile/list failed", { exact: false }).waitFor();
+      assert.ok(await button("请求审批").isDisabled());
       await button("重试").click();
+      await page.waitForFunction(() => document.querySelector('[aria-label="请求审批"]:not(:disabled)'));
       await group.getByRole("button", { name: "fixture" }).waitFor();
       for (const name of ["fixture", "自动判断审批"])
         assert.ok(await group.getByRole("button", { name, exact: true }).isDisabled());
@@ -128,6 +140,7 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
       assert.equal(attempts, 2);
       await page.keyboard.press("Escape");
       await page.unroute(path);
+      await page.evaluate(() => window.restoreTime());
       console.log(
         "Simulated failure: retry succeeds; policy-blocked choices stay visible but disabled",
       );
@@ -162,6 +175,9 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
           .getByText(new RegExp("已重连 CLI .*进程代次 " + generation))
           .waitFor({ timeout: 26000 });
         await click("关闭");
+        // The CLI can be ready before the event stream finishes its 30s backoff.
+        await page.getByText("正在重连 · 暂停发送", { exact: true })
+          .waitFor({ state: "hidden", timeout: 35000 });
         const state = await status();
         assert.equal(state.generation, generation);
         assert.equal(await draft.inputValue(), "keep this unsent draft");
