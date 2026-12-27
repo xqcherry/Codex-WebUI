@@ -1,4 +1,4 @@
-import Markdown from "react-markdown";
+import Markdown from "./markdown";
 import gfm from "remark-gfm";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -51,7 +51,6 @@ export function Recap({
                 remarkPlugins={[gfm]}
                 components={{
                   img: () => null,
-                  a: ({ children }) => <span>{children}</span>,
                 }}
               >
                 {data.summary}

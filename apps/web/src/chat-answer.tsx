@@ -7,7 +7,8 @@ import {
   useRef,
   useLayoutEffect,
 } from "react";
-import Markdown, { type Components } from "react-markdown";
+import type { Components } from "react-markdown";
+import Markdown from "./markdown";
 import gfm from "remark-gfm";
 import math from "remark-math";
 import parse from "remark-parse";

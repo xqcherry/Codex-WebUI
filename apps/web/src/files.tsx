@@ -10,7 +10,7 @@ import {
   useRef,
   useCallback,
 } from "react";
-import Markdown from "react-markdown";
+import Markdown from "./markdown";
 import gfm from "remark-gfm";
 import type { LineRange } from "./resource-link";
 import {
@@ -746,7 +746,6 @@ function FileContents({
             skipHtml
             remarkPlugins={[gfm]}
             components={{
-              a: ({ children }) => <span>{children}</span>,
               img: ({ alt }) => <span>{alt}</span>,
             }}
           >

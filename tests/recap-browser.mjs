@@ -1,3 +1,4 @@
+import { sampleMarkdown, checkMarkdown } from "./markdown-layout-browser.mjs";
 // Native CLI and Chromium. Only model responses are supplied by loopback.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -40,7 +41,7 @@ const server = createServer(async (req, res) => {
     ? n === 1
       ? "invalid recap"
       : JSON.stringify({
-          summary: "Finished reading the fixture.",
+          summary: "Finished reading the fixture.\n\n" + sampleMarkdown,
           next_action: "Run the fixture checks.",
         })
     : "The original conversation answer";
@@ -112,6 +113,7 @@ try {
         .getByText("Run the fixture checks.", { exact: true })
         .waitFor();
       if(process.env.TOOL_SHOTS) await preview.screenshot({path:join(process.env.TOOL_SHOTS,"recap.png")});
+      await checkMarkdown(preview.locator(".recap-result"));
       assert.equal(recaps.length, 2);
       for (const payload of recaps) {
         assert.equal(payload.text.format.type, "json_schema");

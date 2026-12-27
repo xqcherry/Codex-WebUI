@@ -1787,10 +1787,6 @@ header button[title][data-opener="left"]:focus-visible:after {
 .file-markdown {
   padding-inline: 8px;
 }
-.file-markdown table {
-  display: block;
-  overflow: auto;
-}
 .code-line[data-linked-line] {
   background: var(--tint);
   box-shadow: inset 3px 0 var(--accent);
@@ -2412,11 +2408,20 @@ dialog.turn-dialog:lang(en) { height: min(710px, 90dvh); }
 .proposed-plan h2 { font-size: 1.18em; }
 .proposed-plan h3 { font-size: 1.08em; }
 .proposed-plan > b + :is(h1, h2, h3) { margin-top: .45em; }
-.plan-table { overflow-x: auto; }
-.plan-table table { display: table; width: 100%; }
-.plan-table th[align="center"] { text-align: center; }
-.plan-table th[align="right"] { text-align: right; }
-.plan-table th[align="left"] { text-align: left; }
+.markdown .markdown-table { max-width: 100%; overflow-x: auto; }
+.markdown .markdown-table table { display: table; width: 100%; }
+.markdown .markdown-table [align="center"] { text-align: center; }
+.markdown .markdown-table [align="right"] { text-align: right; }
+.markdown .markdown-table [align="left"] { text-align: left; }
+.markdown .footnotes > .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  margin: 0;
+}
 .markdown .task-list-item {
   list-style: none;
   position: relative;

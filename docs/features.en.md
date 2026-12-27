@@ -27,6 +27,8 @@ If you stop a reply and the CLI does not save its last part, the page marks the 
 
 Turning the feature off displays past replies as ordinary Markdown. Turn it back on to restore their charts. If the switch is unavailable, check whether your CLI supports per-turn application context.
 
+Select a footnote number to read the note in the same reply. Select ↩ to return to the corresponding reference. Wide tables scroll horizontally, and task list checkboxes are read-only.
+
 ## 2. Diagnose the problem before editing
 
 In the project that calculates reading progress, send:
