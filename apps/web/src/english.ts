@@ -1814,8 +1814,8 @@ export const english: Readonly<Record<string, string>> = {
   计划实施回执待核对: "The implementation receipt needs verification",
   确认并开始实施: "Confirm and start implementation",
   "正在读取已完成的计划…": "Loading the completed plan\u2026",
-  "计划将交给同项目的新会话，在默认模式下开始实施。原对话和草稿不会改变":
-    "Start implementation in Default mode in a new conversation in this project. The original conversation and draft stay unchanged",
+  "将在新会话中实施，保留原对话和草稿。":
+    "Starts in a new chat. Your original chat and draft are preserved.",
   "计划实施结果待核对，未重复提交":
     "Implementation has not been confirmed and was not sent again",
   查看可能已启动的会话: "Check the conversation that may have started",
