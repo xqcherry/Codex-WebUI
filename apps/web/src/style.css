@@ -2417,16 +2417,16 @@ dialog.turn-dialog:lang(en) { height: min(710px, 90dvh); }
 .plan-table th[align="center"] { text-align: center; }
 .plan-table th[align="right"] { text-align: right; }
 .plan-table th[align="left"] { text-align: left; }
-.proposed-plan .task-list-item {
+.markdown .task-list-item {
   list-style: none;
   position: relative;
   margin-block: .35em;
 }
-.proposed-plan .task-list-item > p { margin-block: .35em; }
-.proposed-plan .task-list-item input[type="checkbox"] {
+.markdown .task-list-item > p { margin-block: .35em; }
+.markdown .task-list-item input[type="checkbox"] {
   position: absolute;
   inset-inline-start: -1.5em;
-  top: calc((var(--body-leading) - 1em) / 2);
+  top: calc((1lh - 1em) / 2);
   font: inherit;
   width: 1em;
   height: 1em;

@@ -1,3 +1,4 @@
+import { checkTasks } from "./markdown-layout-browser.mjs";
 // The fixture emits plans, but only the real CLI persists and transfers them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -65,6 +66,7 @@ try {
           name: "在新会话实施计划",
         });
         await button.waitFor();
+        await checkTasks(card(marker));
         const layout = await card(marker).evaluate((plan) => {
           const table = plan.querySelector("table");
           const wrap = table.parentElement;
