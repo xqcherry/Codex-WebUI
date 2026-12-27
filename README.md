@@ -2,7 +2,7 @@
 
 **Your Codex CLI, with a desktop-like experience.**
 
-[![Latest release](https://img.shields.io/github/v/release/xqcherry/Codex-WebUI?display_name=tag&label=release&logo=github)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
+[![Latest release](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
 [![Server platform: Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#quick-start)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 

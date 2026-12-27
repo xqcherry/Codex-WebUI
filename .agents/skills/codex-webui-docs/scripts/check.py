@@ -192,6 +192,8 @@ def check_deployment(paths, read, field, expect):
     expect(
         image == pkg["version"], "compose.release.yaml", f"expected {pkg['version']}"
     )
+    badge = field("docs/release.svg", r">v([^<]+)</text>")
+    expect(badge == pkg["version"], "docs/release.svg", "release badge version mismatch")
     checks = read("deploy/checks.sh")
     expect(
         "PORT:-" + port + "}" in checks,
