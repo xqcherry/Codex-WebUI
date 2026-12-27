@@ -1,3 +1,4 @@
+import { maxConcurrentTasks } from "./settings.mts";
 import { chatContext } from "./chat-harness.mts";
 import {
   chatPreferences,
@@ -221,11 +222,17 @@ export function chat(
         throw new Problem("本机服务暂停接收任务");
       if (runs.get(parentId)?.reviewing)
         throw new Problem("审查期间不能从此对话开始旁问");
-      if (!cleanupOnly && atCapacity())
-        throw new Problem("最多同时运行三个任务");
+      if (!cleanupOnly) assertTaskCapacity();
     },
   );
-  const atCapacity = () => runs.size + recaps.size + side.count() >= 3;
+  const activeTaskCount = () => runs.size + recaps.size + side.count();
+  function assertTaskCapacity() {
+    const limit = maxConcurrentTasks();
+    if (limit && activeTaskCount() >= limit)
+      throw new Problem(
+        `已达到最大并发任务数（${limit}），请等待其他任务结束或调整并发设置。`,
+      );
+  }
   app.post("/api/v1/recap", async (r, reply) => {
     const query = recapRequest.parse(r.body);
     if (draining || !native.state().online)
@@ -235,7 +242,7 @@ export function chat(
     if (source.cwd !== query.cwd) throw new Problem("线程目录不符");
     if (busy.has(source.id) || runs.has(source.id))
       throw new Problem("请等当前轮次结束后再生成摘要");
-    if (atCapacity()) throw new Problem("最多同时运行三个任务");
+    assertTaskCapacity();
     const controller = new AbortController();
     const close = () => {
       if (!reply.raw.writableEnded) controller.abort();
@@ -1365,7 +1372,7 @@ export function chat(
           !a.text
     )
       throw new Problem("缺少线程或内容");
-    if (atCapacity()) throw new Problem("最多同时运行三个任务");
+    assertTaskCapacity();
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
     if (initializing) {
       await newGuideTarget(cwd);
@@ -1637,11 +1644,18 @@ export function chat(
       }
       policy = name;
     }
-    if (generation !== native.state().generation || draining || atCapacity()) {
-      if (!pending && generation === native.state().generation)
-        void release(threadId);
-      throw new Problem("服务正在切换或并发已满，请核对线程状态");
-    }
+    const checkPreparedThread = () => {
+      try {
+        if (generation !== native.state().generation || draining)
+          throw new Problem("服务正在切换，请检查线程状态");
+        assertTaskCapacity();
+      } catch (error) {
+        if (!pending && generation === native.state().generation)
+          void release(threadId);
+        throw error;
+      }
+    };
+    checkPreparedThread();
     const model =
       compacting || continuing ? defaultModel : (a.model ?? defaultModel);
     const effort =
@@ -1698,12 +1712,9 @@ export function chat(
       try {
         await bind(threadId);
         await authorized(cwd);
-        if (
-          draining ||
-          generation !== native.state().generation ||
-          atCapacity()
-        )
+        if (draining || generation !== native.state().generation)
           throw new Problem("执行环境已变化");
+        assertTaskCapacity();
       } catch (e) {
         void release(threadId);
         throw e;
@@ -1724,11 +1735,7 @@ export function chat(
         throw e;
       }
     }
-    if (generation !== native.state().generation || draining || atCapacity()) {
-      if (!pending && generation === native.state().generation)
-        void release(threadId);
-      throw new Problem("服务正在切换或并发已满，请核对线程状态");
-    }
+    checkPreparedThread();
     if (statusDetails) details.set(threadId, statusDetails);
     runs.set(threadId, next);
     try {

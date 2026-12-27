@@ -15,6 +15,9 @@ function translate(source: string) {
   if (!source) return "";
   const id = source.trim();
   if (Object.hasOwn(english, id)) return source.replace(id, () => english[id]);
+  const capacity = /^已达到最大并发任务数（(\d+)），请等待其他任务结束或调整并发设置。$/.exec(id);
+  if (capacity)
+    return `Concurrent task limit (${capacity[1]}) reached. Wait for another task to finish or change the limit in Settings.`;
   const reason = reasons.find((s) => id.startsWith(s + " · "));
   return reason ? source.replace(reason, english[reason]) : source;
 }

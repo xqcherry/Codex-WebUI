@@ -2577,7 +2577,17 @@ export const english: Readonly<Record<string, string>> = {
   无法确认所有原生线程的状态: "Could not verify all native threads",
   暂存区包含无法核对的路径: "Unverifiable paths in index",
   "最多保留 64 项计划": "Maximum 64 schedules",
-  最多同时运行三个任务: "Maximum three concurrent tasks",
+  任务执行: "Task execution",
+  最大并发任务数: "Maximum concurrent tasks",
+  不限制: "Unlimited",
+  自定义: "Custom",
+  并发上限: "Task limit",
+  "包括对话、旁问、摘要和自动任务。":
+    "Includes conversations, side questions, recaps and automations.",
+  "降低上限不会中断正在运行的任务。":
+    "Lowering the limit won’t interrupt running tasks.",
+  "请输入 1 至 9007199254740991 之间的整数。":
+    "Enter an integer from 1 to 9007199254740991.",
   "有任务、审批或待重试消息，请处理完再交还终端":
     "Finish pending tasks, approvals and retries before returning to terminal",
   "服务不可用，请检查地址、授权和服务进程":
@@ -2585,8 +2595,6 @@ export const english: Readonly<Record<string, string>> = {
   "服务使用复杂配置格式，已保留原件":
     "Complex server configuration. Original preserved",
   服务名称已存在: "Server name already exists",
-  "服务正在切换或并发已满，请核对线程状态":
-    "Service switching or at capacity. Check thread status",
   "服务正在切换，请检查线程状态": "Service switching. Check thread status",
   服务状态已变化: "Service state changed",
   "服务配置已变化，请刷新后重试":

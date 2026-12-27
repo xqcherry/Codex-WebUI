@@ -1,3 +1,4 @@
+import { TaskCapacity } from "./task-capacity";
 import { PanelCache, Panels } from "./panel-cache";
 import { updateRun, updateDelta, useRunContent } from "./run-content";
 import {
@@ -3067,6 +3068,7 @@ export default function App({
                 action={() => open("默认模型与权限")}
               />
             </SettingsSection>
+            <TaskCapacity />
           </>
         );
       case "appearance":

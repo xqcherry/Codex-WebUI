@@ -14,6 +14,8 @@ Permission options blocked by project policy stay visible but disabled. If a fea
 
 When you confirm **Implement plan** in Plan mode, Codex starts a new conversation in Default mode in the same project. It keeps the model, reasoning effort, permissions and service tier. Only the approved plan carries over, not the message history, drafts, attachments or queued tasks.
 
+By default, Web UI does not limit concurrent tasks. In **Settings → Account & models → Task execution**, select **Custom**, enter a positive integer and save. Conversations, side questions, recaps and automations share the limit. Lowering it does not interrupt running tasks. If you reach the limit, wait for another task to finish and try again.
+
 ### Switch response styles
 
 To explore an idea before editing, enable **Chat mode** under **Settings → Appearance & Interaction → Response style**. It's off by default. The composer now lets you switch between **Chat** and **Work**. This changes how Codex responds, **not the model, Plan mode, tools or approval policy**. Codex can still edit files and run commands in Chat.

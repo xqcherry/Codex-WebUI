@@ -98,6 +98,7 @@ export async function store<T>(name: Name, schema: z.ZodType<T>, defaults: T) {
   return { get: () => value, update, locked };
 }
 const preferences = z.strictObject({
+  maxConcurrentTasks: z.int().nonnegative().optional(),
   theme: z.enum(["light", "dark", "system"]),
   left: z.number().int().min(208).max(380),
   right: z.number().int().min(320).max(640),
@@ -107,9 +108,16 @@ const prefs = await store("preferences", preferences, {
   left: 264,
   right: 400,
 });
+export function maxConcurrentTasks() {
+  return prefs.get().maxConcurrentTasks ?? 0;
+}
 export async function settings(body: unknown) {
   const patch = preferences.partial().parse(body);
   if (Object.keys(patch).length)
     await prefs.update((old) => ({ ...old, ...patch }));
-  return { ...prefs.get(), locked: prefs.locked };
+  return {
+    ...prefs.get(),
+    maxConcurrentTasks: maxConcurrentTasks(),
+    locked: prefs.locked,
+  };
 }
