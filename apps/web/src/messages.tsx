@@ -1,7 +1,7 @@
 import { ArrowUpRight, GitFork } from "lucide-react";
 import { useLocale } from "./i18n";
 import { Activity, Change } from "./activity";
-import { CopyButton } from "./code";
+import { CopyButton, UserMessageActions } from "./code";
 export { Diff } from "./code";
 import Markdown from "./markdown";
 import { markdownUrl, messageComponents } from "./message-markdown";
@@ -94,11 +94,7 @@ export const Item = memo(function Item({
             ),
           )}
         </div>
-        {text && (
-          <div className="user-actions">
-            <CopyButton text={text} label="复制消息" />
-          </div>
-        )}
+        <UserMessageActions text={text} />
       </>
     );
   }

@@ -80,6 +80,7 @@ try {
               window.firstPaint = {
                 ms: Math.round(performance.now() - start),
                 visible: !!bubble?.getClientRects().length,
+                copyVisible: !!bubble?.nextElementSibling?.querySelector('button[aria-label="复制消息"]')?.getClientRects().length,
                 text: bubble?.textContent,
                 draft: el.value,
                 status: document.querySelector(
@@ -105,6 +106,7 @@ try {
       await input.fill(same);
       await input.press("Enter");
       assert((await firstReceipt).ok());
+      assert(paint.copyVisible, "Copy must appear with the first outgoing frame");
       await l(".live-row .user").waitFor();
       assert.equal(await input.inputValue(), same);
       await l(".execution").getByText("正在处理").waitFor();
