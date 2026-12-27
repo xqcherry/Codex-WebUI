@@ -252,6 +252,7 @@ async function start(proxy: ProxyMode, observeWarning?: Observe) {
     collaborationModes,
     nativeQueue,
     planApproval,
+    forkAtTurn,
     mcpInventory,
   } = protocol;
   const route = await proxyEnvironment(env, proxy);
@@ -358,6 +359,7 @@ async function start(proxy: ProxyMode, observeWarning?: Observe) {
       backgroundTerminals,
       subagents,
       planApproval: planMode && planApproval,
+      forkAtTurn,
       mcpInventory,
       fastMode: serviceTiers && features?.get("fast_mode") !== false,
       nativeQueue,
@@ -424,6 +426,7 @@ export async function connectNative(
       backgroundTerminals: !!child?.backgroundTerminals,
       subagents: !!child?.subagents,
       planApproval: !!child?.planApproval,
+      forkAtTurn: !!child?.forkAtTurn,
       mcpInventory: !!child?.mcpInventory,
       fastMode: !!child?.fastMode,
       compatibility: child?.alive()

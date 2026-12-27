@@ -677,6 +677,75 @@ stream_max_retries = 0
     console.log(
       "CLI slash aliases use existing native thread and settings routes; no slash command sent to the model",
     );
+    await page.keyboard.press("Control+Shift+o");
+    const forkButtons = l(".scroll .fork-reply");
+    const original = "中文 **Markdown**\nEnglish";
+    for (const [idx, text] of [original, "second turn", "third turn"].entries()) {
+      await box.fill(text);
+      await box.press("Enter");
+      await forkButtons.nth(idx).waitFor();
+    }
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await l(".scroll .user-actions button").first().click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), original);
+    // A turn outside this session must fail rather than fork all three turns.
+    await page.route("**/api/v1/action", (route) => route.continue({
+      postData: JSON.stringify({
+        ...route.request().postDataJSON(),
+        lastTurnId: crypto.randomUUID(),
+      }),
+    }), { times: 1 });
+    const rejected = page.waitForResponse((r) => r.url().endsWith("/action"));
+    await forkButtons.first().click();
+    const failure = await rejected;
+    assert(!failure.ok() || (await failure.json()).failure);
+    await forkButtons.nth(2).waitFor();
+    const forks = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/action") && r.postDataJSON()?.lastTurnId)
+        forks.push(r.postDataJSON());
+    });
+    const throughSecond = page.waitForResponse((r) =>
+      r.url().endsWith("/action") && !!r.request().postDataJSON()?.lastTurnId);
+    await forkButtons.nth(1).evaluate((button) => {
+      button.click();
+      button.click();
+    });
+    const childThread = await (await throughSecond).json();
+    assert(childThread.threadId && !childThread.failure, JSON.stringify(childThread));
+    await l(".scroll .user").filter({ hasText: "third turn" }).waitFor({ state: "detached" });
+    await forkButtons.nth(1).waitFor();
+    assert.equal(forks.length, 1);
+    assert.deepEqual(await l(".scroll .user").allTextContents(), [original, "second turn"]);
+    const latestFork = page.waitForResponse((r) =>
+      r.url().endsWith("/action") && !!r.request().postDataJSON()?.lastTurnId);
+    await forkButtons.last().click();
+    const latestChild = await (await latestFork).json();
+    assert(latestChild.threadId && latestChild.threadId !== childThread.threadId);
+    assert.equal(forks[1].threadId, childThread.threadId);
+    const { turns } = await page.evaluate(async ({ headers, threadId }) => {
+      const response = await fetch("/api/v1/history", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ threadId }),
+      });
+      return response.json();
+    }, {
+      headers: (await throughSecond).request().headers(),
+      threadId: forks[0].threadId,
+    });
+    assert.equal(turns.length, 3);
+    assert.equal(turns[1].id, forks[0].lastTurnId);
+    await forkButtons.nth(1).waitFor();
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const copyRect = await l(".scroll article > .copy").last().boundingBox();
+    const forkRect = await forkButtons.last().boundingBox();
+    assert(forkRect.x >= copyRect.x + copyRect.width);
+    assert(forkRect.x + forkRect.width <= 390);
+    assert(Math.abs(forkRect.y - copyRect.y) < 2);
+    await page.setViewportSize(desktop);
+    console.log("native middle and latest forks, original history, duplicate click and raw copy OK");
   } catch (e) {
     console.log((await l("body").innerText()).slice(-420), requests.length);
     throw e;

@@ -13,6 +13,7 @@ export type Turn = {
     id: string;
     type: string;
     clientId?: string | null;
+    phase?: string | null;
     summary?: string[];
     review?: string;
     text?: string;
@@ -24,6 +25,7 @@ type Row = {
   chat?: Turn["chat"];
   key: string;
   item?: Turn["items"][number];
+  forkTurnId?: string;
   partial?: boolean;
   openPlanPreview?: () => void;
   notice?: ConnectionIssue;
@@ -60,6 +62,7 @@ const RowContent = memo(function RowContent({
     <Item
       item={row.item}
       chat={row.chat}
+      forkTurnId={row.forkTurnId}
       partial={row.partial}
       openPlanPreview={row.openPlanPreview}
     />
@@ -185,6 +188,12 @@ export const Timeline = memo(function Timeline({
     for (const t of turns ?? []) {
       if (t.id === active) continue;
       const chat = enhanced ? t.chat : undefined;
+      const finalReply =
+        t.status === "completed"
+          ? t.items.findLast(
+              (i) => i.type === "agentMessage" || i.type === "plan",
+            )
+          : undefined;
       for (const item of grouped(t.items, undefined, !!chat)) {
         if (item.type === "reasoning" && !item.summary?.length) continue;
         if (
@@ -200,6 +209,13 @@ export const Timeline = memo(function Timeline({
           key,
           item,
           chat,
+          forkTurnId:
+            item === finalReply &&
+            item.type === "agentMessage" &&
+            (item.phase == null || item.phase === "final_answer") &&
+            item.text?.trim()
+              ? t.id
+              : undefined,
           openPlanPreview: key === planKey ? openPlanPreview : undefined,
         });
       }

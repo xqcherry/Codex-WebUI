@@ -1156,6 +1156,18 @@ article :is(th, td) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.user:has(+ .user-actions) { margin-bottom: 4px; }
+.user-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+article > .copy, .fork-reply {
+  display: inline-flex;
+  vertical-align: middle;
+}
+.fork-reply { margin-left: 4px; }
 .copy {
   flex: none;
   gap: 4px;
@@ -1273,6 +1285,7 @@ textarea {
   .thread,
   .folder button,
   header button,
+  .fork-reply,
   .copy {
     min-height: 40px;
   }

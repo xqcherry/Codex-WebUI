@@ -951,6 +951,7 @@ export function chat(
       "unarchive",
       "fork",
     ]),
+    lastTurnId: id.optional(),
     text: z.string().trim().min(1).max(120000).optional(),
     turnId: z.string().optional(),
     model: z.string().min(1).max(128).optional(),
@@ -967,7 +968,9 @@ export function chat(
     owner: object,
     bind?: (threadId: string) => Promise<void>,
   ) {
-    const { generation, planMode } = native.state();
+    const { generation, planMode, forkAtTurn } = native.state();
+    if (a.lastTurnId && (a.op !== "fork" || !a.threadId || !forkAtTurn))
+      throw new Problem("当前 CLI 不支持从指定回复创建分支");
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
     const reviewing = a.op === "review";
@@ -1487,6 +1490,7 @@ export function chat(
             : {}),
           ...(subagent || initializing ? { approvalPolicy: "never" } : {}),
           ...(t ? { threadId: t.id } : {}),
+          ...(fork && a.lastTurnId ? { lastTurnId: a.lastTurnId } : {}),
           ...(t && !fork ? { excludeTurns: true } : {}),
           ...(t?.imported && !fork ? { runtimeWorkspaceRoots: [cwd] } : {}),
           ...(fork || !t ? NATIVE_CREATION : {}),

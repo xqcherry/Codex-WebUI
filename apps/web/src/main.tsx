@@ -186,7 +186,7 @@ import {
   lookupReceipt,
   ReceiptUnknown,
 } from "./api";
-import { Item, Request, Diff } from "./messages";
+import { Item, Request, Diff, ForkAction } from "./messages";
 import { CopyButton } from "./code";
 import { useReferences, pathReference } from "./references";
 import { exactCommand, useSlash, type AppCommand } from "./slash";
@@ -1356,6 +1356,7 @@ export default function App({
       source?: string;
       options?: TurnOptions;
       preserveDraft?: boolean;
+      lastTurnId?: string;
     },
   ) {
     const sending = op === "send" || op === "steer" || op === "enqueue";
@@ -1402,6 +1403,7 @@ export default function App({
         threadId: op === "review" ? undefined : id || retry?.threadId,
         retry: op === "review" ? undefined : retry?.retry,
         turnId: run?.turnId,
+        lastTurnId: inline?.lastTurnId,
         queuedSubmissionId,
         expressionMode:
           op === "send" || op === "enqueue" ? expression.mode : undefined,
@@ -3816,26 +3818,34 @@ export default function App({
                   )}
                   <OpenResource.Provider value={openResource}>
                     <ChatProject.Provider value={registered ? cwd : ""}>
-                      <Timeline
-                        openProxy={released("config") ? openProxy : undefined}
-                        key={id}
-                        turns={timelineTurns}
-                        planKey={
-                          canApprovePlan && !planReceipt && uncertainPlan?.source !== id
-                            ? planTurn.id + ":" + lastPlan.id
+                      <ForkAction.Provider
+                        value={
+                          status.forkAtTurn && released("fork") && canModifyThread && !current?.archived
+                            ? (lastTurnId) => action("fork", undefined, undefined, undefined, { lastTurnId })
                             : undefined
                         }
-                        openPlanPreview={openPlanPreview}
-                        partials={partials}
-                        enhanced={!!expression.preferences?.enabled}
-                        active={displayed?.turnId}
-                        scroll={scroll}
-                        follow={follow}
-                        reading={reading}
-                        anchor={anchor}
-                        snapshot={snapshot}
-                        seek={seek}
-                      />
+                      >
+                        <Timeline
+                          openProxy={released("config") ? openProxy : undefined}
+                          key={id}
+                          turns={timelineTurns}
+                          planKey={
+                            canApprovePlan && !planReceipt && uncertainPlan?.source !== id
+                              ? planTurn.id + ":" + lastPlan.id
+                              : undefined
+                          }
+                          openPlanPreview={openPlanPreview}
+                          partials={partials}
+                          enhanced={!!expression.preferences?.enabled}
+                          active={displayed?.turnId}
+                          scroll={scroll}
+                          follow={follow}
+                          reading={reading}
+                          anchor={anchor}
+                          snapshot={snapshot}
+                          seek={seek}
+                        />
+                      </ForkAction.Provider>
                       {displayed &&
                         grouped(
                           displayed.items,

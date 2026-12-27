@@ -21,6 +21,8 @@ To explore an idea before editing, enable **Chat mode** under **Settings → App
 - **Chat** offers adaptive, concise or detailed answers. With **Visual aids** on, answers can include math, diagrams, charts and interactive examples. Try “Explain compound interest with adjustable principal and interest rate.” Sliders run locally without another model request. Image previews use existing attachments and authorized project files, not image search.
 - **Work** keeps the usual Codex responses. Switching preserves your draft and conversation and takes effect on the next turn. Additional guidance stays with the active turn. Native queues don't support separate Chat instructions, so wait for the current turn to finish or switch to Work before queuing a message.
 
+Copy under your message preserves the original text and line breaks, without images. When supported by the CLI, **Fork from this reply** opens a new conversation with history up to and including that completed reply. The original conversation and workspace files stay unchanged.
+
 If you stop a reply and the CLI does not save its last part, the page marks the fragment as temporary. Copy it before leaving the conversation if you want to keep it.
 
 Turning the feature off displays past replies as ordinary Markdown. Turn it back on to restore their charts. If the switch is unavailable, check whether your CLI supports per-turn application context.

@@ -242,6 +242,11 @@ test("identical CLI contracts give identical flags across old, current, future a
   const inspect = await fixture(t);
   const { version, ...baseline } = await inspect();
   assert.equal(baseline.experimentalApi, true);
+  assert.equal(baseline.forkAtTurn, false);
+  const supported = await inspect(({ ThreadForkParams }) => {
+    ThreadForkParams.properties.lastTurnId = string;
+  });
+  assert.equal(supported.forkAtTurn, true);
   assert.deepEqual(disabled(baseline), []);
   for (const build of ["0.1.0", "0.177.4", "23.405.1-next.9", "nightly"]) {
     const { version: label, ...next } = await inspect(null, build);

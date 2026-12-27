@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, GitFork } from "lucide-react";
 import { useLocale } from "./i18n";
 import { Activity, Change } from "./activity";
 import { CopyButton } from "./code";
@@ -12,14 +12,43 @@ import {
 import { ChatBoundary, chatChunk } from "./chat-boundary";
 import { inlineFiles } from "./resource-link";
 import gfm from "remark-gfm";
-import { memo, Suspense, useId, useState } from "react";
+import {
+  createContext,
+  useContext,
+  memo,
+  Suspense,
+  useId,
+  useState,
+} from "react";
 import { ChatImage } from "./chat-images";
 import type { Turn } from "./timeline";
 import { post } from "./api";
 
 const ChatAnswer = chatChunk(() => import("./chat-answer"));
+export const ForkAction = createContext<((turnId: string) => void) | undefined>(
+  undefined,
+);
+
+function ForkButton({ turnId }: { turnId: string }) {
+  const fork = useContext(ForkAction);
+  const { t } = useLocale();
+  const label = t("从此回复创建分支");
+  return fork ? (
+    <button
+      type="button"
+      className="fork-reply"
+      title={label}
+      aria-label={label}
+      onClick={() => fork(turnId)}
+    >
+      <GitFork aria-hidden="true" />
+    </button>
+  ) : null;
+}
+
 export const Item = memo(function Item({
   item: i,
+  forkTurnId,
   pending,
   chat,
   streaming,
@@ -27,6 +56,7 @@ export const Item = memo(function Item({
   openPlanPreview,
 }: {
   item: any;
+  forkTurnId?: string;
   chat?: Turn["chat"];
   streaming?: boolean;
   partial?: boolean;
@@ -47,23 +77,35 @@ export const Item = memo(function Item({
         <Item item={{ type: "agentMessage", text: i.review }} />
       </section>
     );
-  if (i.type === "userMessage")
+  if (i.type === "userMessage") {
+    const text = i.content
+      .filter((c: any) => c.type === "text" || (!c.type && c.text))
+      .map((c: any) => c.text)
+      .join("\n");
     return (
-      <div className={chat ? "user chat-user" : "user"}>
-        {i.content.map((c: any, n: number) =>
-          c.type === "image" &&
-          /^data:image\/(png|jpeg|webp);base64,/.test(c.url) ? (
-            chat ? (
-              <ChatImage key={n} src={c.url} alt={tr("图片附件")} />
+      <>
+        <div className={chat ? "user chat-user" : "user"}>
+          {i.content.map((c: any, n: number) =>
+            c.type === "image" &&
+            /^data:image\/(png|jpeg|webp);base64,/.test(c.url) ? (
+              chat ? (
+                <ChatImage key={n} src={c.url} alt={tr("图片附件")} />
+              ) : (
+                <img key={n} src={c.url} alt={tr("图片附件")} loading="lazy" />
+              )
             ) : (
-              <img key={n} src={c.url} alt={tr("图片附件")} loading="lazy" />
-            )
-          ) : (
-            <span key={n}>{c.text ?? c.name ?? tr("[附件]")}</span>
-          ),
+              <span key={n}>{c.text ?? c.name ?? tr("[附件]")}</span>
+            ),
+          )}
+        </div>
+        {text && (
+          <div className="user-actions">
+            <CopyButton text={text} label="复制消息" />
+          </div>
         )}
-      </div>
+      </>
     );
+  }
   if (i.type === "agentMessage" || i.type === "plan")
     return (
       <article
@@ -116,7 +158,12 @@ export const Item = memo(function Item({
             )}
           </div>
         ) : (
-          !(chat && streaming) && <CopyButton text={i.text} />
+          !(chat && streaming) && (
+            <>
+              <CopyButton text={i.text} />
+              {forkTurnId && <ForkButton turnId={forkTurnId} />}
+            </>
+          )
         )}
       </article>
     );
