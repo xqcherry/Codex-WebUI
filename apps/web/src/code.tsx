@@ -50,6 +50,15 @@ export function CopyButton({
     </button>
   );
 }
+
+export function UserMessageActions({ text }: { text: string }) {
+  return text ? (
+    <div className="user-actions">
+      <CopyButton text={text} label="复制消息" />
+    </div>
+  ) : null;
+}
+
 type Highlighted = {
   text: string;
   language: string;

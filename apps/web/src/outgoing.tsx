@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Thumbnail, type Extras } from "./attachments";
+import { UserMessageActions } from "./code";
 import { useLocale } from "./i18n";
 import type { Turn } from "./timeline";
 
@@ -94,6 +95,7 @@ export function OutgoingMessage({ row }: { row: Echo }) {
           <small className="outgoing-label">{tr("发送中…")}</small>
         )}
       </div>
+      <UserMessageActions text={value} />
     </div>
   );
 }
