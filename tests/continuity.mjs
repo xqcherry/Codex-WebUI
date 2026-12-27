@@ -70,6 +70,16 @@ app.post("/api/v1/:name", async (req, res) => {
     );
     return;
   }
+  if (name === "run-items") {
+    const bytes = Buffer.from(JSON.stringify({
+      items: [{ id: "agent", type: "agentMessage", text: "分页基线" }],
+    }));
+    const split = bytes.indexOf("分页") + 1;
+    if (!req.body.cursor)
+      return { version: 1, data: bytes.subarray(0, split).toString("base64"), next: {key:"part",offset:split} };
+    await wait(250);
+    return { version: 1, data: bytes.subarray(split).toString("base64"), next: null };
+  }
   if (name === "history") {
     const thread = threads.find((t) => t.id === req.body.threadId);
     if (thread.id === "two")
@@ -428,21 +438,26 @@ try {
         "\n\n",
     );
   const execution = page.locator(".execution");
-  const run = { threadId: "one", turnId: "active", cwd, items: [] };
-  frame(1, "run", run);
+  const run = { threadId: "one", turnId: "active", cwd };
+  const paging = page.waitForRequest((r) =>
+    r.url().endsWith("/run-items") && !!r.postDataJSON().cursor);
+  frame(1, "run", { ...run, version: 1 });
+  await paging;
+  frame(2, "delta", { ...run, version: 2, itemId: "agent", k: "text", delta: "实时追加" });
+  await page.getByText("分页基线实时追加", {exact:true}).waitFor();
   await execution.getByText("正在处理").waitFor();
   assert.equal(await execution.locator(".execution-time").count(), 0);
   const startedAtMs = Date.now() - 81000;
   const command = { id: "cmd", type: "commandExecution", status: "inProgress", command: "cat demo" };
-  frame(2, "run", {
-    ...run, startedAtMs,
-    items: [{ ...command, commandActions: [{ type: "read", name: "demo" }] }],
+  frame(3, "run", {
+    ...run, startedAtMs, version: 3,
+    patch: { item: { ...command, commandActions: [{ type: "read", name: "demo" }] } },
   });
   await execution.getByText("正在读取文件").waitFor();
   assert.match(await execution.locator(".execution-time").innerText(), /^1m 2\ds$/);
-  frame(3, "run", { ...run, startedAtMs, items: [command] });
+  frame(4, "run", { ...run, startedAtMs, version: 4, patch: {item:command} });
   await execution.getByText("正在运行命令").waitFor();
-  frame(4, "request", {
+  frame(5, "request", {
     key: "stale",
     kind: "command",
     params: { threadId: "one", cwd, command: "echo test" },
@@ -451,14 +466,14 @@ try {
   const before = reads;
   await more.click();
   await page.getByText("正在加载历史…").waitFor();
-  frame(6, "refresh", {});
+  frame(7, "refresh", {});
   await page.locator(".approval").waitFor({ state: "hidden" });
   await page
     .getByText(/正在重连/)
     .first()
     .waitFor();
   await page.getByRole("alert").filter({ hasText: "本机服务已重启" }).waitFor();
-  assert.deepEqual(connections, [{}, {}]);
+  assert.deepEqual(connections, [{}, {last:{seq:5, generation:"1", token:"token"}}]);
   assert.equal(reads, before + 1);
   assert.equal(await page.locator('[role="listitem"]').count(), 0);
   assert.equal((await page.evaluate(() => window.writes)).length, 3);

@@ -482,12 +482,59 @@ test("turn lifecycle and approvals", async (t) => {
         run.startedAtMs,
         first.payload.runs.find((r) => r.threadId === threadId).startedAtMs,
       );
-      assert.deepEqual(run.items, [
+      assert.equal(run.items, undefined);
+      const page = (await post("run-items", { threadId, turnId })).json();
+      const content = JSON.parse(Buffer.from(page.data, "base64").toString());
+      assert.deepEqual(content.items, [
         { id: "reason", type: "reasoning", summary: ["一二", "三"] },
       ]);
       finish(threadId);
     },
   );
+  await t.test("large public runs page a stable, session-bound baseline", async () => {
+    const { threadId } = (await post("action", message())).json();
+    const notify = (method, params) => events.emit("notice", {
+      method, params: {threadId, turnId, ...params},
+    });
+    const output = "大".repeat(3 * 1024 * 1024);
+    for (let i=0; i<=1300; i++)
+      notify("item/started", {item: {id: String(i), type:"commandExecution",
+        aggregatedOutput: i ? "a".repeat(4096) : output}});
+    notify("turn/diff/updated", {diff:output.slice(0,100000)});
+    const stream = await watch(url);
+    const sync = await stream.read();
+    assert(JSON.stringify(sync).length < 8192);
+    const query = {threadId,turnId};
+    const first = (await post("run-items",query)).json();
+    assert(first.next);
+    const second = {...query,cursor:first.next};
+    assert.equal((await post("run-items",second,"b")).statusCode,409);
+    notify("item/commandExecution/outputDelta",{itemId:"0",delta:"tail"});
+    const delta = await stream.read();
+    assert.equal(delta.payload.version,first.version+1);
+    for (let i=0;i<3;i++) {
+      notify("thread/tokenUsage/updated",{tokenUsage:{total:i}});
+      const frame = await stream.read();
+      assert.equal(frame.type,"run");
+      assert(JSON.stringify(frame).length < 4096);
+    }
+    const parts = [];
+    for (let page=first; ; ) {
+      assert(Buffer.byteLength(JSON.stringify(page)) <= 256*1024);
+      assert.equal(page.version,first.version);
+      parts.push(Buffer.from(page.data,"base64"));
+      if (!page.next) break;
+      page = (await post("run-items",{...query,cursor:page.next})).json();
+    }
+    const baseline = JSON.parse(Buffer.concat(parts).toString());
+    assert.equal(baseline.items.length,1301);
+    assert.equal(baseline.diff,output.slice(0,100000));
+    assert.equal(baseline.items[0].aggregatedOutput,output);
+    const cursor = (await post("run-items",query)).json().next;
+    finish(threadId);
+    assert.equal((await post("run-items",{...query,cursor})).statusCode,409);
+    await stream.cancel();
+  });
   await t.test(
     "two tabs can decide once; stale turns and revoked projects cannot approve",
     async () => {

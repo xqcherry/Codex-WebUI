@@ -343,12 +343,108 @@ export function chat(
     ].slice(-50);
     emit("done", record);
   }
+  const versions = new WeakMap<Run, number>();
+  const version = (run: Run) => versions.get(run) ?? 0;
+  function metadata({ items, plan, diff, explanation, ...info }: Run) {
+    return info;
+  }
+  function describe(run: Run) {
+    return { ...metadata(run), version: version(run) };
+  }
+  function publish(run: Run, patch?: object) {
+    if (!patch) return emit("run", describe(run));
+    versions.set(run, version(run) + 1);
+    if (Buffer.byteLength(JSON.stringify(patch)) > 64 * 1024)
+      return emit("run", { ...describe(run), reloadItems: true });
+    if ("delta" in patch)
+      return emit("delta", {
+        threadId: run.threadId,
+        turnId: run.turnId,
+        version: version(run),
+        ...patch,
+      });
+    emit("run", { ...describe(run), patch });
+  }
+
+  // Freeze the public content once. Byte offsets can split any item or UTF-8
+  // character; the browser decodes the concatenated bytes as one JSON value.
+  type Snapshot = {
+    run: Run;
+    turnId: string;
+    version: number;
+    bytes: Buffer;
+    expire: () => void;
+  };
+  const snapshots = new Set<Snapshot>();
+  function discardSnapshots(run?: Run) {
+    for (const page of snapshots) if (!run || page.run === run) page.expire();
+  }
+  const pages = new WeakMap<object, Map<string, Snapshot>>();
+  app.post("/api/v1/run-items", async (r, reply) => {
+    const owner = session(r);
+    const { threadId, turnId, cursor } = z
+      .strictObject({
+        threadId: z.string(),
+        turnId: z.string(),
+        cursor: z
+          .strictObject({
+            key: z.string(),
+            offset: z.number().int().positive(),
+          })
+          .optional(),
+      })
+      .parse(r.body);
+    const run = runs.get(threadId);
+    const stale = () => reply.code(409).send({ error: "轮次快照已过期" });
+    if (!run || run.turnId !== turnId) return stale();
+    const active = pages.get(owner) ?? new Map<string, Snapshot>();
+    const key = cursor?.key ?? secret();
+    const offset = cursor?.offset ?? 0;
+    if (!cursor) {
+      while (active.size >= 4) active.values().next().value!.expire();
+      const bytes = Buffer.from(
+        JSON.stringify({
+          items: run.items,
+          plan: run.plan,
+          explanation: run.explanation,
+          diff: run.diff,
+        }),
+      );
+      const expire = () => {
+        clearTimeout(timer);
+        snapshots.delete(active.get(key)!);
+        active.delete(key);
+        owner.close.delete(expire);
+      };
+      const timer = setTimeout(expire, 120000);
+      timer.unref();
+      owner.close.add(expire);
+      active.set(key, { run, turnId, version: version(run), bytes, expire });
+      snapshots.add(active.get(key)!);
+      pages.set(owner, active);
+    }
+    const page = active.get(key);
+    if (
+      !page ||
+      page.run !== run ||
+      page.turnId !== turnId ||
+      offset >= page.bytes.length
+    )
+      return stale();
+    // 3 input bytes become 4 JSON-safe ASCII bytes; reserve 1 KiB for envelope.
+    const end = offset + 255 * 768;
+    const data = page.bytes.subarray(offset, end).toString("base64");
+    const next = end < page.bytes.length ? { key, offset: end } : null;
+    if (!next) page.expire();
+    return { version: page.version, data, next };
+  });
+
   const { emit, reset } = channel(app, session, () => ({
     chatPreferences: chatPreferences(),
     favorites: [...favorites],
     inbox,
     automationUnread,
-    runs: [...runs.values()],
+    runs: [...runs.values()].map(describe),
     requests: [...requests.values()].map(({ id, ...view }) => view),
     state: native.state(),
   }));
@@ -381,6 +477,7 @@ export function chat(
     return write;
   }
   events.on("lost", () => {
+    discardSnapshots();
     runs.clear();
     requests.clear();
     unsent.clear();
@@ -526,7 +623,7 @@ export function chat(
     if (method === "model/rerouted") {
       if (typeof p.toModel === "string" && p.toModel.length <= 256) {
         run.actualModel = p.toModel;
-        emit("run", run);
+        publish(run);
       }
       return;
     }
@@ -534,10 +631,11 @@ export function chat(
       const sanitized = publicTurnError(p.error);
       if (!sanitized || typeof p.willRetry !== "boolean") return;
       run.issue = { ...sanitized, retry: p.willRetry };
-      emit("run", run);
+      publish(run);
       return;
     }
     if (method === "turn/completed") {
+      discardSnapshots(run);
       if (observed.size >= 256 && !observed.has(run.threadId))
         observed.delete(observed.keys().next().value!);
       observed.set(
@@ -586,7 +684,7 @@ export function chat(
           issue: undefined,
         };
         runs.set(run.threadId, next);
-        emit("run", next);
+        publish(next);
         emit("refresh", run.threadId);
         if (run.goalActive) finishGoalWhenIdle(next, p.turn.status);
         else
@@ -624,6 +722,7 @@ export function chat(
       const i = run.items.findIndex((v) => v.id === p.item.id);
       if (i < 0) run.items.push(p.item);
       else run.items[i] = p.item;
+      return publish(run, { item: p.item });
     } else if (method === "item/reasoning/summaryTextDelta") {
       // Only public summaries. Never forward reasoning/textDelta or raw content.
       const item = run.items.find(
@@ -639,9 +738,7 @@ export function chat(
       )
         return;
       item.summary[index] = (item.summary[index] ?? "") + p.delta;
-      emit("delta", {
-        threadId: p.threadId,
-        turnId: p.turnId,
+      publish(run, {
         itemId: p.itemId,
         k: "summary",
         summaryIndex: index,
@@ -657,15 +754,13 @@ export function chat(
       if (!item) return;
       if (method === "item/agentMessage/delta" && run.issue) {
         delete run.issue;
-        emit("run", run);
+        publish(run);
       }
       const k = method.includes("commandExecution")
         ? "aggregatedOutput"
         : "text";
       item[k] = (item[k] ?? "") + p.delta;
-      emit("delta", {
-        threadId: p.threadId,
-        turnId: p.turnId,
+      publish(run, {
         itemId: item.id,
         k,
         delta: p.delta,
@@ -674,10 +769,13 @@ export function chat(
     } else if (method === "turn/plan/updated") {
       run.plan = p.plan;
       run.explanation = p.explanation;
-    } else if (method === "turn/diff/updated") run.diff = p.diff;
-    else if (method === "thread/tokenUsage/updated") run.usage = p.tokenUsage;
+      return publish(run, { plan: run.plan, explanation: run.explanation ?? null });
+    } else if (method === "turn/diff/updated") {
+      run.diff = p.diff;
+      return publish(run, { diff: run.diff });
+    } else if (method === "thread/tokenUsage/updated") run.usage = p.tokenUsage;
     else if (method !== "turn/started") return;
-    emit("run", run);
+    publish(run);
   });
   const id = z.string().uuid();
   app.post("/api/v1/approved-plan", async (r) => {
@@ -1639,7 +1737,7 @@ export function chat(
         });
         parseGoal(result?.goal, threadId);
         if (runs.get(threadId) === next) {
-          emit("run", next);
+          publish(next);
           if (!next.turnId) finishGoalWhenIdle(next, "interrupted");
         }
         emit("goal", { threadId });
@@ -1655,13 +1753,13 @@ export function chat(
         if (result.reviewThreadId !== threadId || !result.turn?.id)
           throw new Problem("原生审查回执异常，请核对任务");
         next.turnId = result.turn.id;
-        if (runs.get(threadId) === next) emit("run", next);
+        if (runs.get(threadId) === next) publish(next);
         return { threadId };
       }
       if (compacting) {
         // This RPC returns {}, not a turn. The native started event binds its ID.
         await call("thread/compact/start", { threadId });
-        if (runs.get(threadId) === next) emit("run", next);
+        if (runs.get(threadId) === next) publish(next);
         return { threadId };
       }
       if (approvedMarkdown !== undefined && a.approvedPlan) {
@@ -1719,7 +1817,7 @@ export function chat(
         throw protocolProblem((continuing ? "thread/queue/start" : "turn/start") + ".turn.id");
       next.turnId = result.turn.id;
       await record(next);
-      if (runs.get(threadId) === next) emit("run", next);
+      if (runs.get(threadId) === next) publish(next);
       return { threadId };
     } catch (e) {
       if (next.turnId) return { threadId };
