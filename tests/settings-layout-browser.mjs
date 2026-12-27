@@ -35,6 +35,37 @@ await localBrowser(
     await heading("账号与模型").waitFor();
     await body.getByRole("heading", { name: "账号", exact: true }).waitFor();
     await body.getByRole("heading", { name: "模型", exact: true }).waitFor();
+    const capacity = action("最大并发任务数");
+    const input = body.getByRole("textbox", { name: "并发上限" });
+    const save = action("保存");
+    await capacity.click();
+    await page.getByRole("option", { name: "自定义" }).click();
+    assert.equal(await input.inputValue(), "3");
+    for (const bad of ["", "0", "-1", "1.5", "9007199254740992"]) {
+      await input.fill(bad);
+      assert(await save.isDisabled());
+    }
+    await input.fill("8");
+    const failSave = (route) =>
+      route.request().postDataJSON().maxConcurrentTasks === 8
+        ? route.fulfill({ status: 409, json: { error: "操作失败" } })
+        : route.continue();
+    await page.route("**/preferences", failSave);
+    await save.click();
+    await body.getByText("操作失败", { exact: true }).waitFor();
+    assert.equal(await input.inputValue(), "8");
+    await page.unroute("**/preferences", failSave);
+    const saved = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/preferences") &&
+        r.request().postDataJSON().maxConcurrentTasks === 8,
+    );
+    await save.click();
+    const response = await saved;
+    assert.deepEqual(response.request().postDataJSON(), {
+      maxConcurrentTasks: 8,
+    });
+    assert.equal((await response.json()).maxConcurrentTasks, 8);
     const weight = (locator) =>
       locator.evaluate((el) => getComputedStyle(el).fontWeight);
     assert.equal(
@@ -174,6 +205,12 @@ await localBrowser(
     await heading("外观与交互").waitFor();
 
     await page.setViewportSize({ width: 360, height: 690 });
+    await category("账号与模型").click();
+    assert.equal(await input.inputValue(), "8");
+    assert(await body.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await capacity.click();
+    await page.getByRole("option", { name: "不限制" }).click();
+    await input.waitFor({ state: "hidden" });
     await category("通知与桌面").click();
     await action("安装为独立窗口").waitFor();
     assert(await settings.evaluate((el) => el.scrollWidth <= el.clientWidth));
@@ -186,7 +223,16 @@ await localBrowser(
       "Settings categories, details and focus, diagnostics, project actions, themes, and mobile layout verified",
     );
   },
-  async ({ root }) => {
+  async ({ root, home }) => {
+    await mkdir(join(home, "webui"), { mode: 0o700 });
+    await writeFile(
+      join(home, "webui", "preferences.json"),
+      JSON.stringify({
+        version: 1,
+        value: { theme: "system", left: 264, right: 400 },
+      }),
+      { mode: 0o600 },
+    );
     await mkdir(join(root, "other"));
     await writeFile(join(root, "other", "still-here"), "kept");
   },

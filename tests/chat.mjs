@@ -47,7 +47,7 @@ test("turn lifecycle and approvals", async (t) => {
   const native = {
     retire: async () => calls.push("retire"),
     events,
-    state: () => ({ online: true, generation: 1, planMode, chatContext }),
+    state: () => ({ online: true, generation: 1, planMode, chatContext, temporarySide: true }),
     send: (m) => sent.push(m),
     call: async (method, p) => {
       calls.push(method);
@@ -135,6 +135,7 @@ test("turn lifecycle and approvals", async (t) => {
             events.emit("notice", notice);
           }
           return { turn: { id: turnId } };
+        case "turn/interrupt":
         case "thread/unsubscribe":
           return {};
         default:
@@ -894,6 +895,80 @@ test("turn lifecycle and approvals", async (t) => {
       assert.equal((await expressionHistory(second)).mode, "chat");
     },
   );
+  await t.test("live global capacity and competing admissions", async () => {
+    const { settings } = await import("../apps/bff/settings.mts");
+    const limit = (maxConcurrentTasks) => settings({ maxConcurrentTasks });
+    assert.equal((await settings({})).maxConcurrentTasks, 0);
+    for (const bad of [-1, 1.2, "3", 2 ** 53, null])
+      await assert.rejects(limit(bad));
+    const start = async () => {
+      const r = await post("action", message());
+      assert.equal(r.statusCode, 200, r.body);
+      return r.json().threadId;
+    };
+    const ids = await Promise.all(Array.from({ length: 4 }, start));
+    await limit(3);
+    assert.equal((await settings({ left: 300 })).maxConcurrentTasks, 3);
+    assert.match((await post("action", message())).body, /并发任务数（3）/);
+    const idle = ids.pop();
+    finish(idle);
+    assert.match(
+      (await post("recap", { threadId: idle, cwd, locale: "en" })).body,
+      /并发任务数（3）/,
+    );
+    assert.match(
+      (await post("side", { ...message(), parentId: idle })).body,
+      /并发任务数（3）/,
+    );
+    await assert.rejects(
+      tasks.scheduled(randomUUID(), cwd, "job", async () => {}),
+      /并发任务数（3）/,
+    );
+    await limit(8);
+    ids.push(...(await Promise.all(Array.from({ length: 4 }, start))));
+    const competing = await Promise.all(
+      Array.from({ length: 4 }, () => post("action", message())),
+    );
+    assert.equal(competing.filter((r) => r.statusCode === 200).length, 1);
+    for (const r of competing) {
+      if (r.statusCode === 200) ids.push(r.json().threadId);
+      else assert.match(r.body, /并发任务数（8）/);
+    }
+    await limit(0);
+    ids.push(await start());
+    await limit(1);
+    while (ids.length) {
+      assert.match((await post("action", message())).body, /并发任务数（1）/);
+      finish(ids.pop());
+    }
+    await tasks.scheduled(randomUUID(), cwd, "job", async (id) => ids.push(id));
+    assert.match((await post("action", message())).body, /并发任务数（1）/);
+    finish(ids.pop());
+    const threadId = await start();
+    request(222, { threadId, turnId, itemId: "i", command: "fixture" });
+    const [{ key }] = await pending();
+    assert.equal((await answer(key)).statusCode, 200);
+    const stopped = await post("action", {
+      op: "interrupt",
+      threadId,
+      turnId,
+      key: randomUUID(),
+    });
+    assert.equal(stopped.statusCode, 200, stopped.body);
+    finish(threadId);
+    for (const failure of [
+      new NativeTimeout("timeout"),
+      new NativeRejection("rejected"),
+    ]) {
+      rejection = failure;
+      assert.ok((await post("action", message())).json().failure);
+      rejection = undefined;
+    }
+    await start();
+    events.emit("lost");
+    finish(await start());
+    await limit(0);
+  });
   await t.test(
     "locked and externally changed chat preferences keep the original bytes",
     async () => {
