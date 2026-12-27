@@ -1,3 +1,4 @@
+import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { ChevronDown, Plus, Play, Lock, RefreshCw } from "lucide-react";
 import { MoreActions } from "./more-actions";
 import { ChoiceMenu } from "./select";
@@ -36,7 +37,9 @@ export function Presets({
   const { t: tr } = useLocale();
   const [query, search] = useState("");
   const [category, filter] = useState("");
-  const [view, show] = useState<View>();
+  const cache = usePanels();
+  const resource = cache.resource<View>("presets", { op: "read" });
+  const [view, show] = usePanelData(resource.peek);
   const types: Record<string, string> = {
     model: "模型",
     permissions: "权限",
@@ -74,17 +77,19 @@ export function Presets({
   const [error, fail] = useState("");
   const [notice, inform] = useState("");
   const [revision, refresh] = useState(0);
+  const slow = useSlow(!view && !error);
   useEffect(() => {
     const controller = new AbortController();
-    post("presets", { op: "read" }, controller.signal)
+    resource
+      .read()
       .then((data: View) => {
-        if (!controller.signal.aborted) show(data);
+        if (!controller.signal.aborted && resource.peek() === data) show(data);
       })
       .catch((e: Error) => {
         if (!controller.signal.aborted) fail(e.message);
       });
     return () => controller.abort();
-  }, [revision]);
+  }, [cache, revision]);
 
   async function save(change: Change, expected?: string) {
     if (!view || busy || (change.preset && !change.preset.input.trim())) return;
@@ -99,6 +104,7 @@ export function Presets({
         expected,
       });
       if (expected) {
+        resource.replace(result);
         show(result);
         search("");
         filter("");
@@ -107,6 +113,7 @@ export function Presets({
         inform("预设已保存并核对");
       } else setProposal({ change, preview: result });
     } catch (e) {
+      cache.invalidate("presets");
       fail((e as Error).message);
       setProposal(undefined);
     } finally {
@@ -331,9 +338,9 @@ export function Presets({
                   aria-label={tr("重新读取")}
                   disabled={busy}
                   onClick={() => {
-                    show(undefined);
                     fail("");
                     inform("");
+                    cache.invalidate("presets");
                     refresh((n) => n + 1);
                   }}
                 >
@@ -477,11 +484,12 @@ export function Presets({
               )}
             </>
           )}
-          {!view && !error && <p role="status">{tr("正在读取预设…")}</p>}
+          {slow && <p role="status">{tr("正在读取预设…")}</p>}
           {!view && error && (
             <button
               onClick={() => {
                 fail("");
+                cache.invalidate("presets");
                 refresh((n) => n + 1);
               }}
             >

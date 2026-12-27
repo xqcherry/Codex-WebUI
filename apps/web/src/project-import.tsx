@@ -1,3 +1,4 @@
+import { usePanels } from "./panel-cache";
 import { ImportWizard, type Operation, type Source } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
@@ -82,6 +83,7 @@ export function ProjectImport({
   openPlugins: () => void;
 }) {
   const { t: tr } = useLocale();
+  const cache = usePanels();
   const user = cwd === undefined;
   const endpoint = user ? "user-settings-import" : "project-import";
   const [source, changeSource] = useState<Source>("claude-code");
@@ -145,6 +147,7 @@ export function ProjectImport({
             })
           ).rows,
         );
+        cache.invalidate("defaults", "permission-profiles");
       }
     } catch (e) {
       fail((e as Error).message);

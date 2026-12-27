@@ -1,3 +1,4 @@
+import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { ToolEmpty, ToolSearch } from "./tool-panel";
 import {
   ArrowLeft,
@@ -49,7 +50,9 @@ export function Worktrees({
   unsaved: (path: string) => boolean;
 }) {
   const { t: tr } = useLocale();
-  const [data, set] = useState<Inventory>(),
+  const cache = usePanels();
+  const resource = cache.resource<Inventory>("worktrees", { cwd });
+  const [data, set] = usePanelData(resource.peek),
     [error, warn] = useState(""),
     [source, base] = useState(""),
     [branch, name] = useState(""),
@@ -63,18 +66,22 @@ export function Worktrees({
   const [advanced, setAdvanced] = useState(false);
   const [actions, setActions] = useState("");
   const alive = useRef(false);
+  const slow = useSlow(!data && !error);
   useEffect(() => {
     const ctrl = new AbortController();
     alive.current = true;
-    post("worktrees", { cwd }, ctrl.signal)
+    resource
+      .read()
       .then((result: Inventory) => {
         if (ctrl.signal.aborted) return;
         set(result);
         read(false);
         const current = result.trees.find((t) => t.path === cwd)?.branch;
         base(
-          result.refs.find((r) => r.ref === "refs/heads/" + current)?.ref ??
-            result.refs[0]?.ref ??
+          (old) =>
+            old ||
+            result.refs.find((r) => r.ref === "refs/heads/" + current)?.ref ||
+            result.refs[0]?.ref ||
             "",
         );
       })
@@ -88,7 +95,7 @@ export function Worktrees({
       alive.current = false;
       ctrl.abort();
     };
-  }, [cwd, revision]);
+  }, [cache, cwd, revision]);
   function reason(t: Tree) {
     return (
       t.reason ||
@@ -116,6 +123,7 @@ export function Worktrees({
         ...request,
         expected: plan?.expected,
       });
+      if (plan) cache.invalidate("worktrees");
       if (!alive.current) return;
       if (!plan) {
         preview({ ...result, remove: !!path });
@@ -337,6 +345,7 @@ export function Worktrees({
                 read(true);
                 setActions("");
                 warn("");
+                cache.invalidate("worktrees");
                 refresh((n) => n + 1);
               }}
             >
@@ -361,9 +370,7 @@ export function Worktrees({
                 <button onClick={() => search("")}>{tr("清空搜索")}</button>
               </ToolEmpty>
             )}
-            {!data && !error && (
-              <span role="status">{tr("正在读取工作树…")}</span>
-            )}
+            {slow && <span role="status">{tr("正在读取工作树…")}</span>}
             {data && !data.refs.length && <p>{tr("首次提交后可创建工作树")}</p>}
             {current && (
               <>

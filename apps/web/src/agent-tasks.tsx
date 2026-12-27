@@ -1,3 +1,4 @@
+import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { ToolEmpty } from "./tool-panel";
 import { MoreActions } from "./more-actions";
 import { ChoiceMenu } from "./select";
@@ -73,15 +74,28 @@ export function AgentTasks({
   deleted: () => void;
 }) {
   const { t: tr, locale } = useLocale();
-  const [page, setPage] = useState<Page>();
+  const cache = usePanels();
+  const [input, typeQuery] = useState("");
+  const [query, search] = useState("");
+  const resource = cache.resource<Page>("agent-tasks", { query }, revision);
+  const [page, setPage] = usePanelData(resource.peek);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [retry, reread] = useState(0);
+  const [retry, bump] = useState(0);
+  const slow = useSlow(loading);
+  function reread() {
+    cache.invalidate("agent-tasks");
+    bump((n) => n + 1);
+  }
+  useEffect(() => {
+    if (input === query) return;
+    const timer = setTimeout(() => search(input), 160);
+    return () => clearTimeout(timer);
+  }, [input, query]);
   const [group, setGroup] = useState("project");
   const [project, setProject] = useState("");
   const [sort, setSort] = useState("recent");
   const [details, showDetails] = useState(false);
-  const [query, search] = useState("");
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [preferred, setPreferred] = useState("");
   const { busy: writing, receipt } = transaction;
@@ -93,6 +107,7 @@ export function AgentTasks({
   const [forked, setForked] = useState<TaskTarget>();
   const inFlight = useRef(false);
   const controller = useRef<AbortController>(undefined);
+  const depth = useRef({ query, pages: 1 });
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
     if (!connected) setPage(undefined);
@@ -101,51 +116,63 @@ export function AgentTasks({
     if (!connected) return;
     const request = new AbortController();
     controller.current = request;
-    const timer = setTimeout(
-      () =>
-        post("agent-tasks", { query }, request.signal).then(
-          (result: Page) => {
-            if (!request.signal.aborted) {
-              setPage(result);
-              setLoading(false);
-            }
-          },
-          (e: Error) => {
-            if (!request.signal.aborted) {
-              setError(e.message);
-              setLoading(false);
-            }
-          },
-        ),
-      160,
+    // Rebuild previously expanded pages from the new cursor chain. Keep the
+    // displayed rows mounted until the replacement is complete.
+    async function refreshPage() {
+      if (depth.current.query !== query) depth.current = { query, pages: 1 };
+      let result = await resource.read();
+      for (let i = 1; i < depth.current.pages && result.nextCursor; i++) {
+        if (request.signal.aborted) return result;
+        result = await append(result, request.signal);
+      }
+      return result;
+    }
+    refreshPage().then(
+      (result: Page) => {
+        if (!request.signal.aborted) {
+          setPage(result);
+          setLoading(false);
+        }
+      },
+      (e: Error) => {
+        if (!request.signal.aborted) {
+          setError(e.message);
+          setLoading(false);
+        }
+      },
     );
     return () => {
-      clearTimeout(timer);
       request.abort();
       controller.current = undefined;
     };
-  }, [connected, revision, retry, query]);
+  }, [cache, connected, revision, retry, query]);
 
+  async function append(first: Page, signal: AbortSignal): Promise<Page> {
+    const next: Page = await post(
+      "agent-tasks",
+      { cursor: first.nextCursor, query },
+      signal,
+    );
+    return {
+      ...next,
+      items: [
+        ...new Map(
+          [...first.items, ...next.items].map((row) => [row.id, row]),
+        ).values(),
+      ],
+    };
+  }
   async function more() {
     const request = controller.current;
     if (!page?.nextCursor || !request || loading || error) return;
     setLoading(true);
     setError("");
     try {
-      const next: Page = await post(
-        "agent-tasks",
-        { cursor: page.nextCursor, query },
-        request.signal,
-      );
-      if (!request.signal.aborted)
-        setPage({
-          ...next,
-          items: [
-            ...new Map(
-              [...page.items, ...next.items].map((row) => [row.id, row]),
-            ).values(),
-          ],
-        });
+      const result = await append(page, request.signal);
+      if (!request.signal.aborted) {
+        depth.current.pages++;
+        setPage(result);
+      }
     } catch (e) {
       if (!request.signal.aborted) setError((e as Error).message);
     } finally {
@@ -214,7 +241,8 @@ export function AgentTasks({
   const openTask = (row: Task) => open(row.cwd, row.id, pending.has(row.id));
   const target = selected && { threadId: selected.id, cwd: selected.cwd };
   const state = selected && status(selected);
-  const available = connected && !loading && !error && !writing && !receipt;
+  const available =
+    input === query && connected && !loading && !error && !writing && !receipt;
   const editable = available && state !== "working" && state !== "needsYou";
   const activeEdit = edit && edit.id === selected?.id ? edit : undefined;
   function chooseTask(id: string) {
@@ -244,7 +272,7 @@ export function AgentTasks({
       }
       setRenamed(info.op === "rename");
       setEdit(undefined);
-      reread((n) => n + 1);
+      reread();
     } catch (e) {
       if (e instanceof ReceiptUnknown)
         unresolved = { key: e.key, cwd: info.cwd, op: info.op };
@@ -272,7 +300,7 @@ export function AgentTasks({
             setDeleteTarget(undefined);
             setPreferred("");
             setDeleteDone(true);
-            reread((n) => n + 1);
+            reread();
             deleted();
           }}
         />
@@ -298,9 +326,9 @@ export function AgentTasks({
             type="search"
             aria-label={tr("搜索任务")}
             placeholder={tr("搜索任务")}
-            value={query}
+            value={input}
             maxLength={512}
-            onChange={(e) => search(e.currentTarget.value)}
+            onChange={(e) => typeQuery(e.currentTarget.value)}
           />
         </label>
         <ChoiceMenu
@@ -337,12 +365,9 @@ export function AgentTasks({
             ["name", tr("按名称")],
           ]}
         />
-        <button
-          disabled={!connected || loading}
-          onClick={() => reread((n) => n + 1)}
-        >
+        <button disabled={!connected || loading} onClick={() => reread()}>
           <RefreshCw
-            className={loading ? "task-refreshing" : undefined}
+            className={slow ? "task-refreshing" : undefined}
             size={14}
             aria-hidden
           />{" "}
@@ -365,9 +390,7 @@ export function AgentTasks({
         ) : (
           <div className="tool-empty" role="alert">
             {tr(error)}
-            <button onClick={() => reread((n) => n + 1)}>
-              {tr("重新读取")}
-            </button>
+            <button onClick={() => reread()}>{tr("重新读取")}</button>
           </div>
         ))}
       {actionError && <p role="alert">{tr(actionError)}</p>}
@@ -386,7 +409,7 @@ export function AgentTasks({
           {tr("核对任务操作回执")}
         </button>
       )}
-      {loading && !page && (
+      {slow && !page && (
         <div
           className="task-skeleton"
           role="status"
@@ -400,17 +423,16 @@ export function AgentTasks({
       {connected && page && !ordered.length && (
         <ToolEmpty
           title={
-            loading
-              ? tr("正在读取任务…")
-              : query || project || filter !== "all" || page.nextCursor
-                ? tr("已加载的任务中没有符合条件的会话")
-                : tr("暂无任务")
+            query || project || filter !== "all" || page.nextCursor
+              ? tr("已加载的任务中没有符合条件的会话")
+              : tr("暂无任务")
           }
           hint={page.nextCursor ? tr("筛选和计数基于已加载的任务") : undefined}
         >
           {(query || project || filter !== "all") && (
             <button
               onClick={() => {
+                typeQuery("");
                 search("");
                 setProject("");
                 setFilter("all");
