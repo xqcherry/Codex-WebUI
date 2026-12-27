@@ -741,7 +741,7 @@ function FileContents({
       )}
       {!inRange && <p role="status">{tr("预览中没有所链接的行号")}</p>}
       {special && !source && (language === "md" || language === "markdown") ? (
-        <article className="file-markdown">
+        <article className="markdown file-markdown">
           <Markdown
             skipHtml
             remarkPlugins={[gfm]}

@@ -110,7 +110,11 @@ export const Item = memo(function Item({
     return (
       <article
         className={
-          i.type === "plan" ? "proposed-plan" : chat ? "chat-answer" : undefined
+          i.type === "plan"
+            ? "markdown proposed-plan"
+            : chat
+              ? "markdown chat-answer"
+              : "markdown"
         }
       >
         {partial && (

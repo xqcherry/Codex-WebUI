@@ -45,7 +45,7 @@ export function Recap({
         {data && (
           <>
             <h3>{tr("会话摘要")}</h3>
-            <article className="recap-result">
+            <article className="markdown recap-result">
               <Markdown
                 skipHtml
                 remarkPlugins={[gfm]}

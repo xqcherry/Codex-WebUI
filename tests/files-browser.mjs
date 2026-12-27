@@ -5,7 +5,8 @@ import { join } from "node:path";
 await localBrowser(async ({ cwd, page, l, click }) => {
   await mkdir(join(cwd, "src"));
   await writeFile(join(cwd, "src", "文件.ts"), "const value = 42;\n");
-  await writeFile(join(cwd, "notes.md"), "one\ntwo\n");
+  const notesSource = "one\ntwo\n\n- [ ] 保持源码\n";
+  await writeFile(join(cwd, "notes.md"), notesSource);
   await writeFile(join(cwd, ".env.example"), "EXAMPLE=demo");
   await writeFile(join(cwd, ".env"), "not a template");
   await click("变更");
@@ -20,7 +21,7 @@ await localBrowser(async ({ cwd, page, l, click }) => {
     menu.getByText("下载文件").click(),
   ]);
   assert.equal(download.suggestedFilename(), "notes.md");
-  assert.equal(await readFile(await download.path(), "utf8"), "one\ntwo\n");
+  assert.equal(await readFile(await download.path(), "utf8"), notesSource);
   await l('.tree-row:has([title="src"]) .tree-more').first().click();
   await menu.getByText("复制相对路径").waitFor();
   assert.equal(await menu.getByText("下载文件").count(), 0);
@@ -49,6 +50,8 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await page.getByText("返回文件树").click();
   await l(".file-tree").getByText("notes.md").click();
   await l(".preview pre").getByText("two", { exact: true }).waitFor();
+  assert((await l(".preview pre").innerText()).includes("- [ ] 保持源码"));
+  assert.equal(await l(".preview .task-list-item").count(), 0);
   assert.equal(await l(".file-tabs div").count(), 2);
   await click("关闭变更面板");
   await click("变更");
