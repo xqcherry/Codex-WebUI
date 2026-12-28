@@ -60,7 +60,7 @@ try {
         root.getByRole("button", { name, exact: true });
       const dialog = page.getByRole("dialog", { name: "预设", exact: true });
       const mode = page.getByRole("dialog", {
-        name: "模式与权限",
+        name: "权限",
         exact: true,
       });
       const confirmation = mode.getByRole("group", {
@@ -92,12 +92,12 @@ try {
       await page.keyboard.press("Escape");
 
       const modeControl = l(".editor").getByRole("button", {
-        name: "模式与权限",
+        name: "权限",
         exact: true,
       });
       await modeControl.click();
       await button(mode, "请求审批").click();
-      await button(mode, "应用到当前对话").click();
+      await mode.waitFor({ state: "hidden" });
       assert.match(await modeControl.innerText(), /请求审批/);
 
       await presets();
@@ -116,7 +116,7 @@ try {
       await presets();
       await button(dialog, "运行槽位 2").click();
       await button(confirmation, "确认权限更改").click();
-      await button(mode, "应用到当前对话").click();
+      await mode.waitFor({ state: "hidden" });
       assert.match(await modeControl.innerText(), /:read-only/);
       assert.equal(await box.inputValue(), draft);
       assert.equal(calls.length, 0);
@@ -155,31 +155,24 @@ try {
       assert.equal(calls.length, 1);
       await page.keyboard.press("Escape");
       await modeControl.click();
-      const bounds = () =>
-        mode.evaluate((dialog) =>
-          [dialog, ...dialog.querySelectorAll(".turn-actions button")].map(
-            (node) => node.getBoundingClientRect().toJSON(),
-          ),
-        );
       const desktop = page.viewportSize();
       for (const size of [desktop, { width: 360, height: 640 }]) {
         await page.setViewportSize(size);
-        await button(mode, "请求审批").click();
-        const before = await bounds();
         await button(mode, "仅限只读").click();
-        assert.deepEqual(await bounds(), before);
+        await mode.waitFor({ state: "hidden" });
+        await modeControl.click();
         await button(mode, "完全访问").click();
         await confirmation.waitFor();
-        assert.deepEqual(await bounds(), before);
-        assert.equal(await button(mode, "应用到当前对话").count(), 0);
-        await button(confirmation, "取消").press("Enter");
-        assert.equal(
-          await button(mode, "仅限只读").getAttribute("aria-pressed"),
-          "true",
-        );
-        assert.deepEqual(await bounds(), before);
+        for (const item of [mode, button(confirmation, "取消"), button(confirmation, "确认权限更改")]) {
+          const rect = await item.boundingBox();
+          assert(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= size.width + 1 && rect.y + rect.height <= size.height + 1);
+        }
+        assert(await button(confirmation, "取消").evaluate(el => document.activeElement === el));
+        await page.keyboard.press("Enter");
+        assert.equal(await button(mode, "仅限只读").getAttribute("aria-pressed"), "true");
+        assert(await button(mode, "完全访问").evaluate(el => document.activeElement === el));
       }
-      await button(mode, "取消").click();
+      await page.keyboard.press("Escape");
       await mode.waitFor({ state: "hidden" });
       console.log(
         "CLI permission preset: native capture, cancel and confirm, granular policy and reviewer in the actual turn, blocked profile, config isolation OK",

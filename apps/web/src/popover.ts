@@ -4,6 +4,7 @@ export function anchorPopover(
   popup: HTMLElement,
   preferredWidth: number,
   preferAbove = true,
+  options?: { sheetBelow: number; align: "center" | "end" },
 ) {
   const viewport = window.visualViewport;
   const place = () => {
@@ -16,15 +17,37 @@ export function anchorPopover(
       (viewport?.width ?? innerWidth) - 16,
     );
     const maxX = minX + (viewport?.width ?? innerWidth) - 16;
-    const above = rect.top - minY - 6;
-    const below = maxY - rect.bottom - 6;
+    if (options && innerWidth <= options.sheetBelow) {
+      popup.dataset.sheet = "true";
+      popup.style.width = maxX - minX + "px";
+      popup.style.left = minX + "px";
+      popup.style.maxHeight = (maxY - minY) * 0.8 + "px";
+      popup.style.top = maxY - popup.offsetHeight + "px";
+      popup.dataset.positioned = "true";
+      return;
+    }
+    delete popup.dataset.sheet;
+    const gap = options ? 10 : 6;
+    const above = rect.top - minY - gap;
+    const below = maxY - rect.bottom - gap;
     const upward = preferAbove ? above >= Math.min(220, below) : above > below;
     popup.style.width = width + "px";
     popup.style.maxHeight = Math.max(0, upward ? above : below) + "px";
-    popup.style.left =
-      Math.max(minX, Math.min(rect.right - width, maxX - width)) + "px";
+    const center = rect.left + rect.width / 2;
+    const left = Math.max(
+      minX,
+      Math.min(
+        options?.align === "center" ? center - width / 2 : rect.right - width,
+        maxX - width,
+      ),
+    );
+    popup.style.left = left + "px";
+    if (options) {
+      popup.dataset.side = upward ? "above" : "below";
+      popup.style.setProperty("--anchor-x", center - left + "px");
+    }
     popup.style.top =
-      (upward ? rect.top - popup.offsetHeight - 6 : rect.bottom + 6) + "px";
+      (upward ? rect.top - popup.offsetHeight - gap : rect.bottom + gap) + "px";
     popup.dataset.positioned = "true";
   };
   place();

@@ -8,7 +8,9 @@ Walk through a reading progress bug: an empty document should show 0% progress, 
 
 Add a project from the sidebar. The directory is on the machine running the service. Check it with `/pwd`. To isolate the fix, use `/worktree` and choose a starting branch and a name for the new branch.
 
-Choose a model and reasoning effort in the composer. The lightning bolt next to the model shows the service tier: outlined for standard, filled for fast. Click it to inspect or change the tier. Check `/permissions` and start with read-only access if you just want to investigate.
+Choose a model and reasoning effort in the composer. The lightning bolt next to the model shows the service tier: outlined for standard, filled for fast. Click it to inspect or change the tier. Click **Plan** to toggle plan mode without sending a message or changing permissions.
+
+Click the shield button or use `/permissions` to inspect permissions. Standard choices apply immediately to this chat. Full Access, custom profiles and command presets require confirmation. CLI defaults stay unchanged.
 
 Permission options blocked by project policy stay visible but disabled. If a feature is missing, check **Settings → Local diagnostics → Advanced diagnostics** for a missing method or incompatible field. After updating the CLI with its installer, wait for tasks and approvals to finish, then check and confirm the reload under **Settings → About & updates → CLI version & updates**. Web UI checks each feature again rather than relying on the version number.
 
@@ -43,7 +45,7 @@ After checking the scope and write permissions, continue in the same conversatio
 
 > Fix those three edge cases. Add and run tests for each one. Leave other modules unchanged.
 
-The status line shows the current activity and, after five seconds, elapsed time. Open **Mode & permissions** in the composer to check the sandbox and approval policy in effect for this turn.
+The status line shows the current activity and, after five seconds, elapsed time. Open **Permissions** in the composer to check the sandbox and approval policy in effect for this turn.
 
 While Codex works, add instructions, respond to approvals or ask a separate question with `/btw Why isn't checking the offset enough?`. Use `/subagents` to inspect delegated work or `/agents` to switch between projects.
 

@@ -56,13 +56,14 @@ import {
   type ServiceTier,
 } from "./models";
 import {
-  TurnControl,
-  TurnSettings,
+  planMode,
   initialOptions,
   isReadOnlySelection,
   sandboxLabel,
   type TurnOptions,
-} from "./modes";
+} from "./turn-options";
+import { PlanToggle } from "./modes";
+import { PermissionControl, type PermissionRequest } from "./permission-control";
 import {
   useInputHistory,
   InputHistory,
@@ -426,9 +427,14 @@ export default function App({
     E,
   );
   const [modes, setModes] = useState<Record<string, TurnOptions>>({});
-  const [pendingPermission, setPendingPermission] =
-    useState<PermissionPreset>();
+  const [permissionRequest, requestPermission] = useState<PermissionRequest>();
   const options = modes[key] ?? initialOptions;
+  function updateTurnOptions(patch: Partial<TurnOptions>) {
+    setModes((old) => ({
+      ...old,
+      [key]: { ...(old[key] ?? initialOptions), ...patch },
+    }));
+  }
   const [modelOverrides, setModelOverrides] = useState<
     Record<string, { model: string; effort: string }>
   >({});
@@ -1163,7 +1169,7 @@ export default function App({
         if (!e.altKey) invokeShortcut(e);
       }
       if (e.key === "Escape" && !modal) {
-        if (document.querySelector(".usage-popover:popover-open")) return;
+        if (document.querySelector(":popover-open")) return;
         if (focus) setFocus(false);
         else if (right) T(false);
         else if (narrow) S(false);
@@ -2105,20 +2111,34 @@ export default function App({
   );
   const add = () => project("");
   function openPermissionSettings(preset?: PermissionPreset) {
-    setPendingPermission(preset);
     E("");
-    M("模式与权限");
+    requestPermission({ preset });
+  }
+  const optionsLocked = !!(run || busy || external || submission || current?.archived);
+  const planDisabled = optionsLocked
+    ? tr("线程正在执行或已归档")
+    : options.mode === "plan"
+      ? undefined
+      : capabilityReason(!!status.planMode);
+
+  function changePlan(argument = "", source?: "preset") {
+    if (planDisabled || writing.current) return;
+    if (argument && (!status.planMode || roundBlocked)) {
+      E(roundBlocked || "本机 Plan 不可用，请切换默认模式");
+      return;
+    }
+    const mode = planMode(options.mode, argument);
+    updateTurnOptions({ mode });
+    if (argument) {
+      void action("send", argument, undefined, undefined, {
+        options: { ...options, mode },
+        source: text,
+        preserveDraft: source === "preset",
+      });
+    }
   }
   const canCapturePermission =
-    !!status.permissionProfiles &&
-    registered &&
-    connected &&
-    !run &&
-    !external &&
-    !busy &&
-    !unknown &&
-    !retry &&
-    !current?.archived;
+    !!status.permissionProfiles && registered && connected && !optionsLocked;
   async function capturePermissionInput() {
     const value = await post("permission-preset", {
       cwd,
@@ -2323,11 +2343,7 @@ export default function App({
             : (selected.defaultEffort ?? "")),
       },
     }));
-    if (tier)
-      setModes((old) => ({
-        ...old,
-        [key]: { ...(old[key] ?? initialOptions), serviceTier: tier },
-      }));
+    if (tier) updateTurnOptions({ serviceTier: tier });
   }
   const currentEffort =
     effort ||
@@ -2577,27 +2593,9 @@ export default function App({
       inlineSubmission: true,
       label:
         options.mode === "plan" ? tr("退出 Plan 模式") : tr("进入 Plan 模式"),
-      available: !!status.planMode && !run && !busy && !current?.archived,
-      disabledReason: capabilityReason(!!status.planMode) ?? tr("线程正在执行或已归档"),
-      run: (argument = "", source) => {
-        if (argument && (roundBlocked || writing.current)) {
-          E(roundBlocked || "正在提交，请稍候");
-          return;
-        }
-        const next: TurnOptions = {
-          ...options,
-          mode: argument || options.mode !== "plan" ? "plan" : "default",
-        };
-        setModes((old) => ({ ...old, [key]: next }));
-        M("");
-        if (argument) {
-          void action("send", argument, undefined, undefined, {
-            options: next,
-            source: text,
-            preserveDraft: source === "preset",
-          });
-        }
-      },
+      available: !planDisabled,
+      disabledReason: planDisabled,
+      run: changePlan,
     },
     {
       name: "goal",
@@ -2625,7 +2623,7 @@ export default function App({
     },
     {
       name: "permissions",
-      label: tr("模式与权限"),
+      label: tr("权限"),
       argument: tr("原生权限预设参数"),
       run: (input = "") => {
         if (!input) {
@@ -3349,18 +3347,6 @@ export default function App({
     () => new PanelCache(),
     [cwd, connected, status.generation, projectRevision, accountEpoch],
   );
-  const profileBody = { cwd, preset: options.permission?.kind === "command" ? options.permission.settings : undefined };
-  const profiles = connected && registered && status.permissionProfiles && !run
-    ? panels.resource("permission-profiles", profileBody) : undefined;
-  useEffect(() => {
-    if (!profiles) return;
-    if (window.requestIdleCallback) {
-      const handle = window.requestIdleCallback(profiles.warm);
-      return () => window.cancelIdleCallback(handle);
-    }
-    const timer = setTimeout(profiles.warm, 250);
-    return () => clearTimeout(timer);
-  }, [panels, profiles?.key]);
   const content = (
     <div
       className={
@@ -4289,11 +4275,24 @@ export default function App({
                       registered ? M("Skills 与 MCP") : E("请先确认项目目录")
                     }
                   />
-                  <TurnControl
-                    warm={profiles?.warm}
-                    options={options}
+                  <PlanToggle
+                    active={(run ? run.mode : options.mode) === "plan"}
+                    disabledReason={planDisabled}
+                    onToggle={() => changePlan()}
+                  />
+                  <PermissionControl
+                    key={key + ":" + status.generation}
+                    request={permissionRequest}
+                    selection={options}
                     run={run}
-                    open={() => openPermissionSettings()}
+                    cwd={registered ? cwd : ""}
+                    native={!!status.permissionProfiles}
+                    locked={optionsLocked || !connected}
+                    modalOpen={!!modal}
+                    onSelect={(selection) => {
+                      if (optionsLocked || writing.current || !connected) return;
+                      updateTurnOptions(selection);
+                    }}
                   />
                   <ChatSelector
                     control={expression}
@@ -4525,9 +4524,7 @@ export default function App({
             : modal === "旁问" ? "side-dialog"
             : modal === "任务中心"
               ? "agent-tasks-dialog"
-              : modal === "模式与权限" && !run
-                ? "turn-dialog"
-                : modal === "目标" ? "goal-dialog"
+              : modal === "目标" ? "goal-dialog"
                 : modal === "代码审查" ? "review-dialog"
                 : modal === "会话状态" ? "status-dialog" : toolDialog(modal)
         }
@@ -5107,10 +5104,7 @@ export default function App({
                 !canChangeSpeed || (tierDraft === "priority" && !supportsFast)
               }
               onClick={() => {
-                setModes((old) => ({
-                  ...old,
-                  [key]: { ...options, serviceTier: tierDraft },
-                }));
+                updateTurnOptions({ serviceTier: tierDraft });
                 M("");
               }}
             >
@@ -5134,23 +5128,6 @@ export default function App({
             running={!!run}
             busy={busy}
             apply={applyGoal}
-          />
-        )}
-        {modal === "模式与权限" && (
-          <TurnSettings
-            close={dismissModal}
-            key={key + status.generation}
-            options={options}
-            cwd={cwd}
-            nativeProfiles={connected && !!status.permissionProfiles}
-            planMode={!!status.planMode}
-            preset={pendingPermission}
-            run={run}
-            busy={busy}
-            apply={(value) => {
-              setModes((old) => ({ ...old, [key]: value }));
-              M("");
-            }}
           />
         )}
         {modal === "默认模型与权限" && renderSettingPage(modal, backToSettings)}

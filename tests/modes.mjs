@@ -17,6 +17,43 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codexLauncher } from "../apps/bff/compat.mts";
 
+import {
+  initialOptions,
+  isReadOnlySelection,
+  planMode,
+} from "../apps/web/src/turn-options.ts";
+
+// bare plan toggles, prompts always enter plan
+{
+  assert.equal(planMode(initialOptions.mode, ""), "plan");
+  assert.equal(planMode("plan", ""), "default");
+  for (const mode of ["default", "plan"])
+    assert.equal(planMode(mode, "preserve prompt"), "plan");
+}
+
+// compact respects legacy, native and preset read-only selections
+{
+  assert(!isReadOnlySelection(initialOptions));
+  assert(isReadOnlySelection({ ...initialOptions, readOnly: true }));
+  assert(
+    isReadOnlySelection({
+      ...initialOptions,
+      permission: { kind: "readOnly" },
+    }),
+  );
+  for (const profile of [":read-only", ":workspace"]) {
+    const permission = {
+      kind: "command",
+      confirmed: true,
+      settings: { profile, policy: "on-request", reviewer: "user" },
+    };
+    assert.equal(
+      isReadOnlySelection({ ...initialOptions, permission }),
+      profile === ":read-only",
+    );
+  }
+}
+
 const root = await mkdtemp(join(tmpdir(), "webui-modes-"));
 const cwd = join(root, "project"),
   home = join(root, ".codex");
@@ -173,11 +210,9 @@ stream_max_retries = 0
     await page.keyboard.press("Escape");
     await box.fill("/plan");
     await box.press("Enter");
-    await l(".turn-control").filter({ hasText: "Plan" }).click();
-    await page.getByText("仅限只读", { exact: true }).click();
-    await page
-      .getByRole("button", { name: "应用到当前对话", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Plan 模式", pressed: true }).waitFor();
+    await page.getByRole("button", { name: "权限", exact: true }).click();
+    await page.getByRole("button", { name: "仅限只读", exact: true }).click();
     await box.fill("请规划 @说明");
     await l("#references").getByText("说明.txt").click();
     await box.pressSequentially("$inspect");
@@ -225,7 +260,7 @@ stream_max_retries = 0
     console.log("native Plan question, command denial and single approval OK");
     await box.fill("/plan");
     await box.press("Enter");
-    await l(".turn-control").filter({ hasText: "默认" }).waitFor();
+    await page.getByRole("button", { name: "Plan 模式", pressed: false }).waitFor();
     await box.fill("普通追问");
     await box.press("Enter");
     await l(".scroll article")
@@ -489,8 +524,6 @@ stream_max_retries = 0
         .getByRole("button", { name: "完全访问", exact: true })
         .waitFor();
     }
-    const applyPermissions = () =>
-      page.getByRole("button", { name: "应用到当前对话", exact: true }).click();
     async function permissionTurn(text, profile, policy, reviewer) {
       hold = Promise.withResolvers();
       await box.fill(text);
@@ -499,8 +532,8 @@ stream_max_retries = 0
       await status.getByText("正在处理").waitFor();
       const summary = await status.innerText();
       assert(!summary.includes(profile) && !summary.includes(policy));
-      await l(".turn-control").click();
-      const details = l(".turn-settings").filter({ hasText: profile });
+      await page.getByRole("button", { name: "权限", exact: true }).click();
+      const details = page.getByRole("dialog", { name: "权限" }).filter({ hasText: profile });
       await details.waitFor();
       assert.match(await details.innerText(), new RegExp(policy));
       if (reviewer) assert.match(await details.innerText(), new RegExp(reviewer));
@@ -522,20 +555,17 @@ stream_max_retries = 0
     );
     await options.getByRole("button", { name: /fixture/ }).click();
     await page.getByRole("button", { name: "确认权限更改" }).click();
-    await applyPermissions();
     await permissionTurn("custom permission profile", "fixture", "on-request");
     await permissions();
     await options
       .getByRole("button", { name: "完全访问", exact: true })
       .click();
     await page.getByRole("button", { name: "确认权限更改" }).click();
-    await applyPermissions();
     await permissionTurn("full access profile", ":danger-full-access", "never");
     await permissions();
     await options
       .getByRole("button", { name: "沿用 CLI", exact: true })
       .click();
-    await applyPermissions();
     await permissionTurn(
       "restore native project default",
       ":workspace",
@@ -545,13 +575,11 @@ stream_max_retries = 0
     await options
       .getByRole("button", { name: "请求审批", exact: true })
       .click();
-    await applyPermissions();
     await permissionTurn("manual approval profile", ":workspace", "on-request");
     await permissions();
     await options
       .getByRole("button", { name: "自动判断审批", exact: true })
       .click();
-    await applyPermissions();
     await permissionTurn(
       "native automatic approval profile",
       ":workspace",
