@@ -7,7 +7,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { parse } from "smol-toml";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 
 const primary = "Status line fixture";
 let seq = 0;
@@ -185,8 +185,7 @@ try {
       });
       if ((await project.getAttribute("aria-expanded")) !== "true")
         await project.click();
-      await l("aside button.thread")
-        .and(page.getByTitle(primary, { exact: true }))
+      await threadByTitle(page.locator("aside nav"), primary)
         .click();
       await field("git-branch")
         .getByText("status-fixture-branch", { exact: true })

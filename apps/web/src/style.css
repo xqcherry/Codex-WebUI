@@ -2233,7 +2233,8 @@ textarea {
   font-size: var(--nav-size);
   color: var(--muted);
 }
-.project-tip {
+.tooltip {
+  width: max-content;
   position: fixed;
   z-index: 100;
   pointer-events: none;

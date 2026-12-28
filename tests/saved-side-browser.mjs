@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { glob, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, activeThreadTitle, localBrowser } from "./local-browser.mjs";
 
 const primary = "Independent primary fixture marker";
 const question = "First saved side question";
@@ -79,7 +79,7 @@ try {
       await message.press("Enter");
       await primaryResult.waitFor();
       await l(".execution").waitFor({ state: "hidden" });
-      const title = await l("aside button.thread.active").getAttribute("title");
+      const title = await activeThreadTitle(page.locator("aside nav"));
       const root = await snapshots();
       assert.equal(Object.keys(root).length, 1);
       const parentFile = Object.keys(root)[0];
@@ -117,8 +117,7 @@ try {
       });
       if ((await project.getAttribute("aria-expanded")) !== "true")
         await project.click();
-      await l("aside button.thread")
-        .and(page.getByTitle(title, { exact: true }))
+      await threadByTitle(page.locator("aside nav"), title)
         .click();
       await primaryResult.waitFor();
       const listing = page.waitForResponse((r) => matches(r, "listSaved"));

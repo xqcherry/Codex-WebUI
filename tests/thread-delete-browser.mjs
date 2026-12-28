@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { appendFile, glob, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, activeThreadTitle, localBrowser } from "./local-browser.mjs";
 
 const primary = "Independent primary fixture marker";
 const question = "First saved side question";
@@ -72,12 +72,16 @@ try {
         name: "永久删除对话",
         exact: true,
       });
-      const openRow = async (title) =>
-        l("aside button.thread")
-          .and(page.getByTitle(title, { exact: true }))
-          .click();
-      const active = () =>
-        l("aside button.thread.active").getAttribute("title");
+      const nav = page.locator("aside nav");
+      const openRow = (title) => threadByTitle(nav, title).click();
+      const active = () => activeThreadTitle(nav);
+      const tip = page.getByRole("tooltip");
+      async function checkTip(button, name) {
+        assert.equal(await button.getAttribute("title"), null);
+        await button.hover();
+        await tip.waitFor();
+        assert.equal(await tip.textContent(), name);
+      }
       const answer = (input, scope = l(".scroll")) =>
         scope.getByText("Answer: " + input, { exact: true });
       async function send(input) {
@@ -121,6 +125,24 @@ try {
       const control = "Keep unrelated conversation fixture";
       await send(control);
       const controlTitle = await active();
+      assert.equal(controlTitle, control);
+      await message.fill("temporary draft");
+      const row = threadByTitle(nav, control);
+      await row.locator(".draft").waitFor();
+      assert.equal(await active(), control);
+      await checkTip(row, control);
+      await row.click({ button: "right" });
+      await tip.waitFor({ state: "hidden" });
+      await page.getByRole("menuitem", { name: "收藏对话" }).click();
+      const favorite = threadByTitle(nav.locator(".favorites"), control);
+      await favorite.locator(".draft").waitFor();
+      await checkTip(favorite, control);
+      await favorite.press("Shift+F10");
+      await tip.waitFor({ state: "hidden" });
+      await page.getByRole("menuitem", { name: "取消收藏" }).click();
+      await favorite.waitFor({ state: "detached" });
+      await message.fill("");
+      await row.locator(".draft").waitFor({ state: "hidden" });
       const controlFiles = await snapshots();
       assert.equal(Object.keys(controlFiles).length, 1);
       await btn("新对话").first().click();
@@ -170,8 +192,8 @@ try {
       await answer(primary).waitFor();
       await message.fill("/rename " + forkTitle);
       await message.press("Enter");
-      await l("aside button.thread.active")
-        .and(page.getByTitle(forkTitle, { exact: true }))
+      await threadByTitle(nav, forkTitle)
+        .and(page.locator("[aria-current=page]"))
         .waitFor();
       await openRow(title);
       await answer(primary).waitFor();
@@ -181,10 +203,12 @@ try {
       assert.match(await blocked.text(), /独立分支/);
       assert.deepEqual(await snapshots(), beforeBlocked);
       await btn("取消", dialog).click();
+      await checkTip(threadByTitle(nav, forkTitle), forkTitle);
       await openRow(forkTitle);
       const fork = await preview();
       assert.equal(fork.status(), 200, await fork.text());
       assert.deepEqual(await remove(), [(await fork.json()).threadId]);
+      await threadByTitle(nav, forkTitle).waitFor({ state: "detached" });
 
       await openRow(title);
       await answer(primary).waitFor();
@@ -239,10 +263,10 @@ try {
       await send(archivedInput);
       const archivedTitle = await active();
       await command("archive", "归档");
-      await l("aside button.thread")
-        .and(page.getByTitle(archivedTitle, { exact: true }))
+      await threadByTitle(nav, archivedTitle)
         .waitFor({ state: "hidden" });
       await btn("已归档").click();
+      await checkTip(threadByTitle(nav, archivedTitle), archivedTitle);
       await openRow(archivedTitle);
       await answer(archivedInput).waitFor();
       const archived = await preview();

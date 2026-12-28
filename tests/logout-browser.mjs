@@ -6,7 +6,7 @@ import { writeFile, readFile, access } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { codexLauncher } from "../apps/bff/compat.mts";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, activeThreadTitle, localBrowser } from "./local-browser.mjs";
 
 const started = Promise.withResolvers(),
   finish = Promise.withResolvers();
@@ -131,9 +131,7 @@ try {
       finish.resolve();
       await reply.waitFor();
       await l(".execution").waitFor({ state: "hidden" });
-      const thread = await l("aside button.thread.active").getAttribute(
-        "title",
-      );
+      const thread = await activeThreadTitle(page.locator("aside nav"));
 
       const draft = "Keep this unsent draft across account changes";
       await box.fill(draft);
@@ -164,9 +162,7 @@ try {
       const project = button("project");
       if ((await project.getAttribute("aria-expanded")) !== "true")
         await project.click();
-      await page
-        .locator("aside button.thread")
-        .and(page.getByTitle(thread, { exact: true }))
+      await threadByTitle(page.locator("aside nav"), thread)
         .click();
       await reply.waitFor();
       await loginRequired.click();

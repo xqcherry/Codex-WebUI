@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 
 const first = [
   "Copy fixture reply.",
@@ -107,8 +107,7 @@ try {
       assert.equal(await dialog.locator("li").count(), 1);
       await clipboard(/^完整回复/, "A separate response");
       await page.keyboard.press("Escape");
-      await page
-        .getByTitle("Request the first clipboard response", { exact: true })
+      await threadByTitle(page.locator("aside nav"), "Request the first clipboard response")
         .click();
       await l(".scroll")
         .getByText("Copy fixture reply.", { exact: true })

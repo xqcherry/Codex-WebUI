@@ -127,3 +127,16 @@ export async function browserInProfile(
     }
   }
 }
+
+export function threadByTitle(scope, title) {
+  const text = typeof title === "string"
+    ? new RegExp("^" + RegExp.escape(title) + "$")
+    : title;
+  return scope.locator("button.thread").filter({
+    has: scope.page().locator(".thread-title").filter({ hasText: text }),
+  });
+}
+
+export function activeThreadTitle(scope) {
+  return scope.locator('button.thread[aria-current="page"] .thread-title').textContent();
+}

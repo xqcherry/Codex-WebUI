@@ -8,7 +8,7 @@ import {
   type NativeCapability,
   type NativeCapabilityState,
 } from "../../../packages/protocol/src/native-capabilities.mts";
-import { ProjectButton } from "./project-button";
+import { TooltipButton, TooltipGroup } from "./tooltip-button";
 import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
 import { OutgoingMessage, useOutgoing, type QueueEntry, type SentDraft } from "./outgoing";
@@ -2075,46 +2075,49 @@ export default function App({
       );
     return result;
   }
-  const row = (t: Thread) => (
-    <button
-      className={"thread " + (id === t.id ? "active" : "")}
-      key={t.id}
-      title={label(t)}
-      aria-current={id === t.id ? "page" : undefined}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        showMenu(e.currentTarget, t.id, t.cwd, label(t), e.clientX, e.clientY);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+  const row = (t: Thread) => {
+    const name = label(t);
+    return (
+      <TooltipButton
+        className={"thread " + (id === t.id ? "active" : "")}
+        key={t.id}
+        tooltip={name}
+        aria-current={id === t.id ? "page" : undefined}
+        onContextMenu={(e) => {
           e.preventDefault();
-          showMenu(e.currentTarget, t.id, t.cwd, label(t));
-        }
-      }}
-      onClick={() => select(t.cwd, t.id)}
-    >
-      <span>
-        {stars.includes(t.id) && (
-          <Star className="favorite" aria-label={tr("已收藏")} />
-        )}
-        {hasDraft(t.id) && <b className="draft">{tr("草稿")}</b>}
-        <PlanIcon role={t.planRole} />
-        {label(t)}
-      </span>
-      <small>
-        {waiting.includes(t.id)
-          ? tr("待处理")
-          : runs[t.id]
-            ? tr("执行中")
-            : ended.has(t.id)
-              ? ended.get(t.id)
-              : new Date(t.updatedAt).toLocaleDateString(locale, {
-                  month: "numeric",
-                  day: "numeric",
-                })}
-      </small>
-    </button>
-  );
+          showMenu(e.currentTarget, t.id, t.cwd, name, e.clientX, e.clientY);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            e.preventDefault();
+            showMenu(e.currentTarget, t.id, t.cwd, name);
+          }
+        }}
+        onClick={() => select(t.cwd, t.id)}
+      >
+        <span>
+          {stars.includes(t.id) && (
+            <Star className="favorite" aria-label={tr("已收藏")} />
+          )}
+          {hasDraft(t.id) && <b className="draft">{tr("草稿")}</b>}
+          <PlanIcon role={t.planRole} nativeTitle={false} />
+          <span className="thread-title">{name}</span>
+        </span>
+        <small>
+          {waiting.includes(t.id)
+            ? tr("待处理")
+            : runs[t.id]
+              ? tr("执行中")
+              : ended.has(t.id)
+                ? ended.get(t.id)
+                : new Date(t.updatedAt).toLocaleDateString(locale, {
+                    month: "numeric",
+                    day: "numeric",
+                  })}
+        </small>
+      </TooltipButton>
+    );
+  };
   const add = () => project("");
   function openPermissionSettings(preset?: PermissionPreset) {
     E("");
@@ -3507,99 +3510,105 @@ export default function App({
               )}
             </div>
           )}
-          <nav key={currentPage + ":" + query}>
-            {projectsState === "error" || threadsState === "error" ? (
-              <div className="nav-state" role="alert">
-                <span>
-                  {projectsState === "error" && threadsState === "error"
-                    ? tr("项目和对话未能更新")
-                    : projectsState === "error"
-                      ? tr("项目列表未能更新")
-                      : tr("对话列表未能更新")}
-                </span>
-                <button
-                  onClick={() => {
-                    if (projectsState === "error") setProjectsState("loading");
-                    if (threadsState === "error") setThreadsState("loading");
-                    reload();
-                  }}
-                >
-                  <RefreshCw />
-                  {tr("重新加载")}
-                </button>
-              </div>
-            ) : projectsState === "loading" || threadsState === "loading" ? (
-              <div className="nav-state" role="status">
-                {tr("正在读取项目和对话…")}
-              </div>
-            ) : archive && !list.length && !cursor ? (
-              <div className="nav-state" role="status">
-                {tr("暂无已归档对话")}
-              </div>
-            ) : !paths.length && !cursor ? (
-              <div className="nav-state">
-                <span>{tr("添加项目后，可以在这里查看和继续对话")}</span>
-                <button onClick={add}>
-                  <FolderPlus />
-                  {tr("选择本机目录")}
-                </button>
-              </div>
-            ) : null}
-            {!matched.length && query && (
-              <small role="status">{tr("没有匹配的项目")}</small>
-            )}
-            {list.some((t) => stars.includes(t.id)) && (
-              <section className="favorites">
-                <small>{tr("收藏 · 本次连接")}</small>
-                {list.filter((t) => stars.includes(t.id)).map(row)}
-              </section>
-            )}
-            {matched
-              .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-              .map((path) => (
-                <section key={path}>
-                  <div className="folder">
-                    <ProjectButton
-                      path={displayPath(path, profile.homeDirectory)}
-                      aria-expanded={expanded.has(path)}
-                      onClick={() =>
-                        setExpandedPaths((old) =>
-                          old.includes(path)
-                            ? old.filter((v) => v !== path)
-                            : [...old, path],
-                        )
-                      }
-                    >
-                      <ChevronRight className="disclosure" aria-hidden="true" />
-                      {pinned.has(path) ? <Pin /> : <Folder />}
-                      <span>
-                        {hasDraft("draft:" + path) && (
-                          <b className="draft">{tr("草稿")}</b>
-                        )}
-                        {projectNames.get(path)}
-                      </span>
-                      {!expanded.has(path) && projectActivity.has(path) && (
-                        <small className="project-activity">
-                          {tr(projectActivity.get(path)!)}
-                        </small>
-                      )}
-                    </ProjectButton>
-                    <button
-                      title={tr("新建项目对话")}
-                      onClick={() => select(path)}
-                    >
-                      <SquarePen />
-                    </button>
-                  </div>
-                  {expanded.has(path) && groups.get(path)?.map(row)}
+          <TooltipGroup>
+            <nav key={currentPage + ":" + query}>
+              {projectsState === "error" || threadsState === "error" ? (
+                <div className="nav-state" role="alert">
+                  <span>
+                    {projectsState === "error" && threadsState === "error"
+                      ? tr("项目和对话未能更新")
+                      : projectsState === "error"
+                        ? tr("项目列表未能更新")
+                        : tr("对话列表未能更新")}
+                  </span>
+                  <button
+                    onClick={() => {
+                      if (projectsState === "error") setProjectsState("loading");
+                      if (threadsState === "error") setThreadsState("loading");
+                      reload();
+                    }}
+                  >
+                    <RefreshCw />
+                    {tr("重新加载")}
+                  </button>
+                </div>
+              ) : projectsState === "loading" || threadsState === "loading" ? (
+                <div className="nav-state" role="status">
+                  {tr("正在读取项目和对话…")}
+                </div>
+              ) : archive && !list.length && !cursor ? (
+                <div className="nav-state" role="status">
+                  {tr("暂无已归档对话")}
+                </div>
+              ) : !paths.length && !cursor ? (
+                <div className="nav-state">
+                  <span>{tr("添加项目后，可以在这里查看和继续对话")}</span>
+                  <button onClick={add}>
+                    <FolderPlus />
+                    {tr("选择本机目录")}
+                  </button>
+                </div>
+              ) : null}
+              {!matched.length && query && (
+                <small role="status">{tr("没有匹配的项目")}</small>
+              )}
+              {list.some((t) => stars.includes(t.id)) && (
+                <section className="favorites">
+                  <small>{tr("收藏 · 本次连接")}</small>
+                  {list.filter((t) => stars.includes(t.id)).map(row)}
                 </section>
-              ))}
-            {cursor && (
-              <button disabled={loadingMore} onClick={() => more(cursor)}>
-                {loadingMore ? tr("正在加载…") : tr("加载更多")}
-              </button>
-            )}
-          </nav>
+              )}
+              {matched
+                .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+                .map((path) => {
+                  const description = displayPath(path, profile.homeDirectory);
+                  return (
+                    <section key={path}>
+                      <div className="folder">
+                        <TooltipButton
+                          tooltip={description}
+                          aria-description={description}
+                          aria-expanded={expanded.has(path)}
+                          onClick={() =>
+                            setExpandedPaths((old) =>
+                              old.includes(path)
+                                ? old.filter((v) => v !== path)
+                                : [...old, path],
+                            )
+                          }
+                        >
+                          <ChevronRight className="disclosure" aria-hidden="true" />
+                          {pinned.has(path) ? <Pin /> : <Folder />}
+                          <span>
+                            {hasDraft("draft:" + path) && (
+                              <b className="draft">{tr("草稿")}</b>
+                            )}
+                            {projectNames.get(path)}
+                          </span>
+                          {!expanded.has(path) && projectActivity.has(path) && (
+                            <small className="project-activity">
+                              {tr(projectActivity.get(path)!)}
+                            </small>
+                          )}
+                        </TooltipButton>
+                        <button
+                          title={tr("新建项目对话")}
+                          onClick={() => select(path)}
+                        >
+                          <SquarePen />
+                        </button>
+                      </div>
+                      {expanded.has(path) && groups.get(path)?.map(row)}
+                    </section>
+                  );
+                })}
+              {cursor && (
+                <button disabled={loadingMore} onClick={() => more(cursor)}>
+                  {loadingMore ? tr("正在加载…") : tr("加载更多")}
+                </button>
+              )}
+            </nav>
+          </TooltipGroup>
           {released("archive") && (
             <button onClick={() => A(!archive)}>
               <Archive />

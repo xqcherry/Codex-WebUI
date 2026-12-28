@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { glob, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { codexLauncher } from "../apps/bff/compat.mts";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 
 let selected;
 const requests = [];
@@ -299,7 +299,13 @@ try {
       const heading = l("header strong").filter({ hasText: title });
       await heading.getByRole("img", { name: "实施会话" }).waitFor();
       await l(".thread.active").getByRole("img", { name: "实施会话" }).waitFor();
-      await l(".thread").getByRole("img", { name: "计划会话" }).waitFor();
+      const planIcon = l(".thread").getByRole("img", { name: "计划会话" });
+      await planIcon.hover();
+      assert.equal(await planIcon.getAttribute("title"), null);
+      const tip = page.getByRole("tooltip");
+      await tip.waitFor();
+      assert.equal(await tip.textContent(), "parent conversation marker");
+      await page.mouse.move(0, 0);
       assert.equal(requests.length, 3);
       await fast.waitFor();
       assert.match(await modes.innerText(), /自动判断审批/);
@@ -359,8 +365,7 @@ try {
         .nth(1)
         .waitFor();
       await l(".execution").waitFor({ state: "hidden" });
-      await page
-        .getByTitle("parent conversation marker", { exact: true })
+      await threadByTitle(page.locator("aside nav"), "parent conversation marker")
         .click();
       assert.equal(await box.inputValue(), "keep original conversation draft");
       await fast.waitFor();

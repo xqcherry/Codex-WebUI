@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "smol-toml";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 
 const custom = `<?xml version="1.0"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -156,8 +156,7 @@ try {
       const project = btn("project", page);
       if ((await project.getAttribute("aria-expanded")) !== "true")
         await project.click();
-      await l("aside button.thread")
-        .and(page.getByTitle("Syntax theme fixture request", { exact: true }))
+      await threadByTitle(page.locator("aside nav"), "Syntax theme fixture request")
         .click();
       await rendered(source, "fixture");
       await open();

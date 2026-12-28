@@ -7,7 +7,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { parse } from "smol-toml";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 
 const primary = "Window title fixture";
 let seq = 0;
@@ -126,9 +126,7 @@ try {
       await l(".execution").waitFor({ state: "hidden" });
       await msg.fill("/rename Title fixture conversation");
       await msg.press("Enter");
-      await page
-        .getByTitle("Title fixture conversation", { exact: true })
-        .first()
+      await threadByTitle(page.locator("aside nav"), "Title fixture conversation")
         .waitFor();
       await slash("thread-name project-name");
       await title("Title fixture conversation | project");
@@ -163,8 +161,7 @@ try {
       });
       if ((await project.getAttribute("aria-expanded")) !== "true")
         await project.click();
-      await l("aside button.thread")
-        .and(page.getByTitle("Title fixture conversation", { exact: true }))
+      await threadByTitle(page.locator("aside nav"), "Title fixture conversation")
         .click();
       await page.waitForFunction(() =>
         document.title.startsWith("title-fixture-branch | Codex | project | "),

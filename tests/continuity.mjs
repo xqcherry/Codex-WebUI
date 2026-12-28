@@ -304,6 +304,48 @@ try {
   console.log("slash commands opened model, status and diff without sending");
   if (!(await folder.isVisible())) await page.getByTitle("展开侧栏").click();
   await folder.click();
+  const tip = page.getByRole("tooltip");
+  const first = page.locator("nav button.thread").first();
+  const second = page.locator("nav button.thread").nth(1);
+  const hidden = () => tip.waitFor({ state: "detached" });
+  await first.hover();
+  await wait(80);
+  assert.equal(await tip.count(), 0);
+  await second.hover();
+  await tip.waitFor();
+  assert.equal(await tip.textContent(), "two");
+  assert.equal(await second.getAttribute("aria-describedby"), null);
+  await page.mouse.move(600, 300);
+  await hidden();
+
+  await folder.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert(await first.evaluate(el => document.activeElement === el));
+  await tip.waitFor();
+  assert.equal(await tip.textContent(), "one");
+  const tipId = await tip.getAttribute("id");
+  assert(tipId);
+  await second.hover();
+  await page.getByRole("tooltip", { name: "two" }).waitFor();
+  assert.equal(await tip.count(), 1);
+  assert.notEqual(await tip.getAttribute("id"), tipId);
+  await page.keyboard.press("Escape");
+  await hidden();
+  assert(await first.evaluate(el => document.activeElement === el));
+
+  await first.hover();
+  await tip.waitFor();
+  assert.equal(await tip.getAttribute("id"), tipId);
+  await page.locator("aside nav").dispatchEvent("scroll");
+  await hidden();
+  await second.hover();
+  await page.setViewportSize({ width: 1270, height: 800 });
+  await wait(350);
+  assert.equal(await tip.count(), 0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.mouse.move(600, 300);
+  console.log("sidebar tooltip: delayed hover, keyboard, exclusive ownership and dismissal OK");
   const select = async (name) =>
     page.locator("nav .thread").filter({ hasText: name }).first().click();
   const msg = (n) => page.getByText("段落 " + n, { exact: true });
@@ -442,6 +484,7 @@ try {
   frame(2, "delta", { ...run, version: 2, itemId: "agent", k: "text", delta: "实时追加" });
   await page.getByText("分页基线实时追加", {exact:true}).waitFor();
   await execution.getByText("正在处理").waitFor();
+  await first.getByText("执行中", { exact: true }).waitFor();
   assert.equal(await execution.locator(".execution-time").count(), 0);
   const startedAtMs = Date.now() - 81000;
   const command = { id: "cmd", type: "commandExecution", status: "inProgress", command: "cat demo" };
@@ -459,6 +502,7 @@ try {
     params: { threadId: "one", cwd, command: "echo test" },
   });
   await page.locator(".approval").waitFor();
+  await first.getByText("待处理", { exact: true }).waitFor();
   const before = reads;
   await more.click();
   await page.getByText("正在加载历史…").waitFor();
