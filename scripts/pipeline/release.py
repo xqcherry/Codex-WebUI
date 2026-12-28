@@ -87,7 +87,11 @@ def prepare(args):
         require(git("-C", root, "diff", "--name-only", main, "HEAD"), "empty release")
         pkg = root / "package.json"
         compose = root / "compose.release.yaml"
-        for path, prefix in [(pkg, '"version": "'), (compose, "codex-webui:")]:
+        for path, prefix in [
+            (pkg, '"version": "'),
+            (compose, "codex-webui:"),
+            (root / "docs/release.svg", ">v"),
+        ]:
             text = path.read_text()
             require(text.count(prefix + old) == 1, "unexpected starting version")
             path.write_text(text.replace(prefix + old, prefix + v))
@@ -103,6 +107,7 @@ def prepare(args):
             "add",
             "package.json",
             "compose.release.yaml",
+            "docs/release.svg",
             "CHANGELOG.md",
             str(note.relative_to(root)),
             cwd=root,

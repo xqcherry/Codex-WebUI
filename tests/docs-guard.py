@@ -24,6 +24,7 @@ class DocsGuard(unittest.TestCase):
             ".github/releases/*.md",
             "LICENSE",
             "docs/*.md",
+            "docs/release.svg",
             "docs/screenshots/workflow.gif",
             "package.json",
             "compose*.yaml",
@@ -66,6 +67,7 @@ class DocsGuard(unittest.TestCase):
         )[0]
         for name, original, changed, reason in (
             ("README.md", count, "0 slash commands", "slash commands"),
+            ("docs/release.svg", ">v", ">v999.", "release badge version mismatch"),
             ("README.zh-CN.md", "x64 或 ARM64", "x64", "Linux x64 and ARM64"),
             ("docs/commands.en.md", "`/new`", "`/other`", "missing ['new']"),
             ("docs/features.md", "features.en.md", "overview.en.md", "language switch"),

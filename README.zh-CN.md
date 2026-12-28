@@ -2,7 +2,7 @@
 
 **Codex CLI 的内核，桌面端的体验。**
 
-[![最新正式版](https://img.shields.io/github/v/release/xqcherry/Codex-WebUI?display_name=tag&label=release&logo=github)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
+[![最新正式版](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
 [![服务端平台：Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#快速开始)
 [![MIT 许可证](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 

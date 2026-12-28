@@ -31,6 +31,7 @@ cp deploy/{codex-webui,checks.sh,maintenance.py,service.mjs,codex-webui.service.
 ln -s deploy/desktop.py "$dest/Codex Web UI"
 cp deploy/START.md "$dest/START.md"
 # Publish only reviewed docs, not internal handoff paths or temporary unit names.
+cp docs/release.svg "$dest/docs/"
 cp docs/{overview,features,commands,architecture,installation,docker,privacy}{,.en}.md "$dest/docs/"
 mkdir -p "$dest/docs/third-party"
 cp docs/third-party/syntax-themes.md "$dest/docs/third-party/"
