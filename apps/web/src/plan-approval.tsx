@@ -15,23 +15,27 @@ export function PlanApproval({
   threadId: string;
   busy: boolean;
   pending?: ReactNode;
-  approve: (expected: string) => void;
+  approve: (expected: string, title: string) => void;
 }) {
-  const { t: tr } = useLocale();
-  const [preview, show] = useState<{ markdown: string; expected: string }>();
+  const { t: tr, locale } = useLocale();
+  const [title, setTitle] = useState("");
+  const [preview, show] = useState<{ markdown: string; expected: string; suggestedTitle: string }>();
   const [error, fail] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    post("approved-plan", { cwd, threadId }, signal)
+    post("approved-plan", { cwd, threadId, locale }, signal)
       .then((result) => {
-        if (!signal.aborted) show(result);
+        if (!signal.aborted) {
+          setTitle(result.suggestedTitle);
+          show(result);
+        }
       })
       .catch((e: Error) => {
         if (!signal.aborted) fail(e.message);
       });
     return () => controller.abort();
-  }, [cwd, threadId]);
+  }, [cwd, threadId, locale]);
   if (pending) return <section className="defaultsPanel">{pending}</section>;
   return (
     <section className="plan-approval">
@@ -43,7 +47,19 @@ export function PlanApproval({
         {error ? (
           <p role="alert">{tr(error)}</p>
         ) : preview ? (
-          <Item item={{ type: "plan", text: preview.markdown }} />
+          <>
+            <label className="plan-name">
+              {tr("新会话名称")}
+              <input
+                maxLength={256}
+                value={title}
+                placeholder={preview.suggestedTitle}
+                onChange={(event) => setTitle(event.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <Item item={{ type: "plan", text: preview.markdown }} />
+          </>
         ) : (
           <small role="status">{tr("正在读取已完成的计划…")}</small>
         )}
@@ -54,7 +70,7 @@ export function PlanApproval({
           <button
             className="solid"
             disabled={busy}
-            onClick={() => approve(preview.expected)}
+            onClick={() => approve(preview.expected, title.trim() || preview.suggestedTitle)}
           >
             {tr("确认并开始实施")}
           </button>

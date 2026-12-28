@@ -12,10 +12,12 @@ import {
   type ChatStyle,
 } from "./expressions.mts";
 import {
+  cleanTitle,
   approvedPlanRequest,
   lookupPlan,
   preparePlan,
 } from "./approved-plan.mts";
+import { forgetPlans, linkPlan } from "./plan-links.mts";
 import { inventory, inventoryRequest } from "./mcp-inventory.mts";
 import { newGuideTarget } from "./init-guide.mts";
 import { nativeRecap, recapRequest } from "./recap.mts";
@@ -571,6 +573,7 @@ export function chat(
         emit("inbox", inbox);
       }
       observed.delete(threadId);
+      void forgetPlans([threadId]).catch(() => console.error("清理计划关联失败"));
       void forgetExpressions([threadId]).catch(() =>
         emit("expressionError", { threadId }),
       );
@@ -786,12 +789,12 @@ export function chat(
   });
   const id = z.string().uuid();
   app.post("/api/v1/approved-plan", async (r) => {
-    const { threadId, cwd } = z
-      .strictObject({ threadId: id, cwd: z.string().max(4096) })
+    const { threadId, cwd, locale } = z
+      .strictObject({ threadId: id, cwd: z.string().max(4096), locale: z.enum(["en", "zh-CN"]).optional() })
       .parse(r.body);
     if (runs.has(threadId) || busy.has(threadId))
       throw new Problem("请等计划轮次结束后再确认");
-    return lookupPlan(native, visible, threadId, cwd);
+    return lookupPlan(native, visible, threadId, cwd, locale);
   });
   app.post("/api/v1/session-status", async (r) => {
     const query = z
@@ -1379,6 +1382,7 @@ export function chat(
       await checkModel(native, a.model, a.effort, false, cwd);
     }
     let approvedMarkdown: string | undefined;
+    let planTitle = "";
     if (a.approvedPlan) {
       const source = a.approvedPlan.threadId;
       if (
@@ -1390,6 +1394,7 @@ export function chat(
       if (confirmed.expected !== a.approvedPlan.expected)
         throw new Problem("计划已变化，请重新预览");
       approvedMarkdown = confirmed.markdown;
+      planTitle = cleanTitle(a.approvedPlan.title ?? "") || confirmed.suggestedTitle;
     }
     const target = reviewing
       ? await reviewTarget(cwd, a.reviewTarget, a.text)
@@ -1708,6 +1713,22 @@ export function chat(
       profile,
       reviewer,
     };
+    // Only the accepted action runs these writes; receipt reads reuse its promise.
+    async function accepted() {
+      if (!a.approvedPlan) return { threadId };
+      const [name, link] = await Promise.allSettled([
+        call("thread/name/set", { threadId, name: planTitle }),
+        linkPlan(threadId, a.approvedPlan.threadId),
+      ]);
+      emit("refresh", threadId);
+      return {
+        threadId,
+        warnings: [
+          ...(name.status === "rejected" ? ["实施已启动，但会话名称保存失败"] : []),
+          ...(link.status === "rejected" ? ["实施已启动，但计划关联保存失败"] : []),
+        ],
+      };
+    }
     if (bind) {
       try {
         await bind(threadId);
@@ -1829,9 +1850,9 @@ export function chat(
       next.turnId = result.turn.id;
       await record(next);
       if (runs.get(threadId) === next) publish(next);
-      return { threadId };
+      return accepted();
     } catch (e) {
-      if (next.turnId) return { threadId };
+      if (next.turnId) return accepted();
       if (runs.get(threadId) === next) {
         runs.delete(threadId);
         details.delete(threadId);

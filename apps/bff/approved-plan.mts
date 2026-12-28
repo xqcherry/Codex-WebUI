@@ -1,12 +1,42 @@
+import { unified } from "unified";
+import parse from "remark-parse";
 import { z } from "zod";
 import { Problem, type connectNative } from "./native.mts";
 import { authorized } from "./projects.mts";
 import { hash } from "./runtime.mts";
 import type { Summary } from "../../packages/protocol/src/local-threads.mts";
 
+const parser = unified().use(parse).freeze();
+export function cleanTitle(text: string) {
+  return text.trim().replace(/^#{1,6}(?:\s+|$)/, "").replace(/\s+#+$/, "")
+    .replace(/[\r\n]+/g, " ").trim();
+}
+function automatic(text = "") {
+  const title = cleanTitle(text);
+  if (/^(?:计划|实施计划|执行计划|实现计划|方案|plan|implementation plan|implement (?:the )?plan)[.。:：]?$/i.test(title))
+    return "";
+  return Array.from(title).slice(0, 80).join("").trimEnd();
+}
+type Inline = { type: string; value?: string; children?: Inline[] };
+function plain(node: Inline): string {
+  if (node.type === "html") return "";
+  return node.value ?? node.children?.map(plain).join("") ?? "";
+}
+export function suggestTitle(source: Pick<Summary, "name" | "preview">, markdown: string, locale?: string) {
+  const name = automatic(source.name ?? "");
+  if (name) return name;
+  for (const block of parser.parse(markdown).children) {
+    if (block.type !== "heading") continue;
+    const heading = automatic(plain(block));
+    if (heading) return heading;
+  }
+  return automatic(source.preview) || (locale === "en" ? "Plan implementation" : "计划实施");
+}
+
 export const approvedPlanRequest = z.strictObject({
   threadId: z.string().uuid(),
   expected: z.string().length(64),
+  title: z.string().max(256).optional(),
 });
 const item = z.object({
   id: z.string().max(256),
@@ -25,6 +55,7 @@ export async function lookupPlan(
   visible: (id: string) => Promise<Summary>,
   threadId: string,
   cwd: string,
+  locale?: string,
 ) {
   const state = native.state();
   if (!state.planApproval || !state.planMode)
@@ -48,6 +79,7 @@ export async function lookupPlan(
   if (!plan.success) throw new Problem("最新轮次尚未提供已完成的计划");
   return {
     markdown: plan.data.text,
+    suggestedTitle: suggestTitle(source, plan.data.text, locale),
     expected: hash(
       JSON.stringify([
         state.generation,

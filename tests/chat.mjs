@@ -43,11 +43,13 @@ test("turn lifecycle and approvals", async (t) => {
     sandbox = "readOnly";
   let nextCursor = null,
     planMode = false;
+  const planId = randomUUID();
+  let failName = false;
   const started = [];
   const native = {
     retire: async () => calls.push("retire"),
     events,
-    state: () => ({ online: true, generation: 1, planMode, chatContext, temporarySide: true }),
+    state: () => ({ online: true, generation: 1, planMode, planApproval: planMode, chatContext, temporarySide: true }),
     send: (m) => sent.push(m),
     call: async (method, p) => {
       calls.push(method);
@@ -116,7 +118,16 @@ test("turn lifecycle and approvals", async (t) => {
             approvalPolicy: policy,
             sandbox: { type: sandbox },
           };
+        case "thread/name/set":
+          if (failName) throw new NativeRejection("name failed");
+          threads.get(p.threadId).name = p.name;
+          return {};
+        case "thread/prepareApprovedPlan":
+          return { prompt: "Implement the plan." };
         case "thread/turns/list":
+          if (planMode) return { data: [{
+            id: planId, status: "completed", items: [{ type: "plan", id: "p", text: "# 标题" }],
+          }] };
           return { data: [{ status: "completed" }] };
         case "thread/loaded/list":
           return { data: [...threads.keys()], nextCursor };
@@ -968,6 +979,66 @@ test("turn lifecycle and approvals", async (t) => {
     events.emit("lost");
     finish(await start());
     await limit(0);
+  });
+  await t.test("approved plans: names, durable links and partial failures", async () => {
+    const { suggestTitle, cleanTitle } = await import("../apps/bff/approved-plan.mts");
+    const { presentThread, linkPlan, forgetPlans } = await import("../apps/bff/plan-links.mts");
+    const fallback = { name: null, preview: "首条消息" };
+    assert.equal(suggestTitle(fallback, "# Plan\n\n# 实施计划"), "首条消息");
+    assert.equal(suggestTitle(fallback, "~~~\n# ignore\n~~~\n## **Fix** [layout](url)"), "Fix layout");
+    assert.equal(suggestTitle({ name: "原名称", preview: "" }, "# Other"), "原名称");
+    assert.equal(suggestTitle({ name: null, preview: "" }, "# Plan", "en"), "Plan implementation");
+    assert.equal(suggestTitle(fallback, "# " + "中".repeat(90)), "中".repeat(80));
+    assert.equal(cleanTitle(" # Hello\nworld ## "), "Hello world");
+    const source = (await post("action", message())).json().threadId;
+    finish(source);
+    planMode = true;
+    const preview = await post("approved-plan", { threadId: source, cwd });
+    assert.equal(preview.statusCode, 200, preview.body);
+    const { expected } = preview.json();
+    const implement = () => ({
+      key: randomUUID(), cwd, op: "implementPlan",
+      approvedPlan: { threadId: source, expected, title: " ## 新名称 " },
+    });
+    const role = id => presentThread({ id }).planRole;
+    rejection = new NativeRejection("start failed");
+    const failed = (await post("action", implement())).json();
+    assert.equal(failed.rejected, true, JSON.stringify(failed));
+    assert.equal(role(source), undefined);
+    assert.equal(role(failed.threadId), undefined);
+    rejection = undefined;
+    const action = implement();
+    const accepted = (await post("action", action)).json();
+    assert.deepEqual(accepted.warnings, []);
+    const id = accepted.threadId;
+    finish(id);
+    assert.equal(role(source), "source");
+    assert.equal(role(id), "implementation");
+    assert.equal(threads.get(id).name, "新名称");
+    threads.get(id).name = "用户重命名";
+    assert.deepEqual((await post("receipt", { key: action.key })).json(), accepted);
+    assert.equal(threads.get(id).name, "用户重命名");
+    const restarted = await import("../apps/bff/plan-links.mts?restarted");
+    assert.equal(restarted.presentThread({ id, archived: true }).planRole, "implementation");
+    const child = randomUUID();
+    await linkPlan(child, id);
+    assert.equal(role(id), "both");
+    await forgetPlans([id]);
+    assert.equal(role(source), undefined);
+    assert.equal(role(child), "implementation");
+    failName = true;
+    const unnamed = (await post("action", implement())).json();
+    assert.deepEqual(unnamed.warnings, ["实施已启动，但会话名称保存失败"]);
+    assert.equal(role(unnamed.threadId), "implementation");
+    finish(unnamed.threadId);
+    failName = false;
+    await writeFile(join(process.env.CODEX_HOME, "webui", "plan-links.json"), "{}");
+    const unlinked = (await post("action", implement())).json();
+    assert.deepEqual(unlinked.warnings, ["实施已启动，但计划关联保存失败"]);
+    assert.equal(role(unlinked.threadId), undefined);
+    assert.equal(threads.get(unlinked.threadId).name, "新名称");
+    finish(unlinked.threadId);
+    planMode = false;
   });
   await t.test(
     "locked and externally changed chat preferences keep the original bytes",

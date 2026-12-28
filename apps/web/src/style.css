@@ -4352,6 +4352,15 @@ dialog[open]:has(> .plan-approval) {
   flex-direction: column;
   min-height: 0;
 }
+.plan-name { display: grid; gap: 6px; margin-bottom: 16px; }
+.plan-name input { min-width: 0; width: 100%; }
+.plan-role { display: inline-flex; vertical-align: -2px; margin-inline-end: 6px; color: var(--muted); }
+.plan-role svg { width: 14px; height: 14px; }
+.thread.active .plan-role { color: inherit; }
+@media (max-width: 380px) {
+  header:has(.plan-role) .treeToggle { width: 40px; justify-content: center; }
+  header:has(.plan-role) .treeToggle span { position: absolute; clip-path: inset(50%); }
+}
 .plan-approval .plan-preview { overflow: auto; overscroll-behavior: contain; }
 .plan-approval .plan-path {
   display: flex;

@@ -49,7 +49,7 @@ model.listen(0, "127.0.0.1");
 await once(model, "listening");
 try {
   await localBrowser(
-    async ({ page, home, cwd, l }) => {
+    async ({ page, home, cwd, l, restart, link }) => {
       const box = page.getByLabel("消息", { exact: true });
       const preview = page.getByRole("dialog", {
         name: "实施已批准的计划",
@@ -153,8 +153,8 @@ try {
       assert.equal(requests.length, 2);
 
       const headers = await old.request().allHeaders();
-      const submit = (expected, settings = {}) =>
-        page.request.post(new URL("/api/v1/action", old.url()).href, {
+      const api = (path, data) =>
+        page.request.post(new URL("/api/v1/" + path, old.url()).href, {
           headers: Object.fromEntries(
             [
               "origin",
@@ -165,13 +165,15 @@ try {
               "x-device",
             ].map((key) => [key, headers[key]]),
           ),
-          data: {
-            key: crypto.randomUUID(),
-            op: "implementPlan",
-            cwd,
-            approvedPlan: { threadId, expected },
-            ...settings,
-          },
+          data,
+        });
+      const submit = (expected, settings = {}) =>
+        api("action", {
+          key: crypto.randomUUID(),
+          op: "implementPlan",
+          cwd,
+          approvedPlan: { threadId, expected },
+          ...settings,
         });
       const denied = await submit(obsolete);
       assert.equal(denied.status(), 409);
@@ -226,7 +228,13 @@ try {
         "将在新会话中实施，保留原对话和草稿。",
       );
       await checkTasks(preview.locator("article"));
-      const { expected } = await (await currentReply).json();
+      const { expected, suggestedTitle } = await (await currentReply).json();
+      assert.equal(suggestedTitle, "approved plan marker");
+      const field = preview.getByLabel("新会话名称");
+      assert.equal(await field.inputValue(), suggestedTitle);
+      assert.equal(await field.evaluate(el => document.activeElement === el), false);
+      const title = process.env.TEST_BROWSER === "firefox" ? suggestedTitle : "移动端布局优化";
+      await field.fill(title === suggestedTitle ? "" : title);
       const invalid = await submit(expected, {
         model: "missing-plan-model",
       });
@@ -287,6 +295,11 @@ try {
         .getByText("fresh implementation result", { exact: true })
         .waitFor();
       await l(".execution").waitFor({ state: "hidden" });
+      assert.equal(sent.approvedPlan.title, title);
+      const heading = l("header strong").filter({ hasText: title });
+      await heading.getByRole("img", { name: "实施会话" }).waitFor();
+      await l(".thread.active").getByRole("img", { name: "实施会话" }).waitFor();
+      await l(".thread").getByRole("img", { name: "计划会话" }).waitFor();
       assert.equal(requests.length, 3);
       await fast.waitFor();
       assert.match(await modes.innerText(), /自动判断审批/);
@@ -355,6 +368,13 @@ try {
       assert.match(await modes.innerText(), /自动判断审批/);
       await page.setViewportSize({ width: 320, height: 740 });
       await page.emulateMedia({ colorScheme: "dark" });
+      const sourceIcon = l("header strong .plan-role");
+      await sourceIcon.waitFor();
+      assert.equal(await sourceIcon.getAttribute("title"), "计划会话");
+      assert.equal((await sourceIcon.locator("svg").boundingBox()).width, 14);
+      const titleBox = await l("header strong").boundingBox();
+      const menuBox = await page.getByTitle("对话操作", { exact: true }).boundingBox();
+      assert(titleBox.width >= 40 && titleBox.x + titleBox.width <= menuBox.x);
       await checkActions("approved plan marker");
       await implement.click();
       await preview.locator(".sticky-actions").waitFor();
@@ -408,6 +428,41 @@ try {
           context.sandbox_policy.type,
           permission?.kind === "ask" ? "workspace-write" : "read-only",
         );
+      }
+      const links = JSON.parse(await readFile(join(home, "webui", "plan-links.json"), "utf8"));
+      assert.equal(Object.keys(links.value.implementations).length, 4);
+      for (const entry of Object.values(links.value.implementations))
+        assert.deepEqual(entry, { sourceThreadId: threadId });
+      const renamed = "独立重命名";
+      for (const op of ["rename", "archive", "unarchive"]) {
+        const result = await api("action", {
+          op, key: crypto.randomUUID(), threadId: out.threadId,
+          ...(op === "rename" ? { text: renamed } : {}),
+        });
+        assert(result.ok(), await result.text());
+        const replay = await api("receipt", { key: sent.key });
+        assert.deepEqual(await replay.json(), out);
+        const list = await api("list", { archived: op === "archive" });
+        const row = (await list.json()).items.find(row => row.id === out.threadId);
+        assert.equal(row?.planRole, "implementation");
+        assert.equal(row.name, renamed);
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await restart();
+      await box.fill("/resume " + renamed);
+      await box.press("Enter");
+      await l(".finderThread").filter({ hasText: renamed }).getByRole("img", { name: "实施会话" }).click();
+      await l("header strong").filter({ hasText: renamed }).getByRole("img", { name: "实施会话" }).waitFor();
+      const fresh = await page.context().browser().newPage();
+      try {
+        fresh.setDefaultTimeout(9000);
+        await fresh.goto(link());
+        await fresh.locator('.folder button[aria-expanded="false"]').first().click();
+        await fresh.locator(".thread").filter({ hasText: renamed })
+          .getByRole("img", { name: "Implementation conversation" }).waitFor();
+        await fresh.getByRole("img", { name: "Planning conversation" }).waitFor();
+      } finally {
+        await fresh.close();
       }
       console.log(
         "CLI approved plan: stale preview rejected, model, effort, tier, permissions, default mode and source draft preserved OK",

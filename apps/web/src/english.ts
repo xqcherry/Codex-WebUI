@@ -1,4 +1,10 @@
 export const english: Readonly<Record<string, string>> = {
+  新会话名称: "New conversation name",
+  计划会话: "Planning conversation",
+  实施会话: "Implementation conversation",
+  "实施会话（也是计划来源）": "Implementation conversation (also a plan source)",
+  "实施已启动，但会话名称保存失败": "Implementation started, but the conversation name could not be saved.",
+  "实施已启动，但计划关联保存失败": "Implementation started, but the plan link could not be saved.",
   来源: "Source",
   添加只读目录: "Add read-only folder",
   撤销授权: "Revoke access",

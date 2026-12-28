@@ -42,7 +42,9 @@
     "@xmldom/xmldom": "0.9.12",
     "fastify": "^5.6.2",
     "node-pty": "1.1.0",
+    "remark-parse": "11.0.0",
     "smol-toml": "1.9.1",
+    "unified": "11.0.5",
     "zod": "^4.1.12"
   },
   "devDependencies": {
@@ -73,10 +75,8 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "remark-math": "6.0.0",
-    "remark-parse": "11.0.0",
     "shiki": "^3.20.0",
     "typescript": "^5.9.3",
-    "unified": "11.0.5",
     "vite": "^7.3.0",
     "zustand": "^5.0.8"
   },
