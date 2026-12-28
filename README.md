@@ -1,18 +1,31 @@
-# Codex Web UI
+<h1 align="center">Codex Web UI</h1>
 
-**Your Codex CLI, with a desktop-like experience.**
+<div align="center">
+
+**English** | [简体中文](README.zh-CN.md)
+
+**Your local Codex CLI, in the browser**<br>
+Same login. Same configuration. Same sessions
 
 [![Latest release](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
 [![Server platform: Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#quick-start)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Run the workspace beside your code on Linux. Pick up a CLI conversation in your browser and review the patch next to the discussion that led to it.
+[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Features](docs/features.en.md) · [Sessions and privacy](docs/privacy.en.md) · [Changelog](CHANGELOG.md)
 
-[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [Changelog](CHANGELOG.md) · [简体中文](README.zh-CN.md)
+[![A Codex conversation alongside a prepared Git diff (loopback model)](docs/screenshots/hero.png)](docs/screenshots/panorama.png)<br>
+<sub>Your projects, conversations, and code changes — all in one workspace</sub>
 
-[![8-second loop: from CLI chat to a dark mode preview](docs/screenshots/workflow.gif)](docs/screenshots/workflow.gif)
+</div>
 
-**Local sessions · Native CLI · Self-hosted · Cross-device access**
+---
+
+<p align="center">
+  <a href="https://origintech.live/products/codex-webui"><img src="https://origintech.live/badge.svg" alt="Featured on Origin Tech" width="150" height="33"></a><br>
+  <sub>❤️ Thanks to <a href="https://origintech.live">Origin Tech</a> for including Codex Web UI in its developer tools directory.</sub>
+</p>
+
+---
 
 ## One-minute tour
 
@@ -22,8 +35,6 @@ Here's how a dashboard gets dark mode without starting a second conversation.
 2. **Review the patch.** Check the toggle and storage logic in the Git panel. Stage just that hunk.
 3. **Check the result.** Switch to dark mode and reload the dashboard to check that the setting sticks. You can also follow the conversation on your phone.
 4. **Return to the CLI.** [Release write access](docs/privacy.en.md) and pick up the conversation with `codex resume`.
-
-The loop shows a real model and Git working in a disposable project. Waits are shortened, terminal text is typeset from the transcript, and the phone view uses a mobile viewport.
 
 ## Quick start
 
@@ -85,9 +96,7 @@ Switch models, manage permissions, use Skills and MCP, and explore 54 slash comm
 <details>
 <summary>More screenshots</summary>
 
-This separate reading progress example uses a loopback model and a prepared diff.
-
-[![A Codex conversation alongside the Git diff](docs/screenshots/hero.png)](docs/screenshots/panorama.png)
+These screenshots show the reading progress example with a loopback model and a prepared diff.
 
 ![Git diff](docs/screenshots/git-detail.png)
 

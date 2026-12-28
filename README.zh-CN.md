@@ -1,20 +1,33 @@
-# Codex Web UI
+<h1 align="center">Codex Web UI</h1>
 
-**Codex CLI 的内核，桌面端的体验。**
+<div align="center">
+
+[English](README.md) | **简体中文**
+
+**把本机的 Codex CLI 带进浏览器**<br>
+复用已有的登录、配置和会话，随时在终端与浏览器之间切换
 
 [![最新正式版](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
 [![服务端平台：Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#快速开始)
 [![MIT 许可证](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-把工作区装在项目所在的 Linux 电脑或服务器上。打开浏览器，就能接着上次的 CLI 会话，边看对话边审查代码。
+[快速开始](#快速开始) · [导览](#一分钟了解) · [功能](docs/features.md) · [隐私](docs/privacy.md) · [更新日志](CHANGELOG.md)
 
-[快速安装](#快速开始) · [一分钟图解](#一分钟图解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [版本变更日志（英文）](CHANGELOG.md) · [English](README.md)
+[![浏览器里的 Codex 对话与 Git 差异（回环模型示例，使用预置差异）](docs/screenshots/hero.png)](docs/screenshots/panorama.png)<br>
+<sub>项目、对话与代码变更，尽在同一个工作区</sub>
 
-[![8 秒循环：从 CLI 续聊到深色模式预览](docs/screenshots/workflow.gif)](docs/screenshots/workflow.gif)
+</div>
 
-**本地会话 · 原生 CLI · 自托管 · 跨设备访问**
+---
 
-## 一分钟图解
+<p align="center">
+  <a href="https://origintech.live/products/codex-webui"><img src="https://origintech.live/badge.svg" alt="Featured on Origin Tech" width="150" height="33"></a><br>
+  <sub>❤️ 感谢 <a href="https://origintech.live">Origin Tech</a> 将 Codex Web UI 收录至开发者工具目录。</sub>
+</p>
+
+---
+
+## 一分钟了解
 
 给仪表盘加个深色模式，从终端里的一个问题开始。
 
@@ -22,8 +35,6 @@
 2. **审查修改。** 打开 Git 面板，检查主题切换和本地存储逻辑，只暂存这一个差异块。
 3. **验证结果。** 切换到深色模式，刷新仪表盘确认设置仍然保留。手机上也能查看这条会话。
 4. **回到终端。** [交还写入权](docs/privacy.md)，用 `codex resume` 继续这条会话。
-
-动图使用隔离项目、真实模型和 Git 操作，等待过程已压缩。终端文字按实录排版，手机画面来自移动端视口。
 
 ## 快速开始
 
@@ -85,9 +96,7 @@ docker compose exec codex-webui node apps/bff/open.mts --link
 <details>
 <summary>更多实机截图</summary>
 
-以下是另一个阅读进度示例，使用回环模型和预置差异。
-
-[![浏览器里的 Codex 对话与 Git 差异](docs/screenshots/hero.png)](docs/screenshots/panorama.png)
+以下截图来自阅读进度示例，使用回环模型和预置差异。
 
 ![Git diff](docs/screenshots/git-detail.png)
 
