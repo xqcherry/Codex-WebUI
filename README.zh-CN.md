@@ -14,7 +14,9 @@
 
 **本地会话 · 原生 CLI · 自托管 · 跨设备访问**
 
-> ❤️ 感谢 [Origin Tech](https://origintech.live) 在其精选开发者工具目录中收录并推荐了 [Codex Web UI](https://origintech.live/products/codex-webui)。
+[![Featured on Origin Tech](https://origintech.live/badge.svg)](https://origintech.live/products/codex-webui)
+
+❤️ 感谢 [Origin Tech](https://origintech.live) 对 Codex Web UI 的收录与推荐。
 
 ## 一分钟了解
 

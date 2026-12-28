@@ -14,7 +14,9 @@ Run the workspace beside your code on Linux. Pick up a CLI conversation in your 
 
 **Local sessions · Native CLI · Self-hosted · Cross-device access**
 
-> ❤️ Thanks to [Origin Tech](https://origintech.live) for featuring [Codex Web UI](https://origintech.live/products/codex-webui) in their curated developer tools directory.
+[![Featured on Origin Tech](https://origintech.live/badge.svg)](https://origintech.live/products/codex-webui)
+
+❤️ Thanks to [Origin Tech](https://origintech.live) for featuring Codex Web UI.
 
 ## One-minute tour
 
