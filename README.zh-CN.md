@@ -8,13 +8,13 @@
 
 把工作区装在项目所在的 Linux 电脑或服务器上。打开浏览器，就能接着上次的 CLI 会话，边看对话边审查代码。
 
-[快速安装](#快速开始) · [一分钟图解](#一分钟图解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [版本变更日志（英文）](CHANGELOG.md) · [English](README.md)
-
-[![8 秒循环：从 CLI 续聊到深色模式预览](docs/screenshots/workflow.gif)](docs/screenshots/workflow.gif)
+[快速安装](#快速开始) · [一分钟了解](#一分钟了解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [版本变更日志（英文）](CHANGELOG.md) · [English](README.md)
 
 **本地会话 · 原生 CLI · 自托管 · 跨设备访问**
 
-## 一分钟图解
+> ❤️ 感谢 [Origin Tech](https://origintech.live) 在其精选开发者工具目录中收录并推荐了 [Codex Web UI](https://origintech.live/products/codex-webui)。
+
+## 一分钟了解
 
 给仪表盘加个深色模式，从终端里的一个问题开始。
 
@@ -22,8 +22,6 @@
 2. **审查修改。** 打开 Git 面板，检查主题切换和本地存储逻辑，只暂存这一个差异块。
 3. **验证结果。** 切换到深色模式，刷新仪表盘确认设置仍然保留。手机上也能查看这条会话。
 4. **回到终端。** [交还写入权](docs/privacy.md)，用 `codex resume` 继续这条会话。
-
-动图使用隔离项目、真实模型和 Git 操作，等待过程已压缩。终端文字按实录排版，手机画面来自移动端视口。
 
 ## 快速开始
 

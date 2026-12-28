@@ -10,9 +10,9 @@ Run the workspace beside your code on Linux. Pick up a CLI conversation in your 
 
 [Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [Changelog](CHANGELOG.md) · [简体中文](README.zh-CN.md)
 
-[![8-second loop: from CLI chat to a dark mode preview](docs/screenshots/workflow.gif)](docs/screenshots/workflow.gif)
-
 **Local sessions · Native CLI · Self-hosted · Cross-device access**
+
+> ❤️ Thanks to [Origin Tech](https://origintech.live) for featuring [Codex Web UI](https://origintech.live/products/codex-webui) in their curated developer tools directory.
 
 ## One-minute tour
 
@@ -22,8 +22,6 @@ Here's how a dashboard gets dark mode without starting a second conversation.
 2. **Review the patch.** Check the toggle and storage logic in the Git panel. Stage just that hunk.
 3. **Check the result.** Switch to dark mode and reload the dashboard to check that the setting sticks. You can also follow the conversation on your phone.
 4. **Return to the CLI.** [Release write access](docs/privacy.en.md) and pick up the conversation with `codex resume`.
-
-The loop shows a real model and Git working in a disposable project. Waits are shortened, terminal text is typeset from the transcript, and the phone view uses a mobile viewport.
 
 ## Quick start
 
