@@ -5,7 +5,7 @@
 **You host the workspace. The model may run elsewhere.** Before opening a project, check which Linux user runs the service, which directory it opens and where Codex sends requests.
 
 - **Linux host** — Files stay in the project directory. Terminal commands run as the service user. Codex CLI manages sign-in, configuration and native history. Its default home is `~/.codex`.
-- **Web UI** — Project lists and workspace preferences live under `$CODEX_HOME/webui/`. Pairing uses `$CODEX_HOME/.webui-access.json`. Keep the whole directory private.
+- **Web UI** — Project lists and workspace preferences live under `$CODEX_HOME/webui/`. When you implement a plan, `plan-links.json` stores only the IDs of the implementation and source conversations, not their titles or plan text. Pairing uses `$CODEX_HOME/.webui-access.json`. Keep the whole directory private.
 - **Browser** — The browser receives conversation text, source code and command output. Site data includes display preferences, a local device ID, an HttpOnly cookie and a per-tab session credential. Clearing it does not erase conversations on the host.
 - **External services** — Requests to your configured model provider can include prompts, project context and tool output. MCP tools, Git remotes and shell commands can also communicate over the network.
 

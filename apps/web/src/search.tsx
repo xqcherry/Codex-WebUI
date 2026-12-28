@@ -1,3 +1,4 @@
+import { PlanIcon, type PlanRole } from "./plan-role";
 import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
 import { matchCommands, type AppCommand } from "./slash";
@@ -11,6 +12,7 @@ type Hit = {
   cwd: string;
   name: string;
   preview: string;
+  planRole?: PlanRole;
 };
 function Highlight({ value, query }: { value: string; query: string }) {
   const term = query.trim();
@@ -284,6 +286,7 @@ export function Finder({
                     {new Date(t.updatedAt).toLocaleDateString()}
                   </time>
                 )}
+                <PlanIcon role={t.planRole} />
                 <Highlight
                   value={t.name || t.preview || "新对话"}
                   query={query}

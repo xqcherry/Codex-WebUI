@@ -1,3 +1,4 @@
+import { PlanIcon, type PlanRole } from "./plan-role";
 import { TaskCapacity } from "./task-capacity";
 import { PanelCache, Panels } from "./panel-cache";
 import { updateRun, updateDelta, useRunContent } from "./run-content";
@@ -209,6 +210,7 @@ type Thread = {
   id: string;
   cwd: string;
   preview: string;
+  planRole?: PlanRole;
   name: string;
   archived: boolean;
   updatedAt: string;
@@ -761,6 +763,7 @@ export default function App({
           (t, i) =>
             t.id === old[i].id &&
             t.name === old[i].name &&
+            t.planRole === old[i].planRole &&
             t.cwd === old[i].cwd &&
             t.updatedAt === old[i].updatedAt &&
             t.preview === old[i].preview &&
@@ -1871,7 +1874,7 @@ export default function App({
     cwd: string;
     threadId?: string;
   }>();
-  async function implementPlan(expected: string) {
+  async function implementPlan(expected: string, title: string) {
     if (
       !canApprovePlan ||
       writing.current ||
@@ -1901,7 +1904,7 @@ export default function App({
         serviceTier: settings.options.serviceTier,
         model: settings.model || undefined,
         effort: settings.effort || undefined,
-        approvedPlan: { threadId: id, expected },
+        approvedPlan: { threadId: id, expected, title },
       }, clientId);
       if (out.unconfirmed)
         markUncertainPlan({ source: id, cwd, threadId: out.threadId });
@@ -1910,6 +1913,7 @@ export default function App({
       outgoing.settle(clientId, out.threadId);
       applyPlanSettings(out.threadId, settings);
       if (at === view.current) select(cwd, out.threadId);
+      if (out.warnings?.length) E(out.warnings.map(tr).join(" · "));
       reload();
     } catch (e) {
       outgoing.settle(clientId);
@@ -1940,6 +1944,7 @@ export default function App({
         throw Error(out.failure || "计划实施回执待核对");
       applyPlanSettings(out.threadId, planReceipt.settings);
       if (at === view.current) select(planReceipt.cwd, out.threadId);
+      if (out.warnings?.length) E(out.warnings.map(tr).join(" · "));
       reload();
     } catch (e) {
       if (at === view.current) fail(e as Error);
@@ -2093,6 +2098,7 @@ export default function App({
           <Star className="favorite" aria-label={tr("已收藏")} />
         )}
         {hasDraft(t.id) && <b className="draft">{tr("草稿")}</b>}
+        <PlanIcon role={t.planRole} />
         {label(t)}
       </span>
       <small>
@@ -3658,7 +3664,7 @@ export default function App({
               <ChevronRight />
             </span>
           )}
-          <strong title={title}>{title}</strong>
+          <strong title={title}><PlanIcon role={current?.planRole} />{title}</strong>
           {id && (
             <button
               title={tr("对话操作")}
@@ -3681,7 +3687,7 @@ export default function App({
               onClick={() => M("工作树与环境")}
             >
               <Monitor />
-              {registration.worktreeOf ? "Worktree" : "Local"}
+              <span>{registration.worktreeOf ? "Worktree" : "Local"}</span>
             </button>
           ) : (
             <small

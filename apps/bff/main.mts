@@ -1,3 +1,4 @@
+import { presentThread, forgetPlans } from "./plan-links.mts";
 import { expressionHistory, forgetExpressions } from "./expressions.mts";
 import { experimentalFeatures, featureRequest } from "./features.mts";
 import { automations } from "./automations.mts";
@@ -171,7 +172,8 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       sortKey: z.enum(["updated_at", "created_at"]).optional(),
     }).parse(r.body);
     try {
-      return await (await browserIndex(session(r))).page(params);
+      const page = await (await browserIndex(session(r))).page(params);
+      return { ...page, items: page.items.map(presentThread) };
     } catch (e) {
       if (e instanceof InvalidCursor)
         throw new Problem("对话列表已变化，请重新搜索");
@@ -256,7 +258,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     });
     const expressions = await expressionHistory(threadId);
     return {
-      thread,
+      thread: presentThread(thread),
       expressionMode: expressions.mode,
       usage: tasks.usage(threadId, data[0]?.id),
       turns: data.reverse().map((turn: any) => ({
@@ -526,10 +528,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         ),
       checkSession,
     );
-    if (outcome.deleted)
+    if (outcome.deleted) {
+      await forgetPlans(outcome.deleted).catch(() => console.error("清理计划关联失败"));
       await forgetExpressions(outcome.deleted).catch(() =>
         console.error("清理聊天显示设置失败"),
       );
+    }
     return outcome;
   });
   let movingSessions = false;
