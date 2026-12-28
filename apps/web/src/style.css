@@ -1884,9 +1884,6 @@ textarea {
     flex-wrap: nowrap;
     gap: 1px;
   }
-  .editor .turn-control {
-    max-width: 20%;
-  }
   .layout .editor footer .model-control {
     font-size: 14px;
     gap: 3px;
@@ -2222,150 +2219,8 @@ textarea {
 .speed-hint span { grid-area: 1 / 1; overflow-wrap: anywhere; }
 .speed-hint [aria-hidden="true"] { visibility: hidden; }
 .speed-settings > button:last-child { margin: 6px auto 0; color: var(--muted); }
-dialog.turn-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  height: min(680px, 90dvh);
-  overflow: hidden;
-  padding-bottom: 0;
-}
-dialog.turn-dialog:lang(en) { height: min(710px, 90dvh); }
-.turn-editor {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-.turn-body {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px 5px 14px;
-  margin-inline: -5px;
-}
-.turn-body h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--nav-size);
-  margin: 6px 0 8px;
-}
-.turn-body p { margin: 6px 0 16px; }
-.turn-body .permission-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.permission-list button {
-  display: grid;
-  grid-template-columns: 15px minmax(0, 1fr);
-  gap: 1px 10px;
-  padding: 9px 10px;
-}
-.permission-list button::before {
-  content: "";
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 1px solid var(--muted);
-}
-.permission-list [aria-pressed="true"]::before {
-  border: 4px solid var(--accent);
-  background: var(--bg);
-}
-.permission-list button span {
-  white-space: normal;
-  font-weight: 550;
-}
-.permission-list button small {
-  grid-column: 2;
-  margin: 0;
-  font-size: var(--caption);
-  line-height: 18px;
-}
-.permission-review {
-  display: flex;
-  flex-direction: column;
-  justify-content: safe center;
-}
-.permission-review > * { flex: none; }
-.permission-review h3 { font-size: var(--body-size); margin-bottom: 20px; }
-.permission-review .permission-warning {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 7%, transparent);
-  border-radius: var(--radius-control);
-  padding: 12px;
-  margin-top: 12px;
-}
-.turn-footer {
-  border-top: 1px solid var(--line);
-  padding: 10px 0 14px;
-}
-.turn-footer small {
-  align-items: flex-start;
-  gap: 6px;
-  font-size: var(--caption);
-  line-height: 18px;
-}
-.turn-footer svg { height: 18px; }
-.turn-actions {
-  display: grid;
-  grid-template-columns: auto minmax(0, max-content);
-  justify-content: end;
-  gap: var(--gap);
-  margin-top: 12px;
-}
-/* Reserve the translated confirmation label in both views, including wraps. */
-.turn-actions::before,
-.turn-actions .solid {
-  grid-area: 1 / 2;
-}
-.turn-actions::before {
-  content: attr(data-confirm);
-  visibility: hidden;
-  font: 500 var(--nav-size)/var(--nav-leading) var(--ui-font);
-  padding-block: 7px;
-}
-.turn-actions::before,
-.turn-actions button {
-  justify-content: center;
-  min-width: 72px;
-  text-align: center;
-  padding-inline: 14px;
-  border: 1px solid var(--line);
-  font-weight: 500;
-}
-.turn-actions .solid {
-  border-color: transparent;
-  min-width: 0;
-}
-.turn-actions .risky { background: var(--danger); color: var(--bg); }
-.turn-actions .solid:enabled:hover { opacity: .88; }
-.turn-actions button:enabled:active { opacity: .72; }
-@media (max-width: 420px) {
-  .turn-actions { grid-template-columns: auto minmax(0, 1fr); }
-  .turn-actions::before, .turn-actions button { padding-inline: 8px; }
-}
-@media (max-width: 540px) {
-  .turn-control span {
-    font-size: var(--caption);
-  }
-  .turn-control svg {
-    display: none;
-  }
-}
 @media (max-width: 340px) {
-  .turn-control span,
-  .editor .model-control svg {
-    display: none;
-  }
-  .turn-control svg {
-    display: block;
-  }
+  .editor .model-control svg { display: none; }
 }
 .input-history small {
   white-space: normal;
@@ -4822,6 +4677,12 @@ dialog.manage-dialog:has(.delete-preview) { --panel-height: 430px; }
 }
 @media (max-width: 370px) {
   .editor .composer-model:has(.compact-model) .fast-trigger:disabled { display: none; }
+  /* Nine actions share the running chat toolbar. Keep the model and send targets intact. */
+  .layout .editor footer:has(.chat-queue) > button:not(.round) {
+    min-width: 27px;
+    padding-inline: 3px;
+  }
+  .editor .expression-selector .choice-trigger { padding-inline: 5px; }
 }
 
 /* Per-turn reading layout: no inherited changes on work messages. */
@@ -4907,3 +4768,115 @@ dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh;
   border: 1px solid var(--line); justify-content: center; white-space: normal;
 }
 .workflow fieldset .git-buttons button { flex: 1 1 auto; }
+
+/* Composer controls use the editor width, independent of either sidebar. */
+.editor > footer { container: composer / inline-size; }
+.plan-toggle, .permission-trigger, .permission-popover {
+  --plan-blue: light-dark(#145de5, #91baff);
+  --permission-warning: light-dark(#985300, #ffc16d);
+}
+.plan-toggle, .permission-trigger {
+  height: 32px;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: 999px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+.plan-toggle[aria-pressed="true"] {
+  background: light-dark(#e9f1ff, #233b62);
+  color: var(--plan-blue);
+}
+.permission-trigger { max-width: 172px; }
+.permission-trigger[aria-expanded="true"] { background: var(--hover); }
+.permission-trigger svg:last-child { width: 14px; }
+.permission-trigger[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.permission-trigger[data-full="true"],
+.permission-warning, .permission-option[data-warning="true"] { color: var(--permission-warning); }
+@container composer (max-width: 639px) {
+  .permission-trigger { max-width: 115px; }
+  .permission-trigger, .plan-toggle { padding-inline: 5px; gap: 4px; }
+}
+@container composer (max-width: 479px) {
+  .permission-trigger span, .permission-trigger svg:last-child { display: none; }
+  .permission-trigger, .plan-toggle { justify-content: center; min-width: 32px; }
+}
+@container composer (max-width: 359px) {
+  .plan-toggle span { display: none; }
+}
+@container composer (max-width: 479px) {
+  .plan-toggle:has(~ .chat-queue) span { display: none; }
+}
+
+.permission-popover {
+  inset: auto;
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 6px 26px #0002, 0 2px 5px #00000009;
+  overflow: visible;
+  font-size: 14px;
+  line-height: 20px;
+}
+.permission-popover:not([data-positioned]) { visibility: hidden; }
+.permission-scroll {
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  padding: 7px;
+  max-height: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.permission-popover:not([data-sheet])::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: clamp(22px, var(--anchor-x), 100% - 22px);
+  width: 10px;
+  height: 10px;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+  background: var(--bg);
+}
+.permission-popover[data-side="above"]::after { bottom: -5px; transform: translateX(-50%) rotate(45deg); }
+.permission-popover[data-side="below"]::after { top: -5px; transform: translateX(-50%) rotate(225deg); }
+.permission-popover[data-sheet] .permission-scroll { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.permission-popover[data-sheet] button { min-height: 44px; }
+.permission-heading { min-height: 40px; padding: 6px 10px 9px; }
+.permission-heading small { margin-left: auto; }
+.permission-popover:not([data-sheet]) .permission-heading button { display: none; }
+.permission-option {
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 10px;
+  gap: 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.permission-option span, .permission-option small, .permission-review small, .permission-current small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.permission-option small { display: block; font-weight: 400; line-height: 18px; }
+.permission-option svg { width: 18px; height: 18px; }
+.permission-option[aria-pressed="true"] { background: light-dark(#f1f3f6, #34373d); }
+.permission-check { margin-left: auto; color: var(--plan-blue); stroke-width: 2.3; }
+.permission-list hr { margin: 5px 9px; border: 0; border-top: 1px solid var(--line); }
+.permission-current, .permission-review, .permission-popover dl { padding: 6px 10px; overflow-wrap: anywhere; }
+.permission-current > div { display: flex; gap: 10px; justify-content: space-between; margin-bottom: 10px; }
+.permission-current span { flex: none; color: var(--muted); }
+.permission-popover p { margin: 10px; }
+.permission-review p { margin-inline: 0; }
+.permission-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.permission-actions .risky { background: var(--danger); color: var(--bg); }
+.permission-popover button:focus-visible { outline: 2px solid var(--plan-blue); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .plan-toggle, .permission-trigger { transition: color 120ms, background-color 120ms; }
+  .permission-popover:popover-open { animation: permission-in 120ms ease-out; }
+}
+@keyframes permission-in { from { opacity: 0; } }

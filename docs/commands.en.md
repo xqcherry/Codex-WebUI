@@ -31,7 +31,7 @@ The tables follow the release menu order. Replace the example text with your own
 | --- | --- | --- |
 | `/model` | Choose a model and reasoning effort | Search with `/model gpt`. An exact model ID can apply directly. |
 | `/fast` | Set the conversation's service tier | Use the CLI default, standard or fast, depending on the model. |
-| `/permissions` | Inspect or change permissions and approval policy | Open settings without arguments or load a preset. |
+| `/permissions` | Inspect or change permissions and approval policy | Without arguments, open the permissions list. With arguments, review and confirm a preset. |
 | `/plan` | Toggle plan mode | `/plan Plan a database migration` sends the prompt in plan mode. |
 | `/goal` | Set or manage a conversation goal | `/goal Fix the failing unit tests`, then `/goal pause` or `/goal resume`. |
 | `/review` | Start a code review | `/review Check for concurrent writes` |

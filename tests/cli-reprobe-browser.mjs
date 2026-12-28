@@ -89,7 +89,7 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
       const profiles = page.waitForResponse(
         (r) => r.url().endsWith("/permission-profiles") && r.ok(),
       );
-      await l(".turn-control").click();
+      await button("权限").click();
       const group = page.getByRole("group", { name: "沙箱权限" });
       await group.getByRole("button", { name: "fixture" }).waitFor();
       assert.deepEqual(
@@ -98,7 +98,7 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
           .evaluateAll((buttons) =>
             buttons.filter((b) => !b.disabled).map((b) => b.getAttribute("aria-label")),
           ),
-        ["沿用 CLI", "请求审批", "自动判断审批", "完全访问", "仅限只读", "fixture"],
+        ["沿用 CLI", "仅限只读", "请求审批", "自动判断审批", "fixture", "完全访问"],
       );
       const headers = Object.fromEntries(
         Object.entries(await (await profiles).request().allHeaders()).filter(([k]) =>
@@ -119,7 +119,7 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
         await route.fulfill({ json: restricted });
       });
       // Expire the successful read; a warm reopen should not hit the route.
-      await l(".turn-control").evaluate((button) => button.click());
+      await button("权限").evaluate((button) => button.click());
       await group.getByRole("button", { name: "fixture" }).waitFor();
       assert.equal(attempts, 0);
       await page.keyboard.press("Escape");
@@ -128,7 +128,7 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
         Date.now = () => now() + 31_000;
         window.restoreTime = () => { Date.now = now; };
       });
-      await l(".turn-control").evaluate((button) => button.click());
+      await button("权限").evaluate((button) => button.click());
       await page.getByText("permissionProfile/list failed", { exact: false }).waitFor();
       assert.ok(await button("请求审批").isDisabled());
       await button("重试").click();

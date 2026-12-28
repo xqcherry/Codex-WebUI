@@ -90,11 +90,12 @@ try {
       await command("plan");
       await command("permissions");
       await page.getByRole("button", { name: "仅限只读", exact: true }).click();
-      await page
-        .getByRole("button", { name: "应用到当前对话", exact: true })
-        .click();
+      // Wait for the draft-to-thread transition, not only the streaming SSE event.
+      const sent = page.waitForResponse(r => r.url().endsWith("/api/v1/action") &&
+        r.request().postDataJSON()?.op === "send");
       await box.fill("session status observation");
       await box.press("Enter");
+      assert((await sent).ok());
       await l(".execution").waitFor();
       await status();
       await modal.getByText("当前轮次已观测配置", { exact: true }).waitFor();

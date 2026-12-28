@@ -44,7 +44,7 @@ try {
   await localBrowser(
     async ({ page, home, l }) => {
       const input = page.getByLabel("消息", { exact: true });
-      const capsule = l(".turn-control").filter({ hasText: "Plan" });
+      const capsule = page.getByRole("button", { name: "Plan 模式", pressed: true });
       const cmd = "Plan a first step\nThen preserve this second line.";
       await l("input[type=file]").setInputFiles([
         {
@@ -54,6 +54,19 @@ try {
         },
       ]);
       await l(".chips").getByText("plan-context.txt").waitFor();
+      const toggle = page.getByRole("button", { name: "Plan 模式" });
+      await input.fill("pending draft");
+      await input.evaluate(el => el.setSelectionRange(2, 5));
+      await toggle.click();
+      await capsule.waitFor();
+      assert.deepEqual(await input.evaluate(el => [
+        document.activeElement === el, el.selectionStart, el.selectionEnd,
+      ]), [true, 2, 5]);
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      assert.equal(await input.inputValue(), "pending draft");
+      await toggle.click();
+      assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+      assert.equal(requests.length, 0);
       await input.fill("/plan " + cmd);
       await l("#slash-plan").waitFor();
 
@@ -96,6 +109,7 @@ try {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       const time = l(".execution-time");
       await time.waitFor();
+      assert(await toggle.isDisabled());
       assert.match(await time.innerText(), /^([5-9]|[1-9]\d+)s$/);
       assert.equal(await time.getAttribute("aria-hidden"), "true");
       assert.equal(await input.inputValue(), "");
@@ -122,7 +136,7 @@ try {
       await capsule.waitFor();
       await input.fill("/plan");
       await input.press("Enter");
-      await l(".turn-control").filter({ hasText: "默认" }).waitFor();
+      await page.getByRole("button", { name: "Plan 模式", pressed: false }).waitFor();
       assert.equal(requests.length, 2);
       await input.fill("/src/example.ts\nOrdinary multiline message");
       await input.press("Enter");

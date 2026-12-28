@@ -98,7 +98,8 @@ try {
             return rect.y + rect.height / 2;
           };
           return (
-            Math.abs(center(".turn-control") - center(".round")) < 2 &&
+            Math.abs(center(".permission-trigger") - center(".round")) < 2 &&
+            Math.abs(center(".plan-toggle") - center(".round")) < 2 &&
             footer.scrollWidth <= footer.clientWidth &&
             Math.abs(model.y + model.height / 2 - icon.y - icon.height / 2) <
               2 &&

@@ -183,10 +183,10 @@ try {
       const fast = l('.editor [data-fast="true"]');
       await fast.waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
-      const modes = button("模式与权限");
+      const modes = button("权限");
       await modes.click();
       await button("自动判断审批").click();
-      await button("应用到当前对话").click();
+      assert.equal(await button("Plan 模式").getAttribute("aria-pressed"), "true");
       assert.match(await modes.innerText(), /自动判断审批/);
       await box.fill("keep original conversation draft");
       await checkActions("approved plan marker");
@@ -327,7 +327,7 @@ try {
       assert.equal(turn.collaboration_mode?.mode ?? "default", "default");
       assert.match(JSON.stringify(requests[1].input), /Plan Mode/i);
       assert.doesNotMatch(implementation, /Plan Mode/i);
-      assert.doesNotMatch(await modes.innerText(), /Plan/);
+      assert.equal(await button("Plan 模式").getAttribute("aria-pressed"), "false");
       const next = page.waitForResponse(
         (r) =>
           r.ok() &&
@@ -351,7 +351,7 @@ try {
         .click();
       assert.equal(await box.inputValue(), "keep original conversation draft");
       await fast.waitFor();
-      assert.match(await modes.innerText(), /Plan/);
+      assert.equal(await button("Plan 模式").getAttribute("aria-pressed"), "true");
       assert.match(await modes.innerText(), /自动判断审批/);
       await page.setViewportSize({ width: 320, height: 740 });
       await page.emulateMedia({ colorScheme: "dark" });

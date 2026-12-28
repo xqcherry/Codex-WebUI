@@ -5,7 +5,7 @@ import { CopyButton } from "./code";
 import { useQuota, QuotaView } from "./dialogs";
 import { RefreshCw, Settings as SettingsIcon, X } from "lucide-react";
 import { outcome } from "./workspace";
-import { sandboxLabel } from "./modes";
+import { sandboxLabel } from "./turn-options";
 
 type Settings = {
   model?: string;

@@ -153,14 +153,14 @@ try {
     box = page.locator("textarea");
   await rows.first().click();
   await page.getByText("历史消息 10000", { exact: true }).waitFor();
-  const panelElapsed = await page.locator(".turn-control").evaluate(async (button) => {
+  const panelElapsed = await page.getByRole("button", { name: "权限", exact: true }).evaluate(async (button) => {
     const start = performance.now();
     button.click();
     await new Promise(requestAnimationFrame);
-    if (!document.querySelector(".turn-settings")) throw Error("panel missing");
+    if (!document.querySelector(".permission-popover:popover-open")) throw Error("panel missing");
     return performance.now() - start;
   });
-  console.log("10k mode panel ms:", panelElapsed);
+  console.log("10k permission panel ms:", panelElapsed);
   await page.keyboard.press("Escape");
   if (process.env.BASELINE_DIR) {
     await page.setViewportSize({ width: 1382, height: 1042 });
@@ -535,6 +535,21 @@ try {
   console.log(
     "parallel tasks, approval priority, failed/completed status and read receipts OK",
   );
+  const planToggle = page.getByRole("button", { name: "Plan 模式" });
+  assert(await planToggle.isDisabled());
+  const cliState = { online: true, generation: 1, goals: true };
+  emit("state", { ...cliState, planMode: true });
+  await planToggle.click();
+  assert.equal(await planToggle.getAttribute("aria-pressed"), "true");
+  emit("state", cliState);
+  await box.fill("capability lost");
+  await page.locator('.editor button[aria-description="本机 Plan 不可用，请切换默认模式"]').waitFor();
+  await planToggle.click();
+  assert.equal(await planToggle.getAttribute("aria-pressed"), "false");
+  assert(await planToggle.isDisabled());
+  assert.equal(await box.inputValue(), "capability lost");
+  await box.fill("");
+  console.log("CLI capability loss: exit Plan without losing draft OK");
   const resumedAt = Date.now();
   events.end();
   await page.getByText(/正在重连/).waitFor();

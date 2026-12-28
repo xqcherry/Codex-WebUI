@@ -1502,12 +1502,6 @@ export const english: Readonly<Record<string, string>> = {
     "The CLI defaults to Full Access. Explicitly confirm Full Access to use it here",
   "CLI 未确认默认权限配置":
     "The CLI did not confirm the default permission settings",
-  "允许编辑工作区；访问网络或工作区外需要审批":
-    "Edit workspace files; ask before using the network or accessing files outside the workspace",
-  "使用 CLI 的原生自动审批者判断额外权限请求":
-    "Let the CLI's automatic reviewer evaluate requests for additional permissions",
-  "允许读取；编辑文件或访问网络需要审批":
-    "Read files; ask before editing files or using the network",
   当前目录: "Current directory",
   "对话标题最多 256 个字符":
     "Conversation titles are limited to 256 characters",
@@ -1847,7 +1841,17 @@ export const english: Readonly<Record<string, string>> = {
     "The CLI did not confirm the selected reviewer. The message was not sent",
   "CLI 未确认所选权限或审批策略，已停止发送":
     "The CLI did not confirm the selected permissions or approval policy. The message was not sent",
-  模式与权限: "Mode & permissions",
+  权限: "Permissions",
+  "Plan 模式": "Plan mode",
+  仅当前对话: "This chat only",
+  使用项目默认权限: "Use the project defaults",
+  编辑或联网前需审批: "Ask before editing or accessing the network",
+  "可编辑工作区，额外访问需审批": "Edit the workspace and ask for extra access",
+  "由 CLI 评估额外权限请求": "Let the CLI review requests for extra access",
+  无需审批即可访问项目外文件和网络: "Access files outside the project and the network without approval",
+  确认完全访问: "Confirm full access",
+  当前不可用: "Currently unavailable",
+  本轮结束后可更改权限: "Change permissions after this turn ends",
   搜索对话: "Search chats",
   关键词: "Keyword",
   搜索: "Search",
@@ -2156,10 +2160,6 @@ export const english: Readonly<Record<string, string>> = {
   "执行中仅可追加指导，结束后可切换模式":
     "Only guidance is available while running. Switch modes after completion",
   协作模式: "Collaboration mode",
-  "Plan 先讨论需求并生成计划。切回默认模式后再发送执行要求":
-    "Plan discusses requirements and creates a plan. Switch back to default before asking to implement",
-  "当前 CLI 未通过 Plan 模式探测，仅可使用默认模式":
-    "Plan mode unavailable on this CLI. Only default mode is supported",
   应用: "Apply",
   "使用项目的 CLI 默认权限": "Use the project's default CLI permissions",
   沙箱权限: "Sandbox permissions",
