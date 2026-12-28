@@ -4,8 +4,8 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Pick up your Codex CLI session in the browser.**<br>
-Review Git diffs and run terminal commands alongside your conversation.
+**Your local Codex CLI, in the browser**<br>
+Same login. Same configuration. Same sessions
 
 [![Latest release](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
 [![Server platform: Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#quick-start)
@@ -13,8 +13,8 @@ Review Git diffs and run terminal commands alongside your conversation.
 
 [Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Features](docs/features.en.md) · [Sessions and privacy](docs/privacy.en.md) · [Changelog](CHANGELOG.md)
 
-[![A Codex conversation alongside the Git diff](docs/screenshots/hero.png)](docs/screenshots/panorama.png)<br>
-<sub>Chat and Git diff side by side · Loopback model with a prepared diff</sub>
+[![A Codex conversation alongside a prepared Git diff (loopback model)](docs/screenshots/hero.png)](docs/screenshots/panorama.png)<br>
+<sub>Your projects, conversations, and code changes — all in one workspace</sub>
 
 </div>
 
@@ -22,7 +22,7 @@ Review Git diffs and run terminal commands alongside your conversation.
 
 <p align="center">
   <a href="https://origintech.live/products/codex-webui"><img src="https://origintech.live/badge.svg" alt="Featured on Origin Tech" width="150" height="33"></a><br>
-  <sub>Thanks to <a href="https://origintech.live">Origin Tech</a> for including Codex Web UI in its developer tools directory.</sub>
+  <sub>❤️ Thanks to <a href="https://origintech.live">Origin Tech</a> for including Codex Web UI in its developer tools directory.</sub>
 </p>
 
 ---

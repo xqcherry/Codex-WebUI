@@ -4,8 +4,8 @@
 
 [English](README.md) | **简体中文**
 
-**在浏览器里继续你的 Codex CLI 会话。**<br>
-并排看对话和 Git 差异，随时打开终端。
+**把本机的 Codex CLI 带进浏览器**<br>
+复用已有的登录、配置和会话，随时在终端与浏览器之间切换
 
 [![最新正式版](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
 [![服务端平台：Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#快速开始)
@@ -13,8 +13,8 @@
 
 [快速开始](#快速开始) · [导览](#一分钟了解) · [功能](docs/features.md) · [隐私](docs/privacy.md) · [更新日志](CHANGELOG.md)
 
-[![浏览器里的 Codex 对话与 Git 差异](docs/screenshots/hero.png)](docs/screenshots/panorama.png)<br>
-<sub>对话与 Git 差异并排展示 · 回环模型示例，使用预置差异</sub>
+[![浏览器里的 Codex 对话与 Git 差异（回环模型示例，使用预置差异）](docs/screenshots/hero.png)](docs/screenshots/panorama.png)<br>
+<sub>项目、对话与代码变更，尽在同一个工作区</sub>
 
 </div>
 
@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="https://origintech.live/products/codex-webui"><img src="https://origintech.live/badge.svg" alt="Featured on Origin Tech" width="150" height="33"></a><br>
-  <sub>感谢 <a href="https://origintech.live">Origin Tech</a> 将 Codex Web UI 收录至开发者工具目录。</sub>
+  <sub>❤️ 感谢 <a href="https://origintech.live">Origin Tech</a> 将 Codex Web UI 收录至开发者工具目录。</sub>
 </p>
 
 ---
