@@ -1,22 +1,31 @@
-# Codex Web UI
+<h1 align="center">Codex Web UI</h1>
+
+<div align="center">
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Your Codex CLI, with a desktop-like experience.**
+**Pick up your Codex CLI session in the browser.**<br>
+Review Git diffs and run terminal commands alongside your conversation.
 
 [![Latest release](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
 [![Server platform: Linux x64 / ARM64](https://img.shields.io/badge/server-Linux%20x64%20%2F%20ARM64-2563eb?logo=linux&logoColor=white)](#quick-start)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Run the workspace beside your code on Linux. Pick up a CLI conversation in your browser and review the patch next to the discussion that led to it.
+[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Features](docs/features.en.md) · [Sessions and privacy](docs/privacy.en.md) · [Changelog](CHANGELOG.md)
 
-[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [Changelog](CHANGELOG.md)
+[![A Codex conversation alongside the Git diff](docs/screenshots/hero.png)](docs/screenshots/panorama.png)<br>
+<sub>Chat and Git diff side by side · Loopback model with a prepared diff</sub>
 
-**Local sessions · Native CLI · Self-hosted · Cross-device access**
+</div>
 
-[![Featured on Origin Tech](https://origintech.live/badge.svg)](https://origintech.live/products/codex-webui)
+---
 
-❤️ Thanks to [Origin Tech](https://origintech.live) for featuring Codex Web UI.
+<p align="center">
+  <a href="https://origintech.live/products/codex-webui"><img src="https://origintech.live/badge.svg" alt="Featured on Origin Tech" width="150" height="33"></a><br>
+  <sub>Thanks to <a href="https://origintech.live">Origin Tech</a> for including Codex Web UI in its developer tools directory.</sub>
+</p>
+
+---
 
 ## One-minute tour
 
@@ -87,9 +96,7 @@ Switch models, manage permissions, use Skills and MCP, and explore 54 slash comm
 <details>
 <summary>More screenshots</summary>
 
-This separate reading progress example uses a loopback model and a prepared diff.
-
-[![A Codex conversation alongside the Git diff](docs/screenshots/hero.png)](docs/screenshots/panorama.png)
+These screenshots show the reading progress example with a loopback model and a prepared diff.
 
 ![Git diff](docs/screenshots/git-detail.png)
 
