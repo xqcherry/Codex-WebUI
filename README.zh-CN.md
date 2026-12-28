@@ -1,5 +1,7 @@
 # Codex Web UI
 
+[English](README.md) | **简体中文**
+
 **Codex CLI 的内核，桌面端的体验。**
 
 [![最新正式版](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
@@ -8,7 +10,7 @@
 
 把工作区装在项目所在的 Linux 电脑或服务器上。打开浏览器，就能接着上次的 CLI 会话，边看对话边审查代码。
 
-[快速安装](#快速开始) · [一分钟了解](#一分钟了解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [版本变更日志（英文）](CHANGELOG.md) · [English](README.md)
+[快速安装](#快速开始) · [一分钟了解](#一分钟了解) · [会话与隐私](docs/privacy.md) · [功能指南](docs/features.md) · [版本变更日志（英文）](CHANGELOG.md)
 
 **本地会话 · 原生 CLI · 自托管 · 跨设备访问**
 

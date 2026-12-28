@@ -1,5 +1,7 @@
 # Codex Web UI
 
+**English** | [简体中文](README.zh-CN.md)
+
 **Your Codex CLI, with a desktop-like experience.**
 
 [![Latest release](docs/release.svg)](https://github.com/xqcherry/Codex-WebUI/releases/latest)
@@ -8,7 +10,7 @@
 
 Run the workspace beside your code on Linux. Pick up a CLI conversation in your browser and review the patch next to the discussion that led to it.
 
-[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [Changelog](CHANGELOG.md) · [简体中文](README.zh-CN.md)
+[Quick start](#quick-start) · [One-minute tour](#one-minute-tour) · [Sessions and privacy](docs/privacy.en.md) · [Features](docs/features.en.md) · [Changelog](CHANGELOG.md)
 
 **Local sessions · Native CLI · Self-hosted · Cross-device access**
 
