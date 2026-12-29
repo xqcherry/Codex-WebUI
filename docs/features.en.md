@@ -10,7 +10,7 @@ Add a project from the sidebar. The directory is on the machine running the serv
 
 The sidebar follows the project order in Settings. Pinned projects come first, followed by other authorized projects, then directories found only in conversation history. New messages do not reorder authorized projects.
 
-Drag a folder’s handle to reorder projects on the current page within the pinned or unpinned group. On touchscreens, press and hold the handle. With a keyboard, focus the handle, press Space, use Up or Down, then press Space to drop or Escape to cancel. Dragging is disabled while filtering. Use Settings to move projects across pages. Reordering does not move directories or change permissions.
+Click a folder or press Enter to expand or collapse it. Drag the folder icon, name or empty space on its button to reorder projects on the current page within the pinned or unpinned group. On touchscreens, press and hold the folder before dragging. With a keyboard, focus the folder, press Space, use Up or Down, then press Space to drop or Escape to cancel. Dragging is disabled while filtering. Use Settings to move projects across pages. Reordering does not move directories or change permissions.
 
 Right-click a chat and choose **Pin chat** to put it at the top of its project without opening it. You can pin up to 200 chats, most recently pinned first. The server saves pins and project order. Favorites last only for this connection. A pinned favorite appears only in its project until you unpin it. Archiving hides the pin, restoring brings it back, and permanent deletion removes it.
 

@@ -4848,21 +4848,11 @@ dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh;
 @keyframes permission-in { from { opacity: 0; } }
 
 .project-group { position: relative; }
-.folder .project-grip {
-  order: -1;
-  padding: 3px 0;
-  width: 18px;
-  flex: none;
-  justify-content: center;
-  color: var(--muted);
+.folder button[data-sortable] {
   cursor: grab;
-  opacity: 0;
   touch-action: pan-y;
-}
-.folder:focus-within .project-grip,
-.folder:hover .project-grip { opacity: 1; }
-@media (hover: none) {
-  .folder .project-grip { width: 26px; opacity: .75; }
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 .project-group[data-dragging] { opacity: .4; }
 .project-group[data-insert]::after {

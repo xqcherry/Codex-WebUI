@@ -4,6 +4,7 @@ import {
   DragOverlay,
   MouseSensor,
   TouchSensor,
+  KeyboardCode,
   KeyboardSensor,
   pointerWithin,
   useSensors,
@@ -64,6 +65,11 @@ export function ProjectDrag({
       activationConstraint: { delay: 250, tolerance: 6 },
     }),
     useSensor(KeyboardSensor, {
+      keyboardCodes: {
+        start: [KeyboardCode.Space],
+        cancel: [KeyboardCode.Esc],
+        end: [KeyboardCode.Space, KeyboardCode.Enter, KeyboardCode.Tab],
+      },
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
