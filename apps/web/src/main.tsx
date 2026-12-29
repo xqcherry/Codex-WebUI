@@ -1,3 +1,4 @@
+import { SessionHeader } from "./session-header";
 import { PlanIcon, type PlanRole } from "./plan-role";
 import { TaskCapacity } from "./task-capacity";
 import { PanelCache, Panels } from "./panel-cache";
@@ -159,10 +160,7 @@ import {
   ChevronRight,
   Folder,
   FolderPlus,
-  Monitor,
   Terminal,
-  MoreHorizontal,
-  Minimize2,
   Pencil,
   GitFork,
   GitBranch,
@@ -172,7 +170,6 @@ import {
   Star,
   ArchiveRestore,
   PanelLeft,
-  PanelRight,
   Search,
   Settings,
   Square,
@@ -3638,112 +3635,41 @@ export default function App({
         </aside>
       )}
       <main inert={!!drawer} className={welcome ? "welcome" : ""}>
-        <header>
-          {focus && (
-            <button title={tr("退出专注模式")} onClick={toggleFocus}>
-              <Minimize2 />
-            </button>
-          )}
-          {!left && !focus && (
-            <button
-              title={tr("展开侧栏")}
-              data-opener="left"
-              onClick={() => {
-                if (narrow) T(false);
-                if (!narrow) returnFocus.current = '[data-collapse="left"]';
-                S(true);
-              }}
-            >
-              <PanelLeft />
-            </button>
-          )}
-          {cwd && (
-            <span className="crumb" title={cwd}>
-              <Folder />
-              <span>{projectNames.get(cwd) || base(cwd)}</span>
-              <ChevronRight />
-            </span>
-          )}
-          <strong title={title}><PlanIcon role={current?.planRole} />{title}</strong>
-          {id && (
-            <button
-              title={tr("对话操作")}
-              aria-haspopup="menu"
-              aria-expanded={menu?.id === id}
-              onClick={(e) => showMenu(e.currentTarget, id, cwd, title)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                showMenu(e.currentTarget, id, cwd, title, e.clientX, e.clientY);
-              }}
-            >
-              <MoreHorizontal />
-            </button>
-          )}
-          {released("worktree") && registered && connected ? (
-            <button
-              className="treeToggle"
-              title={tr("工作树与环境")}
-              aria-haspopup="dialog"
-              onClick={() => M("工作树与环境")}
-            >
-              <Monitor />
-              <span>{registration.worktreeOf ? "Worktree" : "Local"}</span>
-            </button>
-          ) : (
-            <small
-              title={profile.username + tr(" · 会话和执行在本机，推理需要联网")}
-              role="status"
-            >
-              <Monitor />
-              {connected
-                ? "Local"
-                : status.attempt === -1
-                  ? tr("连接失败，请重启服务")
-                  : tr("正在重连 · 暂停发送")}
-            </small>
-          )}
-          {released("tasks") && (running.length > 0 ||
-            finished.length > 0 ||
-            requests.length > 0) && (
-            <button
-              className={requests.length ? "attention" : "task-count"}
-              title={tr("任务动态")}
-              onClick={() => M("任务动态")}
-            >
-              <TaskIcon />
-              {requests.length
-                ? requests.length + tr(" 待处理")
-                : finished.length
-                  ? finished.length + tr(" 未读")
-                  : running.length + tr(" 执行中")}
-            </button>
-          )}
-          {registered && (
-            <button
-              title={tr("项目终端")}
-              aria-expanded={shell}
-              aria-keyshortcuts="Control+Backquote"
-              onClick={() => showShell(!shell)}
-            >
-              <Terminal />
-            </button>
-          )}
-          <button onClick={reload} title={tr("刷新")}>
-            <RefreshCw />
-          </button>
-          <button
-            title={tr("变更")}
-            data-opener="right"
-            aria-expanded={right}
-            onClick={() => {
-              if (narrow) S(false);
-              if (focus) setFocus(false);
-              T(!right);
-            }}
-          >
-            <PanelRight />
-          </button>
-        </header>
+        <SessionHeader
+          navigation={focus ? "exit" : left ? null : "open"}
+          onNavigate={() => {
+            if (focus) return toggleFocus();
+            if (narrow) T(false);
+            else returnFocus.current = '[data-collapse="left"]';
+            S(true);
+          }}
+          cwd={cwd}
+          project={projectNames.get(cwd) || base(cwd) || cwd}
+          title={title}
+          role={current?.planRole}
+          menuOpen={!!id && menu?.id === id}
+          onMenu={id ? (target, x, y) => showMenu(target, id, cwd, title, x, y) : undefined}
+          environment={released("worktree") && registered && connected
+            ? registration.worktreeOf ? "Worktree" : "Local"
+            : undefined}
+          onEnvironment={() => M("工作树与环境")}
+          username={profile.username}
+          connection={connected ? "Local" : status.attempt === -1
+            ? tr("连接失败，请重启服务") : tr("正在重连 · 暂停发送")}
+          pending={requests.length}
+          unread={finished.length}
+          running={running.length}
+          onTasks={() => M("任务动态")}
+          shell={registered ? shell : undefined}
+          onShell={() => showShell(!shell)}
+          onReload={reload}
+          right={right}
+          onChanges={() => {
+            if (narrow) S(false);
+            if (focus) setFocus(false);
+            T(!right);
+          }}
+        />
         {goalState.goal && (
           <GoalBadge goal={goalState.goal} open={() => openGoal()} />
         )}

@@ -8,6 +8,7 @@ import { NetworkSettings } from "./network";
 import { WarningsPanel } from "./warnings";
 
 import "./style.css";
+import "./session-header.css";
 function Gate() {
   const { t: tr } = useLocale();
   useViewport();
