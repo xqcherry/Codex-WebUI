@@ -1,7 +1,11 @@
 """Promote a verified candidate without running any builds."""
 
 import json
+import math
 import os
+import re
+import time
+from email.utils import parsedate_to_datetime
 import subprocess
 import tempfile
 from pathlib import Path
@@ -136,8 +140,136 @@ def publish_images(root, data):
         )
 
 
-def release(tag):
-    return next((r for r in api("releases?per_page=100") if r["tag_name"] == tag), None)
+BACKOFF = (1, 2, 4, 8, 16, 30)
+STAGE_TIMEOUT = 120
+
+
+class Retry(Exception):
+    def __init__(self, reason, delay=0):
+        super().__init__(reason)
+        self.delay = delay
+
+
+def retry_after(headers):
+    value = headers.get("retry-after", "0")
+    if value.isdigit():
+        return int(value)
+    try:
+        return max(0, math.ceil(parsedate_to_datetime(value).timestamp() - time.time()))
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def read_release(path, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise Retry("read deadline reached")
+    try:
+        proc = subprocess.run(
+            ["gh", "api", "--include", "repos/{owner}/{repo}/" + path],
+            text=True,
+            capture_output=True,
+            timeout=min(20, remaining),
+        )
+    except (subprocess.TimeoutExpired, ConnectionError):
+        raise Retry("connection interrupted") from None
+    # Do not echo raw CLI errors, headers or signed URLs.
+    head, _, body = proc.stdout.replace("\r\n", "\n").partition("\n\n")
+    status = re.match(r"HTTP/\S+ (\d+)", head)
+    if not status:
+        if re.search(
+            r"timeout|timed out|connection (reset|refused)|unexpected EOF|temporary failure|no such host|TLS handshake|network is unreachable",
+            proc.stderr,
+            re.I,
+        ):
+            raise Retry("network error")
+        raise ValueError("GitHub release query failed; check gh authentication")
+    code = int(status[1])
+    headers = {
+        k.lower(): v.strip()
+        for k, v in (
+            line.split(":", 1) for line in head.splitlines()[1:] if ":" in line
+        )
+    }
+    if code == 404 and not path.startswith("releases?"):
+        return None
+    if code in (408, 429, 500, 502, 503, 504):
+        raise Retry(f"HTTP {code}", retry_after(headers))
+    require(code == 200 and not proc.returncode, f"release query failed: HTTP {code}")
+    return json.loads(body)
+
+
+def release(tag, deadline):
+    # The tag endpoint omits drafts. Never infer absence from a failed list.
+    page = 1
+    matches = []
+    while True:
+        rows = read_release(f"releases?per_page=100&page={page}", deadline)
+        require(isinstance(rows, list), "invalid release list")
+        matches.extend(r for r in rows if r["tag_name"] == tag)
+        require(len(matches) <= 1, "duplicate releases for tag")
+        if len(rows) < 100:
+            return matches[0] if matches else None
+        page += 1
+
+
+class Release:
+    def __init__(self, tag):
+        self.tag = tag
+        self.id = None
+
+    def wait(self, stage, check=None, *, optional=False, public_tag=False):
+        start = time.monotonic()
+        deadline = start + STAGE_TIMEOUT
+        waited = 0
+        for attempt in range(1, len(BACKOFF) + 2):
+            try:
+                if public_tag:
+                    item = read_release("releases/tags/" + self.tag, deadline)
+                elif self.id is None:
+                    item = release(self.tag, deadline)
+                else:
+                    item = read_release(f"releases/{self.id}", deadline)
+                if item is None:
+                    if optional:
+                        return None
+                    raise Retry("release not visible")
+                require(item.get("tag_name") == self.tag, "release tag conflict")
+                rid = item.get("id")
+                require(
+                    type(rid) is int and rid > 0 and self.id in (None, rid),
+                    "release ID conflict",
+                )
+                require(
+                    type(item.get("draft")) is bool and item.get("prerelease") is False,
+                    "release type conflict",
+                )
+                if self.id is None:
+                    self.id = rid
+                    print(
+                        f"[release] {self.tag} visible, release ID: {rid}", flush=True
+                    )
+                if check:
+                    check(item)
+                return item
+            except Retry as error:
+                reason = str(error)
+                if attempt > len(BACKOFF):
+                    break
+                delay = max(BACKOFF[attempt - 1], error.delay)
+                if time.monotonic() + delay >= deadline:
+                    break
+                print(
+                    f"[release] {self.tag} {stage}: {reason}, retry {attempt}/{len(BACKOFF)} in {delay}s",
+                    flush=True,
+                )
+                time.sleep(delay)
+                waited += delay
+        raise TimeoutError(
+            f"[release] {self.tag} ID={self.id or 'unknown'} {stage} timed out: "
+            f"{attempt} attempts, waited {waited}s, {reason}; "
+            f"recover: python3 scripts/pipeline/release.py resume {self.tag} --publish --retry-failed"
+        )
 
 
 def pending(item, notes, files):
@@ -159,7 +291,8 @@ def pending(item, notes, files):
 
 
 def publish_release(tag, notes, files):
-    item = release(tag)
+    remote = Release(tag)
+    item = remote.wait("lookup", optional=True)
     if item is None:
         subprocess.run(
             [
@@ -176,7 +309,9 @@ def publish_release(tag, notes, files):
             ],
             check=True,
         )
-        item = release(tag)
+        print(f"[release] Created draft {tag}", flush=True)
+        item = remote.wait("draft")
+        require(item["draft"], "expected draft")
     missing = pending(item, notes, files)
     require(item["draft"] or not missing, "incomplete public release")
     if item["draft"]:
@@ -188,11 +323,11 @@ def publish_release(tag, notes, files):
                     shutil.copyfile(path, files["install-codex-webui.sh"].parent / name)
                 )
             subprocess.run(["gh", "release", "upload", tag, path], check=True)
-        require(not pending(release(tag), notes, files), "draft incomplete")
+        require(not pending(remote.wait("assets"), notes, files), "draft incomplete")
         subprocess.run(
             ["gh", "release", "edit", tag, "--draft=false", "--latest"], check=True
         )
-    final = release(tag)
+    final = remote.wait("publication")
     require(
         not final["draft"] and not pending(final, notes, files),
         "release verification failed",
