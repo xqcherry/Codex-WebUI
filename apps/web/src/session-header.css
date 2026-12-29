@@ -1,0 +1,119 @@
+.session-identity .crumb {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 32%;
+  color: var(--muted);
+  font-size: var(--nav-size);
+}
+.session-identity .crumb svg {
+  width: 14px;
+}
+.session-identity .crumb span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+main:has(> .session-header) {
+  container: session / inline-size;
+}
+.session-header {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.session-row,
+.session-identity,
+.session-status,
+.session-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--header-gap, 9px);
+}
+.session-row {
+  min-height: 54px;
+  padding-inline: 16px;
+  flex-wrap: wrap;
+}
+.session-identity {
+  flex: 1 0 min(100%, 154px);
+  min-width: 0;
+}
+.session-identity strong {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-weight: 550;
+}
+.session-identity strong > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-status {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.session-status small {
+  white-space: normal;
+}
+.session-actions {
+  margin-inline-start: auto;
+}
+.session-row button {
+  flex: none;
+  justify-content: center;
+}
+.session-row button span {
+  overflow: visible;
+}
+.session-row .treeToggle {
+  font-size: 12px;
+}
+.session-row .attention {
+  background: light-dark(#fff1cf, #523c14);
+}
+.session-row .task-count {
+  background: var(--tint);
+  color: var(--accent);
+}
+@container session (max-width: 760px) {
+  .session-row {
+    --header-gap: 3px;
+    padding-inline: 6px;
+  }
+  .session-identity .crumb,
+  .session-status .treeToggle span,
+  .session-status small[data-local="true"] span {
+    display: none;
+  }
+}
+@container session (max-width: 480px) {
+  .session-row {
+    --header-gap: 2px;
+    padding-inline: 3px;
+  }
+  /* Leave room for the running status above a decision when the header wraps. */
+  .session-header:has(.attention) ~ .compose > .approval {
+    max-height: calc(var(--visible-height) * 0.34);
+  }
+  .session-row:has(.task-count, .attention) .session-identity {
+    flex-basis: 100%;
+  }
+  .session-row button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@media (pointer: coarse) {
+  .session-row button {
+    min-width: 40px;
+    min-height: 42px;
+  }
+}
+[data-short] .session-row {
+  min-height: 42px;
+}
