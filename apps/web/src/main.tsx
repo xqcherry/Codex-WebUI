@@ -11,7 +11,8 @@ import {
 import { ProjectButton } from "./project-button";
 import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
-import { OutgoingMessage, useOutgoing, type QueueEntry, type SentDraft } from "./outgoing";
+import { OutgoingMessage, useOutgoing, type QueueEntry } from "./outgoing";
+import type { SentDraft } from "./chat-submission";
 import { ExecutionStatus } from "./execution-status";
 import { toolDialog } from "./tool-panel";
 import { released } from "./release-scope";
@@ -19,6 +20,7 @@ import { AgentTasks, type TaskTransaction } from "./agent-tasks";
 import { CopyResponse } from "./copy-response";
 import { latestResponse } from "./copy-options";
 import { McpInventory } from "./mcp-inventory";
+import type { PlanSettings } from "./plan-submission";
 import { PlanApproval } from "./plan-approval";
 import { SessionStatusPanel } from "./session-status";
 import { SubagentPanel } from "./subagents";
@@ -43,7 +45,9 @@ import { ThreadDelete } from "./thread-delete";
 import { MarketplaceSources } from "./marketplace-sources";
 import { PluginCatalog } from "./plugin-catalog";
 import { PluginImport } from "./plugin-import";
-import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
+import { SideWorkspace } from "./side/SideWorkspace";
+import { SideSessions } from "./side/controller";
+import { transport as sideTransport } from "./side/transport";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
@@ -122,7 +126,6 @@ import {
   Chips,
   Picker,
   Integrations,
-  encodeFiles,
   type Extras,
 } from "./attachments";
 import { Git } from "./git";
@@ -234,6 +237,8 @@ const capabilityLabels: Record<NativeCapability, string> = {
   nativePresets: "预设",
 };
 const ShellPanel = lazy(() => import("./terminal"));
+const noQueue: QueueEntry[] = [];
+
 export default function App({
   profile,
 }: {
@@ -261,7 +266,8 @@ export default function App({
   const logoutBack = useRef("");
   const [taskWorktreeCwd, setTaskWorktreeCwd] = useState("");
   const [taskTransaction, trackTaskTransaction] = useState<TaskTransaction>({ busy: false });
-  const [sideDrafts, setSideDrafts] = useState<Record<string, SideDraft>>({});
+  const [sideSessions] = useState(() => new SideSessions(sideTransport));
+  useLayoutEffect(() => () => sideSessions.dispose(), [sideSessions]);
   const [linkedProject, setLinkedProject] = useState("");
   const [previewRevision, refreshPreview] = useState(0);
   const [resourceDetail, setResourceDetail] = useState<
@@ -455,22 +461,30 @@ export default function App({
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
   const [unsent, setUnsent] = useState<Record<string, SentDraft | undefined>>({});
   const recovery = unsent[key];
+  const latestExtras = useRef(extraMap);
   const latestDrafts = useRef(drafts);
   useLayoutEffect(() => {
     latestDrafts.current = drafts;
-  }, [drafts]);
-  type Submission =
+    latestExtras.current = extraMap;
+  }, [drafts, extraMap]);
+  // Editor recovery only: native retry handles and uncertain writes.
+  type DeliveryRecovery =
     | { kind: "retry"; threadId: string; retry: string }
     | {
         kind: "unknown";
+        clientId: string;
         threadId?: string;
-        receipt?: { key: string; sent: SentDraft };
+        sent: SentDraft;
+        checkReceipt: boolean;
       };
-  const [submissions, retain] = useState<Record<string, Submission>>({});
-  const submission = submissions[key];
-  const retry = submission?.kind === "retry" ? submission : undefined;
-  const unknown = submission?.kind === "unknown" ? submission : undefined;
-  function remember(result?: Submission) {
+  // Text equality cannot distinguish retyping the same words from a draft
+  // restored by the failed request. Track edits to that particular recovery.
+  const editedRecoveries = useRef(new WeakSet<SentDraft>());
+  const [deliveryRecoveries, retain] = useState<Record<string, DeliveryRecovery>>({});
+  const delivery = deliveryRecoveries[key];
+  const retry = delivery?.kind === "retry" ? delivery : undefined;
+  const unknown = delivery?.kind === "unknown" ? delivery : undefined;
+  function remember(result?: DeliveryRecovery) {
     retain((old) => {
       const next = { ...old };
       if (result) next[key] = result;
@@ -543,8 +557,31 @@ export default function App({
     threadId: string;
     entries: QueueEntry[];
   }>();
-  const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : [];
+  const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : noQueue;
   const outgoing = useOutgoing(key, timelineTurns, displayed, queued);
+  const chat = outgoing.controller;
+  const previousConnection = useRef({
+    connected, generation: status.generation, account,
+  });
+  useLayoutEffect(() => {
+    const old = previousConnection.current;
+    previousConnection.current = { connected, generation: status.generation, account };
+    const loggedOut = (!old.account.loginRequired && account.loginRequired) ||
+      (old.account.type && account.type === null);
+    if (
+      loggedOut ||
+      (old.connected && !connected) ||
+      (old.generation && status.generation && old.generation !== status.generation)
+    ) {
+      sideSessions.disconnect();
+      M((open) => open === "旁问" ? "" : open);
+    }
+    if (loggedOut) {
+      chat.store.clear();
+      outgoing.plans.store.clear();
+      retain({});
+    }
+  }, [account, connected, status.generation, sideSessions, chat, outgoing.plans]);
   const lastOutgoing = outgoing.messages.at(-1)?.clientId;
   const welcome = !id && !lastOutgoing;
   const starting = outgoing.messages.find(
@@ -583,7 +620,7 @@ export default function App({
   );
   const hasDraft = (k: string) =>
     !!(
-      submissions[k] ||
+      deliveryRecoveries[k] ||
       drafts[k] ||
       unsent[k] ||
       extraMap[k]?.files?.length ||
@@ -591,9 +628,7 @@ export default function App({
     );
   const hasDeletionDraft = (threadId: string) =>
     hasDraft(threadId) ||
-    [sideDrafts[threadId], sideDrafts["saved:" + threadId]].some(
-      (draft) => draft?.text || draft?.files?.length,
-    );
+    sideSessions.dirty(threadId);
   useLayoutEffect(() => {
     const input = editor.current;
     if (!input) return;
@@ -691,6 +726,7 @@ export default function App({
   const inlineCaret = useRef<[number, number] | null>(null);
   useComposerHeight(editor, text, !!current?.archived);
   const inputs = useInputHistory(key, text, (value, start, end) => {
+    if (unknown) editedRecoveries.current.add(unknown.sent);
     inlineCaret.current = [start, end];
     carets.current.set(key, [start, end]);
     B((old) => ({ ...old, [key]: value }));
@@ -739,6 +775,7 @@ export default function App({
     insertText(gap + pathReference(path) + snippet);
   }
   function edit(v: string) {
+    if (unknown) editedRecoveries.current.add(unknown.sent);
     inputs.reset();
     B((old) => ({ ...old, [key]: v }));
   }
@@ -1182,7 +1219,7 @@ export default function App({
       if (
         instructions.dirty ||
         workspace.dirty ||
-        Object.keys(submissions).length > 0 ||
+        Object.keys(deliveryRecoveries).length > 0 ||
         Object.values(drafts).some(Boolean) ||
         Object.values(extraMap).some((v) => v.files?.length || v.skill)
       ) {
@@ -1204,7 +1241,7 @@ export default function App({
     right,
     cwd,
     drafts,
-    submissions,
+    deliveryRecoveries,
     extraMap,
     narrow,
     id,
@@ -1251,6 +1288,11 @@ export default function App({
     if (sent.preserveDraft) return;
     const source = sent.source ?? sent.value;
     // Don't overwrite typing that happened during file encoding or the POST.
+    const edited = latestExtras.current[key];
+    if (edited?.files?.length || edited?.skill) {
+      setUnsent((old) => ({ ...old, [key]: sent }));
+      return;
+    }
     if (latestDrafts.current[key]) {
       setUnsent((old) => ({ ...old, [key]: sent }));
       // A rejected upload belongs to the failed message, not the next one.
@@ -1273,21 +1315,18 @@ export default function App({
     },
     sent: SentDraft,
     at: number,
-    clientId?: string,
+    requestId: string,
+    checking = false,
   ) {
-    if (clientId) {
-      if (out.retry || out.failure) {
-        outgoing.settle(clientId);
-        restoreDraft(sent, !out.rejected && !out.retry);
-      } else {
-        outgoing.settle(clientId, out.threadId || key);
-      }
-    }
+    if (!checking && (out.retry || out.failure))
+      restoreDraft(sent, !out.rejected && !out.retry);
     if (out.retry && out.threadId) {
       remember({ kind: "retry", threadId: out.threadId, retry: out.retry });
     } else if (out.failure) {
       remember(
-        out.rejected ? undefined : { kind: "unknown", threadId: out.threadId },
+        out.rejected
+          ? undefined
+          : { kind: "unknown", clientId: requestId, threadId: out.threadId, sent, checkReceipt: false },
       );
     } else {
       remember();
@@ -1302,7 +1341,7 @@ export default function App({
           return next;
         });
       }
-      if (!sent.preserveDraft && clientId && !id && target && at === view.current) {
+      if (!sent.preserveDraft && !checking && !id && target && at === view.current) {
         // The editor was cleared at dispatch. Anything here is the next draft,
         // even when the user typed exactly the same message again.
         B((old) => {
@@ -1310,12 +1349,12 @@ export default function App({
           return { ...old, [target]: old[key], [key]: "" };
         });
       }
-      if (!sent.preserveDraft && !clientId) {
+      if (!sent.preserveDraft && checking) {
         setUnsent((old) =>
           old[key] === sent ? { ...old, [key]: undefined } : old,
         );
         B((old) =>
-          recovery !== sent && old[key] === (sent.source ?? sent.value)
+          recovery !== sent && !editedRecoveries.current.has(sent) && old[key] === (sent.source ?? sent.value)
             ? { ...old, [key]: "" }
             : old,
         );
@@ -1341,15 +1380,24 @@ export default function App({
     reload();
     return false;
   }
+  // A native history item may arrive *after* both POST and receipt query
+  // were lost. Only the exact owner/key can unlock this composer.
+  useLayoutEffect(() => {
+    if (!unknown || busy || !outgoing.matches.has(unknown.clientId)) return;
+    chat.acknowledge(unknown.clientId);
+    settle({ threadId: id }, unknown.sent, view.current, unknown.clientId, true);
+    E("已确认原请求成功，未重复发送");
+  }, [unknown, busy, outgoing.matches, chat, id]);
+
   async function reconcile() {
-    if (!unknown?.receipt || writing.current) return;
+    if (!unknown?.checkReceipt || writing.current) return;
     const at = view.current;
     writing.current = true;
     U(true);
     E("");
     try {
-      const out = await lookupReceipt(unknown.receipt.key);
-      if (settle(out, unknown.receipt.sent, at)) {
+      const out = await chat.check(unknown.clientId);
+      if (out && settle(out, unknown.sent, at, unknown.clientId, true)) {
         reload();
         if (at === view.current) E("已确认原请求成功，未重复发送");
       }
@@ -1384,10 +1432,15 @@ export default function App({
     const at = view.current;
     U(true);
     E("");
-    const clientId = sending
-      ? outgoing.begin(op, sent, op === "steer" ? !!liveChat : expression.mode === "chat")
+    const request = sending
+      ? chat.begin(
+          key,
+          op,
+          sent,
+          op === "steer" ? !!liveChat : expression.mode === "chat",
+        )
       : undefined;
-    if (clientId) {
+    if (request) {
       if (!sent.preserveDraft) {
         edit("");
         update({});
@@ -1402,17 +1455,7 @@ export default function App({
       }
     }
     try {
-      const files = sending ? await encodeFiles(sent.extras.files) : undefined;
-      if (at !== view.current) {
-        if (clientId) {
-          outgoing.settle(clientId);
-          restoreDraft(sent);
-        }
-        return;
-      }
-      const out = await writeAction({
-        files,
-        skill: sending ? sent.extras.skill?.id : undefined,
+      const body = {
         threadId: op === "review" ? undefined : id || retry?.threadId,
         retry: op === "review" ? undefined : retry?.retry,
         turnId: run?.turnId,
@@ -1445,7 +1488,14 @@ export default function App({
           op === "continueQueue" || op === "review"
             ? undefined
             : effort || undefined,
-      }, clientId);
+      };
+      const out = request
+        ? await chat.submit(request, body, () => at === view.current)
+        : await writeAction(body);
+      if (!out) {
+        if (request) restoreDraft(sent);
+        return;
+      }
       if (op === "handoff") {
         reportHandoff(
           out.released
@@ -1454,7 +1504,7 @@ export default function App({
         );
         return;
       }
-      if (sending && !settle(out, sent, at, clientId)) return;
+      if (request && !settle(out, sent, at, request.clientId)) return;
       if (out.failure) throw Error(out.failure);
       if (at === view.current && out.threadId && out.threadId !== id)
         select(cwd, out.threadId);
@@ -1462,15 +1512,14 @@ export default function App({
       if (at === view.current) M("");
       reload();
     } catch (e) {
-      if (clientId) {
-        outgoing.settle(clientId);
-        restoreDraft(sent, e instanceof ReceiptUnknown);
-      }
+      if (request) restoreDraft(sent, e instanceof ReceiptUnknown);
       if (sending && e instanceof ReceiptUnknown)
         remember({
           kind: "unknown",
+          clientId: e.key,
           threadId: id || retry?.threadId,
-          receipt: { key: e.key, sent },
+          sent,
+          checkReceipt: true,
         });
       if (id && e instanceof Error && e.message === "线程由其他客户端占用") {
         setOccupied((old) => [...new Set([...old, id])]);
@@ -1729,6 +1778,15 @@ export default function App({
       });
     return () => c.abort();
   }, []);
+  // Fork buttons subscribe to context. Keep the callback stable without
+  // retaining a stale thread, permission selection or writing guard.
+  const latestAction = useRef(action);
+  useLayoutEffect(() => {
+    latestAction.current = action;
+  });
+  const forkReply = useCallback((lastTurnId: string) => {
+    void latestAction.current("fork", undefined, undefined, undefined, { lastTurnId });
+  }, []);
   const canModifyThread =
     !!id &&
     !!current &&
@@ -1855,7 +1913,6 @@ export default function App({
     !account.loginRequired &&
     !current?.archived &&
     !!lastPlan;
-  type PlanSettings = { options: TurnOptions; model: string; effort: string };
   function applyPlanSettings(target: string, settings: PlanSettings) {
     setModes((old) => ({ ...old, [target]: settings.options }));
     setModelOverrides((old) => ({
@@ -1863,88 +1920,24 @@ export default function App({
       [target]: { model: settings.model, effort: settings.effort },
     }));
   }
-  const [planReceipt, rememberPlanReceipt] = useState<{
-    key: string;
-    source: string;
-    cwd: string;
-    settings: PlanSettings;
-  }>();
-  const [uncertainPlan, markUncertainPlan] = useState<{
-    source: string;
-    cwd: string;
-    threadId?: string;
-  }>();
-  async function implementPlan(expected: string, title: string) {
-    if (
-      !canApprovePlan ||
-      writing.current ||
-      planReceipt ||
-      uncertainPlan?.source === id
-    )
-      return;
-    const at = view.current;
-    const settings: PlanSettings = {
-      options: { ...options, mode: "default" },
-      model,
-      effort,
-    };
-    writing.current = true;
-    U(true);
-    E("");
-    const clientId = outgoing.begin("implementPlan", {
-      value: tr("在新会话实施计划"),
-      extras: {},
-    });
-    try {
-      const out = await writeAction({
-        op: "implementPlan",
-        cwd,
-        readOnly: settings.options.readOnly,
-        permission: settings.options.permission,
-        serviceTier: settings.options.serviceTier,
-        model: settings.model || undefined,
-        effort: settings.effort || undefined,
-        approvedPlan: { threadId: id, expected, title },
-      }, clientId);
-      if (out.unconfirmed)
-        markUncertainPlan({ source: id, cwd, threadId: out.threadId });
-      if (out.failure || !out.threadId)
-        throw Error(out.failure || "计划实施回执待核对");
-      outgoing.settle(clientId, out.threadId);
-      applyPlanSettings(out.threadId, settings);
-      if (at === view.current) select(cwd, out.threadId);
-      if (out.warnings?.length) E(out.warnings.map(tr).join(" · "));
-      reload();
-    } catch (e) {
-      outgoing.settle(clientId);
-      if (e instanceof ReceiptUnknown)
-        rememberPlanReceipt({ key: e.key, source: id, cwd, settings });
-      if (at === view.current) fail(e as Error);
-    } finally {
-      writing.current = false;
-      U(false);
-    }
-  }
-  async function reconcilePlan() {
-    if (!planReceipt || writing.current) return;
+  const { plans, operation } = outgoing;
+  const planReceipt = operation?.phase === "uncertain" ? operation : undefined;
+  async function runPlan(input?: { expected: string; title: string }) {
+    if (writing.current || (input ? !canApprovePlan || operation : !planReceipt)) return;
     const at = view.current;
     writing.current = true;
     U(true);
     E("");
     try {
-      const out = await lookupReceipt(planReceipt.key);
-      rememberPlanReceipt(undefined);
-      if (out.unconfirmed)
-        markUncertainPlan({
-          source: planReceipt.source,
-          cwd: planReceipt.cwd,
-          threadId: out.threadId,
-        });
-      if (out.failure || !out.threadId)
-        throw Error(out.failure || "计划实施回执待核对");
-      applyPlanSettings(out.threadId, planReceipt.settings);
-      if (at === view.current) select(planReceipt.cwd, out.threadId);
-      if (out.warnings?.length) E(out.warnings.map(tr).join(" · "));
+      const result = input
+        ? await plans.start(id, { ...input, cwd, settings: { options, model, effort } })
+        : await plans.check(planReceipt!);
+      if (!result) return;
+      applyPlanSettings(result.threadId, result.settings);
+      if (at === view.current) {
+        select(result.cwd, result.threadId);
+        if (result.warnings?.length) E(result.warnings.map(tr).join(" · "));
+      }
       reload();
     } catch (e) {
       if (at === view.current) fail(e as Error);
@@ -2120,7 +2113,7 @@ export default function App({
     E("");
     requestPermission({ preset });
   }
-  const optionsLocked = !!(run || busy || external || submission || current?.archived);
+  const optionsLocked = !!(run || busy || external || delivery || current?.archived);
   const planDisabled = optionsLocked
     ? tr("线程正在执行或已归档")
     : options.mode === "plan"
@@ -2411,35 +2404,21 @@ export default function App({
     if (side && account.loginRequired) return tr("请先登录");
     if (side && run?.reviewing) return tr("审查期间不可旁问");
   }
-  function updateSideDraft(
-    draftId: string,
-    change: (old: SideDraft) => SideDraft,
-  ) {
-    setSideDrafts((all) => {
-      const old = all[draftId] ?? emptySideDraft;
-      const next = change(old);
-      if (next === old) return all;
-      const others = { ...all };
-      delete others[draftId];
-      if (!next.text && !next.files?.length) return others;
-      return Object.fromEntries(
-        [[draftId, next], ...Object.entries(others)].slice(0, 20),
-      );
-    });
-  }
   function openSide(argument = "", source?: "preset") {
     if (!sideAvailable) return;
     if (argument) {
-      if (sideDrafts[id]?.text || sideDrafts[id]?.files?.length) {
+      const session = sideSessions.get({ parentId: id, cwd });
+      if (
+        session.dirty ||
+        !session.submit(
+          { text: argument, files: source === "preset" ? undefined : extras.files },
+          { model: model || undefined, effort: effort || undefined },
+        )
+      ) {
         E("请先处理现有旁问草稿");
         M("旁问");
         return;
       }
-      updateSideDraft(id, () => ({
-        text: argument,
-        auto: true,
-        files: source === "preset" ? undefined : extras.files,
-      }));
       if (source !== "preset") {
         edit("");
         if (extras.files?.length) update({ ...extras, files: undefined });
@@ -3839,7 +3818,7 @@ export default function App({
                       <ForkAction.Provider
                         value={
                           status.forkAtTurn && released("fork") && canModifyThread && !current?.archived
-                            ? (lastTurnId) => action("fork", undefined, undefined, undefined, { lastTurnId })
+                            ? forkReply
                             : undefined
                         }
                       >
@@ -3848,7 +3827,7 @@ export default function App({
                           key={id}
                           turns={timelineTurns}
                           planKey={
-                            canApprovePlan && !planReceipt && uncertainPlan?.source !== id
+                            canApprovePlan && !operation
                               ? planTurn.id + ":" + lastPlan.id
                               : undefined
                           }
@@ -3954,28 +3933,18 @@ export default function App({
               {tr("预览项目指令")}
             </button>
           )}
-          {uncertainPlan?.source === id && (
+          {planReceipt && modal !== "实施已批准的计划" && (
             <div className="receipt">
               <small>{tr("计划实施结果待核对，未重复提交")}</small>
-              {uncertainPlan.threadId && (
-                <button
-                  onClick={() =>
-                    select(uncertainPlan.cwd, uncertainPlan.threadId)
-                  }
-                >
+              {planReceipt.targetId && (
+                <button onClick={() => select(planReceipt.payload.cwd, planReceipt.targetId)}>
                   {tr("查看可能已启动的会话")}
                 </button>
               )}
+              <button disabled={busy || !connected} onClick={() => void runPlan()}>
+                {tr("核对计划实施回执")}
+              </button>
             </div>
-          )}
-          {planReceipt?.source === id && (
-            <button
-              className="turn-control"
-              disabled={busy || !connected}
-              onClick={reconcilePlan}
-            >
-              {tr("核对计划实施回执")}
-            </button>
           )}
           {!connected && (
             <div role="status" className="bar">
@@ -3995,7 +3964,7 @@ export default function App({
           {unknown && (
             <div role="status" className="bar receipt">
               <small>{tr("发送结果待核对 · 已保留草稿")}</small>
-              {unknown.receipt && (
+              {unknown.checkReceipt && (
                 <button disabled={busy || !connected} onClick={reconcile}>
                   {tr("再次核对回执")}
                 </button>
@@ -4012,6 +3981,7 @@ export default function App({
               <button
                 disabled={busy}
                 onClick={() => {
+                  chat.acknowledge(unknown.clientId);
                   remember();
                   E("");
                 }}
@@ -4708,8 +4678,7 @@ export default function App({
             cwd={cwd}
             model={model || undefined}
             effort={effort || undefined}
-            drafts={sideDrafts}
-            update={updateSideDraft}
+            sessions={sideSessions}
             close={() => M("")}
           />
         )}
@@ -5056,14 +5025,11 @@ export default function App({
             key={key}
             cwd={cwd}
             threadId={id}
-            busy={
-              busy ||
-              !canApprovePlan ||
-              !!planReceipt ||
-              uncertainPlan?.source === id
-            }
-            pending={outgoing.plan && <OutgoingMessage row={outgoing.plan} />}
-            approve={implementPlan}
+            busy={busy || !canApprovePlan || !!operation}
+            submitting={operation?.phase === "submitting"}
+            check={planReceipt ? () => void runPlan() : undefined}
+            checking={busy || !connected}
+            approve={(expected, title) => void runPlan({ expected, title })}
           />
         )}
         {modal === "压缩上下文" && (

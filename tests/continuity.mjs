@@ -39,6 +39,7 @@ const turn = (n, text = "段落 " + n) => ({
   ],
 });
 const range = (from, n) => Array.from({ length: n }, (_, i) => turn(from + i));
+let lateMessage;
 let reads = 0,
   olderMode = "overlap",
   actions = [],
@@ -84,6 +85,8 @@ app.post("/api/v1/:name", async (req, res) => {
     const thread = threads.find((t) => t.id === req.body.threadId);
     if (thread.id === "two")
       return { thread, turns: [turn(201)], nextCursor: null };
+    if (lateMessage && !req.body.cursor)
+      return { thread, turns: [...range(101, 30), lateMessage], nextCursor: "previous" };
     if (!req.body.cursor)
       return { thread, turns: range(101, 30), nextCursor: "previous" };
     reads++;
@@ -594,6 +597,30 @@ try {
   console.log(
     "later files preserved, explicit refusal and 502 receipt while away OK",
   );
+  // A later history read can prove acceptance after both HTTP calls failed.
+  // Retyping identical text belongs to a different draft.
+  reply = "unreachable";
+  const repeated = "same text, new draft";
+  await box.fill(repeated);
+  await send.click();
+  const check = page.getByRole("button", { name: "再次核对回执" });
+  await check.waitFor();
+  const lateKey = actions.at(-1).key;
+  await box.fill("");
+  await box.fill(repeated);
+  lateMessage = turn(131, repeated);
+  lateMessage.items[0].clientId = "not-this-request";
+  const refreshHistory = page.getByRole("button", { name: "刷新历史" });
+  await refreshHistory.click();
+  await page.locator(".scroll .user").filter({ hasText: repeated }).waitFor();
+  assert(await check.isVisible());
+  lateMessage.items[0].clientId = lateKey;
+  await refreshHistory.click();
+  await check.waitFor({ state: "hidden" });
+  assert.equal(await box.inputValue(), repeated);
+  assert.equal((await page.evaluate(() => window.writes)).length, 10);
+  assert.equal(await page.locator(".scroll .user").filter({ hasText: repeated }).count(), 1);
+  console.log("Late history confirms only its original key and preserves a retyped identical draft");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

@@ -1,3 +1,4 @@
+export class SideBusy extends Error {}
 export class AccessDenied extends Error {}
 export class PreviewUnavailable extends Error {}
 let page = "";
@@ -30,7 +31,7 @@ export async function post(
     signal,
   });
   // A 5xx may have been generated after the action reached the server.
-  if (path === "action" && res.status >= 500) {
+  if ((path === "action" || path === "side") && res.status >= 500) {
     await res.body?.cancel();
     throw new TypeError("提交结果待核对");
   }
@@ -43,6 +44,8 @@ export async function post(
   if (!res.ok) {
     const failure = await res.json();
     const message = failure.error || "操作失败";
+    if (path === "side" && res.status === 409 && failure.code === "SIDE_BUSY")
+      throw new SideBusy(message);
     if (
       path === "files/preview" &&
       (res.status === 400 || res.status === 409) &&
@@ -204,6 +207,16 @@ export async function lookupReceipt(key: string) {
   }
 }
 
+// Classify only errors from transport, never local file preparation.
+export function transportLost(error: unknown) {
+  return (
+    error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    (error instanceof DOMException &&
+      ["TimeoutError", "AbortError"].includes(error.name))
+  );
+}
+
 // On transport loss ask about the original request key; never repeat a write.
 export async function writeAction(
   body: Record<string, unknown>,
@@ -212,13 +225,7 @@ export async function writeAction(
   try {
     return await post("action", { ...body, key }, AbortSignal.timeout(120000));
   } catch (error) {
-    if (!(
-      error instanceof TypeError ||
-      error instanceof SyntaxError ||
-      (error instanceof DOMException &&
-        ["TimeoutError", "AbortError"].includes(error.name))
-    ))
-      throw error;
+    if (!transportLost(error)) throw error;
     return lookupReceipt(key);
   }
 }

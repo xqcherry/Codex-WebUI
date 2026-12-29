@@ -8,6 +8,7 @@ import { localBrowser } from "./local-browser.mjs";
 
 const source = "Main source context xyz",
   running = "Held main task abc",
+  waitingSide = "Resume after stopping previous question",
   firstSide = "Inline side question xyz",
   followup = "A separate side followup",
   cancel = "Hold only this side question";
@@ -54,7 +55,7 @@ const server = createServer(async (q, r) => {
     ?.content?.[0]?.text;
   // A UTF-8 attachment can be a separate content block in the same turn.
   const current =
-    [source, running, firstSide, followup, cancel].find((v) =>
+    [source, running, firstSide, followup, cancel, waitingSide].find((v) =>
       last?.includes(v),
     ) ??
     [...body.input]
@@ -148,8 +149,70 @@ try {
         assert.equal(Object.keys(original).length, 1);
         const mcpBefore = mcpCalls;
         assert(mcpBefore > 0, "primary CLI did not connect to the MCP fixture");
-        await main("/btw " + firstSide);
+        const sideOps = [];
+        let sideHeaders;
+        await page.route("**/api/v1/side", async (route) => {
+          const body = route.request().postDataJSON();
+          sideOps.push(body);
+          if (body.text === cancel) {
+            const headers = await route.request().allHeaders();
+            sideHeaders = {
+              "content-type": "application/json",
+              "x-webui": "1",
+              "x-page": headers["x-page"],
+              "x-device": headers["x-device"],
+            };
+          }
+          if (sideOps.length === 1)
+            await new Promise((done) => setTimeout(done, 5000));
+          await route.continue();
+        });
+        await message.fill("/btw " + firstSide);
+        await message.evaluate((el) => {
+          el.addEventListener(
+            "keydown",
+            () => {
+              const start = performance.now();
+              requestAnimationFrame(() => {
+                const q = document.querySelector(
+                  "dialog.side-dialog[open] .side-turn .user",
+                );
+                window.sidePaint = {
+                  text: q?.innerText,
+                  visible: !!q?.getClientRects().length,
+                  ms: Math.round(performance.now() - start),
+                };
+              });
+            },
+            { once: true },
+          );
+        });
+        await message.press("Enter");
+        await page.waitForFunction(() => window.sidePaint);
+        const paint = await page.evaluate(() => window.sidePaint);
+        assert(
+          paint.visible && paint.text.includes(firstSide),
+          JSON.stringify(paint),
+        );
+        await button("返回主对话").click();
+        await openFromPalette();
+        await side.getByText(firstSide, { exact: true }).waitFor();
+        assert(!requests.has(firstSide));
+        assert.deepEqual(
+          sideOps.map((v) => v.op),
+          ["send"],
+        );
+        console.log(
+          "Inline first frame with 5s latency, reopened before response:",
+          paint.ms,
+          "ms",
+        );
         await result(firstSide).waitFor();
+        assert.equal(sideOps.filter((v) => v.op === "send").length, 1);
+        assert.equal(
+          await side.getByText(firstSide, { exact: true }).count(),
+          1,
+        );
         let request = requests.get(firstSide);
         assert(request, "inline alias did not send the side request");
         assert(!JSON.stringify(request.tools).includes("side_tripwire"));
@@ -231,13 +294,49 @@ try {
         await within(sideStarted.promise, "side turn did not start");
         await button("返回主对话").click();
         assert.equal(await message.inputValue(), draft);
+        const busyProbe = await page.evaluate(
+          async ({ headers, previous }) => {
+            const response = await fetch("/api/v1/side", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                ...previous,
+                key: crypto.randomUUID(),
+                text: "busy probe",
+              }),
+            });
+            return [response.status, (await response.json()).code];
+          },
+          {
+            headers: sideHeaders,
+            previous: sideOps.find((v) => v.text === cancel),
+          },
+        );
+        assert.deepEqual(busyProbe, [409, "SIDE_BUSY"]);
+        await main("/side cancel this waiting question");
+        await button("取消等待").click();
+        await side
+          .getByText("cancel this waiting question", { exact: true })
+          .waitFor({ state: "detached" });
+        assert(!sideOps.some((v) => v.text === "cancel this waiting question"));
+        await button("返回主对话").click();
+        await main("/side " + waitingSide);
+        await side.getByText(waitingSide, { exact: true }).waitFor();
+        await button("返回主对话").click();
+        await message.fill(draft);
         await openFromPalette();
+        assert.equal(sideOps.filter((v) => v.text === waitingSide).length, 0);
         await button("停止旁问").click();
         await within(
           sideClosed.promise,
           "native side interruption did not close the side response",
         );
         await side.getByText("旁问已停止", { exact: true }).waitFor();
+        await result(waitingSide).waitFor();
+        assert.equal(sideOps.filter((v) => v.text === waitingSide).length, 1);
+        console.log(
+          "Structured busy rejection, cancelled wait and single automatic dispatch OK",
+        );
         assert(!mainClosed);
         assert.deepEqual(await snapshots(), original);
         await button("更多操作").click();
@@ -255,6 +354,7 @@ try {
         assert.equal(Object.keys(final).length, 1);
         for (const marker of [
           firstSide,
+          waitingSide,
           followup,
           cancel,
           "side attachment only",

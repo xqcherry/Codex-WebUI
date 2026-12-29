@@ -491,6 +491,8 @@ export function sideQuestions(
       if (previous.digest !== digest) throw new Problem("请求键冲突");
       return view();
     }
+    if (s?.active && !q.savedId)
+      return res.code(409).send({ code: "SIDE_BUSY", error: "旁问仍在处理，请稍后" });
     if (s?.active || s?.closing || s?.releasing || s?.detached)
       throw new Problem("旁问仍在处理，请稍后");
     if (s && !q.savedId && s.turns.length >= 30)

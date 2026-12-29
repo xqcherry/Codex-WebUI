@@ -16,6 +16,8 @@ Permission options blocked by project policy stay visible but disabled. If a fea
 
 Choose **Implement plan** in Plan mode to review or edit the new conversation name. It defaults to the original name, then the first useful plan heading or a summary of the first user message. Leave the field blank to use the suggestion. When you confirm, Codex starts a new conversation in Default mode in the same project. It keeps the model, reasoning effort, permissions and service tier. Only the approved plan carries over, not the message history, drafts, attachments or queued tasks. Once implementation starts, a clipboard marks the plan source and a hammer marks the implementation. You can rename either conversation independently.
 
+The plan stays visible during submission. If the outcome is unknown, choose **Check implementation receipt** to check the original request instead of starting another conversation.
+
 By default, Web UI does not limit concurrent tasks. In **Settings → Account & models → Task execution**, select **Custom**, enter a positive integer and save. Conversations, side questions, recaps and automations share the limit. Lowering it does not interrupt running tasks. If you reach the limit, wait for another task to finish and try again.
 
 ### Switch response styles
@@ -48,6 +50,8 @@ After checking the scope and write permissions, continue in the same conversatio
 The status line shows the current activity and, after five seconds, elapsed time. Open **Permissions** in the composer to check the sandbox and approval policy in effect for this turn.
 
 While Codex works, add instructions, respond to approvals or ask a separate question with `/btw Why isn't checking the offset enough?`. Use `/subagents` to inspect delegated work or `/agents` to switch between projects.
+
+With `/side question` or `/btw question`, the side chat shows your question immediately. If the previous answer is still running, the new question sends automatically when it finishes. Choose **Cancel waiting** before it sends to remove it. Returning to the main chat does not stop the side chat.
 
 ![Task center with conversations, status and actions](screenshots/agents.png)
 

@@ -239,6 +239,18 @@ try {
         model: "missing-plan-model",
       });
       assert.match((await invalid.json()).error, /未提供所选模型/);
+      const typedTitle = await field.inputValue();
+      const previewBody = preview.locator(".plan-preview");
+      await previewBody.evaluate((node) => { window.originalPreview = node; });
+      await page.route("**/api/v1/action", (route) => route.fulfill({
+        status: 409, json: {error:"plan submission refused"},
+      }), {times:1});
+      await preview.getByRole("button", {name:"确认并开始实施"}).click();
+      await preview.getByText("plan submission refused", {exact:true}).waitFor();
+      await preview.getByTitle("关闭提示").click();
+      assert.equal(await field.inputValue(), typedTitle);
+      assert(await previewBody.evaluate((node) => node === window.originalPreview));
+      assert.equal(requests.length, 2);
       // Exercise both normal delivery and manual receipt recovery in the browser matrix.
       const recover = process.env.TEST_BROWSER === "firefox";
       if (recover)
@@ -263,9 +275,24 @@ try {
         },
         { times: 1 },
       );
+      const top = await previewBody.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+        return node.scrollTop;
+      });
+      const bounds = await previewBody.boundingBox();
       await confirm();
       try {
-        await preview.locator(".outgoing").getByText("发送中…").waitFor();
+        const progress = preview.getByRole("button", {name:"正在实施…"});
+        await progress.waitFor();
+        assert(await progress.isDisabled());
+        assert(await field.isDisabled());
+        assert.equal(await field.inputValue(), typedTitle);
+        assert(await previewBody.evaluate((node) => node === window.originalPreview));
+        assert.equal(await previewBody.evaluate(node => node.scrollTop), top);
+        assert.deepEqual(await previewBody.boundingBox(), bounds);
+        assert.equal(await preview.locator(".outgoing").count(), 0);
+        assert.equal(await preview.getByRole("button",{name:"复制消息"}).count(),0);
+        console.log("Plan rejection and pending state kept preview, title, geometry and scroll position");
         assert.equal(await l(".scroll .outgoing").count(), 0);
       } finally {
         gate.resolve();

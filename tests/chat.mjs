@@ -9,6 +9,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
 import { watch } from "./stream.mjs";
+import "../apps/web/src/submission/submission.test.mjs";
+import "../apps/web/src/submission/chat.test.mjs";
+import "../apps/web/src/submission/plan.test.mjs";
+import "../apps/web/src/side/controller.test.mjs";
 
 test("turn lifecycle and approvals", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "webui-chat-"));
