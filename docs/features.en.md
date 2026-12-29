@@ -8,6 +8,12 @@ Walk through a reading progress bug: an empty document should show 0% progress, 
 
 Add a project from the sidebar. The directory is on the machine running the service. Check it with `/pwd`. To isolate the fix, use `/worktree` and choose a starting branch and a name for the new branch.
 
+The sidebar follows the project order in Settings. Pinned projects come first, followed by other authorized projects, then directories found only in conversation history. New messages do not reorder authorized projects.
+
+Drag a folder’s handle to reorder projects on the current page within the pinned or unpinned group. On touchscreens, press and hold the handle. With a keyboard, focus the handle, press Space, use Up or Down, then press Space to drop or Escape to cancel. Dragging is disabled while filtering. Use Settings to move projects across pages. Reordering does not move directories or change permissions.
+
+Right-click a chat and choose **Pin chat** to put it at the top of its project without opening it. You can pin up to 200 chats, most recently pinned first. The server saves pins and project order. Favorites last only for this connection. A pinned favorite appears only in its project until you unpin it. Archiving hides the pin, restoring brings it back, and permanent deletion removes it.
+
 Choose a model and reasoning effort in the composer. The lightning bolt next to the model shows the service tier: outlined for standard, filled for fast. Click it to inspect or change the tier. Click **Plan** to toggle plan mode without sending a message or changing permissions.
 
 Click the shield button or use `/permissions` to inspect permissions. Standard choices apply immediately to this chat. Full Access, custom profiles and command presets require confirmation. CLI defaults stay unchanged.

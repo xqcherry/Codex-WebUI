@@ -32,7 +32,8 @@ port.close();
 await once(port, "close");
 for (const path of [cwd, home, join(home, "sessions"), join(home, "webui")])
   await mkdir(path, { mode: 0o700 });
-const projectCount = Number(process.env.LOAD_PROJECTS ?? 1);
+const sidebar = process.env.LOAD_SIDEBAR === "1";
+const projectCount = Number(process.env.LOAD_PROJECTS ?? (sidebar ? 120 : 1));
 assert(
   Number.isInteger(projectCount) && projectCount >= 1 && projectCount <= 5000,
 );
@@ -57,6 +58,12 @@ for (let i = 0; i < 1000; i++)
     ),
     "",
   );
+if (sidebar) {
+  const threadIds = Array.from({ length: 200 }, (_, i) =>
+    "00000000-0000-4000-8000-" + String(i + 800).padStart(12, "0"));
+  await writeFile(join(home, "webui/thread-pins.json"),
+    JSON.stringify({ version: 1, value: {threadIds} }), { mode: 0o600 });
+}
 const start = Date.now();
 const child = fork("tests/load/server.mjs", [], {
   env,
@@ -77,8 +84,8 @@ try {
   const startup = Date.now() - start;
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   const context = await browser.newContext();
-  async function open() {
-    const page = await context.newPage();
+  async function open(client = context) {
+    const page = await client.newPage();
     page.setDefaultTimeout(10000);
     page.on("pageerror", (e) => errors.push(e.message));
     const [origin, line] = execFileSync(
@@ -101,6 +108,25 @@ try {
     console.log("paired to visible list ms", coldMs);
     return page;
   }
+  if (sidebar) {
+    const { checkSidebar } = await import("./sidebar.mjs");
+    await checkSidebar(await open(), await open(await browser.newContext()));
+    assert.deepEqual(errors, []);
+  } else await benchmark(open, context, startup);
+} finally {
+  await browser?.close();
+  if (child.exitCode === null && child.signalCode === null) {
+    const done = once(child, "exit");
+    if (child.connected) child.disconnect();
+    child.kill("SIGTERM");
+    const timer = setTimeout(() => child.kill("SIGKILL"), 35000);
+    await done;
+    clearTimeout(timer);
+  }
+  await rm(root, { recursive: true, force: true });
+}
+
+async function benchmark(open, context, startup) {
   const page = await open();
   pages.push(page);
   if (projectCount > 50) {
@@ -442,15 +468,4 @@ try {
   console.log(
     soak ? seconds + "s soak passed" : "short run passed; not a 2h soak",
   );
-} finally {
-  await browser?.close();
-  if (child.exitCode === null && child.signalCode === null) {
-    const done = once(child, "exit");
-    if (child.connected) child.disconnect();
-    child.kill("SIGTERM");
-    const timer = setTimeout(() => child.kill("SIGKILL"), 35000);
-    await done;
-    clearTimeout(timer);
-  }
-  await rm(root, { recursive: true, force: true });
 }

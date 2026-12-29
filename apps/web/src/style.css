@@ -1389,6 +1389,13 @@ kbd {
 .shortcuts .choice-trigger:hover { background: var(--hover); }
 .shortcuts kbd { white-space: nowrap; }
 .shortcuts .choice-popup small { margin-left: auto; }
+.thread-pin {
+  width: 13px;
+  height: 13px;
+  vertical-align: middle;
+  margin-right: 5px;
+  opacity: .72;
+}
 .favorite {
   width: 13px;
   vertical-align: middle;
@@ -4889,3 +4896,43 @@ dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh;
   .permission-popover:popover-open { animation: permission-in 120ms ease-out; }
 }
 @keyframes permission-in { from { opacity: 0; } }
+
+.project-group { position: relative; }
+.folder .project-grip {
+  order: -1;
+  padding: 3px 0;
+  width: 18px;
+  flex: none;
+  justify-content: center;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0;
+  touch-action: pan-y;
+}
+.folder:focus-within .project-grip,
+.folder:hover .project-grip { opacity: 1; }
+@media (hover: none) {
+  .folder .project-grip { width: 26px; opacity: .75; }
+}
+.project-group[data-dragging] { opacity: .4; }
+.project-group[data-insert]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.project-group[data-insert="before"]::after { top: 0; }
+.project-group[data-insert="after"]::after { bottom: 0; }
+.project-ghost {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+  white-space: nowrap;
+}

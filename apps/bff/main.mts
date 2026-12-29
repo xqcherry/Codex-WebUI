@@ -300,13 +300,19 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     return { cwd: path.cwd, key };
   });
   app.post("/api/v1/project", async (r) => {
-    const p = z
-      .strictObject({
+    const p = z.union([
+      z.strictObject({
         cwd,
         op: z.enum(["add", "pin", "remove", "up", "down"]),
         key: z.string().optional(),
-      })
-      .parse(r.body);
+      }),
+      z.strictObject({
+        cwd,
+        op: z.literal("move"),
+        anchorCwd: cwd,
+        position: z.enum(["before", "after"]),
+      }),
+    ]).parse(r.body);
     const s = session(r),
       confirmed = proposals.get(s);
     if (p.op === "add") {
@@ -319,7 +325,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         throw new Problem("目录确认已过期，请重新检查");
       proposals.delete(s);
     }
-    const result = await change(p.cwd, p.op, confirmed);
+    const result = await change(p.cwd, p.op === "move" ? p : p.op, confirmed);
     if (p.op === "remove") shells.remove(p.cwd);
     tasks.projectsChanged(p.op === "remove" ? p.cwd : undefined);
     return result;
@@ -529,6 +535,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       checkSession,
     );
     if (outcome.deleted) {
+      await tasks.removePins(outcome.deleted);
       await forgetPlans(outcome.deleted).catch(() => console.error("清理计划关联失败"));
       await forgetExpressions(outcome.deleted).catch(() =>
         console.error("清理聊天显示设置失败"),

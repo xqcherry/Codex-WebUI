@@ -1,4 +1,9 @@
-import { PlanIcon, type PlanRole } from "./plan-role";
+import { useProjectReorder } from "./sidebar/useProjectReorder";
+import { useThreadPins } from "./sidebar/useThreadPins";
+import { base, projectPaths, resolveProjectNames } from "./sidebar/model/navigation";
+import type { FetchState, Thread } from "./sidebar/model/types";
+import { SidebarNavigation } from "./sidebar/SidebarNavigation";
+import { PlanIcon } from "./plan-role";
 import { TaskCapacity } from "./task-capacity";
 import { PanelCache, Panels } from "./panel-cache";
 import { updateRun, updateDelta, useRunContent } from "./run-content";
@@ -8,7 +13,7 @@ import {
   type NativeCapability,
   type NativeCapabilityState,
 } from "../../../packages/protocol/src/native-capabilities.mts";
-import { ProjectButton } from "./project-button";
+
 import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
 import { OutgoingMessage, useOutgoing, type QueueEntry, type SentDraft } from "./outgoing";
@@ -92,7 +97,7 @@ import {
   type Reading,
   type Turn,
 } from "./timeline";
-import { AddProject, displayPath, Quota, type Project } from "./dialogs";
+import { AddProject, displayPath, Quota } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { SessionPickerSettings } from "./session-picker";
@@ -170,6 +175,8 @@ import {
   Trash2,
   MessageSquare,
   Star,
+  Pin,
+  PinOff,
   ArchiveRestore,
   PanelLeft,
   PanelRight,
@@ -178,7 +185,6 @@ import {
   Square,
   SquarePen,
   X,
-  Pin,
   RefreshCw,
   CodeXml,
 } from "lucide-react";
@@ -206,17 +212,6 @@ import {
   parseModelCommand,
   type ModelCommand,
 } from "./model-command";
-type Thread = {
-  id: string;
-  cwd: string;
-  preview: string;
-  planRole?: PlanRole;
-  name: string;
-  archived: boolean;
-  updatedAt: string;
-};
-
-const base = (p: string) => p.split("/").pop();
 const capabilityLabels: Record<NativeCapability, string> = {
   configRead: "读取 CLI 配置",
   permissionProfiles: "沙箱权限",
@@ -268,14 +263,11 @@ export default function App({
     LinkedDiff | { error: string } | { file: string; lines?: LineRange }
   >();
   const resourceTrigger = useRef<HTMLElement>(null);
-  type FetchState = "loading" | "ready" | "error";
-  const [projectsState, setProjectsState] = useState<FetchState>("loading");
   const [threadsState, setThreadsState] = useState<FetchState>("loading");
   const [loadingMore, setLoadingMore] = useState(false);
   const [accountEpoch, changeAccount] = useState(0);
   const [projectRevision, refreshProjects] = useState(0);
-  const [projects, P] = useState<Project[]>([]),
-    [list, L] = useState<Thread[]>([]),
+  const [loadedThreads, L] = useState<Thread[]>([]),
     [jump, showJump] = useState(false),
     [unread, count] = useState(0),
     [archive, A] = useState(false),
@@ -290,13 +282,15 @@ export default function App({
     [connected, N] = useState(false),
     [error, E] = useState(""),
     [busy, U] = useState(false);
+  const [stars, setStars] = useState<string[]>([]);
+  const pins = useThreadPins(loadedThreads, stars, archive, connected, E);
+  const list = pins.list;
   const [menu, setMenu] = useState<MenuTarget>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [compact, setCompact] = useState(released("density") && localStorage.density === "compact");
   const [focus, setFocus] = useState(false);
   const [seek, setSeek] = useState<{ key: string }>();
   const [recent, setRecent] = useState<string[]>([]);
-  const [stars, setStars] = useState<string[]>([]);
   const [leftOpen, S] = useState(innerWidth >= 760),
     [rightMode, setRightMode] = useState<"closed" | "dock" | "drawer">(
       "closed",
@@ -310,6 +304,8 @@ export default function App({
     [refresh, Z] = useState(0),
     [expandedPaths, setExpandedPaths] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
+  const { projects, replace: P, state: projectsState, setState: setProjectsState,
+    saving: savingOrder, move: moveProject } = useProjectReorder(refresh, projectRevision, E);
   const openProxy = useCallback(() => M("网络与代理"), []);
   const [mcpVerbose, setMcpVerbose] = useState(false);
   const [copySource, setCopySource] = useState("");
@@ -799,23 +795,6 @@ export default function App({
       page.current++;
     };
   }, [archive, refresh]);
-  useEffect(() => {
-    let active = true;
-    post("projects")
-      .then((p) => {
-        if (active) {
-          P(p);
-          setProjectsState("ready");
-        }
-      })
-      .catch(() => {
-        if (active) setProjectsState("error");
-      });
-    return () => {
-      active = false;
-    };
-  }, [refresh, projectRevision]);
-
   const noticeDeleted = useEffectEvent((threadId: string) => {
     recentHistory.entries.delete(threadId);
     positions.current.delete(threadId);
@@ -862,6 +841,7 @@ export default function App({
       if (type === "sync") expression.sync(p.chatPreferences);
       if (type === "chatPreferences") expression.receive(p);
       if (type === "expressionError") E("聊天显示设置保存失败，原始对话仍可查看");
+      if (type === "threadPins" || type === "sync" || type === "caughtUp") pins.refresh();
       if (type === "favorites") setStars(p);
       if (type === "inbox") setFinished(p);
       if (type === "automations") {
@@ -1496,58 +1476,11 @@ export default function App({
       list.find((t) => t.id === params.threadId)?.cwd;
     if (path) projectActivity.set(path, "待处理");
   }
-  const groups = useMemo(() => {
-    const map = new Map<string, Thread[]>();
-    const starred = new Set(stars);
-    for (const thread of list) {
-      if (starred.has(thread.id)) continue;
-      let rows = map.get(thread.cwd);
-      if (!rows) {
-        rows = [];
-        map.set(thread.cwd, rows);
-      }
-      rows.push(thread);
-    }
-    return map;
-  }, [list, stars]);
-  const paths = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...projects.filter((p) => p.pinned).map((p) => p.cwd),
-          ...list.map((t) => t.cwd),
-          ...projects.map((p) => p.cwd),
-        ]),
-      ] as string[],
-    [projects, list],
-  );
+  const paths = useMemo(() => projectPaths(projects, list), [projects, list]);
   const availableProjects = useMemo(
     () => new Set(projects.filter((p) => p.available).map((p) => p.cwd)),
     [projects],
   );
-
-  const [pathQuery, filterPaths] = useState("");
-  const [pathPage, goToPage] = useState(0);
-  const pageSize = 50;
-  const query = paths.length > pageSize ? pathQuery.trim().toLowerCase() : "";
-  const matched = useMemo(
-    () =>
-      query
-        ? paths.filter((path) => path.toLowerCase().includes(query))
-        : paths,
-    [paths, query],
-  );
-  const lastPage = Math.max(0, Math.ceil(matched.length / pageSize) - 1);
-  const currentPage = Math.min(lastPage, pathPage);
-  const pinned = useMemo(
-    () => new Set(projects.filter((p) => p.pinned).map((p) => p.cwd)),
-    [projects],
-  );
-  const expanded = useMemo(() => new Set(expandedPaths), [expandedPaths]);
-  useEffect(() => {
-    goToPage(0);
-    filterPaths("");
-  }, [archive]);
 
   const goalState = useGoal(
     id,
@@ -1638,20 +1571,7 @@ export default function App({
       });
     return () => controller.abort();
   }, [id, refresh, connected, registered, status.nativeQueue]);
-  const projectNames = useMemo(() => {
-    const byName = new Map<string, number>();
-    for (const path of paths) {
-      const name = base(path) || path;
-      byName.set(name, (byName.get(name) ?? 0) + 1);
-    }
-    return new Map(
-      paths.map((path) => {
-        const name = base(path) || path;
-        const parent = path.split("/").at(-2) || "/";
-        return [path, byName.get(name)! > 1 ? name + " · " + parent : name];
-      }),
-    );
-  }, [paths]);
+  const projectNames = useMemo(() => resolveProjectNames(paths), [paths]);
   const defaults = useModelDefaults(
     registered ? cwd : "",
     status.generation,
@@ -1956,7 +1876,15 @@ export default function App({
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
+    const pinned = pins.ids.has(target.id);
+    const archived = archive || (target.id === id && current?.archived);
     const result: Command[] = [
+      ...(!archived ? [{
+        label: pinned ? tr("取消置顶") : tr("置顶对话"),
+        icon: pinned ? <PinOff /> : <Pin />,
+        disabled: !connected || pins.saving,
+        run: () => void pins.set(target.id, !pinned),
+      }] : []),
       {
         label: starred ? tr("取消收藏") : tr("收藏对话"),
         icon: <Star />,
@@ -2075,46 +2003,6 @@ export default function App({
       );
     return result;
   }
-  const row = (t: Thread) => (
-    <button
-      className={"thread " + (id === t.id ? "active" : "")}
-      key={t.id}
-      title={label(t)}
-      aria-current={id === t.id ? "page" : undefined}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        showMenu(e.currentTarget, t.id, t.cwd, label(t), e.clientX, e.clientY);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
-          e.preventDefault();
-          showMenu(e.currentTarget, t.id, t.cwd, label(t));
-        }
-      }}
-      onClick={() => select(t.cwd, t.id)}
-    >
-      <span>
-        {stars.includes(t.id) && (
-          <Star className="favorite" aria-label={tr("已收藏")} />
-        )}
-        {hasDraft(t.id) && <b className="draft">{tr("草稿")}</b>}
-        <PlanIcon role={t.planRole} />
-        {label(t)}
-      </span>
-      <small>
-        {waiting.includes(t.id)
-          ? tr("待处理")
-          : runs[t.id]
-            ? tr("执行中")
-            : ended.has(t.id)
-              ? ended.get(t.id)
-              : new Date(t.updatedAt).toLocaleDateString(locale, {
-                  month: "numeric",
-                  day: "numeric",
-                })}
-      </small>
-    </button>
-  );
   const add = () => project("");
   function openPermissionSettings(preset?: PermissionPreset) {
     E("");
@@ -3464,142 +3352,38 @@ export default function App({
               </button>
             </>
           )}
-          <div className="bar project-heading">
-            <small>
-              {archive ? tr("已归档") : locale === "en" ? "Projects" : "项目"}
-            </small>
-            <button title={tr("添加项目")} onClick={add}>
-              <FolderPlus />
-            </button>
-          </div>
-          {paths.length > pageSize && (
-            <div className="project-filter">
-              <input
-                type="search"
-                aria-label={tr("筛选项目路径")}
-                placeholder={tr("筛选项目路径")}
-                value={pathQuery}
-                onChange={(e) => {
-                  filterPaths(e.target.value);
-                  goToPage(0);
-                }}
-              />
-              {lastPage > 0 && (
-                <>
-                  <button
-                    title={tr("上一页项目")}
-                    disabled={!currentPage}
-                    onClick={() => goToPage(currentPage - 1)}
-                  >
-                    ‹
-                  </button>
-                  <small>
-                    {currentPage + 1}/{lastPage + 1}
-                  </small>
-                  <button
-                    title={tr("下一页项目")}
-                    disabled={currentPage === lastPage}
-                    onClick={() => goToPage(currentPage + 1)}
-                  >
-                    ›
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-          <nav key={currentPage + ":" + query}>
-            {projectsState === "error" || threadsState === "error" ? (
-              <div className="nav-state" role="alert">
-                <span>
-                  {projectsState === "error" && threadsState === "error"
-                    ? tr("项目和对话未能更新")
-                    : projectsState === "error"
-                      ? tr("项目列表未能更新")
-                      : tr("对话列表未能更新")}
-                </span>
-                <button
-                  onClick={() => {
-                    if (projectsState === "error") setProjectsState("loading");
-                    if (threadsState === "error") setThreadsState("loading");
-                    reload();
-                  }}
-                >
-                  <RefreshCw />
-                  {tr("重新加载")}
-                </button>
-              </div>
-            ) : projectsState === "loading" || threadsState === "loading" ? (
-              <div className="nav-state" role="status">
-                {tr("正在读取项目和对话…")}
-              </div>
-            ) : archive && !list.length && !cursor ? (
-              <div className="nav-state" role="status">
-                {tr("暂无已归档对话")}
-              </div>
-            ) : !paths.length && !cursor ? (
-              <div className="nav-state">
-                <span>{tr("添加项目后，可以在这里查看和继续对话")}</span>
-                <button onClick={add}>
-                  <FolderPlus />
-                  {tr("选择本机目录")}
-                </button>
-              </div>
-            ) : null}
-            {!matched.length && query && (
-              <small role="status">{tr("没有匹配的项目")}</small>
+          <SidebarNavigation
+            archive={archive}
+            projects={projects}
+            paths={paths}
+            projectNames={projectNames}
+            home={profile.homeDirectory}
+            projectActivity={projectActivity}
+            expandedPaths={expandedPaths}
+            toggle={(path) => setExpandedPaths((old) =>
+              old.includes(path) ? old.filter((v) => v !== path) : [...old, path],
             )}
-            {list.some((t) => stars.includes(t.id)) && (
-              <section className="favorites">
-                <small>{tr("收藏 · 本次连接")}</small>
-                {list.filter((t) => stars.includes(t.id)).map(row)}
-              </section>
-            )}
-            {matched
-              .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-              .map((path) => (
-                <section key={path}>
-                  <div className="folder">
-                    <ProjectButton
-                      path={displayPath(path, profile.homeDirectory)}
-                      aria-expanded={expanded.has(path)}
-                      onClick={() =>
-                        setExpandedPaths((old) =>
-                          old.includes(path)
-                            ? old.filter((v) => v !== path)
-                            : [...old, path],
-                        )
-                      }
-                    >
-                      <ChevronRight className="disclosure" aria-hidden="true" />
-                      {pinned.has(path) ? <Pin /> : <Folder />}
-                      <span>
-                        {hasDraft("draft:" + path) && (
-                          <b className="draft">{tr("草稿")}</b>
-                        )}
-                        {projectNames.get(path)}
-                      </span>
-                      {!expanded.has(path) && projectActivity.has(path) && (
-                        <small className="project-activity">
-                          {tr(projectActivity.get(path)!)}
-                        </small>
-                      )}
-                    </ProjectButton>
-                    <button
-                      title={tr("新建项目对话")}
-                      onClick={() => select(path)}
-                    >
-                      <SquarePen />
-                    </button>
-                  </div>
-                  {expanded.has(path) && groups.get(path)?.map(row)}
-                </section>
-              ))}
-            {cursor && (
-              <button disabled={loadingMore} onClick={() => more(cursor)}>
-                {loadingMore ? tr("正在加载…") : tr("加载更多")}
-              </button>
-            )}
-          </nav>
+            list={list}
+            stars={stars}
+            hasDraft={hasDraft}
+            select={select}
+            add={add}
+            thread={{ id, label, showMenu, waiting, running: runs, ended, pins: pins.ids }}
+            pinsFailed={pins.failed}
+            retryPins={pins.refresh}
+            projectsState={projectsState}
+            savingOrder={savingOrder}
+            moveProject={moveProject}
+            threadsState={threadsState}
+            retry={() => {
+              if (projectsState === "error") setProjectsState("loading");
+              if (threadsState === "error") setThreadsState("loading");
+              reload();
+            }}
+            cursor={cursor}
+            loadingMore={loadingMore}
+            more={more}
+          />
           {released("archive") && (
             <button onClick={() => A(!archive)}>
               <Archive />
@@ -3728,7 +3512,7 @@ export default function App({
               <Terminal />
             </button>
           )}
-          <button onClick={reload} title={tr("刷新")}>
+          <button onClick={() => { reload(); pins.refresh(); }} title={tr("刷新")}>
             <RefreshCw />
           </button>
           <button

@@ -158,15 +158,44 @@ export const projects = () =>
       ),
     })),
   );
-let writing = false;
+type Move = { op: "move"; anchorCwd: string; position: "before" | "after" };
+
+// Keep the opposite group's slots untouched, including when a project is later unpinned.
+function moveProject(next: typeof rows, index: number, op: Move | "up" | "down") {
+  const source = next[index];
+  if (!source) throw new Problem("项目不存在");
+  const group = next.filter((p) => p.pinned === source.pinned);
+  const from = group.indexOf(source);
+  const anchor = typeof op === "string"
+    ? group[from + (op === "up" ? -1 : 1)]
+    : group.find((p) => p.cwd === op.anchorCwd);
+  if (!anchor) {
+    if (typeof op === "string") return;
+    throw new Problem("目标项目不存在或固定状态不同");
+  }
+  if (source === anchor) return;
+  const after = typeof op === "string" ? op === "down" : op.position === "after";
+  group.splice(from, 1);
+  group.splice(group.indexOf(anchor) + Number(after), 0, source);
+  let slot = 0;
+  for (const [i, project] of next.entries()) {
+    if (project.pinned === source.pinned) next[i] = group[slot++];
+  }
+}
+
+// Serialize the complete read-modify-write. Enqueuing only the file write
+// would let two clients both derive their move from the same old order.
+let writes = Promise.resolve();
 export async function change(
   cwd: string,
-  op: string,
+  op: "add" | "remove" | "pin" | "up" | "down" | Move,
   confirmed?: { dev: number; ino: number },
   worktreeOf?: string,
 ) {
-  if (writing) throw new Problem("项目更新中");
-  writing = true;
+  const previous = writes;
+  let release!: () => void;
+  writes = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
   try {
     const next = structuredClone(rows),
       i = next.findIndex((x) => x.cwd === cwd);
@@ -185,23 +214,17 @@ export async function change(
               : undefined),
         };
       else next.unshift({ ...p, pinned: false, worktreeOf });
+    } else if (typeof op !== "string" || op === "up" || op === "down") {
+      moveProject(next, i, op);
     } else if (i >= 0) {
       if (op === "remove") next.splice(i, 1);
       if (op === "pin") next[i].pinned = !next[i].pinned;
-      if (op === "up" || op === "down") {
-        const step = op === "up" ? -1 : 1;
-        for (let j = i + step; j >= 0 && j < next.length; j += step) {
-          if (next[j].pinned !== next[i].pinned) continue;
-          [next[i], next[j]] = [next[j], next[i]];
-          break;
-        }
-      }
     }
     await projectStore.update(() => next);
     rows = next;
     byPath = indexByPath();
     return projects();
   } finally {
-    writing = false;
+    release();
   }
 }

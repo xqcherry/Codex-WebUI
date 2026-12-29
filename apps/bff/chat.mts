@@ -1,3 +1,4 @@
+import { forgetPins, isPinned, pinnedThreads, setPin } from "./thread-pins.mts";
 import { maxConcurrentTasks } from "./settings.mts";
 import { chatContext } from "./chat-harness.mts";
 import {
@@ -566,6 +567,7 @@ export function chat(
       z.string().uuid().safeParse(p?.threadId).success
     ) {
       const threadId = p.threadId as string;
+      void removePins([threadId]);
       if (favorites.delete(threadId)) emit("favorites", [...favorites]);
       const remaining = inbox.filter((entry) => entry.threadId !== threadId);
       if (remaining.length !== inbox.length) {
@@ -610,6 +612,13 @@ export function chat(
       return;
     }
     const run = runs.get(p?.threadId);
+    if (
+      ["thread/archived", "thread/unarchived", "thread/name/updated"].includes(method) &&
+      (isPinned(p?.threadId) || favorites.has(p?.threadId))
+    ) {
+      pinsChanged();
+      emit("refresh", p.threadId);
+    }
     if (method === "thread/queue/changed") emit("refresh", p.threadId);
     if (!run) return;
     // A native inline review can announce a nested turn under the same thread.
@@ -846,6 +855,52 @@ export function chat(
         : undefined,
       last: query.threadId ? observed.get(query.threadId) : undefined,
     };
+  });
+  // Share only concurrent reads, never completed summaries. A changed
+  // preference, native notification or new CLI generation starts a new read.
+  let pendingPins: ReturnType<typeof pinnedThreads> | undefined;
+  function pinsChanged() {
+    pendingPins = undefined;
+    emit("threadPins", null);
+  }
+  events.on("ready", () => { pendingPins = undefined; });
+  async function removePins(ids: string[]) {
+    try {
+      if (await forgetPins(ids)) pinsChanged();
+    } catch {
+      console.error("清理置顶记录失败");
+      pinsChanged();
+    }
+  }
+
+  app.post("/api/v1/thread-pins", async (r) => {
+    z.strictObject({}).parse(r.body);
+    const state = native.state();
+    if (!state.online) throw new Problem("本机服务正在恢复");
+    const read = pendingPins ??= pinnedThreads(visible, favorites);
+    try {
+      const result = await read;
+      if (!native.state().online || state.generation !== native.state().generation)
+        throw new Problem("本机服务正在恢复");
+      return result;
+    } finally {
+      if (pendingPins === read) pendingPins = undefined;
+    }
+  });
+  app.post("/api/v1/thread-pin", async (r) => {
+    const { threadId, pinned } = z.strictObject({
+      threadId: id,
+      pinned: z.boolean(),
+    }).parse(r.body);
+    const owner = session(r);
+    const changed = await setPin(threadId, pinned, async (id) => {
+      if (!native.state().online) throw new Problem("本机服务正在恢复");
+      const thread = await visible(id);
+      if (session(r) !== owner) throw new Problem("配对已失效");
+      return thread;
+    });
+    if (changed) pinsChanged();
+    return { changed };
   });
   app.post("/api/v1/favorite", async (r) => {
     const { threadId, star } = z
@@ -1362,6 +1417,7 @@ export function chat(
         if (a.text.length > 256) throw new Problem("对话标题最多 256 个字符");
         await call("thread/name/set", { threadId: t.id, name: a.text });
       } else await call("thread/" + a.op, { threadId: t.id });
+      if (isPinned(t.id) || favorites.has(t.id)) pinsChanged();
       emit("refresh", t.id);
       return {};
     }
@@ -2029,6 +2085,7 @@ export function chat(
         : observed.get(threadId);
       return { model: seen?.model, effort: seen?.effort };
     },
+    removePins,
     projectsChanged(removed?: string) {
       if (removed) side.remove(removed);
       emit("projects", null);

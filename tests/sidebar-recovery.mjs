@@ -18,10 +18,20 @@ await localBrowser(async ({ page, l, click }) => {
   await tip.waitFor({ state: "hidden" });
   const draft = page.getByLabel("消息", { exact: true });
   await draft.fill("未提交的工作");
+  const initial = await folder.getAttribute("aria-expanded");
+  await folder.press("Enter");
+  assert.equal(
+    await folder.getAttribute("aria-expanded"),
+    String(initial !== "true"),
+  );
+  await folder.press("Space");
+  assert.equal(await folder.getAttribute("aria-expanded"), initial);
+  assert.equal(await draft.inputValue(), "未提交的工作");
   const failed = (route) => route.abort();
   for (const [api, label] of [
     ["list", "对话列表未能更新"],
     ["projects", "项目列表未能更新"],
+    ["thread-pins", "置顶对话未能更新"],
   ]) {
     const endpoint = "**/api/v1/" + api;
     await page.route(endpoint, failed);
@@ -29,7 +39,11 @@ await localBrowser(async ({ page, l, click }) => {
     await nav.getByText(label).waitFor();
     assert.equal(await folder.getAttribute("aria-description"), "~/project");
     await page.unroute(endpoint, failed);
-    await nav.getByRole("button", { name: "重新加载" }).click();
+    await nav
+      .getByRole("button", {
+        name: api === "thread-pins" ? "重试" : "重新加载",
+      })
+      .click();
     await nav.locator(".nav-state").waitFor({ state: "detached" });
     assert.equal(await draft.inputValue(), "未提交的工作");
   }

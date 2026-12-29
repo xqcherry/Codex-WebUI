@@ -58,7 +58,7 @@ const server = createServer(async (q, r) => {
 await once(server, "listening");
 try {
   await localBrowser(
-    async ({ page, l, home }) => {
+    async ({ page, l, home, restart }) => {
       const url = "/api/v1/thread-delete";
       const matches = (r, op, path = url) =>
         new URL(r.url()).pathname === path &&
@@ -126,6 +126,38 @@ try {
       await btn("新对话").first().click();
       await send(primary);
       const title = await active();
+      const row = (name) =>
+        l("aside button.thread").and(page.getByTitle(name, { exact: true }));
+      const item = (name) => page.getByRole("menuitem", { name, exact: true });
+      async function choose(name, operation) {
+        await row(name).click({ button: "right" });
+        await item(operation).click();
+      }
+      const pinIcon = (name) => row(name).locator(".thread-pin");
+      await message.fill("unsent while pinning");
+      await choose(controlTitle, "收藏对话");
+      await l("aside .favorites .thread").waitFor();
+      await choose(controlTitle, "置顶对话");
+      await pinIcon(controlTitle).waitFor();
+      assert.equal(await l("aside .favorites .thread").count(), 0);
+      assert.equal(await row(controlTitle).locator(".favorite").count(), 1);
+      assert.equal(await active(), title);
+      assert.equal(await message.inputValue(), "unsent while pinning");
+      await choose(title, "置顶对话");
+      await pinIcon(title).waitFor();
+      assert.deepEqual(
+        await l("aside button.thread").evaluateAll((rows) =>
+          rows.map((r) => r.title),
+        ),
+        [title, controlTitle],
+      );
+      await choose(controlTitle, "取消置顶");
+      await l("aside .favorites .thread").waitFor();
+      await choose(controlTitle, "取消收藏");
+      await l("aside .favorites").waitFor({ state: "hidden" });
+      await choose(title, "取消置顶");
+      await pinIcon(title).waitFor({ state: "hidden" });
+      await message.fill("");
       const root = await preview();
       assert.equal(root.status(), 200, await root.text());
       const info = await root.json();
@@ -141,6 +173,35 @@ try {
       const { "x-page": token, "x-device": device } = await root
         .request()
         .allHeaders();
+      const pinFile = join(home, "webui/thread-pins.json");
+      const stored = async () =>
+        JSON.parse(await readFile(pinFile, "utf8")).value.threadIds;
+      const pin = (threadId, pinned = true) =>
+        page.evaluate(
+          async ({ token, device, threadId, pinned }) => {
+            const response = await fetch("/api/v1/thread-pin", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Webui": "1",
+                "X-Page": token,
+                "X-Device": device,
+              },
+              body: JSON.stringify({ threadId, pinned }),
+            });
+            return response.ok
+              ? (await response.json()).changed
+              : response.status;
+          },
+          { token, device, threadId, pinned },
+        );
+      const unchanged = await snapshots();
+      assert.equal(await pin("invalid"), 400);
+      assert.equal(await pin(crypto.randomUUID()), 409);
+      assert.equal(await pin(info.threadId), true);
+      assert.equal(await pin(info.threadId), false);
+      assert.deepEqual(await stored(), [info.threadId]);
+      assert.deepEqual(await snapshots(), unchanged);
       const stale = await page.evaluate(
         async ({ url, token, device, info }) => {
           const r = await fetch(url, {
@@ -197,6 +258,7 @@ try {
       const child = await created;
       assert.equal(child.status(), 200, await child.text());
       const childId = (await child.json()).id;
+      assert.equal(await pin(childId), 409);
       await side.getByLabel("旁问消息", { exact: true }).fill(question);
       await btn("发送旁问", side).click();
       await answer(question, side).waitFor();
@@ -236,8 +298,12 @@ try {
       );
       assert.deepEqual(await snapshots(), controlFiles);
       await btn("新对话").first().click();
+      assert.deepEqual(await stored(), []);
+      assert.equal(await pin(info.threadId, false), false);
       await send(archivedInput);
       const archivedTitle = await active();
+      await choose(archivedTitle, "置顶对话");
+      await pinIcon(archivedTitle).waitFor();
       await command("archive", "归档");
       await l("aside button.thread")
         .and(page.getByTitle(archivedTitle, { exact: true }))
@@ -245,10 +311,33 @@ try {
       await btn("已归档").click();
       await openRow(archivedTitle);
       await answer(archivedInput).waitFor();
+      await row(archivedTitle).click({ button: "right" });
+      await item("收藏对话").waitFor();
+      assert.equal(await item("置顶对话").count(), 0);
+      assert.equal(await item("取消置顶").count(), 0);
+      await page.keyboard.press("Escape");
+      assert(
+        await row(archivedTitle).evaluate(
+          (el) => el === document.activeElement,
+        ),
+      );
+      await btn("恢复归档").click();
+      await row(archivedTitle).waitFor({ state: "hidden" });
+      await btn("返回最近对话").click();
+      await pinIcon(archivedTitle).waitFor();
+      await openRow(archivedTitle);
+      await answer(archivedInput).waitFor();
+      await command("archive", "归档");
+      await row(archivedTitle).waitFor({ state: "hidden" });
+      await btn("已归档").click();
+      await openRow(archivedTitle);
+      await answer(archivedInput).waitFor();
       const archived = await preview();
       assert.equal(archived.status(), 200, await archived.text());
       const archiveInfo = await archived.json();
       assert.equal(archiveInfo.archived, true);
+      assert.equal(await pin(archiveInfo.threadId), 409);
+      assert.deepEqual(await stored(), [archiveInfo.threadId]);
       assert.deepEqual(
         archiveInfo.members.map(({ scope }) => scope),
         ["child"],
@@ -261,6 +350,36 @@ try {
       await btn("返回最近对话").click();
       await openRow(controlTitle);
       await answer(control).waitFor();
+      assert.deepEqual(await stored(), []);
+      await choose(controlTitle, "置顶对话");
+      await pinIcon(controlTitle).waitFor();
+      // Simulate a first cursor page that does not contain the pinned thread.
+      await page.route("**/api/v1/list", (route) =>
+        route.fulfill({
+          json: { items: [], nextCursor: "next-page" },
+        }),
+      );
+      await restart();
+      const folder = l("aside nav .folder button[aria-expanded]").first();
+      await folder.waitFor();
+      if ((await folder.getAttribute("aria-expanded")) === "false")
+        await folder.click();
+      await pinIcon(controlTitle).waitFor();
+      assert.equal(await row(controlTitle).count(), 1);
+      await btn("加载更多").waitFor();
+      await page.route("**/api/v1/thread-pin", (route) =>
+        route.fulfill({
+          status: 409,
+          json: { error: "模拟置顶写入失败" },
+        }),
+      );
+      await choose(controlTitle, "取消置顶");
+      await page.getByText("模拟置顶写入失败", { exact: true }).waitFor();
+      assert.equal(await pinIcon(controlTitle).count(), 1);
+      assert.equal((await stored()).length, 1);
+      console.log(
+        "Pinned chat: multi-pin, favorite, draft, archive, deletion and BFF restart outside first page OK",
+      );
       console.log(
         "CLI thread/delete: cancel + stale confirmation retained history, independent fork blocked, fork, saved-side draft guard and archived descendant deletion verified, unrelated history preserved",
       );

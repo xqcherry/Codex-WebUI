@@ -1,3 +1,4 @@
+import { orderedProjects } from "./project-order";
 import { useLocale } from "./i18n";
 import {
   lazy,
@@ -213,10 +214,7 @@ export function AuthorizedProjects({
   action: (path: string, op: string) => Promise<void>;
 }) {
   const { t: tr } = useLocale();
-  const ordered = [
-    ...projects.filter((p) => p.pinned),
-    ...projects.filter((p) => !p.pinned),
-  ];
+  const ordered = orderedProjects(projects);
   return (
     <section className="settings-section">
       <div className="settings-section-heading">

@@ -160,12 +160,17 @@ await localBrowser(
     const project = (name) => action(name + "的项目操作");
     const menu = (name) =>
       settings.getByRole("menuitem", { name, exact: true });
-    const firstProject = (path) =>
-      body
+    const firstProject = async (path) => {
+      await body
         .locator(".settings-projects li")
         .first()
         .getByText(path, { exact: true })
         .waitFor();
+      assert.equal(
+        await page.locator('aside[data-panel="left"] nav .folder button[aria-expanded]').first().textContent(),
+        path,
+      );
+    };
     await project("project").click();
     await menu("上移").click();
     await firstProject("project");

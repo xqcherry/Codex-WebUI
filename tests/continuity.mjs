@@ -22,6 +22,7 @@ const api = {
   status: { profile: { username: "test" } },
   preferences: { theme: "system", left: 264, right: 400 },
   projects: [{ cwd, available: true }],
+  "thread-pins": { items: [] },
   list: { items: threads },
   models: [],
   account: {},

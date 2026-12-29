@@ -67,6 +67,7 @@ const responses = {
   "title-branch": {branch: "feature/" + "long-branch-".repeat(8)},
   preferences: { theme: "system", left: 264, right: 400 },
   account: { type: "local" },
+  "thread-pins": { items: [] },
   list: { items: [thread] },
   history,
   projects: [{ cwd: thread.cwd, available: true }],

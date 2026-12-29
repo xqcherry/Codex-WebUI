@@ -163,7 +163,7 @@ test("turn lifecycle and approvals", async (t) => {
     (r) => sessions[r.headers["x-test-session"]],
     async (id) => {
       assert(threads.has(id));
-      return { id, cwd, archived: false };
+      return { id, cwd, archived: !!threads.get(id).archived };
     },
   );
   const url = await app.listen({ host: "127.0.0.1", port: 0 });
@@ -1039,6 +1039,38 @@ test("turn lifecycle and approvals", async (t) => {
     assert.equal(threads.get(unlinked.threadId).name, "新名称");
     finish(unlinked.threadId);
     planMode = false;
+  });
+  await t.test("external pin lifecycle notifies peers and preserves offline preferences", async () => {
+    const threadId = randomUUID();
+    const row = { id: threadId, archived: false };
+    threads.set(threadId, row);
+    const stream = await watch(url, undefined, "b");
+    const read = async () => (await post("thread-pins", {}, "b")).json().items.map(t => t.id);
+    const notice = (method) => events.emit("notice", {method, params: {threadId}});
+    const state = native.state;
+    try {
+      assert.equal((await stream.read()).type, "sync");
+      assert.equal((await post("thread-pin", {threadId,pinned:true})).statusCode, 200);
+      assert.equal((await stream.read()).type, "threadPins");
+      native.state = () => ({ ...state(), online: false });
+      assert.equal((await post("thread-pins", {})).statusCode, 409);
+      native.state = state;
+      assert.deepEqual(await read(), [threadId]);
+      for (const archived of [true,false]) {
+        row.archived = archived;
+        notice(archived ? "thread/archived" : "thread/unarchived");
+        assert.equal((await stream.read()).type, "threadPins");
+        assert.equal((await stream.read()).type, "refresh");
+        assert.deepEqual(await read(), archived ? [] : [threadId]);
+      }
+      notice("thread/deleted");
+      assert.equal((await stream.read()).type, "threadDeleted");
+      assert.equal((await stream.read()).type, "threadPins");
+      assert.deepEqual(await read(), []);
+    } finally {
+      native.state = state;
+      await stream.cancel();
+    }
   });
   await t.test(
     "locked and externally changed chat preferences keep the original bytes",

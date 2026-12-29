@@ -26,6 +26,7 @@ const api = {
   projects: [{ cwd, available: true }],
   models: [],
   account: {},
+  "thread-pins": { items: [] },
   list: { items: threads },
 };
 let completedCode;
