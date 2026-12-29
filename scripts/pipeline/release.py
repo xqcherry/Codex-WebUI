@@ -11,7 +11,7 @@ from pathlib import Path
 
 from bundle import require
 from notes import changelog, validate
-from promote import api, candidate, check_recovery_tree, output
+from promote import api, candidate, check_recovery_tree, output, public_release
 
 REPO = "xqcherry/Codex-WebUI"
 DOCS = ".agents/skills/codex-webui-docs/scripts/check.py"
@@ -381,8 +381,7 @@ def resume(v, args):
         ),
         args.retry_failed,
     )
-    item = api("releases/tags/" + tag)
-    require(not item["draft"] and len(item["assets"]) == 6, "release incomplete")
+    item = public_release(tag, git("show", f"{sha}:.github/releases/{tag}.md"))
     if remote().get(ref) == sha:
         call(
             "git", "push", "--force-with-lease=" + ref + ":" + sha, "origin", ":" + ref

@@ -74,7 +74,8 @@ class Delivery(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "one"
             f.write_text("test")
-            files = {"one": f, "two": f}
+            checksum = "sha256:" + promotion["digest"](f)
+            files = {"one": checksum, "two": checksum}
             asset = {
                 "name": "one",
                 "digest": "sha256:" + promotion["digest"](f),
@@ -86,7 +87,7 @@ class Delivery(unittest.TestCase):
                 "assets": [asset],
             }
             self.assertEqual(
-                promotion["pending"](item, item["body"], files), {"two": f}
+                promotion["pending"](item, item["body"], files), {"two": checksum}
             )
             asset["digest"] = "wrong"
             with self.assertRaises(ValueError):

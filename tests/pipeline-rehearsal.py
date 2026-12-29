@@ -119,8 +119,10 @@ class Rehearsal(unittest.TestCase):
         state = {}
         files = promote.assets(self.artifacts, "9.8.7")
 
-        def gh(cmd, check):
-            self.assertEqual(cmd[:2], ["gh", "release"])
+        interrupted = False
+
+        def gh(cmd, check, capture_output):
+            nonlocal interrupted
             if cmd[2] == "create":
                 body = Path(cmd[cmd.index("--notes-file") + 1]).read_text()
                 self.assertEqual(body, self.notes)
@@ -132,18 +134,22 @@ class Rehearsal(unittest.TestCase):
                     body=body,
                     assets=[],
                 )
-            elif cmd[2] == "upload":
+            elif "POST" in cmd:
+                self.assertIn("/releases/42/assets?", cmd[2])
+                if len(state["assets"]) == 2 and not interrupted:
+                    interrupted = True
+                    raise ConnectionError("interrupted before upload")
                 path = cmd[-1]
                 state["assets"].append(
                     {
-                        "name": path.name,
+                        "name": cmd[2].split("name=")[1],
                         "digest": "sha256:" + bundle.digest(path),
                         "state": "uploaded",
                     }
                 )
-                if len(state["assets"]) == 2:
+                if len(state["assets"]) == 1:
                     raise ConnectionError("interrupted after server accepted upload")
-            elif cmd[2] == "edit":
+            elif "PATCH" in cmd:
                 self.assertEqual(len(state["assets"]), 6)
                 state["draft"] = False
             else:
@@ -153,8 +159,9 @@ class Rehearsal(unittest.TestCase):
             patch.object(promote, "release", lambda tag, deadline: state or None),
             patch.object(promote, "read_release", lambda path, deadline: state),
             patch.object(promote.subprocess, "run", gh),
+            patch.object(promote.time, "sleep"),
         ):
-            with self.assertRaises(ConnectionError):
+            with self.assertRaisesRegex(TimeoutError, "upload not visible"):
                 promote.publish_release(self.tag, self.notes, files)
             self.assertTrue(state["draft"])
             promote.publish_release(self.tag, self.notes, files)

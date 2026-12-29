@@ -4,10 +4,10 @@ import json
 import math
 import os
 import re
-import time
-from email.utils import parsedate_to_datetime
 import subprocess
 import tempfile
+import time
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -177,8 +177,13 @@ def read_release(path, deadline):
     head, _, body = proc.stdout.replace("\r\n", "\n").partition("\n\n")
     status = re.match(r"HTTP/\S+ (\d+)", head)
     if not status:
+        # Some gh versions only report failed HTTP responses on stderr.
+        failure = re.search(r"\(HTTP (\d{3})\)", proc.stderr)
+        if failure:
+            status = failure
+    if not status:
         if re.search(
-            r"timeout|timed out|connection (reset|refused)|unexpected EOF|temporary failure|no such host|TLS handshake|network is unreachable",
+            r"timeout|timed out|connection (reset|refused)|\bEOF\b|temporary failure|no such host|TLS handshake|network is unreachable",
             proc.stderr,
             re.I,
         ):
@@ -219,8 +224,7 @@ class Release:
         self.id = None
 
     def wait(self, stage, check=None, *, optional=False, public_tag=False):
-        start = time.monotonic()
-        deadline = start + STAGE_TIMEOUT
+        deadline = time.monotonic() + STAGE_TIMEOUT
         waited = 0
         for attempt in range(1, len(BACKOFF) + 2):
             try:
@@ -230,6 +234,8 @@ class Release:
                     item = release(self.tag, deadline)
                 else:
                     item = read_release(f"releases/{self.id}", deadline)
+                if time.monotonic() >= deadline:
+                    raise Retry("read deadline reached")
                 if item is None:
                     if optional:
                         return None
@@ -272,66 +278,149 @@ class Release:
         )
 
 
-def pending(item, notes, files):
+def pending(item, notes, expected):
     require(
-        item["body"].strip() == notes.strip() and not item["prerelease"],
+        (item.get("body") or "").strip() == notes.strip() and not item["prerelease"],
         "release notes or type conflict",
     )
-    missing = dict(files)
+    missing = dict(expected)
+    uploading = []
     for asset in item["assets"]:
         name = asset["name"]
-        require(
-            name in missing
-            and asset["state"] == "uploaded"
-            and asset["digest"] == "sha256:" + digest(missing[name]),
-            f"asset conflict: {name}",
-        )
-        del missing[name]
+        require(name in missing, "unknown or duplicate release asset")
+        checksum = missing.pop(name)
+        if asset["state"] in ("starter", "uploading"):
+            uploading.append(name)
+        else:
+            require(
+                asset["state"] == "uploaded" and asset.get("digest") == checksum,
+                f"asset conflict: {name}",
+            )
+    # Inspect every asset for hard conflicts before retrying a partial snapshot.
+    if uploading:
+        raise Retry("upload pending: " + ", ".join(uploading))
     return missing
+
+
+def write_once(*cmd):
+    try:
+        subprocess.run(cmd, check=True, capture_output=True)
+    except subprocess.CalledProcessError as exc:
+        if re.search(
+            rb"HTTP (?:401|403)\b|authentication failed|permission denied",
+            exc.stderr or b"",
+            re.I,
+        ):
+            raise ValueError("release write denied") from None
+    except (ConnectionError, subprocess.TimeoutExpired):
+        pass
+    else:
+        return True
+    print("[release] Write outcome uncertain; checking remote state", flush=True)
+    return False
 
 
 def publish_release(tag, notes, files):
     remote = Release(tag)
-    item = remote.wait("lookup", optional=True)
-    if item is None:
-        subprocess.run(
-            [
-                "gh",
-                "release",
-                "create",
-                tag,
-                "--verify-tag",
-                "--draft",
-                "--title",
-                tag,
-                "--notes-file",
-                f".github/releases/{tag}.md",
-            ],
-            check=True,
-        )
-        print(f"[release] Created draft {tag}", flush=True)
-        item = remote.wait("draft")
-        require(item["draft"], "expected draft")
-    missing = pending(item, notes, files)
-    require(item["draft"] or not missing, "incomplete public release")
-    if item["draft"]:
-        for name, path in missing.items():
-            if path.name != name:
-                import shutil
+    expected = {name: "sha256:" + digest(path) for name, path in files.items()}
 
-                path = Path(
-                    shutil.copyfile(path, files["install-codex-webui.sh"].parent / name)
-                )
-            subprocess.run(["gh", "release", "upload", tag, path], check=True)
-        require(not pending(remote.wait("assets"), notes, files), "draft incomplete")
-        subprocess.run(
-            ["gh", "release", "edit", tag, "--draft=false", "--latest"], check=True
+    def inspect(item):
+        missing = pending(item, notes, expected)
+        if not item["draft"] and missing:
+            raise Retry("public assets missing: " + ", ".join(missing))
+
+    def complete(item):
+        missing = pending(item, notes, expected)
+        if missing:
+            raise Retry(
+                f"verified {len(files) - len(missing)}/{len(files)}; missing: "
+                + ", ".join(missing)
+            )
+
+    def published(item):
+        complete(item)
+        if item["draft"]:
+            raise Retry("still a draft")
+
+    item = remote.wait("lookup", inspect, optional=True)
+    if item is None:
+        if write_once(
+            "gh",
+            "release",
+            "create",
+            tag,
+            "--verify-tag",
+            "--draft",
+            "--title",
+            tag,
+            "--notes-file",
+            f".github/releases/{tag}.md",
+        ):
+            print(f"[release] Created draft {tag}", flush=True)
+        item = remote.wait("draft", inspect)
+        require(item["draft"], "expected draft")
+    if item["draft"]:
+        for name in pending(item, notes, expected):
+            # Pin mutations too: never resolve a possibly replaced draft by tag.
+            url = (
+                f"https://uploads.github.com/repos/{{owner}}/{{repo}}/releases/{remote.id}/assets?"
+                + urlencode({"name": name})
+            )
+            if not write_once(
+                "gh",
+                "api",
+                url,
+                "--method",
+                "POST",
+                "-H",
+                "Content-Type: application/octet-stream",
+                "--input",
+                files[name],
+            ):
+
+                def accepted(snapshot, name=name):
+                    require(snapshot["draft"], "unexpected publication")
+                    if name in pending(snapshot, notes, expected):
+                        raise Retry(f"upload not visible: {name}")
+
+                remote.wait("upload", accepted)
+        item = remote.wait("assets", complete)
+        print("[release] All asset checksums verified", flush=True)
+        if item["draft"]:
+            write_once(
+                "gh",
+                "api",
+                f"repos/{{owner}}/{{repo}}/releases/{remote.id}",
+                "--method",
+                "PATCH",
+                "-F",
+                "draft=false",
+                "-f",
+                "make_latest=true",
+            )
+    remote.wait("publication", published)
+    print(f"[release] {tag} published successfully", flush=True)
+
+
+def public_release(tag, notes):
+    names = set(assets(Path("."), tag.removeprefix("v")))
+
+    def visible(item):
+        require(
+            (item.get("body") or "").strip() == notes.strip(), "release notes conflict"
         )
-    final = remote.wait("publication")
-    require(
-        not final["draft"] and not pending(final, notes, files),
-        "release verification failed",
-    )
+        missing = names.copy()
+        for asset in item["assets"]:
+            require(asset["name"] in missing, "unknown or duplicate release asset")
+            missing.remove(asset["name"])
+        if (
+            item["draft"]
+            or missing
+            or any(a["state"] != "uploaded" for a in item["assets"])
+        ):
+            raise Retry("public release or uploads not yet visible")
+
+    return Release(tag).wait("public tag", visible, public_tag=True)
 
 
 def check_recovery_tree(sha, head):
