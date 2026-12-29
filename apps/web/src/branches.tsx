@@ -1,6 +1,7 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
-import { GitBranch, History, RefreshCw } from "lucide-react";
+import { GitBranch, History } from "lucide-react";
 import { ChoiceMenu } from "./select";
 import { Diff } from "./code";
 import { post } from "./api";
@@ -31,31 +32,23 @@ function Comparison({
   tip: string;
 }) {
   const { t: tr } = useLocale();
-  const [list, set] = useState<{
+  const [path, choose] = useState("");
+  const { data: list, issue: listIssue } = useResource<{
     files: { path: string; status: string }[];
     hidden: boolean;
     description?: string;
-  }>();
-  const [error, fail] = useState(""),
-    [path, choose] = useState(""),
-    [patch, show] = useState<{ text: string; truncated: boolean }>();
-  useEffect(() => {
-    const ctrl = new AbortController(),
-      { signal } = ctrl;
-    fail("");
-    show(undefined);
-    post("git/compare", { cwd, base, tip, path: path || undefined }, signal)
-      .then((result) => {
-        if (!signal.aborted) {
-          if (path) show(result);
-          else set(result);
-        }
-      })
-      .catch((e) => {
-        if (!signal.aborted) fail(e.message);
-      });
-    return () => ctrl.abort();
-  }, [cwd, base, tip, path]);
+  }>(JSON.stringify([cwd, base, tip]), (signal, observe) =>
+    post("git/compare", { cwd, base, tip }, signal, observe),
+  );
+  const { data: patch, issue: fileIssue } = useResource<{
+    text: string;
+    truncated: boolean;
+  }>(
+    path ? JSON.stringify([cwd, base, tip, path]) : undefined,
+    (signal, observe) =>
+      post("git/compare", { cwd, base, tip, path }, signal, observe),
+  );
+  const error = fileIssue ?? listIssue;
   return (
     <section className="git-comparison">
       {list?.description && <pre>{list.description}</pre>}
@@ -66,7 +59,6 @@ function Comparison({
           <button
             aria-expanded={path === f.path}
             onClick={() => {
-              show(undefined);
               choose(path === f.path ? "" : f.path);
             }}
           >
@@ -85,7 +77,7 @@ function Comparison({
         </div>
       ))}
       {error ? (
-        <p role="alert">{tr(error)}</p>
+        <IssueView issue={error} />
       ) : (
         (!list || (path && !patch)) && <small>{tr("正在读取差异…")}</small>
       )}
@@ -98,12 +90,12 @@ function Log({ cwd, tip }: { cwd: string; tip: string }) {
   const [rows, set] = useState<Commit[]>([]),
     [skip, page] = useState(0),
     [more, next] = useState(false);
-  const [error, fail] = useState(""),
+  const [error, fail, recovered] = useIssue(JSON.stringify([cwd, tip, skip])),
     [detail, pick] = useState("");
   useEffect(() => {
     const ctrl = new AbortController(),
       { signal } = ctrl;
-    post("git/history", { cwd, tip, skip }, signal)
+    post("git/history", { cwd, tip, skip }, signal, fail)
       .then((data) => {
         if (!signal.aborted) {
           set((old) => [...old.slice(0, skip), ...data.commits]);
@@ -111,10 +103,10 @@ function Log({ cwd, tip }: { cwd: string; tip: string }) {
         }
       })
       .catch((e) => {
-        if (!signal.aborted) fail(e.message);
+        if (!signal.aborted) fail(e);
       });
     return () => ctrl.abort();
-  }, [cwd, tip, skip]);
+  }, [cwd, tip, skip, recovered]);
   return (
     <div className="git-log">
       {rows.map((row) => (
@@ -141,7 +133,7 @@ function Log({ cwd, tip }: { cwd: string; tip: string }) {
         <button onClick={() => page(rows.length)}>{tr("更早的提交")}</button>
       )}
       {error ? (
-        <p role="alert">{tr(error)}</p>
+        <IssueView issue={error} />
       ) : (
         !rows.length && <small>{tr("正在读取历史…")}</small>
       )}
@@ -159,45 +151,43 @@ type Op = keyof typeof labels;
 export function BranchPanel({
   cwd,
   refresh,
+  revision,
 }: {
   cwd: string;
+  revision: number;
   refresh: () => void;
 }) {
   const { t: tr } = useLocale();
   const [open, toggle] = useState(false),
-    [refs, set] = useState<Refs>(),
     [selected, choose] = useState("");
   const [op, select] = useState<Op>(),
     [tab, view] = useState<"history" | "compare">();
   const [dest, name] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false),
+    [error, fail] = useIssue(cwd),
+    [writing, wait] = useState(false),
     [result, report] = useState("");
-  const target = refs?.refs.find((r) => r.ref === selected);
+  const {
+    data: refs,
+    issue,
+    pending,
+    replace: set,
+  } = useResource<Refs>(
+    cwd,
+    (signal, observe) => post("git/branches", { cwd }, signal, observe),
+    revision,
+    { enabled: open && !writing && !op },
+  );
+  const busy = writing || (open && pending && !op);
+  const target =
+    refs?.refs.find((r) => r.ref === selected) ??
+    refs?.refs.find((r) => !r.remote && r.name === refs.branch) ??
+    refs?.refs[0];
   function reset() {
     select(undefined);
     view(undefined);
     fail("");
     report("");
     name("");
-  }
-  async function load() {
-    reset();
-    wait(true);
-    try {
-      const state: Refs = await post("git/branches", { cwd });
-      set(state);
-      choose(
-        state.refs.find((r) => !r.remote && r.name === state.branch)?.ref ??
-          state.refs[0]?.ref ??
-          "",
-      );
-    } catch (e) {
-      fail((e as Error).message);
-      set(undefined);
-    } finally {
-      wait(false);
-    }
   }
   async function apply() {
     if (!target || !op || busy) return;
@@ -220,7 +210,7 @@ export function BranchPanel({
       report(tr(labels[op]) + " " + tr("完成 · ") + (dest || target.name));
       refresh();
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(false);
     }
@@ -233,25 +223,20 @@ export function BranchPanel({
           disabled={busy}
           onClick={() => {
             toggle(!open);
-            if (!open) void load();
+            if (!open && !op) fail();
           }}
         >
           <GitBranch />
           {tr("分支与历史")}
         </button>
-        {open && (
-          <button title={tr("刷新分支")} onClick={load} disabled={busy}>
-            <RefreshCw />
-          </button>
-        )}
       </div>
       {open && (
         <>
           {refs && target ? (
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || !!issue}>
               <ChoiceMenu
                 label={tr("查看分支")}
-                value={selected}
+                value={target.ref}
                 choices={refs.refs.map((r) => [
                   r.ref,
                   (r.remote ? tr("远端 · ") : "") + r.name,
@@ -369,8 +354,8 @@ export function BranchPanel({
               />
             </>
           )}
-          {busy && <small>{tr("正在处理…")}</small>}
-          {error && <p role="alert">{tr(error)}</p>}
+          {busy && !issue && <small>{tr("正在处理…")}</small>}
+          <IssueView issue={error ?? issue} />
           {result && <small role="status">{result}</small>}
         </>
       )}

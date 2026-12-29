@@ -34,7 +34,7 @@ export type Goal = z.infer<typeof goalData>;
 export function parseGoal(value: unknown, threadId: string) {
   const parsed = goalData.safeParse(value);
   if (!parsed.success || parsed.data.threadId !== threadId)
-    throw new Problem("CLI 返回了不匹配的目标");
+    throw new Problem("runtime.goalMismatch");
   return parsed.data;
 }
 export async function readGoal(call: Call, threadId: string) {

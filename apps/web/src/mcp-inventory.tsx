@@ -1,3 +1,5 @@
+import type { AppIssue } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "./i18n";
 import { post } from "./api";
@@ -6,6 +8,7 @@ type CatalogEntry = { name: string; description?: string; scheme?: string };
 type Service = {
   name: string;
   status: string;
+  issue?: AppIssue;
   toolCount: number;
   tools?: CatalogEntry[];
   resources?: CatalogEntry[];
@@ -38,8 +41,9 @@ export function McpInventory({
   const [local, useLocal] = useState(!!threadId);
   const [page, show] = useState<Page>();
   const [busy, wait] = useState(false);
-  const [refresh, reread] = useState(0);
-  const [error, warn] = useState("");
+  const [error, warn, refresh] = useIssue(
+    JSON.stringify([detail, local, threadId]),
+  );
   const active = useRef<AbortController>(undefined);
   const request = {
     detail: detail ? "verbose" : "summary",
@@ -51,7 +55,7 @@ export function McpInventory({
     wait(true);
     warn("");
     show(undefined);
-    post("mcp-inventory", request, controller.signal).then(
+    post("mcp-inventory", request, controller.signal, warn).then(
       (data) => {
         if (!controller.signal.aborted) {
           show(data);
@@ -60,7 +64,7 @@ export function McpInventory({
       },
       (e: Error) => {
         if (!controller.signal.aborted) {
-          warn(e.message);
+          warn(e);
           wait(false);
         }
       },
@@ -82,7 +86,7 @@ export function McpInventory({
       if (!controller.signal.aborted)
         show({ ...result, items: [...page.items, ...result.items] });
     } catch (e) {
-      if (!controller.signal.aborted) warn((e as Error).message);
+      if (!controller.signal.aborted) warn(e);
     } finally {
       if (!controller.signal.aborted) wait(false);
     }
@@ -121,20 +125,22 @@ export function McpInventory({
         >
           {tr("工具和资源详情")}
         </button>
-        <button disabled={busy} onClick={() => reread((n) => n + 1)}>
-          {tr("重新读取")}
-        </button>
         <button onClick={config}>{tr("MCP 服务配置")}</button>
       </div>
       {busy && <p role="status">{tr("正在读取 MCP 服务清单")}</p>}
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {page && !page.items.length && !page.nextCursor && (
         <p role="status">{tr("没有已发现的 MCP 服务")}</p>
       )}
       {page?.items.map((service, i) => (
         <article key={i} className="mcp-inventory-service">
-          <b>{service.name}</b> · {tr(statusNames[service.status] ?? "未知")} ·{" "}
-          {tr("工具数")} {service.toolCount}
+          <b>{service.name}</b> ·{" "}
+          {service.issue ? (
+            <IssueView issue={service.issue} />
+          ) : (
+            tr(statusNames[service.status] ?? "未知")
+          )}{" "}
+          · {tr("工具数")} {service.toolCount}
           {detail && (
             <>
               {list("工具", service.tools)}

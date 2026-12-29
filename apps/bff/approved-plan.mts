@@ -59,10 +59,10 @@ export async function lookupPlan(
 ) {
   const state = native.state();
   if (!state.planApproval || !state.planMode)
-    throw new Problem("当前 CLI 不支持在新会话实施计划");
+    throw new Problem("runtime.planUnsupported");
   const source = await visible(threadId);
   if (source.archived || source.cwd !== cwd)
-    throw new Problem("请在计划所属的项目中实施");
+    throw new Problem("thread.planProject");
   await authorized(source.cwd);
   const { data } = await native.call("thread/turns/list", {
     threadId,
@@ -71,12 +71,12 @@ export async function lookupPlan(
     limit: 1,
   });
   const latest = turn.safeParse(data?.[0]);
-  if (!latest.success) throw new Problem("最新轮次尚未提供已完成的计划");
+  if (!latest.success) throw new Problem("turn.planMissing");
   const chosen = latest.data.items.findLast(
     (value: any) => value?.type === "plan",
   );
   const plan = item.safeParse(chosen);
-  if (!plan.success) throw new Problem("最新轮次尚未提供已完成的计划");
+  if (!plan.success) throw new Problem("turn.planMissing");
   return {
     markdown: plan.data.text,
     suggestedTitle: suggestTitle(source, plan.data.text, locale),
@@ -103,6 +103,6 @@ export async function preparePlan(
     markdown,
   });
   const result = prompt.safeParse(response?.prompt);
-  if (!result.success) throw new Problem("CLI 未返回计划实施的首轮提示");
+  if (!result.success) throw new Problem("runtime.planPrompt");
   return result.data;
 }

@@ -1,6 +1,8 @@
+import { IssueView, useResource } from "./issue-view";
+import { ConfigReview, useSetting } from "./config-recovery";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { post } from "./api";
 type Preset = { id: string; name: string; command: string };
 type Config = {
@@ -18,32 +20,6 @@ export async function initialize(cwd: string, command: string) {
   });
   await post("terminal", { cwd, op: "write", id, data: command + "\r" });
 }
-function useEnvironment(cwd: string) {
-  const [data, set] = useState<Config>(),
-    [error, warn] = useState(""),
-    [revision, refresh] = useState(0);
-  useEffect(() => {
-    const c = new AbortController();
-    post("environment", { cwd, op: "read" }, c.signal)
-      .then((v) => {
-        if (!c.signal.aborted) set(v);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) warn(e.message);
-      });
-    return () => c.abort();
-  }, [revision, cwd]);
-  return {
-    data,
-    set,
-    error,
-    warn,
-    reload: () => {
-      warn("");
-      refresh((n) => n + 1);
-    },
-  };
-}
 export function Presets({
   cwd,
   choose,
@@ -52,8 +28,10 @@ export function Presets({
   choose: (cmd: string) => void;
 }) {
   const { t: tr } = useLocale();
-  const { data, error } = useEnvironment(cwd);
-  if (error) return <small>{tr(error)}</small>;
+  const { data, issue: error } = useResource<Config>(cwd, (signal, report) =>
+    post("environment", { cwd, op: "read" }, signal, report),
+  );
+  if (error) return <IssueView issue={error} />;
   if (!data?.presets.length) return null;
   return (
     <div className="choice-field">
@@ -81,20 +59,25 @@ export function Environments({
   back: () => void;
 }) {
   const { t: tr } = useLocale();
-  const { data, set, error, warn, reload } = useEnvironment(cwd);
-  const [entry, edit] = useState<Preset>(),
-    [action, ask] = useState<"run" | "remove" | "save">(),
-    [busy, wait] = useState(false);
+  const setting = useSetting<Config, Preset>(
+    "environment:" + cwd,
+    (signal, report) =>
+      post("environment", { cwd, op: "read" }, signal, report),
+  );
+  const { data, draft: entry, edit, review } = setting;
+  const [action, ask] = useState<"run" | "remove" | "save">();
+  const [saving, wait] = useState(false);
+  const busy = saving || review.blocked;
   async function submit() {
     if (!entry || !data || !action || busy) return;
     wait(true);
-    warn("");
+    setting.report();
     try {
       if (action === "run") {
         await initialize(cwd, entry.command);
         terminal();
       } else
-        set(
+        setting.saved(
           await post("environment", {
             cwd,
             version: data.version,
@@ -102,10 +85,18 @@ export function Environments({
             ...(action === "remove" ? { id: entry.id } : { preset: entry }),
           }),
         );
-      edit(undefined);
+      if (action === "run") edit(undefined);
       ask(undefined);
     } catch (e) {
-      warn((e as Error).message);
+      if (action === "run") setting.report(e);
+      else
+        setting.failed(e, (current) => {
+          const match = current.presets.find((p) => p.id === entry.id);
+          return action === "remove"
+            ? !match
+            : match?.command === entry.command &&
+                match.name === entry.name.trim();
+        });
       ask(undefined);
     } finally {
       wait(false);
@@ -113,7 +104,13 @@ export function Environments({
   }
   return (
     <section className="defaultsPanel">
-      {error && <p role="alert">{tr(error)}</p>}
+      <ConfigReview state={review}>
+        <small>{tr("当前值")}</small>
+        <pre>
+          {data?.presets.find((row) => row.id === entry?.id)?.command ??
+            tr("无")}
+        </pre>
+      </ConfigReview>
       {data && (
         <>
           <small>
@@ -173,7 +170,12 @@ export function Environments({
                   )}
                 </small>
                 <button
-                  disabled={!entry.name.trim() || !entry.command.trim()}
+                  disabled={
+                    busy ||
+                    data.locked ||
+                    !entry.name.trim() ||
+                    !entry.command.trim()
+                  }
                   onClick={() => ask("save")}
                 >
                   {tr("预览保存")}
@@ -195,11 +197,14 @@ export function Environments({
                   >
                     {tr("在当前目录运行")}
                   </button>
-                  <button disabled={data.locked} onClick={() => edit(p)}>
+                  <button
+                    disabled={busy || data.locked}
+                    onClick={() => edit(p)}
+                  >
                     {tr("编辑")}
                   </button>
                   <button
-                    disabled={data.locked}
+                    disabled={busy || data.locked}
                     onClick={() => {
                       edit(p);
                       ask("remove");
@@ -210,7 +215,7 @@ export function Environments({
                 </article>
               ))}
               <button
-                disabled={data.locked}
+                disabled={busy || data.locked}
                 onClick={() =>
                   edit({ id: crypto.randomUUID(), name: "", command: "" })
                 }
@@ -221,8 +226,7 @@ export function Environments({
           )}
         </>
       )}
-      {!entry && <button onClick={reload}>{tr("刷新环境")}</button>}
-      <button onClick={back} disabled={busy}>
+      <button onClick={back} disabled={saving}>
         {tr("返回设置")}
       </button>
     </section>

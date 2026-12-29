@@ -1,3 +1,5 @@
+import { ConfigReview, useSetting } from "./config-recovery";
+import { useResource } from "./issue-view";
 import {
   ArrowUp,
   ArrowDown,
@@ -34,7 +36,6 @@ type Config = {
 type Override = { fields?: string[]; colors?: boolean };
 type Values = Partial<Record<TitleField | StatusField, string>>;
 type Surface = "window-title" | "status-line";
-type Resolved = { scope: string; value?: Config; error?: string };
 const fallback = "Codex · Local";
 function fieldLabel(kind: Surface, key: string) {
   const fields: Readonly<Record<string, string>> =
@@ -71,56 +72,38 @@ export function useSurfacePreference(
   cwd: string | undefined,
   generation: number,
 ) {
-  const [loaded, read] = useState<Resolved>();
-  const [revision, retry] = useState(0);
+  const setting = useSetting<
+    Config,
+    Required<Pick<Config, "fields">> & { colors?: boolean }
+  >(
+    JSON.stringify([kind, cwd]),
+    (signal, report) => post(kind, { op: "read", cwd }, signal, report),
+    { enabled, generation },
+  );
+  const { data: state, refresh, review } = setting;
   const [temporary, override] = useState<Override>();
   const [draftFields, previewFields] = useState<string[]>();
-  const scope = JSON.stringify([cwd, generation, enabled]);
   useEffect(() => {
     override(undefined);
     previewFields(undefined);
   }, [generation]);
   useEffect(() => {
-    if (!enabled) return;
-    let pending: AbortController | undefined;
-    function load() {
-      pending?.abort();
-      const controller = new AbortController();
-      pending = controller;
-      post(kind, { op: "read", cwd }, controller.signal).then(
-        (value) => {
-          if (!controller.signal.aborted) read({ scope, value });
-        },
-        (e) => {
-          if (!controller.signal.aborted) read({ scope, error: e.message });
-        },
-      );
-    }
-    load();
-    addEventListener("focus", load);
-    return () => {
-      removeEventListener("focus", load);
-      pending?.abort();
-    };
-  }, [kind, scope, cwd, enabled, revision]);
-  const state = loaded?.scope === scope ? loaded.value : undefined;
-  const error = loaded?.scope === scope ? loaded.error : undefined;
+    if (!enabled || review.blocked) return;
+    addEventListener("focus", refresh);
+    return () => removeEventListener("focus", refresh);
+  }, [enabled, refresh, review.blocked]);
   const effective = temporary?.fields ?? state?.fields;
   const requested = [...(effective ?? []), ...(draftFields ?? [])];
   return {
     kind,
     state,
-    error,
+    setting,
     effective,
     requested,
     temporary,
     override,
     previewFields,
     colors: temporary?.colors ?? state?.colors ?? defaultStatusColors,
-    readAgain: () => {
-      read(undefined);
-      retry((n) => n + 1);
-    },
     save: async (fields: string[], version: string, colors?: boolean) => {
       const value: Config = await post(kind, {
         op: "save",
@@ -129,9 +112,8 @@ export function useSurfacePreference(
         version,
         ...(kind === "status-line" ? { colors } : {}),
       });
-      read({ scope, value });
+      setting.saved(value);
       override(undefined);
-      retry((n) => n + 1);
     },
   };
 }
@@ -153,61 +135,35 @@ export function useWindowTitle(
   );
   const { effective } = preference;
   const requested = [...preference.requested, ...additional];
-  const [branch, setBranch] = useState<{ cwd: string; value: string }>();
-  const [limits, setLimits] = useState<{
-    primary?: string;
-    secondary?: string;
-  }>();
-  const branchInLayout = requested.includes("git-branch");
+  const { data: branch } = useResource<{ branch: string }>(
+    cwd,
+    (signal, report) => post("title-branch", { cwd }, signal, report),
+    // The project switcher reads this even before the field is selected.
+    // Selecting it later must recheck a branch created since that read.
+    JSON.stringify([generation, activity, requested.includes("git-branch")]),
+    { enabled },
+  );
   const limitsWanted = requested.some(
     (key) => key === "five-hour-limit" || key === "weekly-limit",
   );
-  useEffect(() => {
-    // The project switcher also shows the branch outside customized layouts.
-    if (!cwd || !enabled) return;
-    const controller = new AbortController();
-    post("title-branch", { cwd }, controller.signal).then(
-      ({ branch }) => {
-        if (!controller.signal.aborted) setBranch({ cwd, value: branch });
-      },
-      () => {
-        if (!controller.signal.aborted) setBranch(undefined);
-      },
-    );
-    return () => controller.abort();
-  }, [cwd, branchInLayout, enabled, activity]);
-  useEffect(() => {
-    if (!limitsWanted || !enabled) return;
-    const controller = new AbortController();
-    const remaining = (value: unknown) =>
-      typeof value === "number" && Number.isFinite(value)
-        ? Math.round(Math.max(0, Math.min(100, 100 - value))) + "%"
-        : undefined;
-    const load = () =>
-      post("limits", {}, controller.signal).then(
-        ({ primary, secondary }) => {
-          if (!controller.signal.aborted)
-            setLimits({
-              primary: remaining(primary?.usedPercent),
-              secondary: remaining(secondary?.usedPercent),
-            });
-        },
-        () => {
-          if (!controller.signal.aborted) setLimits(undefined);
-        },
-      );
-    void load();
-    const timer = setInterval(load, 60000);
-    return () => {
-      clearInterval(timer);
-      controller.abort();
-    };
-  }, [enabled, limitsWanted, generation]);
+  const remaining = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.round(Math.max(0, Math.min(100, 100 - value))) + "%"
+      : undefined;
+  const { data: limits } = useResource<{
+    primary?: { usedPercent: number };
+    secondary?: { usedPercent: number };
+  }>(
+    "title-limits",
+    (signal, report) => post("limits", {}, signal, report),
+    generation,
+    { enabled: enabled && limitsWanted, pollMs: 60000 },
+  );
   const live = {
     ...values,
-    "git-branch": branch && branch.cwd === cwd ? branch.value : undefined,
-    "five-hour-limit": limits?.primary,
-    "weekly-limit": limits?.secondary,
+    "git-branch": branch?.branch,
+    "five-hour-limit": remaining(limits?.primary?.usedPercent),
+    "weekly-limit": remaining(limits?.secondary?.usedPercent),
   };
   const currentTitle =
     enabled && effective
@@ -270,26 +226,14 @@ export function WindowTitleEditor({
   back?: () => void;
 }) {
   const { t } = useLocale();
-  const {
-    state,
-    error,
-    live,
-    temporary,
-    readAgain,
-    save,
-    override,
-    previewFields,
-  } = control;
+  const { state, setting, live, temporary, save, override, previewFields } =
+    control;
   const status = control.kind === "status-line";
   const catalog = status ? statusFields : titleFields;
   const label = (key: string) => fieldLabel(control.kind, key);
-  const [draft, edit] = useState<{
-    fields: string[];
-    version: string;
-    colors?: boolean;
-  }>();
-  const [busy, wait] = useState(false);
-  const [errorSave, fail] = useState("");
+  const { draft, edit, review, report: fail } = setting;
+  const [saving, wait] = useState(false);
+  const busy = saving || review.blocked;
   const [saved, confirm] = useState(false);
   const fields = draft?.fields ?? state?.fields ?? [];
   useEffect(() => {
@@ -311,7 +255,6 @@ export function WindowTitleEditor({
     edit({
       fields: next,
       colors: nextColors,
-      version: draft?.version ?? state.version,
     });
     fail("");
     confirm(false);
@@ -327,11 +270,15 @@ export function WindowTitleEditor({
     confirm(false);
     wait(true);
     try {
-      await save(draft.fields, draft.version, draft.colors);
-      edit(undefined);
+      await save(draft.fields, state.version, draft.colors);
       confirm(true);
     } catch (e) {
-      fail((e as Error).message);
+      setting.failed(
+        e,
+        (actual) =>
+          JSON.stringify(actual.fields) === JSON.stringify(draft.fields) &&
+          (!status || actual.colors === draft.colors),
+      );
     } finally {
       wait(false);
     }
@@ -465,12 +412,18 @@ export function WindowTitleEditor({
             >
               {t("恢复默认字段")}
             </button>
-            <button disabled={busy} onClick={cancel}>
+            <button
+              disabled={saving}
+              onClick={() => {
+                edit();
+                cancel();
+              }}
+            >
               {t("取消")}
             </button>
             <button
               className="solid"
-              disabled={busy || !changed}
+              disabled={disabled || !changed}
               onClick={() => void commit()}
             >
               {t(status ? "保存状态栏" : "保存标题字段")}
@@ -478,28 +431,21 @@ export function WindowTitleEditor({
           </div>
         </>
       )}
-      {!state && !error && (
+      {!state && !review.issue && (
         <p role="status">
           {t(status ? "正在读取状态栏配置…" : "正在读取标题配置…")}
         </p>
       )}
-      {(errorSave || error) && (
-        <>
-          <p role="alert">{t(errorSave || error || "")}</p>
-          <button
-            disabled={busy}
-            onClick={() => {
-              readAgain();
-              edit(undefined);
-              fail("");
-            }}
-          >
-            {t(status ? "刷新状态栏配置" : "刷新标题配置")}
-          </button>
-        </>
-      )}
+      <ConfigReview state={review}>
+        {state && (
+          <small>
+            {t("当前值")}：
+            {state.fields.map((key) => t(label(key))).join(" · ")}
+          </small>
+        )}
+      </ConfigReview>
       {back && (
-        <button onClick={back} disabled={busy}>
+        <button onClick={back} disabled={saving}>
           {t("返回设置")}
         </button>
       )}

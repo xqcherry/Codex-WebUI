@@ -606,7 +606,7 @@ test("routes recheck availability, constraints, conflicts and native receipts; f
       assert.equal(method, "config/batchWrite");
       assert.equal(params.expectedVersion, stamp);
       writes++;
-      if (reject) throw new Problem("config/batchWrite failed");
+      if (reject) throw new Problem("runtime.rejected");
       return { status: "ok", version: badReceipt ? 42 : stamp, filePath: params.filePath };
     },
   };
@@ -685,7 +685,10 @@ test("routes recheck availability, constraints, conflicts and native receipts; f
   await assert.rejects(save(next.version), /session_picker_view/);
   malformed = false;
   assert.equal(writes, 0);
-  await assert.rejects(save(next.version), /batchWrite failed/);
+  await assert.rejects(
+    save(next.version),
+    (error) => error.issue.code === "runtime.rejected",
+  );
   assert.equal(writes, 1);
   reject = false;
   await assert.rejects(save(next.version), /核对/);

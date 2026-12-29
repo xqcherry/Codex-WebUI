@@ -156,7 +156,7 @@ await localBrowser(
     await symlink(outside, path(".cursorrules"));
     const rejected = requestOp("scan");
     await button("扫描迁移项").click();
-    assert.equal((await rejected).status(), 409);
+    assert.equal((await rejected).status(), 403);
     assert.equal(await readFile(outside, "utf8"), "Outside original\n");
     await page.keyboard.press("Escape");
     assert.equal(await mainDraft.inputValue(), "My main conversation draft");

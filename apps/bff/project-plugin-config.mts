@@ -3,7 +3,7 @@ import { documentOf } from "./config-file.mts";
 import { Problem } from "./native.mts";
 
 export const projectPluginId = /^[a-zA-Z\d_-]+@[a-zA-Z\d_-]+$/;
-const unsupported = () => new Problem("此项目的插件字段格式不支持无损更新");
+const unsupported = () => new Problem("config.pluginFormat");
 export function pluginEnabled(config: unknown, id: string): boolean | null {
   const value = (config as any)?.plugins?.[id]?.enabled;
   if (value === undefined) return null;
@@ -29,7 +29,7 @@ export function projectPluginText(
   )
     throw unsupported();
   const local = pluginEnabled(doc, id);
-  if (local === value) throw new Problem("配置没有变化");
+  if (local === value) throw new Problem("config.unchanged");
   const table = doc.plugins?.[id];
   if (table != null && (typeof table !== "object" || Array.isArray(table)))
     throw unsupported();

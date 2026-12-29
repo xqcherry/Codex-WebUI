@@ -86,9 +86,8 @@ const installResult = z.object({
 const uninstallResult = z.strictObject({});
 type Native = Awaited<ReturnType<typeof connectNative>>;
 export const catalogPending = new WeakMap<Native, number>();
-const stale = () => new Problem("插件目录或配置已变化，请重新查看插件详情");
-export const catalogUncertain = () =>
-  new Problem("插件操作结果待核对，请刷新已安装状态；重连前不会重复提交");
+const stale = () => new Problem("integration.catalogChanged");
+export const catalogUncertain = () => new Problem("integration.pluginUnknown");
 const clean = (value: string, limit = 500) =>
   value
     .replace(/[\p{Cc}\p{Cf}]/gu, " ")
@@ -120,7 +119,7 @@ export async function pluginCatalog(
   requireCapability(native, "pluginCatalog");
   const scope = "cwd" in a && a.cwd ? await authorized(a.cwd) : undefined;
   const folder = scope && join(scope, ".codex");
-  const trusted = () => new Problem("CLI 尚未信任此项目，项目插件设置未开放");
+  const trusted = () => new Problem("integration.pluginUntrusted");
   const listParams = {
     cwds: scope ? [scope] : [],
     marketplaceKinds: ["local"],
@@ -482,7 +481,7 @@ export async function pluginCatalog(
           observed.localVersion === row.plugin.localVersion
         ) {
           catalogPending.delete(native);
-          throw new Problem("CLI 未完成插件操作，请核对插件来源和安装状态");
+          throw new Problem("integration.pluginFailed");
         }
       }
       throw catalogUncertain();

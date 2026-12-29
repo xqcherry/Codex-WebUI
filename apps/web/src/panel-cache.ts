@@ -1,5 +1,7 @@
+import type { RecoveryObserver } from "./recovery";
+import type { AppIssue } from "./issue";
 import { createContext, useContext, useEffect, useState } from "react";
-import { post } from "./api";
+import { post } from "./api.ts";
 
 const seconds = {
   "permission-profiles": 30,
@@ -15,15 +17,26 @@ type Entry = {
   until: number;
   revision: number;
   pending?: Promise<unknown>;
+  controller?: AbortController;
+  subscribers?: Set<RecoveryObserver>;
+  issue?: AppIssue;
 };
 
 export class PanelCache {
   private entries = new Map<string, Entry>();
   private warming = false;
+  dispose() {
+    for (const entry of this.entries.values()) entry.controller?.abort();
+    this.entries.clear();
+  }
   invalidate(...paths: Path[]) {
     for (const key of this.entries.keys())
-      if (paths.some((path) => key.startsWith(path + ":")))
-        this.entries.delete(key);
+      if (paths.some((path) => key.startsWith(path + ":"))) this.drop(key);
+  }
+  private drop(key: string) {
+    const old = this.entries.get(key);
+    this.entries.delete(key);
+    old?.controller?.abort();
   }
   resource<T>(path: Path, body: unknown, revision = 0) {
     const key = path + ":" + JSON.stringify(body);
@@ -33,29 +46,81 @@ export class PanelCache {
       const e = current();
       return e?.revision === revision && e.until > Date.now();
     };
-    const read = (): Promise<T> => {
+    // Share transport, not ownership: leaving one panel must not cancel
+    // another reader. Hover prefetch yields to a real subscriber.
+    const read = async (
+      signal?: AbortSignal,
+      report?: RecoveryObserver,
+    ): Promise<T> => {
+      signal?.throwIfAborted();
       const prev = current();
-      if (fresh()) return Promise.resolve(prev!.data as T);
-      if (prev?.revision === revision && prev.pending)
-        return prev.pending as Promise<T>;
-      const entry: Entry = { data: prev?.data, until: 0, revision };
-      entries.set(key, entry);
-      entry.pending = post(path, body)
-        .then((data) => {
-          entry.data = data;
-          entry.until = Date.now() + seconds[path] * 1000;
-          return data;
-        })
-        .finally(() => {
-          entry.pending = undefined;
-          if (entries.size > 32)
-            for (const [k, v] of entries)
-              if (!v.pending && k !== key) {
-                entries.delete(k);
-                break;
-              }
-        });
-      return entry.pending as Promise<T>;
+      if (fresh()) return prev!.data as T;
+      let entry: Entry;
+      if (
+        prev?.revision === revision &&
+        prev.pending &&
+        !prev.controller?.signal.aborted
+      ) {
+        entry = prev;
+      } else {
+        this.drop(key);
+        const controller = new AbortController();
+        entry = {
+          data: prev?.data,
+          until: 0,
+          revision,
+          controller,
+          subscribers: new Set(),
+        };
+        entries.set(key, entry);
+        // Offline reads can notify synchronously. Attach the first owner
+        // below before deciding that an observer-less read is a prefetch.
+        entry.pending = Promise.resolve()
+          .then(() =>
+            post(path, body, controller.signal, (issue) => {
+              entry.issue = issue;
+              // A healthy in-flight cache refresh may populate the next open.
+              // Once abandoned it may not spend any retry budget.
+              if (issue && !entry.subscribers?.size) controller.abort();
+              entry.subscribers?.forEach((observer) => observer(issue));
+            }),
+          )
+          .then((data) => {
+            controller.signal.throwIfAborted();
+            entry.data = data;
+            entry.until = Date.now() + seconds[path] * 1000;
+            return data;
+          })
+          .finally(() => {
+            entry.pending = undefined;
+            entry.controller = undefined;
+            if (entries.size > 32)
+              for (const [k, v] of entries)
+                if (!v.pending && k !== key) {
+                  entries.delete(k);
+                  break;
+                }
+          });
+      }
+      const subscriber = (issue?: AppIssue) => report?.(issue);
+      const release = () => {
+        entry.subscribers?.delete(subscriber);
+        if (!entry.subscribers?.size && signal?.aborted && entry.issue)
+          entry.controller?.abort();
+      };
+      if (signal) {
+        entry.subscribers!.add(subscriber);
+        if (entry.issue) subscriber(entry.issue);
+        signal.addEventListener("abort", release, { once: true });
+      }
+      try {
+        const result = (await entry.pending) as T;
+        signal?.throwIfAborted();
+        return result;
+      } finally {
+        signal?.removeEventListener("abort", release);
+        release();
+      }
     };
     const warm = () => {
       if (this.warming || fresh()) return;
@@ -70,6 +135,7 @@ export class PanelCache {
       key,
       remaining: () => Math.max(0, (current()?.until ?? 0) - Date.now()),
       replace: (data: T) => {
+        this.drop(key);
         entries.set(key, {
           data,
           revision,

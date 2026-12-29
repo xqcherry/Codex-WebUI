@@ -40,13 +40,13 @@ const extension = "extensions/external_agent_import";
 const resource = extension + "/resources";
 const namespaces = ["memories_v2", "memories"] as const;
 const planSalt = secret();
-const changed = () => new Problem("记忆来源或目标已变化，请重新扫描和预览");
-const invalid = () => new Problem("原生 CLI 未确认当前项目的记忆资源");
-const uncertain = () => new Problem("原生记忆迁移结果待核对，请刷新迁移清单");
-const limit = () => new Problem("记忆来源或目标超出读取上限");
+const changed = () => new Problem("integration.memoryChanged");
+const invalid = () => new Problem("integration.memoryUnavailable");
+const uncertain = () => new Problem("integration.memoryUnknown");
+const limit = () => new Problem("integration.memoryLimit");
 const none = (e: unknown) =>
   (e as NodeJS.ErrnoException)?.code === "ENOENT" ||
-  (e instanceof Problem && e.message === "文件或目录不存在");
+  (e instanceof Problem && e.issue.code === "filesystem.missing");
 const optional = <T,>(run: Promise<T>) =>
   run.catch((e) => {
     if (none(e)) return undefined;
@@ -274,7 +274,7 @@ async function destinations(project: string, snapshot: Source) {
       if (prior) {
         const scope = prior.find((f) => f.path === "scope.json");
         if (!scope || parsedScope(scope.bytes) !== project)
-          throw new Problem("现有记忆资源不属于此项目，已保留目标");
+          throw new Problem("integration.memoryScope");
       }
       return { base, prior, instructions, available: !!available };
     }),
@@ -303,10 +303,10 @@ async function backup(rows: Destinations) {
 
 async function checkCapability(native: Native) {
   if (!native.state().projectImport)
-    throw new Problem("当前 CLI 不支持项目记忆迁移");
+    throw new Problem("runtime.memoryUnsupported");
   const { requirements } = await native.call("configRequirements/read", {});
   if (requirements?.featureRequirements?.external_agent_memory_import === false)
-    throw new Problem("当前 Codex 配置已停用原生记忆迁移");
+    throw new Problem("config.memoryDisabled");
 }
 
 export async function memoryImport(
@@ -368,7 +368,7 @@ export async function memoryImport(
       (r) => r.instructions && !r.instructions.equals(preview.instructions),
     )
   )
-    throw new Problem("现有记忆扩展说明与原生模板不符，已保留原件");
+    throw new Problem("integration.memoryTemplate");
   if (a.op === "preview")
     return {
       expected: proof,
@@ -439,12 +439,7 @@ export async function memoryImport(
         backup: saved,
       };
     } catch (e) {
-      if (saved)
-        throw new Problem(
-          (e instanceof Problem ? e.message : uncertain().message) +
-            " · " +
-            saved,
-        );
+      if (saved) throw new Problem("integration.memoryBackup", { cause: e });
       throw e;
     } finally {
       release();

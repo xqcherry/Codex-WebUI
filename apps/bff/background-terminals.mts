@@ -48,15 +48,15 @@ export function backgroundTerminals(
   async function snapshot(a: z.infer<typeof input>) {
     const state = native.state();
     if (!state.backgroundTerminals || !state.online)
-      throw new Problem("当前 CLI 不支持原生后台终端");
+      throw new Problem("runtime.terminalsUnsupported");
     const target = await scope(a.threadId);
     if ((await authorized(target.cwd)) !== a.cwd)
-      throw new Problem("线程目录不符");
-    if (target.archived) throw new Problem("请选择未归档的对话");
+      throw new Problem("thread.projectMismatch");
+    if (target.archived) throw new Problem("thread.archived");
     if (!target.owned) {
       const { thread } = await call("thread/read", { threadId: a.threadId });
       if (thread?.id !== a.threadId || thread.cwd !== target.cwd)
-        throw new Problem("线程状态已变化，请核对历史");
+        throw new Problem("thread.changed");
       if (thread.status?.type === "notLoaded")
         return { loaded: false as const, terminals: [], version: "" };
     }
@@ -72,10 +72,10 @@ export function backgroundTerminals(
           cursor,
         }),
       );
-      if (!r.success) throw new Problem("CLI 返回了无效的后台终端清单");
+      if (!r.success) throw new Problem("runtime.terminalList");
       for (const terminal of r.data.data) {
         if (ids.has(terminal.processId))
-          throw new Problem("后台终端清单已变化，请刷新");
+          throw new Problem("thread.terminalListChanged");
         ids.add(terminal.processId);
         rows.push({
           ...terminal,
@@ -86,11 +86,11 @@ export function backgroundTerminals(
       }
       cursor = r.data.nextCursor;
       if (cursor !== null && (visited.has(cursor) || visited.size >= 7))
-        throw new Problem("CLI 后台终端分页异常");
+        throw new Problem("runtime.terminalPages");
       if (cursor !== null) visited.add(cursor);
     } while (cursor !== null);
     if (state.generation !== native.state().generation)
-      throw new Problem("后台终端清单已变化，请刷新");
+      throw new Problem("thread.terminalListChanged");
     const identities = rows
       .map(({ itemId, processId }) => JSON.stringify([itemId, processId]))
       .sort();
@@ -106,7 +106,7 @@ export function backgroundTerminals(
   app.post("/api/v1/background-terminals", async (r) => {
     const a = input.parse(r.body);
     if (a.op === "list") return snapshot(a);
-    if (busy.has(a.threadId)) throw new Problem("当前操作尚未完成");
+    if (busy.has(a.threadId)) throw new Problem("operation.busy");
     busy.add(a.threadId);
     try {
       const current = await snapshot(a);
@@ -115,24 +115,24 @@ export function backgroundTerminals(
         !current.terminals.length ||
         current.version !== a.version
       )
-        throw new Problem("后台终端清单已变化，请刷新");
+        throw new Problem("thread.terminalListChanged");
       if (
         a.op === "terminate" &&
         !current.terminals.some(
           (t) => t.itemId === a.itemId && t.processId === a.processId,
         )
       )
-        throw new Problem("后台终端清单已变化，请刷新");
+        throw new Problem("thread.terminalListChanged");
       await authorized(a.cwd);
       if (current.generation !== native.state().generation)
-        throw new Problem("后台终端清单已变化，请刷新");
+        throw new Problem("thread.terminalListChanged");
       if (a.op === "terminate") {
         const result = await call("thread/backgroundTerminals/terminate", {
           threadId: a.threadId,
           processId: a.processId,
         });
         if (result?.terminated !== true)
-          throw new Problem("后台终端清单已变化，请刷新");
+          throw new Problem("thread.terminalListChanged");
       } else {
         await call("thread/backgroundTerminals/clean", {
           threadId: a.threadId,

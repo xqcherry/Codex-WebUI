@@ -64,6 +64,8 @@ await localBrowser(async ({ page, cwd, l }) => {
   await button("确认保存");
   await panel.getByText(/已变化/).waitFor();
   assert.equal(await readFile(path, "utf8"), raw + "# external edit\n");
+  await panel.getByText("沙箱：工作区可写 → 只读").waitFor();
+  await button("放弃草稿并采用当前值");
   const named =
     'default_permissions = ":workspace"\n' +
     raw +

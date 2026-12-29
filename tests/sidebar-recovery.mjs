@@ -18,19 +18,40 @@ await localBrowser(async ({ page, l, click }) => {
   await tip.waitFor({ state: "hidden" });
   const draft = page.getByLabel("消息", { exact: true });
   await draft.fill("未提交的工作");
-  const failed = (route) => route.abort();
+  const initial = await folder.getAttribute("aria-expanded");
+  await folder.press("Enter");
+  assert.equal(
+    await folder.getAttribute("aria-expanded"),
+    String(initial !== "true"),
+  );
+  await folder.press("Space");
+  assert.equal(await folder.getAttribute("aria-expanded"), initial);
+  assert.equal(await draft.inputValue(), "未提交的工作");
   for (const [api, label] of [
     ["list", "对话列表未能更新"],
     ["projects", "项目列表未能更新"],
+    ["thread-pins", "置顶对话未能更新"],
   ]) {
+    let calls = 0;
     const endpoint = "**/api/v1/" + api;
-    await page.route(endpoint, failed);
-    await click("刷新");
-    await nav.getByText(label).waitFor();
+    const failOnce = (route) =>
+      ++calls === 1 ? route.abort() : route.continue();
+    await page.route(endpoint, failOnce);
+    const recovered = page.waitForResponse(
+      (r) => r.url().endsWith("/" + api) && r.ok(),
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const issue = nav.locator('[data-issue="connection.lost"]');
+    await issue.getByRole("status").waitFor();
     assert.equal(await folder.getAttribute("aria-description"), "~/project");
-    await page.unroute(endpoint, failed);
-    await nav.getByRole("button", { name: "重新加载" }).click();
-    await nav.locator(".nav-state").waitFor({ state: "detached" });
+    assert.equal(
+      await nav.getByRole("button", { name: "重新加载" }).count(),
+      0,
+    );
+    await recovered;
+    await issue.waitFor({ state: "hidden" });
+    assert.equal(calls, 2);
+    await page.unroute(endpoint, failOnce);
     assert.equal(await draft.inputValue(), "未提交的工作");
   }
   await page.getByRole("button", { name: "已归档", exact: true }).click();

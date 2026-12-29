@@ -1,4 +1,11 @@
-import { PlanIcon, type PlanRole } from "./plan-role";
+import { useProjectReorder } from "./sidebar/useProjectReorder";
+import { useThreadPins } from "./sidebar/useThreadPins";
+import { base, projectPaths, resolveProjectNames } from "./sidebar/model/navigation";
+import type { FetchState, Thread } from "./sidebar/model/types";
+import { SidebarNavigation } from "./sidebar/SidebarNavigation";
+import { SessionHeader } from "./session-header";
+import { useLayoutPreferences } from "./layout-preferences";
+import { ConfigReview } from "./config-recovery";
 import { TaskCapacity } from "./task-capacity";
 import { PanelCache, Panels } from "./panel-cache";
 import { updateRun, updateDelta, useRunContent } from "./run-content";
@@ -8,10 +15,12 @@ import {
   type NativeCapability,
   type NativeCapabilityState,
 } from "../../../packages/protocol/src/native-capabilities.mts";
-import { ProjectButton } from "./project-button";
+
 import { ChatProject } from "./chat-images";
 import { ChatSelector, ChatSettings, useChatMode } from "./chat-mode";
-import { OutgoingMessage, useOutgoing, type QueueEntry, type SentDraft } from "./outgoing";
+import { OutgoingMessage, useOutgoing, type QueueEntry } from "./outgoing";
+import type { SentDraft } from "./chat-submission";
+import { runLabels, runPhase } from "./execution";
 import { ExecutionStatus } from "./execution-status";
 import { toolDialog } from "./tool-panel";
 import { released } from "./release-scope";
@@ -19,6 +28,7 @@ import { AgentTasks, type TaskTransaction } from "./agent-tasks";
 import { CopyResponse } from "./copy-response";
 import { latestResponse } from "./copy-options";
 import { McpInventory } from "./mcp-inventory";
+import type { PlanSettings } from "./plan-submission";
 import { PlanApproval } from "./plan-approval";
 import { SessionStatusPanel } from "./session-status";
 import { SubagentPanel } from "./subagents";
@@ -28,7 +38,26 @@ import { ReviewPanel, type ReviewSelection } from "./review-target";
 import { GoalBadge, GoalPanel, useGoal, type GoalAction } from "./goals";
 import { useLocale } from "./i18n";
 import { grouped } from "./tool-groups";
-import { ConnectionNotice, NetworkSettings } from "./network";
+import { NetworkSettings } from "./network";
+import {
+  Confirmation,
+  IssueActions,
+  IssueBoundary,
+  IssueView,
+  useIssue,
+  useResource,
+  useServiceIssues,
+} from "./issue-view";
+import {
+  AppError,
+  actionError,
+  planWarning,
+  createIssue,
+  readIssue,
+  describeIssue,
+  type AppIssue,
+} from "./issue";
+import { recovering } from "../../../packages/protocol/src/issues.mts";
 import { Environments } from "./environments";
 import { Automations } from "./automations";
 import { CliVersion } from "./cli-version";
@@ -43,7 +72,9 @@ import { ThreadDelete } from "./thread-delete";
 import { MarketplaceSources } from "./marketplace-sources";
 import { PluginCatalog } from "./plugin-catalog";
 import { PluginImport } from "./plugin-import";
-import { emptySideDraft, SideWorkspace, type SideDraft } from "./side";
+import { SideWorkspace } from "./side/SideWorkspace";
+import { SideSessions } from "./side/controller";
+import { transport as sideTransport } from "./side/transport";
 import { McpSettings } from "./mcp";
 import { SkillManager } from "./skill-manager";
 import { DefaultsPanel } from "./defaults";
@@ -92,7 +123,7 @@ import {
   type Reading,
   type Turn,
 } from "./timeline";
-import { AddProject, displayPath, Quota, type Project } from "./dialogs";
+import { AddProject, displayPath, Quota } from "./dialogs";
 import { Plan, Usage } from "./activity";
 import { Finder } from "./search";
 import { SessionPickerSettings } from "./session-picker";
@@ -122,7 +153,6 @@ import {
   Chips,
   Picker,
   Integrations,
-  encodeFiles,
   type Extras,
 } from "./attachments";
 import { Git } from "./git";
@@ -159,10 +189,7 @@ import {
   ChevronRight,
   Folder,
   FolderPlus,
-  Monitor,
   Terminal,
-  MoreHorizontal,
-  Minimize2,
   Pencil,
   GitFork,
   GitBranch,
@@ -170,22 +197,21 @@ import {
   Trash2,
   MessageSquare,
   Star,
+  Pin,
+  PinOff,
   ArchiveRestore,
   PanelLeft,
-  PanelRight,
   Search,
   Settings,
   Square,
   SquarePen,
   X,
-  Pin,
-  RefreshCw,
   CodeXml,
 } from "lucide-react";
 import {
   post,
   listen,
-  lock,
+  logout,
   writeAction,
   lookupReceipt,
   ReceiptUnknown,
@@ -206,17 +232,6 @@ import {
   parseModelCommand,
   type ModelCommand,
 } from "./model-command";
-type Thread = {
-  id: string;
-  cwd: string;
-  preview: string;
-  planRole?: PlanRole;
-  name: string;
-  archived: boolean;
-  updatedAt: string;
-};
-
-const base = (p: string) => p.split("/").pop();
 const capabilityLabels: Record<NativeCapability, string> = {
   configRead: "读取 CLI 配置",
   permissionProfiles: "沙箱权限",
@@ -234,6 +249,8 @@ const capabilityLabels: Record<NativeCapability, string> = {
   nativePresets: "预设",
 };
 const ShellPanel = lazy(() => import("./terminal"));
+const noQueue: QueueEntry[] = [];
+
 export default function App({
   profile,
 }: {
@@ -261,21 +278,19 @@ export default function App({
   const logoutBack = useRef("");
   const [taskWorktreeCwd, setTaskWorktreeCwd] = useState("");
   const [taskTransaction, trackTaskTransaction] = useState<TaskTransaction>({ busy: false });
-  const [sideDrafts, setSideDrafts] = useState<Record<string, SideDraft>>({});
+  const [sideSessions] = useState(() => new SideSessions(sideTransport));
+  useLayoutEffect(() => () => sideSessions.dispose(), [sideSessions]);
   const [linkedProject, setLinkedProject] = useState("");
   const [previewRevision, refreshPreview] = useState(0);
   const [resourceDetail, setResourceDetail] = useState<
-    LinkedDiff | { error: string } | { file: string; lines?: LineRange }
+    LinkedDiff | { issue: AppIssue } | { file: string; lines?: LineRange }
   >();
   const resourceTrigger = useRef<HTMLElement>(null);
-  type FetchState = "loading" | "ready" | "error";
-  const [projectsState, setProjectsState] = useState<FetchState>("loading");
   const [threadsState, setThreadsState] = useState<FetchState>("loading");
   const [loadingMore, setLoadingMore] = useState(false);
   const [accountEpoch, changeAccount] = useState(0);
   const [projectRevision, refreshProjects] = useState(0);
-  const [projects, P] = useState<Project[]>([]),
-    [list, L] = useState<Thread[]>([]),
+  const [loadedThreads, L] = useState<Thread[]>([]),
     [jump, showJump] = useState(false),
     [unread, count] = useState(0),
     [archive, A] = useState(false),
@@ -283,20 +298,32 @@ export default function App({
     [cwd, D] = useState(""),
     [id, I] = useState(""),
     [history, H] = useState<any>({}),
-    [historyFailed, markFailed] = useState(false),
     [drafts, B] = useState<Record<string, string>>({}),
     [runs, R] = useState<Record<string, any>>({}),
     [requests, W] = useState<any[]>([]),
-    [connected, N] = useState(false),
-    [error, E] = useState(""),
+    [sessionOnline, N] = useState(false),
     [busy, U] = useState(false);
+  const [error, E] = useIssue();
+  const [historyFailed, markFailed, historyRecovery] = useIssue(id);
+  const [pageIssue, reportPage] = useIssue(id);
+  const [threadIssue, reportThreads, threadRecovery] = useIssue(
+    String(archive),
+  );
+  const [projectIssue, reportProjects, projectRecovery] = useIssue();
+  const [accountIssue, reportAccount, accountRecovery] = useIssue();
+  const [modelsIssue, reportModels, modelsRecovery] = useIssue();
+  const { issue: serviceIssue, report: reportService } = useServiceIssues();
+  const connected = sessionOnline && !serviceIssue;
+  const [checking, checkSubmission] = useState("");
+  const [stars, setStars] = useState<string[]>([]);
+  const pins = useThreadPins(loadedThreads, stars, archive, connected, E);
+  const list = pins.list;
   const [menu, setMenu] = useState<MenuTarget>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [compact, setCompact] = useState(released("density") && localStorage.density === "compact");
   const [focus, setFocus] = useState(false);
   const [seek, setSeek] = useState<{ key: string }>();
   const [recent, setRecent] = useState<string[]>([]);
-  const [stars, setStars] = useState<string[]>([]);
   const [leftOpen, S] = useState(innerWidth >= 760),
     [rightMode, setRightMode] = useState<"closed" | "dock" | "drawer">(
       "closed",
@@ -310,8 +337,12 @@ export default function App({
     [refresh, Z] = useState(0),
     [expandedPaths, setExpandedPaths] = useState<string[]>([]),
     [theme, setTheme] = useState(localStorage.theme || "system");
+  const [projectsTick, tickProjects] = useState(0);
+  const { projects, replace: P, state: projectsState, setState: setProjectsState,
+    saving: savingOrder, move: moveProject } = useProjectReorder(refresh, projectRevision + projectRecovery + projectsTick, E, reportProjects);
   const openProxy = useCallback(() => M("网络与代理"), []);
   const [mcpVerbose, setMcpVerbose] = useState(false);
+  const [reviewRevision, changeReviewTarget] = useState(0);
   const [copySource, setCopySource] = useState("");
   const left = leftOpen && !focus;
   function toggleDensity() {
@@ -358,28 +389,13 @@ export default function App({
   useEffect(() => {
     if (narrow && left && right) S(false);
   }, [narrow, left, right]);
-  const [loaded, preferencesReady] = useState(false);
-  useEffect(() => {
-    post("preferences")
-      .then((p) => {
-        if (p.locked) {
-          E("偏好版本不兼容或文件损坏，已保留原件");
-          return;
-        }
-        setTheme(p.theme);
-        restoreSizes({ left: p.left, right: p.right });
-        preferencesReady(true);
-      })
-      .catch((e) => E(e.message));
-  }, []);
-  useEffect(() => {
-    if (!loaded) return;
-    const t = setTimeout(
-      () => post("preferences", { theme, ...sizes }).catch((e) => E(e.message)),
-      400,
-    );
-    return () => clearTimeout(t);
-  }, [theme, sizes, loaded]);
+  const layoutPreferences = useLayoutPreferences(
+    { theme, ...sizes },
+    (restored) => {
+      setTheme(restored.theme);
+      restoreSizes({ left: restored.left, right: restored.right });
+    },
+  );
   const [goalRev, refreshGoal] = useState(0);
   const [goalArgument, setGoalArgument] = useState("");
   const [scheduleRev, scheduleRefresh] = useState(0),
@@ -387,8 +403,7 @@ export default function App({
   const [finished, setFinished] = useState<Task[]>([]);
   function acknowledgeTasks(rows: Task[]) {
     const receipts = rows.flatMap((t) => (t.receipt ? [t.receipt] : []));
-    if (receipts.length)
-      post("acknowledge", { receipts }).catch((e) => E(e.message));
+    if (receipts.length) post("acknowledge", { receipts }).catch((e) => E(e));
     else setFinished((old) => old.filter((t) => !rows.includes(t)));
   }
   const [occupied, setOccupied] = useState<string[]>([]);
@@ -411,6 +426,8 @@ export default function App({
   const key = id || "draft:" + cwd,
     text = drafts[key] || "",
     run = runs[id],
+    phase = run && runPhase(run),
+    failedRun = phase === "failed",
     changes = (run?.items ?? history.turns?.at(-1)?.items ?? []).filter(
       (i: any) => i.type === "fileChange",
     ),
@@ -455,22 +472,30 @@ export default function App({
   const [extraMap, setMap] = useState<Record<string, Extras>>({});
   const [unsent, setUnsent] = useState<Record<string, SentDraft | undefined>>({});
   const recovery = unsent[key];
+  const latestExtras = useRef(extraMap);
   const latestDrafts = useRef(drafts);
   useLayoutEffect(() => {
     latestDrafts.current = drafts;
-  }, [drafts]);
-  type Submission =
-    | { kind: "retry"; threadId: string; retry: string }
+    latestExtras.current = extraMap;
+  }, [drafts, extraMap]);
+  // Editor recovery only: native retry handles and uncertain writes.
+  type DeliveryRecovery =
+    | { kind: "unsent"; issue: AppIssue; threadId: string; retry: string }
     | {
-        kind: "unknown";
+        kind: "unknown"; issue: AppIssue;
+        clientId: string;
         threadId?: string;
-        receipt?: { key: string; sent: SentDraft };
+        sent: SentDraft;
+        checkReceipt: boolean;
       };
-  const [submissions, retain] = useState<Record<string, Submission>>({});
-  const submission = submissions[key];
-  const retry = submission?.kind === "retry" ? submission : undefined;
-  const unknown = submission?.kind === "unknown" ? submission : undefined;
-  function remember(result?: Submission) {
+  // Text equality cannot distinguish retyping the same words from a draft
+  // restored by the failed request. Track edits to that particular recovery.
+  const editedRecoveries = useRef(new WeakSet<SentDraft>());
+  const [deliveryRecoveries, retain] = useState<Record<string, DeliveryRecovery>>({});
+  const delivery = deliveryRecoveries[key];
+  const retry = delivery?.kind === "unsent" ? delivery : undefined;
+  const unknown = delivery?.kind === "unknown" ? delivery : undefined;
+  function remember(result?: DeliveryRecovery) {
     retain((old) => {
       const next = { ...old };
       if (result) next[key] = result;
@@ -490,12 +515,13 @@ export default function App({
   const [previewPage, preview] = useState<ReturnType<RecentHistory["read"]>>();
   // Keep only the visible turn mounted until its history replacement is ready.
   // This is display-only: completion still unlocks the composer immediately.
-  useRunContent(run, connected, R);
+  const snapshotIssue = useRunContent(run, connected, R);
   type VisibleRun = {
     threadId: string;
     turnId: string;
     items: Turn["items"];
     chat?: Turn["chat"];
+    issue?: AppIssue;
   };
   const displayedRun = useRef<VisibleRun | undefined>(undefined);
   const [endingTurn, setEndingTurn] = useState<VisibleRun>();
@@ -519,13 +545,15 @@ export default function App({
     displayedRun.current = run;
     if (queuedChat && (!connected || queuedChat.threadId !== id))
       setQueuedChat(undefined);
-    if (endingTurn && (run || !connected || endingTurn.threadId !== id)) setEndingTurn(undefined);
+    if (endingTurn && (run || endingTurn.threadId !== id))
+      setEndingTurn(undefined);
   }, [run, connected, id, endingTurn, queuedChat]);
-  const displayed = run ?? (endingTurn?.threadId === id ? endingTurn : undefined);
-  const liveChat = expression.preferences?.enabled ? displayed?.chat : undefined;
-  const visibleTurns =
-    history.turns ??
-    (connected && !run && !historyFailed ? previewPage?.turns : undefined);
+  const displayed =
+    run ?? (endingTurn?.threadId === id ? endingTurn : undefined);
+  const liveChat = expression.preferences?.enabled
+    ? displayed?.chat
+    : undefined;
+  const visibleTurns = history.turns ?? (!run ? previewPage?.turns : undefined);
   const timelineTurns = useMemo(() => {
     if (!queuedChat || queuedChat.threadId !== id) return visibleTurns;
     const prior = (visibleTurns ?? []).filter((t: Turn) => t.id !== queuedChat.turnId);
@@ -543,8 +571,31 @@ export default function App({
     threadId: string;
     entries: QueueEntry[];
   }>();
-  const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : [];
+  const queued = pendingQueue?.threadId === id ? pendingQueue!.entries : noQueue;
   const outgoing = useOutgoing(key, timelineTurns, displayed, queued);
+  const chat = outgoing.controller;
+  const previousConnection = useRef({
+    connected, generation: status.generation, account,
+  });
+  useLayoutEffect(() => {
+    const old = previousConnection.current;
+    previousConnection.current = { connected, generation: status.generation, account };
+    const loggedOut = (!old.account.loginRequired && account.loginRequired) ||
+      (old.account.type && account.type === null);
+    if (
+      loggedOut ||
+      (old.connected && !connected) ||
+      (old.generation && status.generation && old.generation !== status.generation)
+    ) {
+      sideSessions.disconnect();
+      M((open) => open === "旁问" ? "" : open);
+    }
+    if (loggedOut) {
+      chat.store.clear();
+      outgoing.plans.store.clear();
+      retain({});
+    }
+  }, [account, connected, status.generation, sideSessions, chat, outgoing.plans]);
   const lastOutgoing = outgoing.messages.at(-1)?.clientId;
   const welcome = !id && !lastOutgoing;
   const starting = outgoing.messages.find(
@@ -583,7 +634,7 @@ export default function App({
   );
   const hasDraft = (k: string) =>
     !!(
-      submissions[k] ||
+      deliveryRecoveries[k] ||
       drafts[k] ||
       unsent[k] ||
       extraMap[k]?.files?.length ||
@@ -591,9 +642,7 @@ export default function App({
     );
   const hasDeletionDraft = (threadId: string) =>
     hasDraft(threadId) ||
-    [sideDrafts[threadId], sideDrafts["saved:" + threadId]].some(
-      (draft) => draft?.text || draft?.files?.length,
-    );
+    sideSessions.dirty(threadId);
   useLayoutEffect(() => {
     const input = editor.current;
     if (!input) return;
@@ -605,17 +654,36 @@ export default function App({
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el || welcome) return;
+    // A reader may have moved in this frame, before the scroll event is
+    // delivered. Let that event run before a resize snaps back to the end.
+    let frame = 0;
     const observer = new ResizeObserver(() => {
-      if (follow.current && !reading.current) el.scrollTop = el.scrollHeight;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (follow.current && !reading.current) el.scrollTop = el.scrollHeight;
+      });
     });
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [id, welcome]);
+  const [attachmentIssue, reportAttachment] = useIssue(key);
+  function reportAction(error: unknown) {
+    if (error instanceof AppError && (
+      error.issue.code.startsWith("filesystem.attachment") ||
+      error.issue.code === "filesystem.imageDecode" ||
+      error.issue.code === "provider.imagesUnsupported"
+    )) reportAttachment(error);
+    else E(error);
+  }
   function update(v: Extras) {
+    reportAttachment();
     setMap((old) => ({ ...old, [key]: v }));
   }
-  const fail = (e: Error) => E(e.message),
+  const fail = (e: unknown) => E(e),
     reload = () => Z((x) => x + 1);
   function select(path = "", threadId = "") {
     closeMenu();
@@ -691,6 +759,7 @@ export default function App({
   const inlineCaret = useRef<[number, number] | null>(null);
   useComposerHeight(editor, text, !!current?.archived);
   const inputs = useInputHistory(key, text, (value, start, end) => {
+    if (unknown) editedRecoveries.current.add(unknown.sent);
     inlineCaret.current = [start, end];
     carets.current.set(key, [start, end]);
     B((old) => ({ ...old, [key]: value }));
@@ -739,17 +808,27 @@ export default function App({
     insertText(gap + pathReference(path) + snippet);
   }
   function edit(v: string) {
+    if (unknown) editedRecoveries.current.add(unknown.sent);
     inputs.reset();
     B((old) => ({ ...old, [key]: v }));
   }
+  const listRequest = useRef<AbortController | undefined>(undefined);
+  const readingHistory = useRef(false);
   async function more(after?: string) {
+    listRequest.current?.abort();
+    const { signal } = (listRequest.current = new AbortController());
     const n = ++page.current;
     setLoadingMore(!!after);
     const rows: Thread[] = [];
     let next = after;
     try {
       for (let i = 0; i < (after ? 1 : depth.current); i++) {
-        const p = await post("list", { archived: archive, cursor: next });
+        const p = await post(
+          "list",
+          { archived: archive, cursor: next },
+          signal,
+          reportThreads,
+        );
         if (page.current !== n) return;
         rows.push(...p.items);
         next = p.nextCursor;
@@ -780,10 +859,13 @@ export default function App({
       setThreadsState("ready");
     } catch (e) {
       if (page.current !== n) return;
-      if (after) fail(e as Error);
-      else setThreadsState("error");
+      reportThreads(e);
+      if (!after) setThreadsState("error");
     } finally {
-      if (page.current === n) setLoadingMore(false);
+      if (page.current === n) {
+        setLoadingMore(false);
+        listRequest.current = undefined;
+      }
     }
   }
   useEffect(() => {
@@ -792,29 +874,31 @@ export default function App({
     L([]);
     C("");
   }, [archive]);
+  // Periodic revalidation must not restart an exhausted retry budget. An
+  // explicit invalidation (SSE), reconnect or a different resource still can.
+  const [listTick, tickList] = useState(0);
+
+  const [historyTick, tickHistory] = useState(0);
+  const poll = useEffectEvent(() => {
+    if (document.hidden || !connected) return;
+    if (!threadIssue && !loadingMore && !listRequest.current)
+      tickList((n) => n + 1);
+    pins.refresh();
+    if (!projectIssue) tickProjects((n) => n + 1);
+    if (!historyFailed && !readingHistory.current) tickHistory((n) => n + 1);
+  });
   useEffect(() => {
+    if (!connected) {
+      setLoadingMore(false);
+      return;
+    }
     const t = setTimeout(() => more(), 120);
     return () => {
       clearTimeout(t);
+      listRequest.current?.abort();
       page.current++;
     };
-  }, [archive, refresh]);
-  useEffect(() => {
-    let active = true;
-    post("projects")
-      .then((p) => {
-        if (active) {
-          P(p);
-          setProjectsState("ready");
-        }
-      })
-      .catch(() => {
-        if (active) setProjectsState("error");
-      });
-    return () => {
-      active = false;
-    };
-  }, [refresh, projectRevision]);
+  }, [archive, refresh, connected, threadRecovery, listTick]);
 
   const noticeDeleted = useEffectEvent((threadId: string) => {
     recentHistory.entries.delete(threadId);
@@ -825,23 +909,71 @@ export default function App({
     reload();
     if (id === threadId && modal !== "永久删除对话") {
       select(cwd);
-      E("对话已永久删除");
+      E(new Confirmation("对话已永久删除"));
     }
   });
+  const [capabilityRev, updateCapabilities] = useState(0);
   useEffect(() => {
-    function capabilities() {
-      post("account")
-        .then(K)
-        .catch(() => K({ unavailable: true }));
-      post("models")
-        .then(F)
-        .catch(() => F([]));
+    const controller = new AbortController();
+    const { signal } = controller;
+    post("account", {}, signal, reportAccount)
+      .then((data) => {
+        if (!signal.aborted) K(data);
+      })
+      .catch((e) => {
+        if (signal.aborted) return;
+        reportAccount(e);
+        K((previous: any) => ({ ...previous, unavailable: true }));
+      });
+    return () => controller.abort();
+  }, [capabilityRev, accountRecovery]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    post("models", {}, signal, reportModels)
+      .then((data) => {
+        if (!signal.aborted) F(data);
+      })
+      .catch((e) => {
+        if (!signal.aborted) reportModels(e);
+      });
+    return () => controller.abort();
+  }, [capabilityRev, modelsRecovery]);
+  const completeVisible = useEffectEvent((p: any) => {
+    if (p.threadId !== id) return;
+    const visible = displayedRun.current;
+    if (
+      visible &&
+      (visible.threadId !== id || (p.turnId && visible.turnId !== p.turnId))
+    )
+      return;
+    const issue =
+      readIssue(p.issue) ??
+      (visible?.issue?.recovery !== "native" ? visible?.issue : undefined);
+    if (issue || visible?.chat || p.status === "completed") {
+      if (visible) setEndingTurn({ ...visible, issue });
+      else if (p.turnId && issue)
+        setEndingTurn({ threadId: id, turnId: p.turnId, items: [], issue });
     }
-    capabilities();
-    const timer = setInterval(() => {
-      if (!document.hidden) reload();
-    }, 15000);
-    window.addEventListener("focus", reload);
+    if (visible?.chat && (p.status === "interrupted" || p.status === "failed"))
+      keepPartial(visible);
+  });
+  useEffect(() => {
+    const capabilities = () => updateCapabilities((n) => n + 1);
+    const timer = setInterval(() => poll(), 15000);
+    const focus = () => poll();
+    window.addEventListener("focus", focus);
+    const updateConnection = (state: any) => {
+      connection(state);
+      N(state.online);
+      reportService(
+        state.online
+          ? undefined
+          : state.attempt === -1
+            ? (readIssue(state.startupIssue) ?? createIssue("runtime.stopped"))
+            : recovering(createIssue("connection.sync"), "reconnect"),
+      );
+    };
     let generation = 0;
     const stop = listen((type, p) => {
       if (
@@ -855,13 +987,14 @@ export default function App({
         ].includes(type)
       ) {
         recentHistory.entries.clear();
-        preview(undefined);
       }
-      if (type === "run" || type === "done")
+      if (type === "run" || type === "done" || type === "unconfirmed")
         recentHistory.entries.delete(p.threadId);
       if (type === "sync") expression.sync(p.chatPreferences);
       if (type === "chatPreferences") expression.receive(p);
-      if (type === "expressionError") E("聊天显示设置保存失败，原始对话仍可查看");
+      if (type === "threadPins" || type === "sync" || type === "caughtUp") pins.refresh();
+      if (type === "expressionError")
+        E(readIssue(p.issue) ?? createIssue("operation.expression"));
       if (type === "favorites") setStars(p);
       if (type === "inbox") setFinished(p);
       if (type === "automations") {
@@ -878,29 +1011,31 @@ export default function App({
       if (type === "account") capabilities();
       if (type === "projects") refreshProjects((n) => n + 1);
       if (type === "state") {
-        connection(p);
+        updateConnection(p);
         if (!p.online) {
           cancelPage();
           W([]);
         }
-        N(p.online);
       }
       if (type === "offline") {
+        reportService(
+          readIssue(p) ??
+            recovering(createIssue("connection.sync"), "reconnect"),
+        );
         cancelPage();
         N(false);
         W([]);
       }
-      if (type === "refused") E("已拒绝范围不明或需要会话级授权的请求");
+      if (type === "refused") E(createIssue("auth.refused"));
       if (type === "sync" || type === "caughtUp") {
-        connection(p.state);
-        N(p.state.online);
+        updateConnection(p.state);
         if (generation && generation !== p.state.generation) capabilities();
         if (
           generation &&
           generation !== p.state.generation &&
           p.state.handoffGeneration !== p.state.generation
         )
-          E("本机服务已重启，已重新读取历史。请核对中断的任务，未自动重发");
+          E(createIssue("runtime.restart"));
         generation = p.state.generation;
         if (type === "sync") {
           const visible = displayedRun.current;
@@ -911,7 +1046,14 @@ export default function App({
             )
           )
             keepPartial(visible);
-          R(Object.fromEntries(p.runs.map((r: any) => [r.threadId, updateRun(undefined, r)])));
+          R((old) =>
+            Object.fromEntries(
+              p.runs.map((r: any) => [
+                r.threadId,
+                updateRun(old[r.threadId], r, true),
+              ]),
+            ),
+          );
         }
         W(p.requests);
         reload();
@@ -939,23 +1081,20 @@ export default function App({
       }
       if (type === "resolved") W((old) => old.filter((q) => q.key !== p));
       if (type === "done") {
-        const visible = displayedRun.current;
-        if (
-          visible && visible.threadId === p.threadId &&
-          (visible.chat || p.status === "completed")
-        )
-          setEndingTurn(visible);
-        if (
-          visible?.chat &&
-          visible.threadId === p.threadId &&
-          (p.status === "interrupted" || p.status === "failed")
-        )
-          keepPartial(visible);
+        completeVisible(p);
         setFinished((old) =>
           [...old.filter((t) => t.threadId !== p.threadId), p].slice(-50),
         );
         notifyTask(p.status);
+      }
+      if (type === "done" || type === "unconfirmed") {
         R((old) => {
+          if (
+            p.turnId &&
+            old[p.threadId]?.turnId &&
+            old[p.threadId].turnId !== p.turnId
+          )
+            return old;
           const next = { ...old };
           delete next[p.threadId];
           return next;
@@ -969,14 +1108,15 @@ export default function App({
     return () => {
       stop();
       clearInterval(timer);
-      window.removeEventListener("focus", reload);
+      window.removeEventListener("focus", focus);
     };
   }, []);
   useEffect(() => {
     if (!id || !connected) return;
     const controller = new AbortController();
     const { signal } = controller;
-    post("history", { threadId: id }, signal)
+    readingHistory.current = true;
+    post("history", { threadId: id }, signal, markFailed)
       .then((p) => {
         if (signal.aborted) return;
         const next = refreshHistory(latest.current, validate(p, id));
@@ -995,26 +1135,26 @@ export default function App({
         markFailed(false);
       })
       .catch((e) => {
-        if (!signal.aborted) {
-          preview(undefined);
-          recentHistory.entries.delete(id);
-        }
-        if (!signal.aborted && !run) {
-          markFailed(true);
-          fail(e);
-        }
+        if (!signal.aborted) markFailed(e);
+      })
+      .finally(() => {
+        if (!signal.aborted) readingHistory.current = false;
       });
-    return () => controller.abort();
-  }, [id, refresh, connected]);
+    return () => {
+      readingHistory.current = false;
+      controller.abort();
+    };
+  }, [id, refresh, connected, historyRecovery, historyTick, markFailed]);
   const locked = !run && occupied.includes(id);
   const inProgress = !run && history.turns?.at(-1)?.status === "inProgress";
   useEffect(() => {
-    if (!inProgress) return;
+    if (!inProgress || !connected || historyFailed) return;
     const t = setInterval(() => {
-      if (!document.hidden) reload();
+      if (!document.hidden && !readingHistory.current)
+        tickHistory((n) => n + 1);
     }, 5000);
     return () => clearInterval(t);
-  }, [inProgress]);
+  }, [inProgress, connected, historyFailed]);
   const external = locked || inProgress;
   useEffect(() => {
     if (!follow.current && run) count((n) => n + 1);
@@ -1024,12 +1164,14 @@ export default function App({
     if (!connected || !cursor || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
+    reportPage();
     setPaging(true);
     try {
       const page = await post(
         "history",
         { threadId: id, cursor },
         controller.signal,
+        reportPage,
       );
       const current = latest.current;
       if (
@@ -1044,7 +1186,7 @@ export default function App({
       latest.current = next;
       H(next);
     } catch (e) {
-      if (!controller.signal.aborted) fail(e as Error);
+      if (!controller.signal.aborted) reportPage(e);
     } finally {
       if (pending.current === controller) {
         pending.current = undefined;
@@ -1053,25 +1195,25 @@ export default function App({
     }
   }
   useLayoutEffect(() => {
+    // Repin when an inline notice replaces a chip, even if a same-frame
+    // resize is coalesced. Never ignore a reader's pending scroll event.
     if (follow.current && scroll.current)
       scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [run, history, lastOutgoing]);
-  useEffect(() => {
-    if (modal !== "设置") return;
-    let active = true;
-    const refresh = () =>
-      post("status")
-        .then((p) => {
-          if (active) connection(p);
-        })
-        .catch(() => {});
-    refresh();
-    const timer = setInterval(refresh, 5000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [modal]);
+  }, [run, history, lastOutgoing, serviceIssue, error, attachmentIssue]);
+  const { issue: statusIssue } = useResource(
+    modal === "设置" ? "status" : undefined,
+    async (signal, observe) => {
+      const value = await post("status", {}, signal, observe);
+      signal.throwIfAborted();
+      // A delayed diagnostics read cannot roll back a newer SSE generation.
+      connection((previous) =>
+        (previous.generation ?? 0) > (value.generation ?? 0) ? previous : value,
+      );
+      return value;
+    },
+    0,
+    { pollMs: 5000 },
+  );
   useLayoutEffect(() => {
     const panel = dialog.current;
     if (!panel) return;
@@ -1137,10 +1279,10 @@ export default function App({
         setTab("链接");
       } else if (link.kind === "error" || !target) {
         setResourceDetail({
-          error:
+          issue:
             link.kind === "error"
-              ? link.message
-              : "此文件不在可用的已授权项目内",
+              ? link.issue
+              : createIssue("filesystem.linkOutside"),
         });
         setTab("链接");
       } else if (link.kind === "diff") {
@@ -1182,7 +1324,7 @@ export default function App({
       if (
         instructions.dirty ||
         workspace.dirty ||
-        Object.keys(submissions).length > 0 ||
+        Object.keys(deliveryRecoveries).length > 0 ||
         Object.values(drafts).some(Boolean) ||
         Object.values(extraMap).some((v) => v.files?.length || v.skill)
       ) {
@@ -1204,7 +1346,7 @@ export default function App({
     right,
     cwd,
     drafts,
-    submissions,
+    deliveryRecoveries,
     extraMap,
     narrow,
     id,
@@ -1244,13 +1386,18 @@ export default function App({
         setUnsent((old) => ({ ...old, [key]: undefined }));
         editor.current?.focus();
       },
-      E,
+      reportAttachment,
     );
   }
   function restoreDraft(sent: SentDraft, uncertain = false) {
     if (sent.preserveDraft) return;
     const source = sent.source ?? sent.value;
     // Don't overwrite typing that happened during file encoding or the POST.
+    const edited = latestExtras.current[key];
+    if (edited?.files?.length || edited?.skill) {
+      setUnsent((old) => ({ ...old, [key]: sent }));
+      return;
+    }
     if (latestDrafts.current[key]) {
       setUnsent((old) => ({ ...old, [key]: sent }));
       // A rejected upload belongs to the failed message, not the next one.
@@ -1270,24 +1417,27 @@ export default function App({
       retry?: string;
       rejected?: boolean;
       failure?: string;
+      issue?: AppIssue;
     },
     sent: SentDraft,
     at: number,
-    clientId?: string,
+    requestId: string,
+    checking = false,
   ) {
-    if (clientId) {
-      if (out.retry || out.failure) {
-        outgoing.settle(clientId);
-        restoreDraft(sent, !out.rejected && !out.retry);
-      } else {
-        outgoing.settle(clientId, out.threadId || key);
-      }
-    }
+    if (!checking && (out.retry || out.issue || out.failure))
+      restoreDraft(sent, !out.rejected && !out.retry);
     if (out.retry && out.threadId) {
-      remember({ kind: "retry", threadId: out.threadId, retry: out.retry });
-    } else if (out.failure) {
+      remember({
+        kind: "unsent",
+        threadId: out.threadId,
+        retry: out.retry,
+        issue: actionError(out).issue,
+      });
+    } else if (out.failure || out.issue) {
       remember(
-        out.rejected ? undefined : { kind: "unknown", threadId: out.threadId },
+        out.rejected
+          ? undefined
+          : { kind: "unknown", issue: actionError(out).issue, clientId: requestId, threadId: out.threadId, sent, checkReceipt: false },
       );
     } else {
       remember();
@@ -1302,7 +1452,7 @@ export default function App({
           return next;
         });
       }
-      if (!sent.preserveDraft && clientId && !id && target && at === view.current) {
+      if (!sent.preserveDraft && !checking && !id && target && at === view.current) {
         // The editor was cleared at dispatch. Anything here is the next draft,
         // even when the user typed exactly the same message again.
         B((old) => {
@@ -1310,12 +1460,12 @@ export default function App({
           return { ...old, [target]: old[key], [key]: "" };
         });
       }
-      if (!sent.preserveDraft && !clientId) {
+      if (!sent.preserveDraft && checking) {
         setUnsent((old) =>
           old[key] === sent ? { ...old, [key]: undefined } : old,
         );
         B((old) =>
-          recovery !== sent && old[key] === (sent.source ?? sent.value)
+          recovery !== sent && !editedRecoveries.current.has(sent) && old[key] === (sent.source ?? sent.value)
             ? { ...old, [key]: "" }
             : old,
         );
@@ -1337,21 +1487,32 @@ export default function App({
       }
       return true;
     }
-    if (at === view.current) E(out.failure || "首轮未发送");
+    if (at === view.current && out.rejected && !out.retry)
+      reportAction(actionError(out));
     reload();
     return false;
   }
+  // A native history item may arrive *after* both POST and receipt query
+  // were lost. Only the exact owner/key can unlock this composer.
+  useLayoutEffect(() => {
+    if (!unknown || busy || !outgoing.matches.has(unknown.clientId)) return;
+    chat.acknowledge(unknown.clientId);
+    settle({ threadId: id }, unknown.sent, view.current, unknown.clientId, true);
+    E("已确认原请求成功，未重复发送");
+  }, [unknown, busy, outgoing.matches, chat, id]);
+
   async function reconcile() {
-    if (!unknown?.receipt || writing.current) return;
+    if (!unknown?.checkReceipt || writing.current) return;
     const at = view.current;
     writing.current = true;
     U(true);
     E("");
     try {
-      const out = await lookupReceipt(unknown.receipt.key);
-      if (settle(out, unknown.receipt.sent, at)) {
+      const out = await chat.check(unknown.clientId);
+      if (out && settle(out, unknown.sent, at, unknown.clientId, true)) {
         reload();
-        if (at === view.current) E("已确认原请求成功，未重复发送");
+        if (at === view.current)
+          E(new Confirmation("已确认原请求成功，未重复发送"));
       }
     } catch (e) {
       if (at === view.current) fail(e as Error);
@@ -1384,10 +1545,15 @@ export default function App({
     const at = view.current;
     U(true);
     E("");
-    const clientId = sending
-      ? outgoing.begin(op, sent, op === "steer" ? !!liveChat : expression.mode === "chat")
+    const request = sending
+      ? chat.begin(
+          key,
+          op,
+          sent,
+          op === "steer" ? !!liveChat : expression.mode === "chat",
+        )
       : undefined;
-    if (clientId) {
+    if (request) {
       if (!sent.preserveDraft) {
         edit("");
         update({});
@@ -1402,17 +1568,7 @@ export default function App({
       }
     }
     try {
-      const files = sending ? await encodeFiles(sent.extras.files) : undefined;
-      if (at !== view.current) {
-        if (clientId) {
-          outgoing.settle(clientId);
-          restoreDraft(sent);
-        }
-        return;
-      }
-      const out = await writeAction({
-        files,
-        skill: sending ? sent.extras.skill?.id : undefined,
+      const body = {
         threadId: op === "review" ? undefined : id || retry?.threadId,
         retry: op === "review" ? undefined : retry?.retry,
         turnId: run?.turnId,
@@ -1445,7 +1601,14 @@ export default function App({
           op === "continueQueue" || op === "review"
             ? undefined
             : effort || undefined,
-      }, clientId);
+      };
+      const out = request
+        ? await chat.submit(request, body, () => at === view.current, () => checkSubmission(key))
+        : await writeAction(body, undefined, () => checkSubmission(key));
+      if (!out) {
+        if (request) restoreDraft(sent);
+        return;
+      }
       if (op === "handoff") {
         reportHandoff(
           out.released
@@ -1454,41 +1617,48 @@ export default function App({
         );
         return;
       }
-      if (sending && !settle(out, sent, at, clientId)) return;
-      if (out.failure) throw Error(out.failure);
+      if (request && !settle(out, sent, at, request.clientId)) return;
+      if (out.issue || out.failure) throw actionError(out);
       if (at === view.current && out.threadId && out.threadId !== id)
         select(cwd, out.threadId);
       if (at === view.current && op.includes("archive")) select(cwd);
       if (at === view.current) M("");
       reload();
     } catch (e) {
-      if (clientId) {
-        outgoing.settle(clientId);
-        restoreDraft(sent, e instanceof ReceiptUnknown);
-      }
+      if (op === "review" && e instanceof AppError && e.issue.code === "git.reviewChanged") changeReviewTarget((n) => n + 1);
+      if (request) restoreDraft(sent, e instanceof ReceiptUnknown);
       if (sending && e instanceof ReceiptUnknown)
         remember({
           kind: "unknown",
+          clientId: e.key, issue: e.issue,
           threadId: id || retry?.threadId,
-          receipt: { key: e.key, sent },
+          sent,
+          checkReceipt: true,
         });
-      if (id && e instanceof Error && e.message === "线程由其他客户端占用") {
+      else if (
+        id &&
+        e instanceof AppError &&
+        e.issue.code === "thread.occupied"
+      ) {
         setOccupied((old) => [...new Set([...old, id])]);
         if (at === view.current) M("");
-      } else if (at === view.current) fail(e as Error);
+      } else if (at === view.current) reportAction(e);
     } finally {
+      checkSubmission("");
       writing.current = false;
       U(false);
     }
   }
   const waiting = requests.map((q) => q.params.threadId);
   const running = Object.keys(runs);
+  const failed = running.filter((key) => runPhase(runs[key]) === "failed");
+  const retrying = running.filter((key) => runPhase(runs[key]) === "retrying");
   const ended = new Map(finished.map((t) => [t.threadId, outcome(t.status)]));
   // Activities may arrive before the next paginated thread listing.
   const projectActivity = new Map<string, string>();
   for (const task of finished) projectActivity.set(task.cwd, "未读");
   for (const task of Object.values(runs))
-    projectActivity.set(task.cwd, "执行中");
+    projectActivity.set(task.cwd, runLabels[runPhase(task)]);
   for (const { params } of requests) {
     const path =
       runs[params.threadId]?.cwd ??
@@ -1496,58 +1666,11 @@ export default function App({
       list.find((t) => t.id === params.threadId)?.cwd;
     if (path) projectActivity.set(path, "待处理");
   }
-  const groups = useMemo(() => {
-    const map = new Map<string, Thread[]>();
-    const starred = new Set(stars);
-    for (const thread of list) {
-      if (starred.has(thread.id)) continue;
-      let rows = map.get(thread.cwd);
-      if (!rows) {
-        rows = [];
-        map.set(thread.cwd, rows);
-      }
-      rows.push(thread);
-    }
-    return map;
-  }, [list, stars]);
-  const paths = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...projects.filter((p) => p.pinned).map((p) => p.cwd),
-          ...list.map((t) => t.cwd),
-          ...projects.map((p) => p.cwd),
-        ]),
-      ] as string[],
-    [projects, list],
-  );
+  const paths = useMemo(() => projectPaths(projects, list), [projects, list]);
   const availableProjects = useMemo(
     () => new Set(projects.filter((p) => p.available).map((p) => p.cwd)),
     [projects],
   );
-
-  const [pathQuery, filterPaths] = useState("");
-  const [pathPage, goToPage] = useState(0);
-  const pageSize = 50;
-  const query = paths.length > pageSize ? pathQuery.trim().toLowerCase() : "";
-  const matched = useMemo(
-    () =>
-      query
-        ? paths.filter((path) => path.toLowerCase().includes(query))
-        : paths,
-    [paths, query],
-  );
-  const lastPage = Math.max(0, Math.ceil(matched.length / pageSize) - 1);
-  const currentPage = Math.min(lastPage, pathPage);
-  const pinned = useMemo(
-    () => new Set(projects.filter((p) => p.pinned).map((p) => p.cwd)),
-    [projects],
-  );
-  const expanded = useMemo(() => new Set(expandedPaths), [expandedPaths]);
-  useEffect(() => {
-    goToPage(0);
-    filterPaths("");
-  }, [archive]);
 
   const goalState = useGoal(
     id,
@@ -1602,7 +1725,7 @@ export default function App({
             }
           : {}),
       });
-      if (out.failure) throw Error(out.failure);
+      if (out.issue || out.failure) throw actionError(out);
       if (at !== view.current) return;
       if (out.threadId && out.threadId !== id) {
         const target: string = out.threadId;
@@ -1625,33 +1748,21 @@ export default function App({
       U(false);
     }
   }
+  const [queueIssue, reportQueue, queueRecovery] = useIssue(id);
   useEffect(() => {
     if (!status.nativeQueue || !connected || !id || !registered) return;
     const controller = new AbortController();
     const { signal } = controller;
-    post("queue", { threadId: id }, signal)
+    post("queue", { threadId: id }, signal, reportQueue)
       .then(({ entries }) => {
         if (!signal.aborted) setQueue({ threadId: id, entries });
       })
       .catch((e) => {
-        if (!signal.aborted) fail(e);
+        if (!signal.aborted) reportQueue(e);
       });
     return () => controller.abort();
-  }, [id, refresh, connected, registered, status.nativeQueue]);
-  const projectNames = useMemo(() => {
-    const byName = new Map<string, number>();
-    for (const path of paths) {
-      const name = base(path) || path;
-      byName.set(name, (byName.get(name) ?? 0) + 1);
-    }
-    return new Map(
-      paths.map((path) => {
-        const name = base(path) || path;
-        const parent = path.split("/").at(-2) || "/";
-        return [path, byName.get(name)! > 1 ? name + " · " + parent : name];
-      }),
-    );
-  }, [paths]);
+  }, [id, refresh, connected, registered, status.nativeQueue, queueRecovery]);
+  const projectNames = useMemo(() => resolveProjectNames(paths), [paths]);
   const defaults = useModelDefaults(
     registered ? cwd : "",
     status.generation,
@@ -1725,9 +1836,18 @@ export default function App({
         }
       })
       .catch((e) => {
-        if (!c.signal.aborted) fail(e);
+        if (!c.signal.aborted && at === view.current) fail(e);
       });
     return () => c.abort();
+  }, []);
+  // Fork buttons subscribe to context. Keep the callback stable without
+  // retaining a stale thread, permission selection or writing guard.
+  const latestAction = useRef(action);
+  useLayoutEffect(() => {
+    latestAction.current = action;
+  });
+  const forkReply = useCallback((lastTurnId: string) => {
+    void latestAction.current("fork", undefined, undefined, undefined, { lastTurnId });
   }, []);
   const canModifyThread =
     !!id &&
@@ -1823,8 +1943,7 @@ export default function App({
       if (out.unconfirmed)
         remember({ unconfirmed: true, threadId: out.threadId });
       else remember();
-      if (out.failure || !out.threadId)
-        throw Error(out.failure || "生成回执待核对");
+      if (out.issue || out.failure || !out.threadId) throw actionError(out);
       if (view.current === at) select(cwd, out.threadId);
       reload();
     } catch (e) {
@@ -1855,7 +1974,6 @@ export default function App({
     !account.loginRequired &&
     !current?.archived &&
     !!lastPlan;
-  type PlanSettings = { options: TurnOptions; model: string; effort: string };
   function applyPlanSettings(target: string, settings: PlanSettings) {
     setModes((old) => ({ ...old, [target]: settings.options }));
     setModelOverrides((old) => ({
@@ -1863,88 +1981,24 @@ export default function App({
       [target]: { model: settings.model, effort: settings.effort },
     }));
   }
-  const [planReceipt, rememberPlanReceipt] = useState<{
-    key: string;
-    source: string;
-    cwd: string;
-    settings: PlanSettings;
-  }>();
-  const [uncertainPlan, markUncertainPlan] = useState<{
-    source: string;
-    cwd: string;
-    threadId?: string;
-  }>();
-  async function implementPlan(expected: string, title: string) {
-    if (
-      !canApprovePlan ||
-      writing.current ||
-      planReceipt ||
-      uncertainPlan?.source === id
-    )
-      return;
-    const at = view.current;
-    const settings: PlanSettings = {
-      options: { ...options, mode: "default" },
-      model,
-      effort,
-    };
-    writing.current = true;
-    U(true);
-    E("");
-    const clientId = outgoing.begin("implementPlan", {
-      value: tr("在新会话实施计划"),
-      extras: {},
-    });
-    try {
-      const out = await writeAction({
-        op: "implementPlan",
-        cwd,
-        readOnly: settings.options.readOnly,
-        permission: settings.options.permission,
-        serviceTier: settings.options.serviceTier,
-        model: settings.model || undefined,
-        effort: settings.effort || undefined,
-        approvedPlan: { threadId: id, expected, title },
-      }, clientId);
-      if (out.unconfirmed)
-        markUncertainPlan({ source: id, cwd, threadId: out.threadId });
-      if (out.failure || !out.threadId)
-        throw Error(out.failure || "计划实施回执待核对");
-      outgoing.settle(clientId, out.threadId);
-      applyPlanSettings(out.threadId, settings);
-      if (at === view.current) select(cwd, out.threadId);
-      if (out.warnings?.length) E(out.warnings.map(tr).join(" · "));
-      reload();
-    } catch (e) {
-      outgoing.settle(clientId);
-      if (e instanceof ReceiptUnknown)
-        rememberPlanReceipt({ key: e.key, source: id, cwd, settings });
-      if (at === view.current) fail(e as Error);
-    } finally {
-      writing.current = false;
-      U(false);
-    }
-  }
-  async function reconcilePlan() {
-    if (!planReceipt || writing.current) return;
+  const { plans, operation } = outgoing;
+  const planReceipt = operation?.phase === "uncertain" ? operation : undefined;
+  async function runPlan(input?: { expected: string; title: string }) {
+    if (writing.current || (input ? !canApprovePlan || operation : !planReceipt)) return;
     const at = view.current;
     writing.current = true;
     U(true);
     E("");
     try {
-      const out = await lookupReceipt(planReceipt.key);
-      rememberPlanReceipt(undefined);
-      if (out.unconfirmed)
-        markUncertainPlan({
-          source: planReceipt.source,
-          cwd: planReceipt.cwd,
-          threadId: out.threadId,
-        });
-      if (out.failure || !out.threadId)
-        throw Error(out.failure || "计划实施回执待核对");
-      applyPlanSettings(out.threadId, planReceipt.settings);
-      if (at === view.current) select(planReceipt.cwd, out.threadId);
-      if (out.warnings?.length) E(out.warnings.map(tr).join(" · "));
+      const result = input
+        ? await plans.start(id, { ...input, cwd, settings: { options, model, effort } })
+        : await plans.check(planReceipt!);
+      if (!result) return;
+      applyPlanSettings(result.threadId, result.settings);
+      if (at === view.current) {
+        select(result.cwd, result.threadId);
+        const warning = planWarning(result); if (warning) E(warning);
+      }
       reload();
     } catch (e) {
       if (at === view.current) fail(e as Error);
@@ -1956,7 +2010,15 @@ export default function App({
   function commands(target: MenuTarget): Command[] {
     const starred = stars.includes(target.id);
     const disabled = !!run || external || busy || !current;
+    const pinned = pins.ids.has(target.id);
+    const archived = archive || (target.id === id && current?.archived);
     const result: Command[] = [
+      ...(!archived ? [{
+        label: pinned ? tr("取消置顶") : tr("置顶对话"),
+        icon: pinned ? <PinOff /> : <Pin />,
+        disabled: !connected || pins.saving,
+        run: () => void pins.set(target.id, !pinned),
+      }] : []),
       {
         label: starred ? tr("取消收藏") : tr("收藏对话"),
         icon: <Star />,
@@ -2075,52 +2137,12 @@ export default function App({
       );
     return result;
   }
-  const row = (t: Thread) => (
-    <button
-      className={"thread " + (id === t.id ? "active" : "")}
-      key={t.id}
-      title={label(t)}
-      aria-current={id === t.id ? "page" : undefined}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        showMenu(e.currentTarget, t.id, t.cwd, label(t), e.clientX, e.clientY);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
-          e.preventDefault();
-          showMenu(e.currentTarget, t.id, t.cwd, label(t));
-        }
-      }}
-      onClick={() => select(t.cwd, t.id)}
-    >
-      <span>
-        {stars.includes(t.id) && (
-          <Star className="favorite" aria-label={tr("已收藏")} />
-        )}
-        {hasDraft(t.id) && <b className="draft">{tr("草稿")}</b>}
-        <PlanIcon role={t.planRole} />
-        {label(t)}
-      </span>
-      <small>
-        {waiting.includes(t.id)
-          ? tr("待处理")
-          : runs[t.id]
-            ? tr("执行中")
-            : ended.has(t.id)
-              ? ended.get(t.id)
-              : new Date(t.updatedAt).toLocaleDateString(locale, {
-                  month: "numeric",
-                  day: "numeric",
-                })}
-      </small>
-    </button>
-  );
   const add = () => project("");
   function openPermissionSettings(preset?: PermissionPreset) {
     E("");
     requestPermission({ preset });
   }
-  const optionsLocked = !!(run || busy || external || submission || current?.archived);
+  const optionsLocked = !!(run || busy || external || delivery || current?.archived);
   const planDisabled = optionsLocked
     ? tr("线程正在执行或已归档")
     : options.mode === "plan"
@@ -2214,7 +2236,7 @@ export default function App({
       ? count.toLocaleString(locale)
       : undefined;
   const titleWaiting = !!id && requests.some(({ params }) => params.threadId === id);
-  const titleWorking = !!(run || external);
+  const titleWorking = !failedRun && !!(run || external);
   const titleModel = run?.actualModel || run?.model || speedModel?.label || speedModel?.model || model || defaults?.model;
   const titleEffort = run?.effort || effort || defaults?.effort || speedModel?.defaultEffort;
   const footer = useSurfacePreference(
@@ -2235,7 +2257,15 @@ export default function App({
       "project-name": registered ? projectNames.get(cwd) || base(cwd) : undefined,
       "current-dir": registered ? displayPath(cwd, profile.homeDirectory) : undefined,
       activity: titleWaiting ? "!" : titleWorking ? "●" : undefined,
-      "run-state": tr(titleWaiting ? "待处理" : titleWorking ? "执行中" : "就绪"),
+      "run-state": tr(
+        titleWaiting
+          ? "待处理"
+          : run
+            ? runLabels[runPhase(run)]
+            : titleWorking
+              ? "执行中"
+              : "就绪",
+      ),
       "thread-name": current?.name || undefined,
       "thread-title": id ? current?.name || current?.preview || id : undefined,
       "thread-id": id,
@@ -2304,12 +2334,13 @@ export default function App({
       tr("当前 CLI 不支持聊天表达上下文")) ||
     (unknown && tr("请先核对上次发送回执")) ||
     (!run && queued.length > 0 && tr("请先继续或移除排队消息")) ||
+    (failedRun && tr("本轮执行失败，正在等待本机结束轮次")) ||
     (run && !run.turnId && tr("正在启动下一轮")) ||
     (run?.reviewing && tr("请等待审查完成")) ||
     (run?.compacting && tr("请等待压缩完成")) ||
     (run?.initializing && tr("生成项目指令时不能追加指导")) ||
     (external && tr("当前只读，请核对线程状态")) ||
-    (account.loginRequired && tr("请先登录 Codex 并刷新")) ||
+    (account.loginRequired && tr("请先登录 Codex")) ||
     (!connected && tr("等待本机连接，请检查连接状态")) ||
     (!registered && (cwd ? tr("请先确认项目目录") : tr("请先选择项目"))) ||
     (busy && tr("正在提交，请稍候"));
@@ -2411,35 +2442,21 @@ export default function App({
     if (side && account.loginRequired) return tr("请先登录");
     if (side && run?.reviewing) return tr("审查期间不可旁问");
   }
-  function updateSideDraft(
-    draftId: string,
-    change: (old: SideDraft) => SideDraft,
-  ) {
-    setSideDrafts((all) => {
-      const old = all[draftId] ?? emptySideDraft;
-      const next = change(old);
-      if (next === old) return all;
-      const others = { ...all };
-      delete others[draftId];
-      if (!next.text && !next.files?.length) return others;
-      return Object.fromEntries(
-        [[draftId, next], ...Object.entries(others)].slice(0, 20),
-      );
-    });
-  }
   function openSide(argument = "", source?: "preset") {
     if (!sideAvailable) return;
     if (argument) {
-      if (sideDrafts[id]?.text || sideDrafts[id]?.files?.length) {
+      const session = sideSessions.get({ parentId: id, cwd });
+      if (
+        session.dirty ||
+        !session.submit(
+          { text: argument, files: source === "preset" ? undefined : extras.files },
+          { model: model || undefined, effort: effort || undefined },
+        )
+      ) {
         E("请先处理现有旁问草稿");
         M("旁问");
         return;
       }
-      updateSideDraft(id, () => ({
-        text: argument,
-        auto: true,
-        files: source === "preset" ? undefined : extras.files,
-      }));
       if (source !== "preset") {
         edit("");
         if (extras.files?.length) update({ ...extras, files: undefined });
@@ -3078,6 +3095,7 @@ export default function App({
       case "appearance":
         return (
           <>
+            <ConfigReview state={layoutPreferences} />
             <Appearance
               bindings={bindings.keys}
               theme={theme}
@@ -3250,11 +3268,12 @@ export default function App({
           </SettingsSection>
         );
       case "network":
-        return <NetworkSettings heading={false} />;
+        return <NetworkSettings />;
       case "diagnostics":
         return (
           <>
             <SettingsSection title={tr("运行状态")}>
+              <IssueView issue={statusIssue} />
               <SettingLink
                 label={tr("CLI 警告")}
                 description={tr("查看保留的全局诊断")}
@@ -3329,7 +3348,9 @@ export default function App({
               </SettingRow>
               <SettingRow label={tr("可选模型")}>{models.length}</SettingRow>
               <SettingRow label={tr("最近异常")}>
-                {status.failure || tr("无")}
+                {readIssue(status.lastIssue)
+                  ? describeIssue(readIssue(status.lastIssue)!, locale)
+                  : tr("无")}
               </SettingRow>
             </details>
           </>
@@ -3353,6 +3374,7 @@ export default function App({
     () => new PanelCache(),
     [cwd, connected, status.generation, projectRevision, accountEpoch],
   );
+  useEffect(() => () => panels.dispose(), [panels]);
   const content = (
     <div
       className={
@@ -3464,142 +3486,39 @@ export default function App({
               </button>
             </>
           )}
-          <div className="bar project-heading">
-            <small>
-              {archive ? tr("已归档") : locale === "en" ? "Projects" : "项目"}
-            </small>
-            <button title={tr("添加项目")} onClick={add}>
-              <FolderPlus />
-            </button>
-          </div>
-          {paths.length > pageSize && (
-            <div className="project-filter">
-              <input
-                type="search"
-                aria-label={tr("筛选项目路径")}
-                placeholder={tr("筛选项目路径")}
-                value={pathQuery}
-                onChange={(e) => {
-                  filterPaths(e.target.value);
-                  goToPage(0);
-                }}
-              />
-              {lastPage > 0 && (
-                <>
-                  <button
-                    title={tr("上一页项目")}
-                    disabled={!currentPage}
-                    onClick={() => goToPage(currentPage - 1)}
-                  >
-                    ‹
-                  </button>
-                  <small>
-                    {currentPage + 1}/{lastPage + 1}
-                  </small>
-                  <button
-                    title={tr("下一页项目")}
-                    disabled={currentPage === lastPage}
-                    onClick={() => goToPage(currentPage + 1)}
-                  >
-                    ›
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-          <nav key={currentPage + ":" + query}>
-            {projectsState === "error" || threadsState === "error" ? (
-              <div className="nav-state" role="alert">
-                <span>
-                  {projectsState === "error" && threadsState === "error"
-                    ? tr("项目和对话未能更新")
-                    : projectsState === "error"
-                      ? tr("项目列表未能更新")
-                      : tr("对话列表未能更新")}
-                </span>
-                <button
-                  onClick={() => {
-                    if (projectsState === "error") setProjectsState("loading");
-                    if (threadsState === "error") setThreadsState("loading");
-                    reload();
-                  }}
-                >
-                  <RefreshCw />
-                  {tr("重新加载")}
-                </button>
-              </div>
-            ) : projectsState === "loading" || threadsState === "loading" ? (
-              <div className="nav-state" role="status">
-                {tr("正在读取项目和对话…")}
-              </div>
-            ) : archive && !list.length && !cursor ? (
-              <div className="nav-state" role="status">
-                {tr("暂无已归档对话")}
-              </div>
-            ) : !paths.length && !cursor ? (
-              <div className="nav-state">
-                <span>{tr("添加项目后，可以在这里查看和继续对话")}</span>
-                <button onClick={add}>
-                  <FolderPlus />
-                  {tr("选择本机目录")}
-                </button>
-              </div>
-            ) : null}
-            {!matched.length && query && (
-              <small role="status">{tr("没有匹配的项目")}</small>
+          <SidebarNavigation
+            archive={archive}
+            projects={projects}
+            paths={paths}
+            projectNames={projectNames}
+            home={profile.homeDirectory}
+            projectActivity={projectActivity}
+            expandedPaths={expandedPaths}
+            toggle={(path) => setExpandedPaths((old) =>
+              old.includes(path) ? old.filter((v) => v !== path) : [...old, path],
             )}
-            {list.some((t) => stars.includes(t.id)) && (
-              <section className="favorites">
-                <small>{tr("收藏 · 本次连接")}</small>
-                {list.filter((t) => stars.includes(t.id)).map(row)}
-              </section>
-            )}
-            {matched
-              .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-              .map((path) => (
-                <section key={path}>
-                  <div className="folder">
-                    <ProjectButton
-                      path={displayPath(path, profile.homeDirectory)}
-                      aria-expanded={expanded.has(path)}
-                      onClick={() =>
-                        setExpandedPaths((old) =>
-                          old.includes(path)
-                            ? old.filter((v) => v !== path)
-                            : [...old, path],
-                        )
-                      }
-                    >
-                      <ChevronRight className="disclosure" aria-hidden="true" />
-                      {pinned.has(path) ? <Pin /> : <Folder />}
-                      <span>
-                        {hasDraft("draft:" + path) && (
-                          <b className="draft">{tr("草稿")}</b>
-                        )}
-                        {projectNames.get(path)}
-                      </span>
-                      {!expanded.has(path) && projectActivity.has(path) && (
-                        <small className="project-activity">
-                          {tr(projectActivity.get(path)!)}
-                        </small>
-                      )}
-                    </ProjectButton>
-                    <button
-                      title={tr("新建项目对话")}
-                      onClick={() => select(path)}
-                    >
-                      <SquarePen />
-                    </button>
-                  </div>
-                  {expanded.has(path) && groups.get(path)?.map(row)}
-                </section>
-              ))}
-            {cursor && (
-              <button disabled={loadingMore} onClick={() => more(cursor)}>
-                {loadingMore ? tr("正在加载…") : tr("加载更多")}
-              </button>
-            )}
-          </nav>
+            list={list}
+            stars={stars}
+            hasDraft={hasDraft}
+            select={select}
+            add={add}
+            thread={{ id, label, showMenu, waiting, running: runs, ended, pins: pins.ids }}
+            issues={<><IssueView issue={projectIssue}/><IssueView issue={threadIssue}/><IssueView issue={pins.issue}/></>}
+            pinsFailed={pins.failed}
+            retryPins={pins.refresh}
+            projectsState={projectsState}
+            savingOrder={savingOrder}
+            moveProject={moveProject}
+            threadsState={threadsState}
+            retry={() => {
+              if (projectsState === "error") setProjectsState("loading");
+              if (threadsState === "error") setThreadsState("loading");
+              reload();
+            }}
+            cursor={cursor}
+            loadingMore={loadingMore}
+            more={more}
+          />
           {released("archive") && (
             <button onClick={() => A(!archive)}>
               <Archive />
@@ -3630,130 +3549,73 @@ export default function App({
               <button onClick={() => setLocale(locale === "en" ? "zh-CN" : "en")}>
                 {tr("语言")} · {locale === "en" ? "简体中文" : "English"}
               </button>
-              <button onClick={() => post("logout").finally(lock)}>
-                {tr("锁定并断开")}
-              </button>
+              <button onClick={logout}>{tr("锁定并断开")}</button>
             </>
           )}
         </aside>
       )}
       <main inert={!!drawer} className={welcome ? "welcome" : ""}>
-        <header>
-          {focus && (
-            <button title={tr("退出专注模式")} onClick={toggleFocus}>
-              <Minimize2 />
-            </button>
-          )}
-          {!left && !focus && (
-            <button
-              title={tr("展开侧栏")}
-              data-opener="left"
-              onClick={() => {
-                if (narrow) T(false);
-                if (!narrow) returnFocus.current = '[data-collapse="left"]';
-                S(true);
-              }}
-            >
-              <PanelLeft />
-            </button>
-          )}
-          {cwd && (
-            <span className="crumb" title={cwd}>
-              <Folder />
-              <span>{projectNames.get(cwd) || base(cwd)}</span>
-              <ChevronRight />
-            </span>
-          )}
-          <strong title={title}><PlanIcon role={current?.planRole} />{title}</strong>
-          {id && (
-            <button
-              title={tr("对话操作")}
-              aria-haspopup="menu"
-              aria-expanded={menu?.id === id}
-              onClick={(e) => showMenu(e.currentTarget, id, cwd, title)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                showMenu(e.currentTarget, id, cwd, title, e.clientX, e.clientY);
-              }}
-            >
-              <MoreHorizontal />
-            </button>
-          )}
-          {released("worktree") && registered && connected ? (
-            <button
-              className="treeToggle"
-              title={tr("工作树与环境")}
-              aria-haspopup="dialog"
-              onClick={() => M("工作树与环境")}
-            >
-              <Monitor />
-              <span>{registration.worktreeOf ? "Worktree" : "Local"}</span>
-            </button>
-          ) : (
-            <small
-              title={profile.username + tr(" · 会话和执行在本机，推理需要联网")}
-              role="status"
-            >
-              <Monitor />
-              {connected
-                ? "Local"
-                : status.attempt === -1
-                  ? tr("连接失败，请重启服务")
-                  : tr("正在重连 · 暂停发送")}
-            </small>
-          )}
-          {released("tasks") && (running.length > 0 ||
-            finished.length > 0 ||
-            requests.length > 0) && (
-            <button
-              className={requests.length ? "attention" : "task-count"}
-              title={tr("任务动态")}
-              onClick={() => M("任务动态")}
-            >
-              <TaskIcon />
-              {requests.length
-                ? requests.length + tr(" 待处理")
-                : finished.length
-                  ? finished.length + tr(" 未读")
-                  : running.length + tr(" 执行中")}
-            </button>
-          )}
-          {registered && (
-            <button
-              title={tr("项目终端")}
-              aria-expanded={shell}
-              aria-keyshortcuts="Control+Backquote"
-              onClick={() => showShell(!shell)}
-            >
-              <Terminal />
-            </button>
-          )}
-          <button onClick={reload} title={tr("刷新")}>
-            <RefreshCw />
-          </button>
-          <button
-            title={tr("变更")}
-            data-opener="right"
-            aria-expanded={right}
-            onClick={() => {
-              if (narrow) S(false);
-              if (focus) setFocus(false);
-              T(!right);
-            }}
-          >
-            <PanelRight />
-          </button>
-        </header>
+        <SessionHeader
+          navigation={focus ? "exit" : left ? null : "open"}
+          onNavigate={() => {
+            if (focus) return toggleFocus();
+            if (narrow) T(false);
+            else returnFocus.current = '[data-collapse="left"]';
+            S(true);
+          }}
+          cwd={cwd}
+          project={projectNames.get(cwd) || base(cwd) || cwd}
+          title={title}
+          role={current?.planRole}
+          menuOpen={!!id && menu?.id === id}
+          onMenu={id ? (target, x, y) => showMenu(target, id, cwd, title, x, y) : undefined}
+          environment={released("worktree") && registered && connected
+            ? registration.worktreeOf ? "Worktree" : "Local"
+            : undefined}
+          onEnvironment={() => M("工作树与环境")}
+          username={profile.username}
+          connection={connected ? "Local" : tr("正在重新连接")}
+          pending={requests.length}
+          failed={failed.length}
+          retrying={retrying.length}
+          unread={finished.length}
+          running={running.length}
+          onTasks={() => M("任务动态")}
+          shell={registered ? shell : undefined}
+          onShell={() => showShell(!shell)}
+          right={right}
+          onChanges={() => {
+            if (narrow) S(false);
+            if (focus) setFocus(false);
+            T(!right);
+          }}
+        />
+        {!modal && serviceIssue && (
+          <IssueView issue={serviceIssue} primary className="workspace-issue">
+            {released("config") && (
+              <button
+                onClick={() => {
+                  setSettingsCategory("diagnostics");
+                  M("设置");
+                }}
+              >
+                {tr("查看连接状态")}
+              </button>
+            )}
+          </IssueView>
+        )}
         {goalState.goal && (
           <GoalBadge goal={goalState.goal} open={() => openGoal()} />
         )}
-        {error && (
-          <div className="error" role="alert">
-            {tr(error)}
+        {!modal && (layoutPreferences.issue || layoutPreferences.checking) && (
+          <ConfigReview state={layoutPreferences} />
+        )}
+        {error && !modal && (
+          <IssueView issue={error}>
             <button title={tr("关闭提示")} onClick={() => E("")}>
               <X />
             </button>
-          </div>
+          </IssueView>
         )}
         <div
           className="chat-viewport"
@@ -3814,17 +3676,8 @@ export default function App({
                         : tr("正在读取对话…")}
                     </small>
                   )}
-                  {!history.turns && !run && connected && historyFailed && (
-                    <button
-                      onClick={() => {
-                        E("");
-                        markFailed(false);
-                        reload();
-                      }}
-                    >
-                      {tr("重新读取对话")}
-                    </button>
-                  )}
+                  <IssueView issue={historyFailed} />
+                  <IssueView issue={pageIssue} />
                   {(history.nextCursor || previewPage?.earlier) && (
                     <button
                       disabled={paging || !connected || !history.nextCursor}
@@ -3839,16 +3692,15 @@ export default function App({
                       <ForkAction.Provider
                         value={
                           status.forkAtTurn && released("fork") && canModifyThread && !current?.archived
-                            ? (lastTurnId) => action("fork", undefined, undefined, undefined, { lastTurnId })
+                            ? forkReply
                             : undefined
                         }
                       >
                         <Timeline
-                          openProxy={released("config") ? openProxy : undefined}
                           key={id}
                           turns={timelineTurns}
                           planKey={
-                            canApprovePlan && !planReceipt && uncertainPlan?.source !== id
+                            canApprovePlan && !operation
                               ? planTurn.id + ":" + lastPlan.id
                               : undefined
                           }
@@ -3869,51 +3721,57 @@ export default function App({
                           displayed.items,
                           (i) => pendingItems.has(i.id),
                           !!liveChat,
-                        ).map(
-                          (i) => (
-                            <div
-                              key={i.id}
-                              data-row={displayed.turnId + ":" + i.id}
-                              className={
-                                seek?.key === displayed.turnId + ":" + i.id
-                                  ? "live-row located"
-                                  : "live-row"
+                        ).map((i) => (
+                          <div
+                            key={i.id}
+                            data-row={displayed.turnId + ":" + i.id}
+                            className={
+                              seek?.key === displayed.turnId + ":" + i.id
+                                ? "live-row located"
+                                : "live-row"
+                            }
+                          >
+                            <Item
+                              item={i}
+                              pending={pendingItems.has(i.id)}
+                              chat={liveChat}
+                              streaming={
+                                !!run &&
+                                !failedRun &&
+                                i === displayed.items.at(-1)
                               }
-                            >
-                              <Item
-                                item={i}
-                                pending={pendingItems.has(i.id)}
-                                chat={liveChat}
-                                streaming={!!run && i === displayed.items.at(-1)}
-                              />
-                            </div>
-                          ),
-                        )}
+                            />
+                          </div>
+                        ))}
                     </ChatProject.Provider>
                   </OpenResource.Provider>
                   {outgoing.messages.map((row) => (
                     <OutgoingMessage key={row.clientId} row={row} />
                   ))}
-                  {run?.issue && (
-                    <ConnectionNotice issue={run.issue} open={released("config") ? openProxy : undefined} />
-                  )}
-                  {!run?.issue && (
-                    <ExecutionStatus
-                      key={id}
-                      run={run}
-                      submission={
-                        !starting || run
+                  <IssueView issue={snapshotIssue} />
+                  <ExecutionStatus
+                    key={id}
+                    run={run}
+                    connected={connected}
+                    ended={
+                      endingTurn?.threadId === id ? endingTurn.issue : undefined
+                    }
+                    submission={
+                      checking === key
+                        ? "checking"
+                        : !starting || run
                           ? undefined
                           : !starting.accepted
                             ? "sending"
                             : !history.turns || inProgress
                               ? "accepted"
                               : undefined
-                      }
-                      chat={run ? !!liveChat : starting?.chat ?? !!liveChat}
-                      request={requests.find((q) => q.params.threadId === id)?.kind}
-                    />
-                  )}
+                    }
+                    chat={run ? !!liveChat : (starting?.chat ?? !!liveChat)}
+                    request={
+                      requests.find((q) => q.params.threadId === id)?.kind
+                    }
+                  />
                 </>
               )}
             </div>
@@ -3954,64 +3812,39 @@ export default function App({
               {tr("预览项目指令")}
             </button>
           )}
-          {uncertainPlan?.source === id && (
+          {planReceipt && modal !== "实施已批准的计划" && (
             <div className="receipt">
               <small>{tr("计划实施结果待核对，未重复提交")}</small>
-              {uncertainPlan.threadId && (
-                <button
-                  onClick={() =>
-                    select(uncertainPlan.cwd, uncertainPlan.threadId)
-                  }
-                >
+              {planReceipt.targetId && (
+                <button onClick={() => select(planReceipt.payload.cwd, planReceipt.targetId)}>
                   {tr("查看可能已启动的会话")}
                 </button>
               )}
+              <button disabled={busy || !connected} onClick={() => void runPlan()}>
+                {tr("核对计划实施回执")}
+              </button>
             </div>
           )}
-          {planReceipt?.source === id && (
-            <button
-              className="turn-control"
-              disabled={busy || !connected}
-              onClick={reconcilePlan}
-            >
-              {tr("核对计划实施回执")}
-            </button>
-          )}
-          {!connected && (
-            <div role="status" className="bar">
-              <small>{tr("连接中断 · 草稿保留，暂停发送")}</small>
-              {released("config") && (
-                <button
-                  onClick={() => {
-                    setSettingsCategory("diagnostics");
-                    M("设置");
-                  }}
-                >
-                  {tr("查看连接状态")}
-                </button>
-              )}
-            </div>
-          )}
+          <IssueView issue={accountIssue} />
+          <IssueView issue={modelsIssue} />
+          <IssueView issue={queueIssue} />
           {unknown && (
-            <div role="status" className="bar receipt">
-              <small>{tr("发送结果待核对 · 已保留草稿")}</small>
-              {unknown.receipt && (
+            <div className="bar receipt">
+              <IssueView issue={unknown.issue} />
+              {unknown.checkReceipt && (
                 <button disabled={busy || !connected} onClick={reconcile}>
                   {tr("再次核对回执")}
                 </button>
               )}
-              {unknown.threadId && unknown.threadId !== id ? (
+              {unknown.threadId && unknown.threadId !== id && (
                 <button onClick={() => select(cwd, unknown.threadId)}>
                   {tr("查看相关对话")}
-                </button>
-              ) : (
-                <button disabled={!connected} onClick={reload}>
-                  {tr("刷新历史")}
                 </button>
               )}
               <button
                 disabled={busy}
                 onClick={() => {
+                  chat.acknowledge(unknown.clientId);
                   remember();
                   E("");
                 }}
@@ -4021,7 +3854,8 @@ export default function App({
             </div>
           )}
           {retry && (
-            <div role="status" className="bar">
+            <div className="bar">
+              <IssueView issue={retry.issue} />
               <small>{tr("首轮未发送 · 10 分钟内可在原线程重试")}</small>
               <button disabled={busy} onClick={() => remember()}>
                 {tr("改为新建")}
@@ -4043,14 +3877,13 @@ export default function App({
                   E("");
                 }}
               >
-                {tr("已释放，刷新后重试")}
+                {tr("已在其他客户端释放")}
               </button>
             </div>
           )}
           {inProgress && (
             <div role="status" className="bar">
               <small>{tr("原生轮次进行中或状态待核对 · 当前只读")}</small>
-              <button onClick={reload}>{tr("重新核对")}</button>
             </div>
           )}
           {requests
@@ -4151,6 +3984,15 @@ export default function App({
                   {tr("登录 Codex · 历史仍可查看")}
                 </button>
               )}
+              <IssueView issue={attachmentIssue}>
+                <button
+                  type="button"
+                  title={tr("关闭提示")}
+                  onClick={() => reportAttachment()}
+                >
+                  <X />
+                </button>
+              </IssueView>
               <footer className="project-context">
                 <button
                   title={displayPath(cwd, profile.homeDirectory) || undefined}
@@ -4196,7 +4038,7 @@ export default function App({
                         extras,
                         Array.from(e.dataTransfer.files),
                         update,
-                        E,
+                        reportAttachment,
                       );
                   }
                 }}
@@ -4231,7 +4073,7 @@ export default function App({
                           extras,
                           Array.from(e.clipboardData.files),
                           update,
-                          E,
+                          reportAttachment,
                         );
                     }
                   }}
@@ -4276,7 +4118,7 @@ export default function App({
                 <footer>
                   <Picker
                     {...{ extras, update, busy }}
-                    fail={E}
+                    fail={reportAttachment}
                     open={() =>
                       registered ? M("Skills 与 MCP") : E("请先确认项目目录")
                     }
@@ -4336,6 +4178,7 @@ export default function App({
                     )}
                   </div>
                   {run &&
+                    !failedRun &&
                     !run.compacting &&
                     !run.reviewing &&
                     status.nativeQueue && (
@@ -4363,7 +4206,7 @@ export default function App({
                         ) : tr("加入队列")}
                       </button>
                     )}
-                  {run && (
+                  {run && !failedRun && (
                     <button
                       title={tr("停止")}
                       disabled={!run.turnId}
@@ -4378,8 +4221,8 @@ export default function App({
                       slash.run
                         ? tr("执行命令")
                         : retry
-                          ? tr("重试")
-                          : run
+                          ? tr("重试发送首条消息")
+                          : run && !failedRun
                             ? tr("追加指导")
                             : tr("发送")
                     }
@@ -4406,7 +4249,9 @@ export default function App({
         </div>
         {shell && registered && (
           <Suspense fallback={<small>{tr("正在打开终端…")}</small>}>
-            <ShellPanel key={cwd} cwd={cwd} hide={() => showShell(false)} />
+            <IssueBoundary key={cwd}>
+              <ShellPanel cwd={cwd} hide={() => showShell(false)} />
+            </IssueBoundary>
           </Suspense>
         )}
       </main>
@@ -4446,11 +4291,13 @@ export default function App({
             </button>
           </div>
           <nav>
+            <IssueBoundary key={tab + cwd}>
             {tab === "链接" && resourceDetail ? (
-              "error" in resourceDetail ? (
-                <p className="panel-state" role="alert">
-                  {tr(resourceDetail.error)}
-                </p>
+              "issue" in resourceDetail ? (
+                <IssueView
+                  issue={resourceDetail.issue}
+                  className="panel-state"
+                />
               ) : "file" in resourceDetail ? (
                 <ExternalPreview key={previewRevision} {...resourceDetail} />
               ) : (
@@ -4518,6 +4365,7 @@ export default function App({
             ) : (
               changes.map((i: any) => <Item key={i.id} item={i} />)
             )}
+            </IssueBoundary>
           </nav>
         </aside>
       )}
@@ -4544,20 +4392,27 @@ export default function App({
           dismissModal();
         }}
       >
-        {modal !== "会话状态" && modal !== "目标" && <div className="bar">
-          <b data-dialog-title tabIndex={-1}>{tr(modal)}</b>
-          <button title={tr("关闭")} onClick={dismissModal}>
-            <X />
-          </button>
-        </div>}
-        {error && modal && (
-          <div className="error" role="alert">
-            {tr(error)}
-            <button title={tr("关闭提示")} onClick={() => E("")}>
+        {modal !== "会话状态" && modal !== "目标" && (
+          <div className="bar">
+            <b data-dialog-title tabIndex={-1}>
+              {tr(modal)}
+            </b>
+            <button title={tr("关闭")} onClick={dismissModal}>
               <X />
             </button>
           </div>
         )}
+        {modal && serviceIssue && (
+          <IssueView primary issue={serviceIssue} className="workspace-issue" />
+        )}
+        {error && modal && (
+          <IssueView issue={error}>
+            <button title={tr("关闭提示")} onClick={() => E("")}>
+              <X />
+            </button>
+          </IssueView>
+        )}
+        <IssueBoundary key={modal}>
         {modal === "当前目录" && (
           <p className="current-directory">
             <code>{current?.cwd ?? cwd}</code>
@@ -4614,7 +4469,7 @@ export default function App({
                 deleted={() => {
                   if (view.current === at) {
                     select(cwd);
-                    E("对话已永久删除");
+                    E(new Confirmation("对话已永久删除"));
                   }
                   reload();
                 }}
@@ -4678,7 +4533,8 @@ export default function App({
           </form>
         )}
         {modal === "网络与代理" && <NetworkSettings back={() => M("设置")} />}
-        {modal === "CLI 版本与更新" && renderSettingPage(modal, backToSettings)}
+        {modal === "CLI 版本与更新" &&
+          renderSettingPage(modal, backToSettings)}
         {modal === "会话状态" && (
           <SessionStatusPanel
             close={dismissModal}
@@ -4708,8 +4564,7 @@ export default function App({
             cwd={cwd}
             model={model || undefined}
             effort={effort || undefined}
-            drafts={sideDrafts}
-            update={updateSideDraft}
+            sessions={sideSessions}
             close={() => M("")}
           />
         )}
@@ -4748,7 +4603,8 @@ export default function App({
             installed={() => M("Hooks 与扩展")}
           />
         )}
-        {modal === "项目与全局指令" && renderSettingPage(modal, backToSettings)}
+        {modal === "项目与全局指令" &&
+          renderSettingPage(modal, backToSettings)}
         {modal === "项目迁移" && registered && (
           <ProjectImport
             key={cwd}
@@ -4883,7 +4739,7 @@ export default function App({
             choose={select}
             recent={recent}
             starred={stars}
-            running={running}
+            running={running.filter((key) => !failed.includes(key))}
             waiting={waiting}
             initialQuery={commandQuery}
             cliLayout={pickerAvailable}
@@ -4909,7 +4765,7 @@ export default function App({
                   (t) => t.id === history.turns[0]?.id,
                 );
                 if (pivot < 0) {
-                  E("对话已变化，请重新搜索");
+                  E(createIssue("thread.listChanged"));
                   return;
                 }
                 H({
@@ -5022,7 +4878,9 @@ export default function App({
                     <button
                       key={path}
                       title={displayPath(path, profile.homeDirectory)}
-                      onClick={() => (available ? select(path) : project(path))}
+                      onClick={() =>
+                        available ? select(path) : project(path)
+                      }
                     >
                       <Folder aria-hidden="true" />
                       <span className="project-name">
@@ -5041,6 +4899,7 @@ export default function App({
         )}
         {modal === "代码审查" && (
           <ReviewPanel
+            revision={reviewRevision}
             cancel={dismissModal}
             key={cwd}
             cwd={cwd}
@@ -5056,14 +4915,11 @@ export default function App({
             key={key}
             cwd={cwd}
             threadId={id}
-            busy={
-              busy ||
-              !canApprovePlan ||
-              !!planReceipt ||
-              uncertainPlan?.source === id
-            }
-            pending={outgoing.plan && <OutgoingMessage row={outgoing.plan} />}
-            approve={implementPlan}
+            busy={busy || !canApprovePlan || !!operation}
+            submitting={operation?.phase === "submitting"}
+            check={planReceipt ? () => void runPlan() : undefined}
+            checking={busy || !connected}
+            approve={(expected, title) => void runPlan({ expected, title })}
           />
         )}
         {modal === "压缩上下文" && (
@@ -5136,23 +4992,32 @@ export default function App({
             apply={applyGoal}
           />
         )}
-        {modal === "默认模型与权限" && renderSettingPage(modal, backToSettings)}
+        {modal === "默认模型与权限" &&
+          renderSettingPage(modal, backToSettings)}
         {modal === "设置" && (
           <SettingsLayout
             category={settingsCategory}
             choose={setSettingsCategory}
             overview={renderSettingsOverview}
             render={renderSettingPage}
-            lock={() => post("logout").finally(lock)}
+            lock={logout}
             network
           />
         )}
+        </IssueBoundary>
       </dialog>
     </div>
   );
   return (
     <SyntaxTheme.Provider value={syntaxTheme.effective}>
-      <Panels.Provider value={panels}>{content}</Panels.Provider>
+      <IssueActions.Provider
+        value={{
+          proxy: released("config") ? openProxy : undefined,
+          authenticate: () => M("登录 Codex"),
+        }}
+      >
+        <Panels.Provider value={panels}>{content}</Panels.Provider>
+      </IssueActions.Provider>
     </SyntaxTheme.Provider>
   );
 }

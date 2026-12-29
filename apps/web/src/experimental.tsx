@@ -1,5 +1,6 @@
+import { ConfigReview, useSetting } from "./config-recovery";
 import { ToolSearch, ToolEmpty } from "./tool-panel";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
@@ -25,41 +26,25 @@ type Preview = {
 
 export function ExperimentalSettings({ back }: { back: () => void }) {
   const { t: tr } = useLocale();
-  const [view, show] = useState<View>();
+  const setting = useSetting<View, Record<string, boolean>>(
+    "experimental-features",
+    (signal, report) =>
+      post("experimental-features", { op: "read" }, signal, report),
+  );
+  const { data: view, draft = {}, review } = setting;
   const [query, search] = useState("");
-  const [draft, setDraft] = useState<Record<string, boolean>>({});
   const [preview, confirm] = useState<Preview>();
-  const [busy, setBusy] = useState(false);
-  const [error, fail] = useState("");
+  const [saving, setBusy] = useState(false);
+  const busy = saving || review.blocked;
   const [saved, notify] = useState(false);
-  const [revision, reload] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    post("experimental-features", { op: "read" }, signal)
-      .then((data: View) => {
-        if (!signal.aborted) show(data);
-      })
-      .catch((e: Error) => {
-        if (!signal.aborted) fail(e.message);
-      });
-    return () => controller.abort();
-  }, [revision]);
   const pending = Object.entries(draft).map(([name, enabled]) => ({
     name,
     enabled,
   }));
-  function refresh() {
-    show(undefined);
-    confirm(undefined);
-    setDraft({});
-    fail("");
-    reload((n) => n + 1);
-  }
   async function save() {
     if (!view || !pending.length || busy) return;
     setBusy(true);
-    fail("");
+    setting.report();
     notify(false);
     try {
       const result = await post("experimental-features", {
@@ -70,12 +55,23 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
       });
       if (!preview) confirm(result);
       else {
-        refresh();
+        confirm(undefined);
+        setting.saved();
         notify(true);
       }
     } catch (e) {
       confirm(undefined);
-      fail((e as Error).message);
+      setting.failed(
+        e,
+        preview
+          ? (actual) =>
+              pending.every((edit) =>
+                actual.features.some(
+                  (f) => f.name === edit.name && f.configured === edit.enabled,
+                ),
+              )
+          : undefined,
+      );
     } finally {
       setBusy(false);
     }
@@ -89,7 +85,7 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
   const state = (enabled: boolean) => (enabled ? tr("已启用") : tr("已停用"));
   return (
     <section className="defaultsPanel experimental-panel">
-      {error && <div role="alert">{tr(error)}</div>}
+      <ConfigReview state={review} />
       {saved && <p role="status">{tr("实验选项已保存并核对")}</p>}
       {preview ? (
         <>
@@ -159,13 +155,12 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
                           disabled={row.managed || busy}
                           onChange={(e) => {
                             const checked = e.target.checked;
-                            setDraft((old) => {
-                              const next = { ...old };
-                              if (checked === row.enabled)
-                                delete next[row.name];
-                              else next[row.name] = checked;
-                              return next;
-                            });
+                            const next = { ...draft };
+                            if (checked === row.enabled) delete next[row.name];
+                            else next[row.name] = checked;
+                            setting.edit(
+                              Object.keys(next).length ? next : undefined,
+                            );
                             notify(false);
                           }}
                         />
@@ -204,18 +199,9 @@ export function ExperimentalSettings({ back }: { back: () => void }) {
               </div>
             </>
           ) : (
-            !error && <p role="status">{tr("正在读取 CLI 实验选项…")}</p>
+            !review.issue && <p role="status">{tr("正在读取 CLI 实验选项…")}</p>
           )}
-          <button
-            disabled={busy}
-            onClick={() => {
-              notify(false);
-              refresh();
-            }}
-          >
-            {tr("重新读取")}
-          </button>
-          <button disabled={busy} onClick={back}>
+          <button disabled={saving} onClick={back}>
             {tr("返回设置")}
           </button>
         </>

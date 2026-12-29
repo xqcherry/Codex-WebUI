@@ -103,11 +103,11 @@ export async function permissionProfiles(
     cursor = page.nextCursor ?? undefined;
     if (!cursor) break;
     if (seen.has(cursor) || seen.size >= 99)
-      throw new Problem("CLI 返回的权限配置列表不受支持");
+      throw new Problem("runtime.permissionList");
     seen.add(cursor);
   } while (cursor);
   if (new Set(rows.map((p) => p.id)).size !== rows.length)
-    throw new Problem("CLI 返回的权限配置列表不受支持");
+    throw new Problem("runtime.permissionList");
   return rows.map((p) => {
     const mode = modes.get(p.id);
     return {
@@ -143,7 +143,7 @@ export async function permissionOptions(
   const policy = await permissionPolicy(native);
   const profiles = await permissionProfiles(native.call, cwd, policy);
   if (generation !== native.state().generation)
-    throw new Problem("本机服务切换，请重新读取");
+    throw new Problem("runtime.generationChanged");
   return {
     profiles,
     choices: {
@@ -175,7 +175,7 @@ export async function nativePermission(
       config?.default_permissions === ":danger-full-access" ||
       config?.sandbox_mode === "danger-full-access"
     )
-      throw new Problem("CLI 默认配置为完全访问，请显式确认完全访问");
+      throw new Problem("config.fullAccessConfirmation");
     const base = z
       .object({
         default_permissions: profileId.nullish(),
@@ -188,7 +188,7 @@ export async function nativePermission(
         approval_policy: nativeApproval.nullish(),
       })
       .safeParse(config);
-    if (!base.success) throw new Problem("CLI 未确认默认权限配置");
+    if (!base.success) throw new Problem("runtime.defaultPermission");
     const profile = base.data.default_permissions;
     const reviewer = base.data.approvals_reviewer ?? "user";
     const approval = config.approval_policy ?? "on-request";
@@ -204,7 +204,7 @@ export async function nativePermission(
           (p) => p.id === profile && p.allowed,
         ))
     )
-      throw new Problem("当前项目不允许选择此权限配置");
+      throw new Problem("config.permissionDenied");
     return {
       ...(profile
         ? { permissions: profile }
@@ -240,7 +240,7 @@ export async function nativePermission(
     !permits(policy, approvalsReviewer, approvalPolicy) ||
     !profiles.some((entry) => entry.id === profile && entry.allowed)
   )
-    throw new Problem("当前项目不允许选择此权限配置");
+    throw new Problem("config.permissionDenied");
   return {
     permissions: profile,
     ...(approvalPolicy !== undefined ? { approvalPolicy } : {}),
@@ -266,7 +266,7 @@ export async function capturePermissionPreset(
       resolved.sandbox === "workspace-write" &&
       config?.sandbox_workspace_write
     )
-      throw new Problem("当前沙箱设置未对应到原生权限配置");
+      throw new Problem("config.permissionUnmatched");
   }
   if (!resolved.permissions) {
     if (
@@ -274,7 +274,7 @@ export async function capturePermissionPreset(
         (entry) => entry.id === profile && entry.allowed,
       )
     )
-      throw new Problem("当前项目不允许选择此权限配置");
+      throw new Problem("config.permissionDenied");
   }
   const policy = nativeApproval.safeParse(
     resolved.approvalPolicy ??
@@ -288,6 +288,6 @@ export async function capturePermissionPreset(
       policy: policy.data,
       reviewer: resolved.approvalsReviewer,
     });
-  if (!command) throw new Problem("当前权限无法生成原生权限预设");
+  if (!command) throw new Problem("config.presetUnsupported");
   return command;
 }

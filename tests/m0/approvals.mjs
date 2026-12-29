@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium, firefox } from "playwright";
+import { chineseUI } from "../chinese-ui.mjs";
 const { origin, code, project, prompts } = JSON.parse(readFileSync(0, "utf8"));
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert(!origin.endsWith(":43101"));
@@ -40,6 +41,7 @@ try {
     return route.continue();
   });
   const first = await context.newPage();
+  await chineseUI(first);
   await first.goto(origin);
   await first.locator("form input").fill(code);
   await first.locator("form button").click();
@@ -78,6 +80,15 @@ try {
     ]);
     if (resp.status() === 200)
       await tab.locator(".approval").waitFor({ state: "hidden" });
+    if (resp.status() === 409) {
+      const { issue } = await resp.json();
+      assert(
+        ["operation.requestClosed", "operation.requestExpired"].includes(
+          issue.code,
+        ),
+      );
+      assert.equal(issue.recovery, "resolve");
+    }
     return resp.status();
   }
   const tid = await start(0);
@@ -89,6 +100,7 @@ try {
     }),
   ]);
   await second.getByText("Local", { exact: true }).waitFor();
+  await second.locator(".folder button[aria-expanded=false]").first().click();
   await second.locator("nav .thread").first().click();
   await confirmCard(second);
   assert.deepEqual(answers, []);

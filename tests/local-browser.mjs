@@ -17,6 +17,25 @@ const appRoot = process.env.TEST_APP_ROOT
   ? resolve(process.env.TEST_APP_ROOT)
   : fileURLToPath(new URL("..", import.meta.url));
 
+// Playwright cannot grant clipboard permissions on Firefox. Exercise the
+// transfer on that page only; Chromium still verifies the real clipboard.
+export async function prepareClipboard(page) {
+  if (process.env.TEST_BROWSER !== "firefox")
+    return page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => {
+    let text = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: async () => text,
+        writeText: async (value) => {
+          text = value;
+        },
+      },
+    });
+  });
+}
+
 export async function localBrowser(
   run,
   prepare,
@@ -126,4 +145,17 @@ export async function browserInProfile(
       await once(child, "exit");
     }
   }
+}
+
+export function threadByTitle(scope, title) {
+  const text = typeof title === "string"
+    ? new RegExp("^" + RegExp.escape(title) + "$")
+    : title;
+  return scope.locator("button.thread").filter({
+    has: scope.page().locator(".thread-title").filter({ hasText: text }),
+  });
+}
+
+export function activeThreadTitle(scope) {
+  return scope.locator('button.thread[aria-current="page"] .thread-title').textContent();
 }

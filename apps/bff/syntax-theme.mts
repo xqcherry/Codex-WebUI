@@ -42,7 +42,7 @@ export const syntaxThemeRequest = z.discriminatedUnion("op", [
   }),
 ]);
 type Native = Awaited<ReturnType<typeof connectNative>>;
-const stale = () => new Problem("语法主题已变化，请重新读取");
+const stale = () => new Problem("config.themeChanged");
 const maxBytes = 192 * 1024;
 const modelThemes = new Set([
   "ada",
@@ -316,13 +316,13 @@ export async function syntaxThemes(
     if (request.op === "read") return state.view;
     if (state.view.version !== request.version) throw stale();
     const next = request.name === null ? adaptive : state.all.get(request.name);
-    if (!next) throw new Problem("语法主题不存在或已失效");
+    if (!next) throw new Problem("config.themeMissing");
     return next;
   }
   return exclusiveConfig(async () => {
     const before = await snapshot();
     if (before.view.version !== request.version) throw stale();
-    if (before.view.locked) throw new Problem("语法主题受管理员配置覆盖");
+    if (before.view.locked) throw new Problem("config.themeManaged");
     const next =
       request.name === null ? adaptive : before.all.get(request.name);
     if (next?.fingerprint !== request.fingerprint) throw stale();
@@ -339,7 +339,7 @@ export async function syntaxThemes(
       after.view.configured !== request.name ||
       after.view.current.fingerprint !== request.fingerprint
     )
-      throw new Problem("请刷新后核对 CLI 语法主题");
+      throw new Problem("config.themeUnknown");
     return after.view;
   });
 }

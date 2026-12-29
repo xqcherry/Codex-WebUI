@@ -37,7 +37,11 @@ await localBrowser(async ({ page, home }) => {
   console.log("session requests=" + calls);
   release();
   assert.equal(calls, 1);
-  await page.getByRole("button", { name: "重新连接", exact: true }).click();
+  await page.locator('[data-issue="connection.lost"]').waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "重新连接", exact: true }).count(),
+    0,
+  );
   await page.locator("main").waitFor();
   assert.equal(calls, 1);
   assert.equal(await field.count(), 0);
@@ -45,4 +49,22 @@ await localBrowser(async ({ page, home }) => {
   await page.reload();
   await page.locator("main").waitFor();
   console.log("status retry and refresh OK");
+  let logouts = 0;
+  await page.route("**/api/v1/logout", (route) => {
+    logouts++;
+    return route.abort();
+  });
+  await page.getByRole("button", { name: /^设置/ }).click();
+  await page.getByRole("button", { name: "锁定并断开" }).click();
+  await field.waitFor();
+  await page.locator('[data-issue="auth.sessionUnconfirmed"]').waitFor();
+  assert.equal(logouts, 1);
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("factor")),
+    null,
+  );
+  assert.equal(await page.locator("main").count(), 0);
+  console.log(
+    "lost logout: local lock, no replay or claim of server revocation",
+  );
 });

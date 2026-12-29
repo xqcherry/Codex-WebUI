@@ -88,11 +88,11 @@ try {
       await btn("保存会话布局", settings).click();
       await settings
         .getByRole("alert")
-        .getByText("会话布局配置已变化，请重新读取")
+        .getByText("会话布局配置已变化，请核对当前设置")
         .waitFor();
       assert.equal((await read()).tui.session_picker_view, undefined);
-      await btn("重新读取会话布局", settings).click();
-      await choose("comfortable");
+      await btn("保留草稿并使用最新基线", settings).click();
+      assert.match(await field.innerText(), /宽松布局/);
       await save();
       assert.equal((await read()).tui.session_picker_view, "comfortable");
       assert.equal((await read()).tui.vim_mode_default, false);
@@ -227,13 +227,20 @@ try {
         },
         { times: 1 },
       );
+      const expired = page.waitForResponse(
+        (r) => r.url().endsWith("/list") && r.status() === 409,
+      );
+      const recovered = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/list") &&
+          r.ok() &&
+          r.request().postDataJSON().query === "Picker fixture",
+      );
       await search.fill("Picker fixture");
-      await page
-        .getByRole("alert")
-        .filter({ hasText: "对话列表已变化，请重新搜索" })
-        .waitFor();
-      const recovered = list("created_at");
-      await btn("重新搜索对话").click();
+      assert.equal(
+        (await (await expired).json()).issue.code,
+        "thread.listChanged",
+      );
       await order(recovered, secondTitle);
       assert.equal(calls, 3, "sorting must not trigger a model turn");
       console.log(

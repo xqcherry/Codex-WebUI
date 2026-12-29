@@ -177,7 +177,7 @@ await localBrowser(
     await plan();
     await rename(agents, saved);
     await symlink(cwd, agents);
-    assert.match((await apply(409)).error, /路径或权限异常/);
+    assert.equal((await apply(403)).issue.code, "integration.userPath");
     await missing(join(cwd, "cursor-late.toml"));
     await unlink(agents);
     await rename(saved, agents);

@@ -52,7 +52,8 @@ await localBrowser(
         : route.continue();
     await page.route("**/preferences", failSave);
     await save.click();
-    await body.getByText("操作失败", { exact: true }).waitFor();
+    await body.getByText("操作与当前状态冲突", { exact: true }).waitFor();
+    await action("保留草稿并使用最新基线").click();
     assert.equal(await input.inputValue(), "8");
     await page.unroute("**/preferences", failSave);
     const saved = page.waitForResponse(
@@ -64,6 +65,7 @@ await localBrowser(
     const response = await saved;
     assert.deepEqual(response.request().postDataJSON(), {
       maxConcurrentTasks: 8,
+      expectedLimit: 0,
     });
     assert.equal((await response.json()).maxConcurrentTasks, 8);
     const weight = (locator) =>
@@ -160,12 +162,17 @@ await localBrowser(
     const project = (name) => action(name + "的项目操作");
     const menu = (name) =>
       settings.getByRole("menuitem", { name, exact: true });
-    const firstProject = (path) =>
-      body
+    const firstProject = async (path) => {
+      await body
         .locator(".settings-projects li")
         .first()
         .getByText(path, { exact: true })
         .waitFor();
+      assert.equal(
+        await page.locator('aside[data-panel="left"] nav .folder button[aria-expanded]').first().textContent(),
+        path,
+      );
+    };
     await project("project").click();
     await menu("上移").click();
     await firstProject("project");
@@ -207,6 +214,37 @@ await localBrowser(
     await page.setViewportSize({ width: 360, height: 690 });
     await category("账号与模型").click();
     assert.equal(await input.inputValue(), "8");
+    // Apply a real, CAS-protected write but lose its HTTP response. The UI
+    // must verify the actual value once, never repeat the mutation.
+    await page.evaluate(() => {
+      const request = window.fetch;
+      window.capacityWrites = [];
+      window.fetch = async (path, init) => {
+        const response = await request(path, init);
+        if (String(path).endsWith("/preferences") && init?.body) {
+          const value = JSON.parse(init.body);
+          if (value.maxConcurrentTasks === 9) {
+            const { maxConcurrentTasks } = await response.json();
+            window.capacityWrites.push([
+              value.expectedLimit,
+              response.status,
+              maxConcurrentTasks,
+            ]);
+            return new Response("PRIVATE gateway response", { status: 502 });
+          }
+        }
+        return response;
+      };
+    });
+    await input.fill("9");
+    await save.click();
+    await body.getByText("当前值与编辑一致，未重复写入").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.capacityWrites), [
+      [8, 200, 9],
+    ]);
+    assert.equal(await input.inputValue(), "9");
+    assert(await save.isDisabled());
+    assert(!(await body.innerText()).includes("PRIVATE"));
     assert(await body.evaluate((el) => el.scrollWidth <= el.clientWidth));
     await capacity.click();
     await page.getByRole("option", { name: "不限制" }).click();

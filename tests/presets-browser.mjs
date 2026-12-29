@@ -152,12 +152,15 @@ try {
       await button(dialog, "确认保存").click();
       await dialog
         .getByRole("alert")
-        .getByText("预设配置已变化，请重新读取")
+        .getByText("预设配置已变化，你的修改已保留")
         .waitFor();
       assert.equal(parse(await config()).tui.presets[0].label, "多行预设");
 
-      await button(dialog, "取消").click();
-      await button(dialog, "重新读取").click();
+      assert.equal(
+        await dialog.getByLabel("预设名称", { exact: true }).inputValue(),
+        "",
+      );
+      await button(dialog, "放弃草稿并采用当前值").click();
       await slot(0, "管理").click();
       await slot(0, "编辑").click();
       await dialog.getByLabel("预设名称", { exact: true }).fill("");

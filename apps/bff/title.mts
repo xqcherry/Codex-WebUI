@@ -75,11 +75,7 @@ async function surfaceSettings(
   const canonical = status ? statusField : titleField;
   const fallback = status ? defaultStatusLine : defaultTitle;
   const stale = () =>
-    new Problem(
-      status
-        ? "状态栏配置已变化，请刷新后重新保存"
-        : "标题配置已变化，请刷新后重新保存",
-    );
+    new Problem(status ? "config.statusChanged" : "config.titleChanged");
   const capability = status ? "statusLine" : "windowTitle";
   requireCapability(native, capability);
   async function snapshot() {
@@ -152,9 +148,7 @@ async function surfaceSettings(
       status && nextColors !== undefined && colors !== nextColors;
     if ((locked && changeFields) || (colorsLocked && changeColors))
       throw new Problem(
-        status
-          ? "状态栏配置受项目或管理员设置覆盖"
-          : "标题配置受项目或管理员设置覆盖",
+        status ? "config.statusManaged" : "config.titleManaged",
       );
     if (
       new Set(request.fields).size !== request.fields.length ||
@@ -162,7 +156,9 @@ async function surfaceSettings(
         (key) => canonical(key) !== key && !fields.includes(key),
       )
     )
-      throw new Problem(status ? "状态栏字段或参数无效" : "标题字段无效");
+      throw new Problem(
+        status ? "config.statusInvalid" : "config.titleInvalid",
+      );
     checkSession();
     if (!changeFields && !changeColors) return before.result;
     const after = await writeSettings(
@@ -180,7 +176,7 @@ async function surfaceSettings(
       (status && after.result.colors !== nextColors)
     )
       throw new Problem(
-        status ? "请刷新后核对 CLI 状态栏配置" : "请刷新后核对 CLI 标题配置",
+        status ? "config.statusUnknown" : "config.titleUnknown",
       );
     return after.result;
   });

@@ -76,13 +76,18 @@ try {
         route.fulfill({
           status: 409,
           contentType: "application/json",
-          body: JSON.stringify({ error: "fixture submission rejected" }),
+          body: JSON.stringify({
+            issue: { code: "thread.occupied" },
+            error: "fixture submission rejected",
+          }),
         });
       await page.route(url, reject);
       await input.press("Enter");
-      await page
-        .getByText("fixture submission rejected", { exact: true })
-        .waitFor();
+      await page.locator('[data-issue="thread.occupied"]').waitFor();
+      assert.equal(
+        await page.getByText("fixture submission rejected").count(),
+        0,
+      );
       assert.equal(await input.inputValue(), "/plan " + cmd);
       assert.equal(await l(".chips").getByText("plan-context.txt").count(), 1);
       assert.equal(requests.length, 0);

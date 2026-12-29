@@ -8,6 +8,12 @@ Walk through a reading progress bug: an empty document should show 0% progress, 
 
 Add a project from the sidebar. The directory is on the machine running the service. Check it with `/pwd`. To isolate the fix, use `/worktree` and choose a starting branch and a name for the new branch.
 
+The sidebar follows the project order in Settings. Pinned projects come first, followed by other authorized projects, then directories found only in conversation history. New messages do not reorder authorized projects.
+
+Drag a folder’s handle to reorder projects on the current page within the pinned or unpinned group. On touchscreens, press and hold the handle. With a keyboard, focus the handle, press Space, use Up or Down, then press Space to drop or Escape to cancel. Dragging is disabled while filtering. Use Settings to move projects across pages. Reordering does not move directories or change permissions.
+
+Right-click a chat and choose **Pin chat** to put it at the top of its project without opening it. You can pin up to 200 chats, most recently pinned first. The server saves pins and project order. Favorites last only for this connection. A pinned favorite appears only in its project until you unpin it. Archiving hides the pin, restoring brings it back, and permanent deletion removes it.
+
 Choose a model and reasoning effort in the composer. The lightning bolt next to the model shows the service tier: outlined for standard, filled for fast. Click it to inspect or change the tier. Click **Plan** to toggle plan mode without sending a message or changing permissions.
 
 Click the shield button or use `/permissions` to inspect permissions. Standard choices apply immediately to this chat. Full Access, custom profiles and command presets require confirmation. CLI defaults stay unchanged.
@@ -15,6 +21,8 @@ Click the shield button or use `/permissions` to inspect permissions. Standard c
 Permission options blocked by project policy stay visible but disabled. If a feature is missing, check **Settings → Local diagnostics → Advanced diagnostics** for a missing method or incompatible field. After updating the CLI with its installer, wait for tasks and approvals to finish, then check and confirm the reload under **Settings → About & updates → CLI version & updates**. Web UI checks each feature again rather than relying on the version number.
 
 Choose **Implement plan** in Plan mode to review or edit the new conversation name. It defaults to the original name, then the first useful plan heading or a summary of the first user message. Leave the field blank to use the suggestion. When you confirm, Codex starts a new conversation in Default mode in the same project. It keeps the model, reasoning effort, permissions and service tier. Only the approved plan carries over, not the message history, drafts, attachments or queued tasks. Once implementation starts, a clipboard marks the plan source and a hammer marks the implementation. You can rename either conversation independently.
+
+The plan stays visible during submission. If the outcome is unknown, choose **Check implementation receipt** to check the original request instead of starting another conversation.
 
 By default, Web UI does not limit concurrent tasks. In **Settings → Account & models → Task execution**, select **Custom**, enter a positive integer and save. Conversations, side questions, recaps and automations share the limit. Lowering it does not interrupt running tasks. If you reach the limit, wait for another task to finish and try again.
 
@@ -39,7 +47,7 @@ In the project that calculates reading progress, send:
 
 > Find the function that calculates reading progress. What does it return for an empty document, a negative offset and an offset past the end? List the steps to reproduce each case without editing files.
 
-Sent messages appear immediately so you can start typing the next one. If delivery fails, the message returns to the composer. If you have already started typing, **Insert original message** puts the original text before your new draft and combines their attachments. If the combined files exceed the limit, both drafts stay intact. Remove some files and try inserting again. If delivery is unverified, check the receipt or conversation history before sending again.
+Sent messages appear immediately so you can start typing the next one. If delivery fails, the message returns to the composer. If you have already started typing, **Insert original message** puts the original text before your new draft and combines their attachments. If the combined files exceed the limit, both drafts stay intact. Remove some files and try inserting again. If the first message is confirmed unsent, review it and choose **Retry sending the first message**. If delivery is unverified, check the receipt or conversation history before sending again.
 
 After checking the scope and write permissions, continue in the same conversation:
 
@@ -47,7 +55,11 @@ After checking the scope and write permissions, continue in the same conversatio
 
 The status line shows the current activity and, after five seconds, elapsed time. Open **Permissions** in the composer to check the sandbox and approval policy in effect for this turn.
 
+After a model connection drops, the turn shows **Retrying** only when the CLI reports a retry. Waiting for output alone does not mean the turn failed. For a proxy authentication error (HTTP 407), select **Open proxy settings**. If the stream simply stopped, check both the network and the proxy. When the browser or local service goes offline, a notice appears at the top of the workspace. The page syncs automatically when the connection returns.
+
 While Codex works, add instructions, respond to approvals or ask a separate question with `/btw Why isn't checking the offset enough?`. Use `/subagents` to inspect delegated work or `/agents` to switch between projects.
+
+With `/side question` or `/btw question`, the side chat shows your question immediately. If the previous answer is still running, the new question sends automatically when it finishes. Choose **Cancel waiting** before it sends to remove it. Returning to the main chat does not stop the side chat.
 
 ![Task center with conversations, status and actions](screenshots/agents.png)
 
@@ -57,7 +69,7 @@ Select a file link in a reply to open it at the referenced lines. Configuration 
 
 For files outside projects, choose **Allow read-only access**, check the folder and scope, then confirm. Under **Settings → Projects & permissions → Read-only preview folders** you can also add an absolute folder path on the server or revoke access. A grant covers subfolders and applies to all paired devices on this instance. It does not add a project.
 
-If the file is not ready or changed during the read, choose **Retry** later. The sidebar does not poll protected paths or ask you to grant access to system folders.
+The page automatically retries transient read failures. If the file does not exist yet, open the original link again once it does. The sidebar does not poll protected paths or ask you to grant access to system folders.
 
 ## 3. Verify and commit
 
@@ -68,6 +80,8 @@ If the file is not ready or changed during the read, choose **Retry** later. The
 ![Line-by-line changes to the reading progress function](screenshots/review.png)
 
 ## 4. Continue or reuse your setup
+
+If a setting changed elsewhere, compare the current value with your draft. Choose **Keep draft and use latest baseline**, review your changes and save, or choose **Discard draft and use current values** to drop your edits. If the connection drops after a write, wait for the page to check the actual value before submitting again. Settings drafts last only for the current unlocked workspace.
 
 | Goal | Action |
 | --- | --- |

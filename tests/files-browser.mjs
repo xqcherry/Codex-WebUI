@@ -1,6 +1,6 @@
 import { localBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
-import { writeFile, mkdir, readFile } from "node:fs/promises";
+import { writeFile, mkdir, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 await localBrowser(async ({ cwd, page, l, click }) => {
   await mkdir(join(cwd, "src"));
@@ -94,6 +94,53 @@ await localBrowser(async ({ cwd, page, l, click }) => {
     await readFile(join(cwd, "notes.md"), "utf8"),
     "one\nexternal\nlocal\n",
   );
+  await button("编辑文件").click();
+  await contents.fill("verified after transport loss");
+  await page.evaluate(() => {
+    const request = window.fetch;
+    window.savedFiles = [];
+    window.fetch = async (path, init) => {
+      const result = await request(path, init);
+      if (
+        String(path).endsWith("/files/edit") &&
+        JSON.parse(init.body).op === "save"
+      ) {
+        window.savedFiles.push(result.status);
+        return new Response("PRIVATE gateway fault", { status: 502 });
+      }
+      return result;
+    };
+  });
+  await button("保存文件").click();
+  await l(".preview").getByText("当前值与编辑一致，未重复写入").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.savedFiles), [200]);
+  assert.equal(
+    await readFile(join(cwd, "notes.md"), "utf8"),
+    "verified after transport loss",
+  );
+  await button("编辑文件").click();
+  await contents.fill("draft survives deletion");
+  await unlink(join(cwd, "notes.md"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await l('.preview [data-issue="filesystem.missing"]').waitFor();
+  assert.equal(await contents.inputValue(), "draft survives deletion");
+  assert(await button("保存文件").isDisabled());
+  await writeFile(join(cwd, "notes.md"), "returned on disk");
+  await click("关闭变更面板");
+  await click("变更");
+  await page.getByText(/磁盘版本已变化/).waitFor();
+  assert.equal(await contents.inputValue(), "draft survives deletion");
+  assert.equal(
+    await readFile(join(cwd, "notes.md"), "utf8"),
+    "returned on disk",
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("取消编辑").click();
+  await contents.waitFor({ state: "hidden" });
+  assert.deepEqual(await page.evaluate(() => window.savedFiles), [200]);
+  console.log(
+    "One save despite response loss; deletion and recreation preserve the draft OK",
+  );
   await button("返回文件树").click();
   await button("新建文件").click();
   await page.getByLabel("新文件相对路径").fill("foo.txt");
@@ -111,7 +158,7 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   );
   await writeFile(join(cwd, "huge.txt"), "x".repeat(1024 * 1024 + 1));
   await button("返回文件树").click();
-  await click("刷新文件树");
+  assert.equal(await page.getByTitle("刷新文件树").count(), 0);
   await l(".file-tree").getByText("huge.txt").click();
   await page.getByText(/禁止覆盖/).waitFor();
   assert.equal(await button("编辑文件").count(), 0);

@@ -52,8 +52,8 @@ const memoryRequirements = z.object({
     .nullish(),
 });
 const salt = secret();
-const changed = () => new Problem("记忆设置已变化，请刷新后重新确认");
-const resetUnconfirmed = () => new Problem("清空结果尚未核对，请刷新后检查");
+const changed = () => new Problem("config.memoryChanged");
+const resetUnconfirmed = () => new Problem("config.memoryClearUnknown");
 const ack = z.strictObject({});
 const roots = ["memories", "memories_v2", "memories_extensions"];
 
@@ -71,7 +71,7 @@ async function checkRoots(verify = false) {
       st.mode & 0o002 ||
       (await realpath(path)) !== path
     )
-      throw new Problem("本机记忆目录路径或权限异常");
+      throw new Problem("config.memoryPath");
     if (verify) {
       const dir = await opendir(path);
       try {
@@ -206,7 +206,7 @@ export async function memories(
       }
       const edits: { keyPath: string; value: boolean }[] = [];
       const add = (i: number, value: boolean) => {
-        if (info.locked[i]) throw new Problem("记忆设置受项目或管理员配置覆盖");
+        if (info.locked[i]) throw new Problem("config.memoryManaged");
         edits.push({ keyPath: keys[i], value });
       };
       if (a.op === "enable") {
@@ -228,7 +228,7 @@ export async function memories(
           thread.cwd !== t.cwd ||
           !["idle", "notLoaded"].includes(thread.status?.type)
         )
-          throw new Problem("请先结束当前会话的运行再更改记忆");
+          throw new Problem("config.memoryBusy");
         await authorized(t.cwd);
       }
       checkSession();
@@ -247,7 +247,7 @@ export async function memories(
             after.info.use !== a.use ||
             after.info.generate !== a.generate
       )
-        throw new Problem("CLI 写入已返回，请刷新后核对记忆设置");
+        throw new Problem("config.memoryWriteUnknown");
       if (a.op === "save" && a.generate !== info.generate && t && !t.archived) {
         try {
           checkSession();

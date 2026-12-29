@@ -34,7 +34,7 @@ export async function withProjectDotCodex<T>(
           constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
         ).catch((e) => {
           if (!create && absent(e)) return undefined;
-          throw new Problem("项目扩展目标目录路径或权限异常");
+          throw new Problem("filesystem.extensionDirectory");
         });
         if (!next) return undefined;
         handles.push(next);
@@ -45,7 +45,7 @@ export async function withProjectDotCodex<T>(
           st.mode & 0o002 ||
           (await realpath(handlePath(next))) !== resolved
         )
-          throw new Problem("项目扩展目标目录路径或权限异常");
+          throw new Problem("filesystem.extensionDirectory");
         fd = next;
       }
       return await fn(fd);

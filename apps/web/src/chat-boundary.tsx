@@ -1,39 +1,83 @@
-import { Component, use, type ComponentType, type ReactNode } from "react";
-import { useLocale } from "./i18n";
+import {
+  Component,
+  use,
+  useEffect,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { AppError, createIssue, diagnose, type AppIssue } from "./issue";
+import { IssueView, useResource } from "./issue-view";
+import { recoverRead } from "./recovery";
 
-// React.lazy also caches a rejected import. Share successful loads but allow
-// an explicit local retry after an asset failed to arrive, without reloading
-// the page, remounting other charts or sending another turn.
-class MissingChunk extends Error {
-  reset?: () => void;
+class MissingChunk extends AppError {
+  retry: () => Promise<unknown>;
+  constructor(retry: () => Promise<unknown>, cause: unknown) {
+    super("connection.asset", { cause });
+    this.retry = retry;
+  }
 }
+
+// React.lazy caches rejected downloads too. Share only a healthy or in-flight
+// module; each mounted fallback owns its wait and cancels it on unmount.
 export function chatChunk<P extends object>(
   load: () => Promise<{ default: ComponentType<P> }>,
 ) {
   let pending: ReturnType<typeof load> | undefined;
+  function request(): ReturnType<typeof load> {
+    if (pending) return pending;
+    const attempt = load().catch((cause) => {
+      // React may re-render a suspended tree before the boundary commits.
+      // Only the scheduled retry may rotate the rejected promise.
+      throw new MissingChunk(() => {
+        if (pending === attempt) pending = undefined;
+        return request();
+      }, cause);
+    });
+    pending = attempt;
+    return attempt;
+  }
   return function ChatChunk(props: P) {
-    if (!pending) {
-      const attempt = load().catch((cause) => {
-        const error = new MissingChunk("Chat component unavailable", { cause });
-        error.reset = () => {
-          if (pending === attempt) pending = undefined;
-        };
-        throw error;
-      });
-      pending = attempt;
-    }
-    const View = use(pending).default;
+    const View = use(request()).default;
     return <View {...props} />;
   };
 }
 
-function Retry({ reset }: { reset: () => void }) {
-  const { t: tr } = useLocale();
-  return (
-    <button type="button" onClick={reset}>
-      {tr("重新绘制")}
-    </button>
-  );
+function ChunkRecovery({
+  failure,
+  ready,
+}: {
+  failure: MissingChunk;
+  ready: () => void;
+}) {
+  const { data, issue } = useResource("asset", (signal, observe) => {
+    // Count the failed Suspense download as attempt zero. Never re-run a
+    // model turn or replace the raw text while its renderer is unavailable.
+    let first = true;
+    let failed = failure;
+    return recoverRead(
+      async () => {
+        if (first) {
+          first = false;
+          throw failure;
+        }
+        try {
+          await failed.retry();
+          return true;
+        } catch (error) {
+          // Multiple blocks can share a rejected promise. Each retry may
+          // replace only its own failed download, not the next attempt.
+          if (error instanceof MissingChunk) failed = error;
+          throw error;
+        }
+      },
+      signal,
+      observe,
+    );
+  });
+  useEffect(() => {
+    if (data) ready();
+  }, [data, ready]);
+  return <IssueView issue={issue} />;
 }
 
 // Contain a malformed answer or unavailable chunk to one message/block.
@@ -42,24 +86,33 @@ export class ChatBoundary extends Component<{
   fallback: ReactNode;
   inline?: boolean;
 }> {
-  state = { failed: false, reset: undefined as (() => void) | undefined };
+  state = { error: undefined as AppIssue | MissingChunk | undefined };
   static getDerivedStateFromError(error: unknown) {
     return {
-      failed: true,
-      reset: error instanceof MissingChunk ? error.reset : undefined,
+      error:
+        error instanceof MissingChunk ? error : createIssue("operation.render"),
     };
   }
+  componentDidCatch(error: unknown) {
+    if (!(error instanceof MissingChunk))
+      this.setState({
+        error: diagnose(createIssue("operation.render"), "render"),
+      });
+  }
   render() {
-    if (!this.state.failed) return this.props.children;
+    const { error } = this.state;
+    if (!error) return this.props.children;
     const Wrapper = this.props.inline ? "span" : "div";
     return (
       <Wrapper className="visual-error">
-        <Retry
-          reset={() => {
-            this.state.reset?.();
-            this.setState({ failed: false, reset: undefined });
-          }}
-        />
+        {error instanceof MissingChunk ? (
+          <ChunkRecovery
+            failure={error}
+            ready={() => this.setState({ error: undefined })}
+          />
+        ) : (
+          <IssueView issue={error} />
+        )}
         {this.props.fallback}
       </Wrapper>
     );

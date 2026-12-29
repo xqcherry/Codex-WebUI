@@ -83,7 +83,7 @@ await localBrowser(
       },
       { headers, home },
     );
-    assert.equal(unauthorized, 409);
+    assert.equal(unauthorized, 403);
 
     await button("当前项目市场").click();
     await panel
@@ -94,7 +94,9 @@ await localBrowser(
     const trust =
       "\n[projects." + JSON.stringify(cwd) + ']\ntrust_level = "trusted"\n';
     await appendFile(global, trust);
-    await button("刷新插件市场").click();
+    assert.equal(await button("刷新插件市场").count(), 0);
+    await button("用户插件市场").click();
+    await button("当前项目市场").click();
     await button("查看插件 " + pluginId).waitFor();
     assert.equal(await button("查看插件 link-outside@repo-market").count(), 0);
     assert.equal(await button("查看插件 personal@user-market").count(), 0);

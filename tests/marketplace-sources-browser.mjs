@@ -47,6 +47,8 @@ await localBrowser(
       res.request().postDataJSON()?.op === op;
     const openCatalog = async () => {
       await box.fill("/plugins");
+      // After a restart the editor can render before SSE restores capabilities.
+      await page.locator("#slash-plugins:enabled").waitFor();
       await box.press("Enter");
       await catalog.waitFor();
     };
@@ -73,7 +75,7 @@ await localBrowser(
       },
       { headers: firstHeaders, source: join(dirname(cwd), "linked-market") },
     );
-    assert.equal(rejected, 409);
+    assert.equal(rejected, 400);
     assert.equal(await readFile(config, "utf8"), initial);
     await button("选择市场目录").click();
     await button("market-fixture").click();

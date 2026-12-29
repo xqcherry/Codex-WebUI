@@ -1,3 +1,8 @@
+import { publicIssue } from "./problem.mts";
+import {
+  readIssue,
+  type AppIssue,
+} from "../../packages/protocol/src/issues.mts";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -30,6 +35,10 @@ const record = z.strictObject({
   started: time,
   ended: time.optional(),
   threadId: id.optional(),
+  issue: z
+    .unknown()
+    .transform((value) => readIssue(value))
+    .optional(),
   read: z.boolean(),
   status: z.enum([
     "starting",
@@ -91,7 +100,7 @@ export function claim(s: State, now: number) {
   const history = [run, ...s.history];
   if (history.length > 200) {
     const i = history.findLastIndex((r) => !active(r));
-    if (i < 0) throw new Problem("运行记录已满");
+    if (i < 0) throw new Problem("operation.runLogFull");
     history.splice(i, 1);
   }
   return { jobs, history };
@@ -127,25 +136,26 @@ export async function automations(
   await uncertain().catch(fail);
   tasks.scheduleChanged(unread(data.get().history));
   native.events.on("lost", () => void uncertain().catch(fail));
-  native.events.on("notice", ({ method, params: p }) => {
-    if (method !== "turn/completed") return;
+  const unsubscribe = tasks.onFinished(({ threadId, status, issue }) => {
     const run = data
       .get()
-      .history.find((r) => active(r) && r.threadId === p?.threadId);
+      .history.find((r) => active(r) && r.threadId === threadId);
     if (!run) return;
-    const status = p.turn?.status;
     void finish(
       run.id,
       status === "completed" || status === "failed" || status === "interrupted"
         ? status
         : "unknown",
+      readIssue(issue),
     ).catch(fail);
   });
-  function finish(key: string, status: Run["status"]) {
+  function finish(key: string, status: Run["status"], issue?: AppIssue) {
     return change((s) => ({
       ...s,
       history: s.history.map((r) =>
-        r.id === key && active(r) ? { ...r, status, ended: Date.now() } : r,
+        r.id === key && active(r)
+          ? { ...r, status, issue, ended: Date.now() }
+          : r,
       ),
     }));
   }
@@ -176,7 +186,7 @@ export async function automations(
           project.ino !== current.ino ||
           stopped
         )
-          throw new Error();
+          throw new Problem("filesystem.projectChanged");
         await tasks.scheduled(
           key,
           current.cwd,
@@ -185,7 +195,7 @@ export async function automations(
             await change((s) => {
               const row = s.history.find((r) => r.id === key);
               if (!row || row.status !== "starting" || stopped)
-                throw new Problem("调度已结束");
+                throw new Problem("operation.scheduleEnded");
               return {
                 ...s,
                 history: s.history.map((r) =>
@@ -195,9 +205,15 @@ export async function automations(
             });
           },
         );
-      } catch {
+      } catch (cause) {
         const row = data.get().history.find((r) => r.id === key);
-        await finish(key, row?.threadId ? "unknown" : "unavailable");
+        const issue = publicIssue(cause, "turn");
+        const status = !row?.threadId
+          ? "unavailable"
+          : issue.recovery === "reconcile"
+            ? "unknown"
+            : "failed";
+        await finish(key, status, issue);
       }
     } catch {
       fail();
@@ -211,12 +227,14 @@ export async function automations(
   });
   function stop() {
     stopped = true;
+    unsubscribe();
     clearInterval(timer);
   }
   app.addHook("onClose", async () => stop());
   app.post("/api/v1/automations", async (r) => {
     const a = action.parse(r.body);
-    if (fault && a.op !== "list") throw new Problem("调度存储异常，已暂停执行");
+    if (fault && a.op !== "list")
+      throw new Problem("operation.scheduleStorage");
     if (a.op === "create") {
       const j = a.job;
       const project = await resolveProject(await authorized(j.cwd));
@@ -225,8 +243,8 @@ export async function automations(
           s.jobs.some((v) => v.id === j.id) ||
           s.history.some((v) => v.job === j.id)
         )
-          throw new Problem("已受理该计划，请核对记录");
-        if (s.jobs.length >= 64) throw new Problem("最多保留 64 项计划");
+          throw new Problem("operation.scheduleAccepted");
+        if (s.jobs.length >= 64) throw new Problem("operation.scheduleLimit");
         return { ...s, jobs: [{ ...j, ...project, paused: false }, ...s.jobs] };
       });
     } else if (a.op === "edit") {
@@ -241,7 +259,7 @@ export async function automations(
           (current.cwd === project.cwd &&
             (current.dev !== project.dev || current.ino !== project.ino))
         )
-          throw new Problem("计划已变化，请重新编辑");
+          throw new Problem("operation.scheduleChanged");
         return {
           ...s,
           jobs: s.jobs.map((j) =>
@@ -259,7 +277,7 @@ export async function automations(
     } else if (a.op !== "list") {
       await change((s) => {
         const task = s.jobs.find((v) => v.id === a.id);
-        if (!task) throw new Problem("计划已触发或取消，请刷新");
+        if (!task) throw new Problem("operation.scheduleClosed");
         if (a.op === "cancel")
           return { ...s, jobs: s.jobs.filter((v) => v !== task) };
         return {

@@ -3,13 +3,11 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import Fastify from "fastify";
 import { login } from "../apps/bff/login.mts";
-import { Problem } from "../apps/bff/native.mts";
+import { handleProblem } from "../apps/bff/problem.mts";
 
 test("account logout serializes login, requires confirmation and fails without native readback", async () => {
   const app = Fastify();
-  app.setErrorHandler((e, _r, res) =>
-    res.code(e instanceof Problem ? 409 : 400).send({ error: e.message }),
-  );
+  app.setErrorHandler(handleProblem);
   const calls = [],
     readStarted = Promise.withResolvers(),
     readResult = Promise.withResolvers();
@@ -53,8 +51,9 @@ test("account logout serializes login, requires confirmation and fails without n
     );
     readResult.resolve({ requiresOpenaiAuth: true }); // No explicit account: null.
     const result = await first;
-    assert.equal(result.statusCode, 409);
-    assert.equal(result.json().error, "CLI 未确认已退出账号，请刷新账号状态");
+    assert.equal(result.statusCode, 502);
+    assert.equal(result.json().issue.code, "auth.logoutUnknown");
+    assert.equal(result.json().issue.recovery, "reconcile");
     assert.equal(accountBusy(), false);
     assert.equal(locked, false);
     assert.deepEqual(calls, [

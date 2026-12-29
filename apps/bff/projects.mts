@@ -27,7 +27,7 @@ export async function projectDirectories(parts: string[]) {
     root === "/" ||
     parts.some((part) => !part || part.startsWith(".") || /[/\x00]/.test(part))
   )
-    throw new Problem("目录不可浏览");
+    throw new Problem("filesystem.browseDenied");
   const path = join(root, ...parts);
   try {
     if ((await realpath(path)) !== path || inside(path, home))
@@ -48,7 +48,7 @@ export async function projectDirectories(parts: string[]) {
         .sort((a, b) => a.localeCompare(b, "zh-CN", { numeric: true })),
     };
   } catch {
-    throw new Problem("目录不可浏览");
+    throw new Problem("filesystem.browseDenied");
   }
 }
 export async function createProjectDirectory(parts: string[], name: string) {
@@ -60,11 +60,11 @@ export async function createProjectDirectory(parts: string[], name: string) {
     /[\\/\x00-\x1f\x7f]/.test(name) ||
     Buffer.byteLength(name) > 255
   )
-    throw new Problem("文件夹名称无效");
+    throw new Problem("filesystem.directoryName");
   const { path } = await projectDirectories(parts);
   const target = join(path, name);
   if (inside(target, home) || inside(home, target))
-    throw new Problem("目录不可用或受保护");
+    throw new Problem("filesystem.directoryProtected");
   // Pin the verified parent across mkdir; never follow a replacement symlink.
   try {
     const parent = await open(path, "r");
@@ -82,15 +82,15 @@ export async function createProjectDirectory(parts: string[], name: string) {
     }
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === "EEXIST") throw new Problem("已存在同名文件或文件夹");
+    if (code === "EEXIST") throw new Problem("filesystem.nameConflict");
     if (["EPERM", "EACCES", "EROFS"].includes(code ?? ""))
-      throw new Problem("没有权限在此创建文件夹");
-    throw new Problem("创建失败，请检查目录后重试");
+      throw new Problem("filesystem.createDenied");
+    throw new Problem("filesystem.createFailed");
   }
 }
 
 export async function resolveProject(path: string) {
-  if (!isAbsolute(path)) throw new Problem("请输入绝对路径");
+  if (!isAbsolute(path)) throw new Problem("filesystem.absolutePath");
   const cwd = await realpath(path).catch(() => null);
   if (
     !cwd ||
@@ -101,7 +101,7 @@ export async function resolveProject(path: string) {
     cwd.startsWith(home + "/") ||
     home.startsWith(cwd + "/")
   )
-    throw new Problem("目录不可用或受保护");
+    throw new Problem("filesystem.directoryProtected");
   if (
     cwd
       .split("/")
@@ -118,18 +118,18 @@ export async function resolveProject(path: string) {
         ].includes(x),
       )
   )
-    throw new Problem("不能授权敏感目录");
+    throw new Problem("filesystem.sensitiveDirectory");
   await access(cwd, 5).catch(() => {
-    throw new Problem("目录不可读");
+    throw new Problem("filesystem.unreadable");
   });
   const s = await stat(cwd);
-  if (!s.isDirectory()) throw new Problem("请选择目录");
+  if (!s.isDirectory()) throw new Problem("filesystem.selectDirectory");
   return { cwd, dev: s.dev, ino: s.ino };
 }
 
 const suspended = new Set<string>();
 export function suspend(path: string) {
-  if (suspended.has(path)) throw new Problem("该项目正在移除");
+  if (suspended.has(path)) throw new Problem("filesystem.removing");
   suspended.add(path);
   return () => suspended.delete(path);
 }
@@ -142,7 +142,7 @@ export async function authorized(cwd: string) {
     registered?.dev !== p.dev ||
     registered.ino !== p.ino
   )
-    throw new Problem("请先添加并确认项目目录");
+    throw new Problem("filesystem.projectRequired");
   return cwd;
 }
 export const managedBy = (cwd: string) => byPath.get(cwd)?.worktreeOf;
@@ -158,22 +158,51 @@ export const projects = () =>
       ),
     })),
   );
-let writing = false;
+type Move = { op: "move"; anchorCwd: string; position: "before" | "after" };
+
+// Keep the opposite group's slots untouched, including when a project is later unpinned.
+function moveProject(next: typeof rows, index: number, op: Move | "up" | "down") {
+  const source = next[index];
+  if (!source) throw new Problem("filesystem.projectMissing");
+  const group = next.filter((p) => p.pinned === source.pinned);
+  const from = group.indexOf(source);
+  const anchor = typeof op === "string"
+    ? group[from + (op === "up" ? -1 : 1)]
+    : group.find((p) => p.cwd === op.anchorCwd);
+  if (!anchor) {
+    if (typeof op === "string") return;
+    throw new Problem("filesystem.projectMove");
+  }
+  if (source === anchor) return;
+  const after = typeof op === "string" ? op === "down" : op.position === "after";
+  group.splice(from, 1);
+  group.splice(group.indexOf(anchor) + Number(after), 0, source);
+  let slot = 0;
+  for (const [i, project] of next.entries()) {
+    if (project.pinned === source.pinned) next[i] = group[slot++];
+  }
+}
+
+// Serialize the complete read-modify-write. Enqueuing only the file write
+// would let two clients both derive their move from the same old order.
+let writes = Promise.resolve();
 export async function change(
   cwd: string,
-  op: string,
+  op: "add" | "remove" | "pin" | "up" | "down" | Move,
   confirmed?: { dev: number; ino: number },
   worktreeOf?: string,
 ) {
-  if (writing) throw new Problem("项目更新中");
-  writing = true;
+  const previous = writes;
+  let release!: () => void;
+  writes = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
   try {
     const next = structuredClone(rows),
       i = next.findIndex((x) => x.cwd === cwd);
     if (op === "add") {
       const p = await resolveProject(cwd);
       if (p.cwd !== cwd || p.ino !== confirmed?.ino || p.dev !== confirmed.dev)
-        throw new Problem("路径发生变化");
+        throw new Problem("filesystem.pathChanged");
       if (i >= 0)
         next[i] = {
           ...p,
@@ -185,23 +214,17 @@ export async function change(
               : undefined),
         };
       else next.unshift({ ...p, pinned: false, worktreeOf });
+    } else if (typeof op !== "string" || op === "up" || op === "down") {
+      moveProject(next, i, op);
     } else if (i >= 0) {
       if (op === "remove") next.splice(i, 1);
       if (op === "pin") next[i].pinned = !next[i].pinned;
-      if (op === "up" || op === "down") {
-        const step = op === "up" ? -1 : 1;
-        for (let j = i + step; j >= 0 && j < next.length; j += step) {
-          if (next[j].pinned !== next[i].pinned) continue;
-          [next[i], next[j]] = [next[j], next[i]];
-          break;
-        }
-      }
     }
     await projectStore.update(() => next);
     rows = next;
     byPath = indexByPath();
     return projects();
   } finally {
-    writing = false;
+    release();
   }
 }

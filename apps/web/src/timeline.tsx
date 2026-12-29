@@ -3,7 +3,9 @@ import { grouped } from "./tool-groups";
 import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { Item } from "./messages";
-import { ConnectionNotice, type ConnectionIssue } from "./network";
+import type { AppIssue } from "./issue";
+import { IssueView, IssueBoundary } from "./issue-view";
+import { historyIssue } from "./execution";
 
 export type Turn = {
   chat?: { version: 1; visuals: boolean };
@@ -19,7 +21,7 @@ export type Turn = {
     text?: string;
     content?: Array<{ type?: string; text?: string }>;
   }>;
-  error?: ConnectionIssue;
+  error?: AppIssue;
 };
 type Row = {
   chat?: Turn["chat"];
@@ -28,7 +30,7 @@ type Row = {
   forkTurnId?: string;
   partial?: boolean;
   openPlanPreview?: () => void;
-  notice?: ConnectionIssue;
+  notice?: AppIssue;
 };
 export type Reading = { top: number; first?: string; sizes?: VirtualItem[] };
 export type Anchor = { key: string; offset: number };
@@ -49,23 +51,19 @@ type View = {
   scroll: RefObject<HTMLDivElement | null>;
   follow: RefObject<boolean>;
 };
-const RowContent = memo(function RowContent({
-  row,
-  openProxy,
-}: {
-  row: Row;
-  openProxy?: () => void;
-}) {
+const RowContent = memo(function RowContent({ row }: { row: Row }) {
   return row.notice ? (
-    <ConnectionNotice issue={row.notice} open={openProxy} />
+    <IssueView issue={row.notice} className="turn-issue" />
   ) : (
-    <Item
-      item={row.item}
-      chat={row.chat}
-      forkTurnId={row.forkTurnId}
-      partial={row.partial}
-      openPlanPreview={row.openPlanPreview}
-    />
+    <IssueBoundary>
+      <Item
+        item={row.item}
+        chat={row.chat}
+        forkTurnId={row.forkTurnId}
+        partial={row.partial}
+        openPlanPreview={row.openPlanPreview}
+      />
+    </IssueBoundary>
   );
 });
 function LongHistory({
@@ -76,8 +74,7 @@ function LongHistory({
   snapshot,
   anchor,
   seek,
-  openProxy,
-}: { rows: Row[]; openProxy?: () => void } & View) {
+}: { rows: Row[] } & View) {
   const { t: tr } = useLocale();
   const list = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
@@ -154,7 +151,7 @@ function LongHistory({
             transform: "translateY(" + row.start + "px)",
           }}
         >
-          <RowContent row={rows[row.index]} openProxy={openProxy} />
+          <RowContent row={rows[row.index]} />
         </div>
       ))}
     </div>
@@ -173,7 +170,6 @@ export const Timeline = memo(function Timeline({
   snapshot,
   anchor,
   seek,
-  openProxy,
 }: {
   turns?: Turn[];
   planKey?: string;
@@ -181,7 +177,6 @@ export const Timeline = memo(function Timeline({
   enhanced?: boolean;
   partials?: Record<string, { id: string; text: string }>;
   active?: string;
-  openProxy?: () => void;
 } & View) {
   const rows = useMemo(() => {
     const result: Row[] = [];
@@ -196,14 +191,6 @@ export const Timeline = memo(function Timeline({
           : undefined;
       for (const item of grouped(t.items, undefined, !!chat)) {
         if (item.type === "reasoning" && !item.summary?.length) continue;
-        if (
-          item.type === "exitedReviewMode" &&
-          t.items.some(
-            (other) =>
-              other.type === "agentMessage" && other.text === item.review,
-          )
-        )
-          continue;
         const key = t.id + ":" + item.id;
         result.push({
           key,
@@ -237,13 +224,7 @@ export const Timeline = memo(function Timeline({
           partial: true,
         });
       }
-      const notice =
-        t.error ??
-        (t.status === "interrupted"
-          ? { message: "已中断" }
-          : t.status === "failed"
-            ? { message: "执行失败" }
-            : undefined);
+      const notice = historyIssue(t);
       if (notice) result.push({ key: t.id + ":notice", notice });
     }
     return result;
@@ -326,7 +307,6 @@ export const Timeline = memo(function Timeline({
           snapshot,
           anchor,
           seek,
-          openProxy,
         }}
       />
     );
@@ -340,7 +320,7 @@ export const Timeline = memo(function Timeline({
             row.key === seek?.key ? "short-history located" : "short-history"
           }
         >
-          <RowContent row={row} openProxy={openProxy} />
+          <RowContent row={row} />
         </div>
       ))}
     </>

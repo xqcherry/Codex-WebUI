@@ -1,3 +1,8 @@
+import {
+  createIssue,
+  type AppIssue,
+} from "../../packages/protocol/src/issues.mts";
+import { legacyMessage } from "./problem.mts";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { configFile, exclusiveConfig, documentOf } from "./config-file.mts";
@@ -69,13 +74,13 @@ const plugin = z.object({
 });
 async function inventory(native: Native, path: string) {
   const entries: Item[] = [];
-  const errors: string[] = [];
+  const issues: AppIssue[] = [];
   const h = await native.call("hooks/list", { cwds: [path] }).catch(() => null);
   const row = h?.data?.find((r: { cwd: string }) => r.cwd === path);
-  if (!row) errors.push("CLI 未返回此目录的 Hooks");
+  if (!row) issues.push(createIssue("integration.hooksMissing"));
   else {
     if (row.errors?.length || row.warnings?.length)
-      errors.push("部分 Hooks 配置存在错误或警告");
+      issues.push(createIssue("integration.hooksPartial"));
     for (const item of z.array(hook).parse(row.hooks)) {
       entries.push({
         kind: "hook",
@@ -113,9 +118,10 @@ async function inventory(native: Native, path: string) {
   const p = await native
     .call("plugin/installed", { cwds: [home] })
     .catch(() => null);
-  if (!p) errors.push("CLI 未返回本机扩展目录");
+  if (!p) issues.push(createIssue("integration.catalogMissing"));
   else {
-    if (p.marketplaceLoadErrors?.length) errors.push("部分扩展目录加载失败");
+    if (p.marketplaceLoadErrors?.length)
+      issues.push(createIssue("integration.catalogPartial"));
     for (const market of p.marketplaces) {
       for (const item of z.array(plugin).parse(market.plugins)) {
         if (!item.installed) continue;
@@ -135,7 +141,7 @@ async function inventory(native: Native, path: string) {
       }
     }
   }
-  return { entries, errors };
+  return { entries, issues };
 }
 
 function toggle(original: string | null, item: Item, enabled: boolean) {
@@ -145,7 +151,7 @@ function toggle(original: string | null, item: Item, enabled: boolean) {
     /[\x00-\x1f]/.test(key) ||
     ["__proto__", "constructor", "prototype"].includes(key)
   )
-    throw new Problem("扩展标识不受支持");
+    throw new Problem("integration.extensionId");
   const doc = documentOf(original);
   const prefix = item.kind === "hook" ? "hooks.state" : "plugins";
   let table = doc;
@@ -153,7 +159,7 @@ function toggle(original: string | null, item: Item, enabled: boolean) {
     if (!Object.hasOwn(table, section)) table[section] = {};
     const child = table[section];
     if (!child || typeof child !== "object" || Array.isArray(child))
-      throw new Problem("配置结构不受支持");
+      throw new Problem("config.shapeUnsupported");
     table = child as typeof doc;
   }
   const text = original ?? "",
@@ -172,7 +178,7 @@ function toggle(original: string | null, item: Item, enabled: boolean) {
     const line = lines.findIndex(
       (v, i) => i > index && /^\s*enabled\s*=\s*(true|false)\s*(#.*)?$/.test(v),
     );
-    if (line < 0) throw new Problem("未找到可更新的启用状态");
+    if (line < 0) throw new Problem("integration.toggleMissing");
     lines[line] = lines[line].replace(/true|false/, String(enabled));
   }
   table.enabled = enabled;
@@ -181,7 +187,7 @@ function toggle(original: string | null, item: Item, enabled: boolean) {
     Buffer.byteLength(next) > 1048576 ||
     !isDeepStrictEqual(structuredClone(doc), structuredClone(documentOf(next)))
   )
-    throw new Problem("扩展配置无法无损更新");
+    throw new Problem("integration.extensionFormat");
   return next;
 }
 
@@ -196,19 +202,18 @@ function changeTrust(original: string | null, item: Item, trusted: boolean) {
     !digest ||
     !/^sha256:[a-f0-9]{64}$/.test(digest)
   )
-    throw new Problem("此 Hook 的信任状态由来源管理或不支持修改");
+    throw new Problem("integration.hookManaged");
   const doc = documentOf(original);
   let table = doc;
   for (const part of ["hooks", "state", key]) {
     if (!Object.hasOwn(table, part)) table[part] = {};
     const child = table[part];
     if (!child || typeof child !== "object" || Array.isArray(child))
-      throw new Problem("配置结构不受支持");
+      throw new Problem("config.shapeUnsupported");
     table = child as typeof doc;
   }
   const hadHash = Object.hasOwn(table, "trusted_hash");
-  if (!trusted && !hadHash)
-    throw new Problem("用户配置中没有可撤销的 Hook 信任记录");
+  if (!trusted && !hadHash) throw new Problem("integration.hookTrustMissing");
   const text = original ?? "";
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(eol);
@@ -232,7 +237,7 @@ function changeTrust(original: string | null, item: Item, trusted: boolean) {
       line++;
     }
     const hit = index < 0 ? null : assignment.exec(lines[line] ?? "");
-    if (!hit) throw new Problem("未找到可无损更新的 Hook 信任记录");
+    if (!hit) throw new Problem("integration.hookTrustFormat");
     if (trusted) lines[line] = hit[1] + JSON.stringify(digest) + hit[2];
     else lines[line] = hit[2].trimStart();
   } else if (index < 0) lines.push(header, value, "");
@@ -244,7 +249,7 @@ function changeTrust(original: string | null, item: Item, trusted: boolean) {
     Buffer.byteLength(next) > 1048576 ||
     !isDeepStrictEqual(structuredClone(doc), structuredClone(documentOf(next)))
   )
-    throw new Problem("扩展配置无法无损更新");
+    throw new Problem("integration.extensionFormat");
   return next;
 }
 
@@ -254,17 +259,19 @@ export async function extensions(
   beforeCommit?: (scope: "user" | "project") => (() => void) | void,
 ) {
   const path = a.cwd ? await authorized(a.cwd) : home;
-  const { entries, errors } = await inventory(native, path);
+  const { entries, issues } = await inventory(native, path);
   if (a.op === "read")
     return {
       entries: entries.map(
         ({ key, execution, sourcePath, currentHash, ...item }) => item,
       ),
-      errors,
+      issues,
+      errors: issues.map(legacyMessage),
     };
   const item = entries.find((i) => i.id === a.id);
   if (a.op === "detail") {
-    if (!item || item.kind !== "hook") throw new Problem("Hook 已变化，请刷新");
+    if (!item || item.kind !== "hook")
+      throw new Problem("integration.hookChanged");
     return { execution: item.execution };
   }
   if (a.op === "trust") {
@@ -275,7 +282,7 @@ export async function extensions(
       !["trusted", "untrusted", "modified"].includes(item.trust ?? "") ||
       (a.trusted && item.trust === "trusted")
     )
-      throw new Problem("Hook 已变化，请刷新");
+      throw new Problem("integration.hookChanged");
     const f = await configFile();
     const next = changeTrust(f.original, item, a.trusted);
     const expected = hash(
@@ -291,7 +298,7 @@ export async function extensions(
         sourcePath: item.sourcePath,
       };
     if (expected !== a.expected)
-      throw new Problem("扩展或配置已变化，请重新核对");
+      throw new Problem("integration.extensionChanged");
     return exclusiveConfig(async () => {
       const actual = (await inventory(native, path)).entries.find(
         (i) => i.id === a.id,
@@ -300,7 +307,7 @@ export async function extensions(
         !isDeepStrictEqual(item, actual) ||
         native.state().generation !== generation
       )
-        throw new Problem("Hook 已变化，请刷新");
+        throw new Problem("integration.hookChanged");
       const release = beforeCommit?.(
         item.source === "user" ? "user" : "project",
       );
@@ -324,7 +331,7 @@ export async function extensions(
     });
   }
   if (!item || item.managed || item.enabled === a.enabled)
-    throw new Problem("条目已变化或由策略管理，请刷新");
+    throw new Problem("integration.extensionManaged");
   const f = await configFile();
   const next = toggle(f.original, item, a.enabled);
   const expected = hash(JSON.stringify([f.version, item, next]));
@@ -337,7 +344,7 @@ export async function extensions(
       path: f.path,
     };
   if (expected !== a.expected)
-    throw new Problem("扩展或配置已变化，请重新核对");
+    throw new Problem("integration.extensionChanged");
   return exclusiveConfig(async () => {
     await f.commit(next, async () => {
       const row = (await inventory(native, path)).entries.find(

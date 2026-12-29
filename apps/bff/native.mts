@@ -1,9 +1,6 @@
 import { realpath } from "node:fs/promises";
 import type { z } from "zod";
-import {
-  capabilityReasons,
-  type NativeCapability,
-} from "../../packages/protocol/src/native-capabilities.mts";
+import { type NativeCapability } from "../../packages/protocol/src/native-capabilities.mts";
 import { capabilityState } from "./capability-schema.mts";
 import { configCapabilities } from "./config-capabilities.mts";
 import { codexLauncher, probe, SetupProblem } from "./compat.mts";
@@ -18,28 +15,25 @@ import {
   proxyEnvironment,
   type ProxyMode,
 } from "./desktop-proxy.mts";
-import { networkIssue } from "./network-error.mts";
+import { rpcRejection } from "./network-error.mts";
+import {
+  Problem,
+  NativeTimeout,
+  publicIssue,
+  legacyMessage,
+} from "./problem.mts";
+import type { AppIssue } from "../../packages/protocol/src/issues.mts";
+export { Problem, NativeRejection, NativeTimeout } from "./problem.mts";
 import { WEB_ORIGIN } from "../../packages/protocol/src/origin.mts";
 import { localThreads } from "../../packages/protocol/src/local-threads.mts";
 import { importedSessionOrigin } from "./session-import-origin.mts";
 import type { createWarningJournal } from "./warnings.mts";
-export class Problem extends Error {}
-
-export class NativeRejection extends Problem {
-  readonly configError?: "configVersionConflict" | "configValidationError";
-  constructor(message: string, code?: unknown) {
-    super(message);
-    if (code === "configVersionConflict" || code === "configValidationError")
-      this.configError = code;
-  }
-}
-export class NativeTimeout extends Problem {}
 
 export function protocolProblem(field: string) {
-  const error = new Problem(capabilityReasons.incompatible + " · " + field);
-  // Keep the method/field even if an uncertain mutation has to return a
-  // more conservative message to the caller. Never log the native payload.
-  console.warn(error.message);
+  const error = new Problem("runtime.protocol", { detail: field });
+  // The method is kept on the server-side error only. A native field
+  // may be a user-defined map key: log the correlated classification only.
+  publicIssue(error, "rpc");
   return error;
 }
 
@@ -48,8 +42,13 @@ export function requireCapability(native: Native, key: NativeCapability) {
   const state = native.state();
   if (!state[key]) {
     const issue = state.capabilityIssues?.[key];
-    const reason = capabilityReasons[issue?.kind ?? "missing"];
-    throw new Problem(reason + " · " + (issue?.detail ?? key));
+    const code =
+      issue?.kind === "incompatible"
+        ? "runtime.protocol"
+        : issue?.kind === "runtime"
+          ? "runtime.probe"
+          : "runtime.capability";
+    throw new Problem(code, { detail: issue?.detail ?? key });
   }
   return state.generation;
 }
@@ -93,7 +92,7 @@ function stdio(
     closed = false,
     retiring = false;
   let lastSync = Date.now(),
-    failure: string | null = null;
+    lastIssue: AppIssue | undefined;
   const pending = new Map<number, (msg: any) => void>();
   function stop() {
     if (closed) return;
@@ -116,53 +115,25 @@ function stdio(
     timeoutMs = 45000,
   ): Promise<any> {
     return new Promise((ok, fail) => {
-      if (closed || retiring) return fail(new Problem("本机服务已停止"));
+      if (closed || retiring) return fail(new Problem("runtime.stopped"));
       const id = ++seq;
       const timeout = setTimeout(() => pending.get(id)?.(null), timeoutMs);
       pending.set(id, (msg) => {
         clearTimeout(timeout);
         pending.delete(id);
         if (!msg) {
-          failure = "本机请求中断或超时";
-          return fail(
-            new NativeTimeout("请求结果未知，请刷新核对，不要重复提交"),
+          const error = new NativeTimeout(
+            closed ? "runtime.exited" : "runtime.timeout",
           );
+          lastIssue = publicIssue(error, "rpc");
+          return fail(error);
         }
         if (msg.error) {
-          const configError =
-            method === "config/batchWrite"
-              ? msg.error.data?.config_write_error_code
-              : undefined;
-          if (configError === "configVersionConflict") {
-            failure = "config/batchWrite · expectedVersion";
-            return fail(
-              new NativeRejection("配置已变化，请重新读取后确认", configError),
-            );
-          }
-          const m = String(msg.error.message);
-          if (
-            method === "thread/read" &&
-            /no rollout found|thread not found/i.test(m)
-          )
+          const error = rpcRejection(method, msg.error);
+          if (error.issue.code === "thread.missing")
             return ok({ thread: null });
-          failure = /active writer/.test(m)
-            ? "线程占用"
-            : method + " (" + msg.error.code + ")";
-          // Do not return the native message: it includes the configured path.
-          const instructionsUnreadable =
-            msg.error.code === -32603 &&
-            /(?:^|: )failed to read model instructions file /i.test(m);
-          return fail(
-            new NativeRejection(
-              /active writer/.test(m)
-                ? "线程由其他客户端占用"
-                : instructionsUnreadable
-                  ? "Codex 无法读取模型指令文件，请检查当前实例 config.toml 中的 model_instructions_file"
-                  : (networkIssue(msg.error.data ?? msg.error)?.message ??
-                    method + " 失败 (" + msg.error.code + ")"),
-              configError,
-            ),
-          );
+          lastIssue = publicIssue(error, "rpc");
+          return fail(error);
         }
         lastSync = Date.now();
         ok(msg.result);
@@ -211,15 +182,20 @@ function stdio(
     // Close only our idle stdio session, then use the normal reconnect path.
     async retire() {
       if (closed || retiring || pending.size)
-        throw new Problem("本机仍有请求，请稍后重试");
+        throw new Problem("runtime.pending");
       retiring = true;
       const exit = once(child, "exit", { signal: AbortSignal.timeout(8000) });
       child.stdin.end();
       await exit.catch(() => {
-        throw new Problem("尚未确认写入已释放，请核对本机连接状态");
+        throw new Problem("runtime.handoffUnknown");
       });
     },
-    metrics: () => ({ pending: pending.size, lastSync, failure }),
+    metrics: () => ({
+      pending: pending.size,
+      lastSync,
+      lastIssue,
+      failure: lastIssue ? legacyMessage(lastIssue) : null,
+    }),
   };
 }
 
@@ -277,9 +253,8 @@ async function start(proxy: ProxyMode, observeWarning?: Observe) {
       !agent.startsWith(WEB_ORIGIN + "/") ||
       agent.length <= WEB_ORIGIN.length + 1
     )
-      throw new SetupProblem("app-server 握手标识或平台不匹配");
-    if (info.codexHome !== home)
-      throw new SetupProblem("app-server 返回的 CODEX_HOME 不匹配");
+      throw new SetupProblem("runtime.handshake");
+    if (info.codexHome !== home) throw new SetupProblem("runtime.homeMismatch");
     send({ method: "initialized" });
     const features =
       goals || serviceTiers
@@ -323,7 +298,7 @@ async function start(proxy: ProxyMode, observeWarning?: Observe) {
       !loaded.data.every((v: unknown) => typeof v === "string") ||
       !(loaded.nextCursor === null || typeof loaded.nextCursor === "string")
     )
-      throw new SetupProblem("thread/loaded/list 响应不兼容");
+      throw new SetupProblem("runtime.loadedThreads");
     const negotiated = await configCapabilities(
       protocol.capabilityIssues,
       call,
@@ -368,14 +343,7 @@ async function start(proxy: ProxyMode, observeWarning?: Observe) {
     };
   } catch (e) {
     stop();
-    throw new SetupProblem(
-      "Codex CLI " +
-        (version ?? "?") +
-        " · " +
-        (e instanceof SetupProblem
-          ? e.message
-          : "app-server stdio 握手或只读探测失败"),
-    );
+    throw SetupProblem.wrap(e, version, "runtime.stdio");
   }
 }
 
@@ -385,7 +353,7 @@ export async function connectNative(
   proxy = automaticProxy,
   warnings?: ReturnType<typeof createWarningJournal>,
 ) {
-  let fault: string | null = null;
+  let fault: AppIssue | undefined;
   const events = new EventEmitter();
   type Child = Awaited<ReturnType<typeof start>>;
   let child: Child | undefined,
@@ -398,8 +366,7 @@ export async function connectNative(
     return start(proxy, (packet) => warnings?.observe(packet, nextGeneration));
   }
   function live() {
-    if (!child?.alive())
-      throw new Problem("app-server 不可用，请检查本机连接状态");
+    if (!child?.alive()) throw new Problem("runtime.unavailable");
     return child;
   }
   function state() {
@@ -429,12 +396,15 @@ export async function connectNative(
       forkAtTurn: !!child?.forkAtTurn,
       mcpInventory: !!child?.mcpInventory,
       fastMode: !!child?.fastMode,
+      startupIssue: fault,
       compatibility: child?.alive()
         ? "稳定协议和 stdio 握手通过" +
           (child.versionMismatch ? " · CLI 与 app-server 版本标识不同" : "") +
           (child.version ? "" : " · CLI 版本未知") +
           (child.planMode ? " · Plan 已探测" : "")
-        : fault,
+        : fault
+          ? legacyMessage(fault)
+          : null,
     };
   }
   function attach(c: Child) {
@@ -442,8 +412,8 @@ export async function connectNative(
       c.stop();
       return;
     }
-    if (!c.alive()) throw new Problem("初始化失败");
-    fault = null;
+    if (!c.alive()) throw new Problem("runtime.initialization");
+    fault = undefined;
     child = c;
     generation++;
     attempt = 0;
@@ -473,7 +443,12 @@ export async function connectNative(
         attach(await launch());
         return;
       } catch (e) {
-        fault = e instanceof SetupProblem ? e.message : "本机握手失败";
+        fault = publicIssue(
+          e instanceof SetupProblem
+            ? e
+            : new Problem("runtime.setup", { cause: e }),
+          "rpc",
+        );
       }
     }
     attempt = -1;
@@ -490,7 +465,7 @@ export async function connectNative(
     proxyMode: () => proxy,
     async applyProxy(next: ProxyMode) {
       if (stopped || (child ? !child.canRetire() : attempt !== -1))
-        throw new Problem("当前正在处理本机请求");
+        throw new Problem("runtime.busy");
       if (!child) {
         proxy = next;
         attempt = 0;

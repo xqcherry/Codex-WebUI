@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { glob, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 import { initGuidePrompt } from "../packages/protocol/src/init-guide.mts";
 
 const replies = [];
@@ -179,12 +179,10 @@ try {
 
       // Reenter through history instead of relying on the live run or dialog state.
       await page.keyboard.press("Escape");
-      const source = page.getByTitle("Source conversation before init", {
-        exact: true,
-      });
+      const source = threadByTitle(page.locator("aside nav"), "Source conversation before init");
       await source.click();
       assert.equal(await box.inputValue(), draft);
-      await page.getByTitle(/^Generate a file named AGENTS\.md/).click();
+      await threadByTitle(page.locator("aside nav"), /^Generate a file named AGENTS\.md/).click();
       await view();
       await button(preview, "创建 AGENTS.md").click();
       await preview
@@ -213,8 +211,7 @@ try {
       // The rollout omits the network_access field when denied by default.
       assert.equal(contexts[0].sandbox_policy.network_access ?? false, false);
       await page.keyboard.press("Escape");
-      await page
-        .getByTitle("Source conversation before init", { exact: true })
+      await threadByTitle(page.locator("aside nav"), "Source conversation before init")
         .click();
       assert.equal(await box.inputValue(), draft);
       assert.equal(replies.length, 3);

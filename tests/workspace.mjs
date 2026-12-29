@@ -1,7 +1,7 @@
 // Browser-only release checks: fictitious data, no commands, no model or daily service.
 import { chineseUI } from "./chinese-ui.mjs";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -178,7 +178,10 @@ async function check(page, label) {
   await files.setInputFiles([file]);
   await title("移除附件").click();
   await files.setInputFiles(Array(9).fill(file));
-  await page.getByRole("alert").filter({ hasText: "最多 8" }).waitFor();
+  const attachmentIssue = page
+    .locator('.compose [data-issue="filesystem.attachmentLimit"]')
+    .getByRole("alert");
+  await attachmentIssue.filter({ hasText: "最多 8" }).waitFor();
   assert.equal(await title("移除附件").count(), 0);
   await title("关闭提示").click();
   await box.evaluate((el) => {
@@ -192,7 +195,7 @@ async function check(page, label) {
       }),
     );
   });
-  await page.getByRole("alert").filter({ hasText: "非空附件" }).waitFor();
+  await attachmentIssue.filter({ hasText: "非空附件" }).waitFor();
   assert.equal(await box.inputValue(), "私有草稿\n");
   await title("关闭提示").click();
   await files.setInputFiles({
@@ -307,7 +310,201 @@ async function check(page, label) {
   );
 }
 let zoom;
+async function checkHeader(engine, chinese) {
+  const page = await engine.newPage({
+    viewport: { width: 1440, height: 900 },
+    colorScheme: chinese ? "light" : "dark",
+    hasTouch: !chinese,
+  });
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  if (chinese) await chineseUI(page);
+  const project = cwd + "-long-project".repeat(6);
+  const name = thread.name.repeat(20);
+  await page.route("**/api/v1/{list,history,projects}", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: JSON.parse(await response.text(), (key, value) => {
+        if (key === "cwd") return project;
+        if (value?.id === thread.id)
+          return {
+            ...value,
+            name,
+            planRole: chinese ? "source" : "implementation",
+          };
+        return value;
+      }),
+    });
+  });
+  await page.goto(appUrl);
+  await page.locator("form input").fill("fixture");
+  await page.keyboard.press("Enter");
+  await page.locator(".folder button[aria-expanded=false]").first().click();
+  await page.locator("nav .thread").first().click();
+  const header = page.locator("main > header");
+  await header.locator("strong").filter({ hasText: name }).waitFor();
+  await header.locator("strong .plan-role").waitFor();
+  const task = header.locator(".task-count, .attention");
+  const measure = async (widths) => {
+    const issues = await header.evaluate((h, sizes) => {
+      const main = h.parentElement;
+      const failures = [];
+      for (const width of sizes) {
+        if (width) main.style.flex = "0 0 " + width + "px";
+        const bounds = h.getBoundingClientRect();
+        const controls = [
+          ...h.querySelectorAll("button, small, strong, .crumb"),
+        ].filter((el) => el.offsetWidth);
+        const boxes = controls.map((el) => el.getBoundingClientRect());
+        for (const [i, r] of boxes.entries()) {
+          const el = controls[i];
+          const overlap = boxes
+            .slice(i + 1)
+            .some(
+              (other) =>
+                r.left < other.right &&
+                r.right > other.left &&
+                r.top < other.bottom &&
+                r.bottom > other.top,
+            );
+          if (
+            overlap ||
+            r.left < bounds.left ||
+            r.right > bounds.right ||
+            r.top < bounds.top ||
+            r.bottom > bounds.bottom
+          )
+            failures.push([
+              width,
+              el.outerHTML.slice(0, 80),
+              "overlap or out of bounds",
+            ]);
+          if (el.matches(".attention,.task-count")) {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const content = range.getBoundingClientRect();
+            if (
+              !el.querySelector("svg").getBoundingClientRect().width ||
+              content.left < r.left ||
+              content.right > r.right ||
+              content.top < r.top ||
+              content.bottom > r.bottom ||
+              el.scrollWidth > el.clientWidth + 1
+            )
+              failures.push({
+                width,
+                button: [r.left, r.right],
+                content: [content.left, content.right],
+                next: boxes[i + 1].left,
+              });
+          }
+        }
+        if (
+          h.scrollWidth > h.clientWidth + 1 ||
+          (width && Math.round(bounds.width) !== width)
+        )
+          failures.push([width, "header width"]);
+        const text = h.querySelector("strong > span:last-child");
+        if (
+          !text.clientWidth ||
+          text.scrollWidth <= text.clientWidth ||
+          getComputedStyle(text).textOverflow !== "ellipsis"
+        )
+          failures.push([width, "title"]);
+      }
+      main.style.flex = "";
+      return failures;
+    }, widths);
+    assert.deepEqual(issues, []);
+  };
+  const widths = [320, 375, 390, 560, 600, 820, 1024];
+  assert.equal(await task.count(), 0);
+  await measure(widths);
+  if (!chinese)
+    await page.addStyleTag({
+      content: ".session-header { --nav-size: 19px; font-size: 20px; }",
+    });
+  for (const [kind, label] of [
+    ["runs", chinese ? "执行中" : "Executing"],
+    ["inbox", chinese ? "未读" : "Unread"],
+    ["requests", chinese ? "待处理" : "Pending"],
+  ]) {
+    let previous = 0;
+    for (const count of [1, 4, 12, 99, 100, 999]) {
+      const rows = Array.from({ length: count }, (_, i) => ({
+        threadId: "task-" + i,
+        turnId: "turn",
+        cwd: project,
+        items: [],
+        status: "completed",
+        key: String(i),
+        kind: "command",
+        params: { threadId: "task-" + i, cwd: project, command: "test" },
+      }));
+      if (kind === "inbox") emit("inbox", rows);
+      else
+        for (const row of rows.slice(previous))
+          emit(kind === "runs" ? "run" : "request", row);
+      previous = count;
+      await task.filter({ hasText: count + " " + label }).waitFor();
+      await measure(widths);
+      if (kind === "runs" && count === 4) {
+        await header.locator(".treeToggle").focus();
+        await page.keyboard.press("Tab");
+        assert(
+          await task.evaluate(
+            (el) =>
+              el.matches(":focus-visible") &&
+              getComputedStyle(el).outlineStyle !== "none",
+          ),
+        );
+        await header
+          .getByRole("button", { name: count + " " + label, exact: true })
+          .click();
+        await page.locator(".tasks .task-center-link").click();
+        await page.locator(".agent-tasks").waitFor();
+        await page.keyboard.press("Escape");
+        if (chinese) {
+          await header.locator('[data-opener="right"]').click();
+          await header.locator(".crumb").waitFor();
+          for (const [side, x] of [
+            ["left", 350],
+            ["right", 930],
+          ]) {
+            const grip = page.locator('[data-panel="' + side + '"] .grip');
+            await grip.hover();
+            await page.mouse.down();
+            await page.mouse.move(x, 300, { steps: 20 });
+            await page.mouse.up();
+            await measure([0]);
+          }
+          assert.equal(await header.locator(".crumb").isVisible(), false);
+          assert.equal((await header.boundingBox()).width, 580);
+          await page.getByTitle("关闭变更面板").click();
+          await page.locator('[data-collapse="left"]').click();
+          await measure([0]);
+        }
+      }
+    }
+  }
+  console.log(
+    engine.browserType().name(),
+    chinese ? "zh" : "en",
+    "session header matrix OK",
+  );
+  await page.close();
+}
 try {
+  const gecko = await firefox.launch();
+  try {
+    for (const engine of [browser, gecko]) {
+      await checkHeader(engine, true);
+      await checkHeader(engine, false);
+    }
+  } finally {
+    await gecko.close();
+  }
   for (const [width, height, colorScheme] of [
     [1440, 900, "light"],
     [1280, 720, "dark"],
