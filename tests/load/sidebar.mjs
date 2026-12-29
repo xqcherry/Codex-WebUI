@@ -105,13 +105,23 @@ export async function checkSidebar(page, peer) {
   const filter = page.getByLabel("筛选项目路径");
   await filter.fill("workspace-11");
   await folder(page, 0).filter({ hasText: "workspace-11" }).waitFor();
-  assert.equal(await page.locator(".project-grip").count(), 0);
+  assert.equal(await page.locator(".folder [data-sortable]").count(), 0);
+  const checkToggle = async (button) => {
+    const expanded = await button.getAttribute("aria-expanded");
+    await button.click();
+    assert.notEqual(await button.getAttribute("aria-expanded"), expanded);
+    await button.click();
+    assert.equal(await button.getAttribute("aria-expanded"), expanded);
+  };
+  await checkToggle(folder(page, 0));
   await filter.clear();
   await waitFirst(page, "project");
   const nav = page.locator('aside[data-panel="left"] nav');
-  const grip = (p, name) =>
-    p.getByRole("button", { name: "移动项目 " + name, exact: true });
-  await grip(page, "project").hover();
+  const byName = (p, name) =>
+    p.locator("nav .folder button[aria-expanded]").filter({
+      has: p.getByText(name, { exact: true }),
+    });
+  await byName(page, "project").hover();
   const box = await nav.boundingBox();
   await page.mouse.down();
   await page.mouse.move(box.x + 30, box.y + box.height - 5, { steps: 10 });
@@ -124,8 +134,8 @@ export async function checkSidebar(page, peer) {
   await folder(page, 0).click();
   await row(page, 0).waitFor({ state: "hidden" });
   const drag = async (p, a, b) => {
-    await grip(p, a).hover();
-    const target = await grip(p, b).boundingBox();
+    await byName(p, a).hover();
+    const target = await byName(p, b).boundingBox();
     await p.mouse.down();
     await p.mouse.move(target.x + 8, target.y + 12, { steps: 10 });
     await p.locator(".project-group[data-insert]").waitFor();
@@ -155,9 +165,10 @@ export async function checkSidebar(page, peer) {
   assert.equal(await page.evaluate(() => window.moveStatus), 200);
   await folder(peer, 1).filter({ hasText: "workspace-3" }).waitFor();
   assert.equal(
-    await grip(page, "workspace-1").getAttribute("aria-disabled"),
-    "true",
+    await byName(page, "workspace-1").getAttribute("data-sortable"),
+    null,
   );
+  await checkToggle(byName(page, "workspace-1"));
   await drag(peer, "workspace-2", "workspace-1");
   await waitFirst(peer, "workspace-2");
   await page.evaluate(() => window.deliverMove());
@@ -166,6 +177,6 @@ export async function checkSidebar(page, peer) {
     assert.equal(await folder(client, 2).textContent(), "workspace-3");
   }
   console.log(
-    "Filter disabled handles, edge autoscroll, cross-client project order and expansion OK",
+    "Filter disabled sorting, edge autoscroll, cross-client project order and expansion OK",
   );
 }
