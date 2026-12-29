@@ -36,6 +36,20 @@ class Coordinator(unittest.TestCase):
 
 
 class Delivery(unittest.TestCase):
+    def test_draft_visibility(self):
+        remote = promotion["Release"]("v1")
+        item = dict(tag_name="v1", id=42, draft=True, prerelease=False)
+        with (
+            patch.dict(
+                remote.wait.__globals__,
+                release=unittest.mock.Mock(side_effect=[None, None, item]),
+            ),
+            patch("time.sleep") as sleep,
+        ):
+            self.assertEqual(remote.wait("draft"), item)
+            self.assertEqual(remote.id, 42)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+
     def test_remote_annotated_tag(self):
         resolve = promotion["tagged_commit"]
         obj = {"type": "tag", "sha": "annotation"}

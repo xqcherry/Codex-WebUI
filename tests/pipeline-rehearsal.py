@@ -124,7 +124,14 @@ class Rehearsal(unittest.TestCase):
             if cmd[2] == "create":
                 body = Path(cmd[cmd.index("--notes-file") + 1]).read_text()
                 self.assertEqual(body, self.notes)
-                state.update(draft=True, prerelease=False, body=body, assets=[])
+                state.update(
+                    id=42,
+                    tag_name=self.tag,
+                    draft=True,
+                    prerelease=False,
+                    body=body,
+                    assets=[],
+                )
             elif cmd[2] == "upload":
                 path = cmd[-1]
                 state["assets"].append(
@@ -143,7 +150,8 @@ class Rehearsal(unittest.TestCase):
                 self.fail(cmd)
 
         with (
-            patch.object(promote, "release", lambda tag: state or None),
+            patch.object(promote, "release", lambda tag, deadline: state or None),
+            patch.object(promote, "read_release", lambda path, deadline: state),
             patch.object(promote.subprocess, "run", gh),
         ):
             with self.assertRaises(ConnectionError):
