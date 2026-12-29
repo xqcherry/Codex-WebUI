@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { useLocale } from "./i18n";
 import { useState, useEffect } from "react";
 import { post } from "./api";
@@ -12,7 +13,7 @@ export function AccountLogout({
   const { t: tr } = useLocale();
   const [busy, wait] = useState(false);
   const [done, complete] = useState(false);
-  const [error, warn] = useState("");
+  const [error, warn] = useIssue();
   async function signOut() {
     wait(true);
     warn("");
@@ -21,7 +22,7 @@ export function AccountLogout({
       refresh(status);
       complete(true);
     } catch (e) {
-      warn((e as Error).message);
+      warn(e);
       // The connection may have dropped after the native operation was sent.
       // Refresh read-only state; never automatically repeat the logout.
       void post("account")
@@ -47,7 +48,7 @@ export function AccountLogout({
               "此操作会退出本机 Codex CLI 保存的登录，其他共用这些凭据的客户端可能需要重新登录。WebUI 配对、项目、对话和草稿不受影响",
             )}
           </p>
-          {error && <p role="alert">{tr(error)}</p>}
+          <IssueView issue={error} />
           <div className="session-status-actions">
             <button autoFocus disabled={busy} onClick={close}>
               {tr("取消")}
@@ -66,27 +67,30 @@ export function Login({ refresh }: { refresh: (value: unknown) => void }) {
   const { t: tr } = useLocale();
   const [url, set] = useState(""),
     [busy, wait] = useState(true),
-    [error, warn] = useState("");
+    [error, warn] = useIssue();
+  const [statusIssue, report, recovered] = useIssue();
+  const [changing, act] = useState(false);
   useEffect(() => {
+    if (changing) return;
     const c = new AbortController();
     let timer: number;
     async function read() {
       try {
-        const result = await post("login", { op: "status" }, c.signal);
+        const result = await post("login", { op: "status" }, c.signal, report);
         if (c.signal.aborted) return;
         if (!result.url) {
-          const a = await post("account", {}, c.signal);
+          const a = await post("account", {}, c.signal, report);
           if (c.signal.aborted) return;
           refresh(a);
           if (url && a.loginRequired) warn("登录未完成或已过期，请重新开始");
         }
         set(result.url || "");
+        if (url && result.url === url) timer = window.setTimeout(read, 2500);
       } catch (e) {
-        if (!c.signal.aborted) warn((e as Error).message);
+        if (!c.signal.aborted) report(e);
       } finally {
         if (!c.signal.aborted) {
           wait(false);
-          if (url) timer = window.setTimeout(read, 2500);
         }
       }
     }
@@ -95,17 +99,17 @@ export function Login({ refresh }: { refresh: (value: unknown) => void }) {
       c.abort();
       clearTimeout(timer);
     };
-  }, [url, refresh]);
+  }, [url, refresh, recovered, changing]);
   async function change() {
-    wait(true);
+    act(true);
     warn("");
     try {
       const result = await post("login", { op: url ? "cancel" : "start" });
       set(result.url || "");
     } catch (e) {
-      warn((e as Error).message);
+      warn(e);
     } finally {
-      wait(false);
+      act(false);
     }
   }
   return (
@@ -120,10 +124,10 @@ export function Login({ refresh }: { refresh: (value: unknown) => void }) {
           {tr("继续前往 OpenAI 登录")}
         </a>
       )}
-      <button disabled={busy} onClick={change}>
+      <button disabled={busy || changing} onClick={change}>
         {url ? tr("取消登录") : tr("开始登录")}
       </button>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error ?? statusIssue} />
     </div>
   );
 }

@@ -32,7 +32,6 @@ const maxDownload = 16 * limit;
 
 // Only a missing or concurrently changing file should offer manual retry.
 // Permission and path errors require a different action.
-export class RetryableRead extends Problem {}
 
 function imageMime(bytes: Buffer) {
   if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")))
@@ -73,7 +72,7 @@ async function checkedHandle<T>(
     await check(cwd);
     const current = await lstat(cwd);
     if (current.dev !== root.dev || current.ino !== root.ino)
-      throw new Problem("项目目录已改变");
+      throw new Problem("filesystem.projectChanged");
     for (const [i, name] of names.entries()) {
       const dir = mode === "list" || i < names.length - 1;
       const child = "/proc/self/fd/" + handle.fd + "/" + name;
@@ -82,7 +81,7 @@ async function checkedHandle<T>(
         st.dev !== root.dev ||
         !(dir ? st.isDirectory() : st.isFile() && st.nlink === 1)
       )
-        throw new Problem("不支持链接、挂载点或特殊文件");
+        throw new Problem("filesystem.special");
       handle = await open(child, flags | (dir ? f.O_DIRECTORY : 0));
       stack.push(handle);
       const checked = await handle.stat();
@@ -91,15 +90,15 @@ async function checkedHandle<T>(
         checked.dev !== st.dev ||
         (!dir && checked.nlink !== 1)
       )
-        throw new RetryableRead("文件已改变");
+        throw new Problem("filesystem.changed");
     }
     return await fn(handle);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR")
-      throw new RetryableRead("文件或目录不存在");
+      throw new Problem("filesystem.missing", { cause: e });
     if (code === "EACCES" || code === "EPERM")
-      throw new Problem("文件权限不足");
+      throw new Problem("filesystem.denied", { cause: e });
     throw e;
   } finally {
     await Promise.all(stack.map((h) => h.close()));
@@ -137,7 +136,7 @@ export async function browse(
         ),
       };
     }
-    if (!path) throw new Problem("请选择文件");
+    if (!path) throw new Problem("filesystem.fileRequired");
 
     return readPreview(handle);
   });
@@ -164,7 +163,7 @@ async function readPreview(handle: FileHandle, readOnly = false) {
     BigInt(bytesRead) !==
       (after.size > BigInt(data.length) ? BigInt(data.length) : after.size)
   )
-    throw new RetryableRead("读取期间文件发生变化，请刷新");
+    throw new Problem("filesystem.readChanged");
   const bytes = data.subarray(0, Math.min(limit, bytesRead));
   const mime = imageMime(bytes);
   if (mime && bytesRead <= limit)
@@ -220,14 +219,14 @@ export async function sidebarPreview(body: unknown) {
     );
   }
   if (!path.startsWith("/") || path.startsWith("//"))
-    throw new Problem("请输入绝对路径");
+    throw new Problem("filesystem.absolutePath");
   const root = previewRoot(path);
   if (!root) {
     // Derive a suggestion without probing the existence of the path.
     const marker = path.indexOf("/.git/local-docs/");
     const candidate = marker < 0 ? dirname(path) : path.slice(0, marker);
     if (!candidate || candidate === "/" || !path.startsWith(candidate + "/"))
-      throw new Problem("请选择具体的非系统目录");
+      throw new Problem("filesystem.directoryRequired");
     checkPreviewFolder(candidate);
     previewPath(path.slice(candidate.length + 1));
     return { needsAccess: candidate };
@@ -248,11 +247,11 @@ export async function sidebarPreview(body: unknown) {
 
 export const downloadRequest = fileRequest.pick({ cwd: true, path: true });
 export async function download({ cwd, path }: z.infer<typeof downloadRequest>) {
-  if (!path) throw new Problem("请选择文件");
+  if (!path) throw new Problem("filesystem.fileRequired");
   return withHandle(cwd, path, "preview", async (handle) => {
     const before = await handle.stat({ bigint: true });
     if (before.size > BigInt(maxDownload))
-      throw new Problem("文件超过 16 MiB 下载上限");
+      throw new Problem("filesystem.downloadLimit");
     const bytes = Buffer.alloc(Number(before.size));
     let offset = 0;
     while (offset < bytes.length) {
@@ -271,7 +270,7 @@ export async function download({ cwd, path }: z.infer<typeof downloadRequest>) {
       before.ctimeNs !== after.ctimeNs ||
       before.size !== after.size
     )
-      throw new Problem("读取期间文件发生变化，请重试");
+      throw new Problem("filesystem.downloadChanged");
     return bytes;
   });
 }
@@ -346,14 +345,14 @@ async function parent<T>(
 ) {
   const names = parts(path);
   const name = names.pop();
-  if (!name) throw new Problem("请选择文件");
+  if (!name) throw new Problem("filesystem.fileRequired");
   return withHandle(cwd, names.join("/"), "list", (dir) =>
     fn("/proc/self/fd/" + dir.fd + "/" + name, dir),
   );
 }
 export async function editFile(a: z.infer<typeof editRequest>) {
   const { cwd, path } = a;
-  if (writing.has(cwd)) throw new Problem("已有文件操作正在进行");
+  if (writing.has(cwd)) throw new Problem("filesystem.busy");
   writing.add(cwd);
   try {
     return await parent(cwd, path, async (target, dir) => {
@@ -368,7 +367,7 @@ export async function editFile(a: z.infer<typeof editRequest>) {
         stat.nlink !== 1n ||
         stat.uid !== BigInt(process.getuid!())
       )
-        throw new Problem("只允许修改本人所有的普通文件");
+        throw new Problem("filesystem.ownerOnly");
       async function verify() {
         const current = await lstat(target, { bigint: true });
         if (
@@ -376,11 +375,11 @@ export async function editFile(a: z.infer<typeof editRequest>) {
           stat.ino !== current.ino ||
           stat.ctimeNs !== current.ctimeNs
         )
-          throw new Problem("文件版本已改变，请重新比较");
+          throw new Problem("filesystem.versionConflict");
       }
       const data = await browse({ cwd, path, mode: "preview" });
       if (!data.version || data.version !== a.version)
-        throw new Problem("文件版本已改变，请重新比较");
+        throw new Problem("filesystem.versionConflict");
       if (a.op === "delete") {
         await verify();
         await unlink(target);
@@ -395,9 +394,9 @@ export async function editFile(a: z.infer<typeof editRequest>) {
           return { path: a.to };
         });
       }
-      if (!(stat.mode & 0o200n)) throw new Problem("文件为只读");
+      if (!(stat.mode & 0o200n)) throw new Problem("filesystem.readOnly");
       const bytes = Buffer.from((data.bom ? "\ufeff" : "") + a.text);
-      if (bytes.length > limit) throw new Problem("保存内容超过 1 MiB");
+      if (bytes.length > limit) throw new Problem("filesystem.editLimit");
       const temp = "/proc/self/fd/" + dir.fd + "/.webui-" + randomUUID();
       const out = await open(temp, "wx", 0o600);
       try {
@@ -415,8 +414,8 @@ export async function editFile(a: z.infer<typeof editRequest>) {
   } catch (e) {
     if (e instanceof Problem) throw e;
     if ((e as NodeJS.ErrnoException).code === "EEXIST")
-      throw new Problem("目标文件已存在");
-    throw new Problem("文件操作失败，请核对路径、权限和磁盘状态");
+      throw new Problem("filesystem.exists");
+    throw new Problem("filesystem.operationFailed");
   } finally {
     writing.delete(cwd);
   }

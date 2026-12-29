@@ -86,8 +86,8 @@ test("linked Git metadata requires registered main root, checked backlink and in
   assert.equal(run(path, "branch", "--show-current"), "new/topic");
   const remove = { op: "remove", cwd: main, path };
   await assert.rejects(
-    treeAction(remove, () => "终端活动中"),
-    /终端/,
+    treeAction(remove, () => "git.treeTerminal"),
+    (error) => error.issue?.code === "git.treeTerminal",
   );
   const preview = await treeAction(remove, check);
   await writeFile(join(path, "notes"), "uncommitted");

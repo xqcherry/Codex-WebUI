@@ -1,7 +1,10 @@
-import { usePanels, usePanelData, useSlow } from "./panel-cache";
+import { IssueView } from "./issue-view";
+import type { AppIssue } from "./issue";
+import { ConfigReview, useSetting } from "./config-recovery";
+import { usePanels, useSlow } from "./panel-cache";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { post } from "./api";
 import type { Model } from "./models";
 
@@ -20,7 +23,7 @@ type View = {
   current: Values;
   profiles: { id: string; description: string | null; allowed: boolean }[];
   reviewers: { id: string; allowed: boolean }[];
-  permissionError?: string;
+  permissionIssue?: AppIssue;
   layer: Values;
   path: string;
   version: string;
@@ -122,34 +125,21 @@ function Layer({
   const { t: tr } = useLocale();
   const cache = usePanels();
   const resource = cache.resource<View>("defaults", { op: "read", cwd });
-  const [view, show] = usePanelData(resource.peek),
-    [patch, edit] = useState<Partial<Record<Key, string | null>>>({}),
-    [error, warn] = useState(""),
-    [busy, wait] = useState(false),
+  const setting = useSetting<View, Partial<Record<Key, string | null>>>(
+    resource.key,
+    resource.read,
+    {
+      initial: resource.peek(),
+      generation: cache,
+      invalidate: () => cache.invalidate("defaults"),
+    },
+  );
+  const { data: view, draft: patch = {}, review, report: warn } = setting;
+  const [saving, wait] = useState(false),
     [plan, preview] = useState<Plan>(),
-    [revision, refresh] = useState(0),
     [message, notify] = useState("");
-  const slow = useSlow(!view && !error);
-  useEffect(() => {
-    const c = new AbortController();
-    resource
-      .read()
-      .then((data) => {
-        if (!c.signal.aborted) show(data);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) warn(e.message);
-      });
-    return () => c.abort();
-  }, [cache, cwd, revision]);
-  function reset() {
-    cache.invalidate("permission-profiles");
-    preview(undefined);
-    edit({});
-    warn("");
-    cache.invalidate("defaults");
-    refresh((n) => n + 1);
-  }
+  const busy = saving || review.blocked;
+  const slow = useSlow(!view && !review.issue);
   async function submit(restore: boolean) {
     if (!view || busy) return;
     warn("");
@@ -164,7 +154,9 @@ function Layer({
       });
       if (!plan) preview({ ...data, restore });
       else {
-        reset();
+        cache.invalidate("permission-profiles");
+        preview(undefined);
+        setting.saved();
         notify(
           restore
             ? "已恢复模型与推理设置，权限保持不变"
@@ -174,7 +166,15 @@ function Layer({
     } catch (e) {
       cache.invalidate("defaults", "permission-profiles");
       preview(undefined);
-      warn((e as Error).message);
+      setting.failed(
+        e,
+        plan
+          ? (actual) =>
+              plan.changes.every(
+                (change) => actual.layer[change.key] === change.value,
+              )
+          : undefined,
+      );
     } finally {
       wait(false);
     }
@@ -197,13 +197,19 @@ function Layer({
   };
   return (
     <>
-      {error && <p role="alert">{tr(error)}</p>}
+      <ConfigReview state={review}>
+        {view &&
+          (Object.keys(patch) as Key[]).map((key) => (
+            <small key={key}>
+              {tr(labels[key])}：{tr(display(view.layer[key]))} →{" "}
+              {tr(display(patch[key] ?? ""))}
+            </small>
+          ))}
+      </ConfigReview>
       {view ? (
         <>
           <code>{view.path}</code>
-          {view.permissionError && (
-            <p role="alert">{tr(view.permissionError)}</p>
-          )}
+          <IssueView issue={view.permissionIssue} />
           {message && <p role="status">{tr(message)}</p>}
           {view.disabled && (
             <p role="alert">
@@ -315,7 +321,9 @@ function Layer({
                             delete next.default_permissions;
                           if (key === "model")
                             delete next.model_reasoning_effort;
-                          edit(next);
+                          setting.edit(
+                            Object.keys(next).length ? next : undefined,
+                          );
                           notify("");
                           warn("");
                         }}
@@ -382,17 +390,6 @@ function Layer({
         </>
       ) : (
         slow && <span>{tr("正在读取 CLI 配置…")}</span>
-      )}
-      {!plan && (
-        <button
-          disabled={busy}
-          onClick={() => {
-            notify("");
-            reset();
-          }}
-        >
-          {tr("重新读取")}
-        </button>
       )}
     </>
   );

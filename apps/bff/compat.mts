@@ -6,13 +6,32 @@ import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { inspectCapabilities } from "./capability-schema.mts";
 
-export class SetupProblem extends Error {}
+import {
+  required,
+  fields,
+  identityFields,
+} from "../../packages/protocol/src/runtime-contract.mts";
+import { Problem } from "./problem.mts";
+
+export class SetupProblem extends Problem {
+  static wrap(
+    cause: unknown,
+    version: string | undefined,
+    fallback: "runtime.stdio" | "runtime.schemaInvalid",
+  ) {
+    const issue = cause instanceof Problem ? cause.issue : undefined;
+    return new SetupProblem(issue?.code ?? fallback, {
+      cause,
+      params: { ...issue?.params, version },
+    });
+  }
+}
 const run = promisify(execFile);
 
 // Return the launcher, not a versioned symlink target. The installer updates this link.
 export async function codexLauncher(env: NodeJS.ProcessEnv = process.env) {
   if (env.CODEX_BIN !== undefined && !isAbsolute(env.CODEX_BIN))
-    throw new SetupProblem("CODEX_BIN 必须为绝对路径");
+    throw new SetupProblem("runtime.binAbsolute");
   const candidates = env.CODEX_BIN
     ? [env.CODEX_BIN]
     : (env.PATH ?? "")
@@ -26,9 +45,7 @@ export async function codexLauncher(env: NodeJS.ProcessEnv = process.env) {
     } catch {}
   }
   throw new SetupProblem(
-    env.CODEX_BIN
-      ? "CODEX_BIN 指定的程序不可执行"
-      : "PATH 中找不到可执行的 Codex CLI",
+    env.CODEX_BIN ? "runtime.binUnavailable" : "runtime.binMissing",
   );
 }
 
@@ -38,84 +55,9 @@ export function parseVersion(output: string) {
       output.trim(),
     )?.[1];
   if (!version || version.length > 80)
-    throw new SetupProblem("Codex CLI --version 返回格式无法识别");
+    throw new SetupProblem("runtime.binVersion");
   return version;
 }
-
-// Inspect only the default (non-experimental) protocol. New methods confer no rights.
-const required = {
-  ClientRequest: [
-    "initialize",
-    "thread/loaded/list",
-    "thread/list",
-    "thread/read",
-    "thread/turns/list",
-    "thread/start",
-    "thread/resume",
-    "thread/fork",
-    "thread/unsubscribe",
-    "thread/name/set",
-    "thread/archive",
-    "thread/unarchive",
-    "turn/start",
-    "turn/steer",
-    "turn/interrupt",
-    "account/read",
-    "model/list",
-  ],
-  ServerRequest: [
-    "item/commandExecution/requestApproval",
-    "item/fileChange/requestApproval",
-    "item/permissions/requestApproval",
-    "item/tool/requestUserInput",
-  ],
-  ServerNotification: [
-    "turn/started",
-    "turn/completed",
-    "item/started",
-    "item/completed",
-    "item/agentMessage/delta",
-    "serverRequest/resolved",
-  ],
-};
-const fields: Record<string, string[]> = {
-  ThreadListParams: [
-    "sourceKinds",
-    "modelProviders",
-    "currentAccountOnly",
-    "archived",
-    "sortDirection",
-    "sortKey",
-    "limit",
-    "cursor",
-  ],
-  ThreadReadParams: ["threadId"],
-  ThreadTurnsListParams: [
-    "threadId",
-    "itemsView",
-    "sortDirection",
-    "cursor",
-    "limit",
-  ],
-  ThreadStartParams: ["threadSource", "ephemeral", "cwd", "approvalsReviewer"],
-  ThreadResumeParams: ["threadId", "cwd", "approvalsReviewer", "excludeTurns"],
-  ThreadForkParams: [
-    "threadId",
-    "threadSource",
-    "ephemeral",
-    "cwd",
-    "approvalsReviewer",
-  ],
-  TurnStartParams: ["threadId", "input"],
-  TurnSteerParams: ["threadId", "input", "expectedTurnId"],
-  TurnInterruptParams: ["threadId", "turnId"],
-};
-for (const name of [
-  "ThreadStartResponse",
-  "ThreadResumeResponse",
-  "ThreadForkResponse",
-])
-  fields[name] = ["thread", "sandbox", "approvalPolicy", "approvalsReviewer"];
 
 export async function checkSchema(dir: string) {
   const schema = async (name: string) =>
@@ -150,28 +92,26 @@ export async function checkSchema(dir: string) {
     if (name === "ClientRequest")
       mcpInventory = names.has("mcpServerStatus/list");
     for (const m of methods)
-      if (!names.has(m)) throw new SetupProblem("缺少协议方法 " + m);
+      if (!names.has(m))
+        throw new SetupProblem("runtime.schemaMethod", {
+          params: { component: m },
+        });
   }
   for (const [name, keys] of Object.entries(fields)) {
     const doc = await schema("v2/" + name);
     for (const k of keys)
       if (!doc.properties?.[k])
-        throw new SetupProblem("缺少协议字段 " + name + "." + k);
+        throw new SetupProblem("runtime.schemaField", {
+          params: { component: name + "." + k },
+        });
   }
   const thread = (await schema("v2/ThreadReadResponse")).definitions?.Thread
     ?.properties;
-  for (const k of [
-    "id",
-    "path",
-    "cwd",
-    "source",
-    "originator",
-    "threadSource",
-    "ephemeral",
-    "parentThreadId",
-    "forkedFromId",
-  ])
-    if (!thread?.[k]) throw new SetupProblem("缺少线程校验字段 " + k);
+  for (const k of identityFields)
+    if (!thread?.[k])
+      throw new SetupProblem("runtime.schemaThread", {
+        params: { component: k },
+      });
   const tierFields = [
     "ThreadStartParams",
     "ThreadStartResponse",
@@ -385,14 +325,7 @@ export async function probe(exe: string, env: NodeJS.ProcessEnv) {
       ...stable,
     };
   } catch (error) {
-    throw new SetupProblem(
-      "Codex CLI " +
-        (version ?? "?") +
-        " · app-server " +
-        (error instanceof SetupProblem
-          ? error.message
-          : "稳定协议生成或校验失败"),
-    );
+    throw SetupProblem.wrap(error, version, "runtime.schemaInvalid");
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
   }

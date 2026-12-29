@@ -69,8 +69,12 @@ await localBrowser(async ({ page, cwd, l }) => {
     }
   }
   await panel.getByText(/已启用 未信任/).waitFor();
-  await button("更多操作");
-  await page.getByRole("menuitem", { name: "刷新扩展" }).click();
+  assert.equal(
+    await panel.getByRole("button", { name: "更多操作" }).count(),
+    0,
+  );
+  await button("返回设置");
+  await button("Hooks 与扩展");
   await panel.getByText(/已启用 未信任/).waitFor();
   const cfg = await readFile(join(cwd, "../.codex/config.toml"), "utf8");
   assert(cfg.includes("[hooks.state.") && !cfg.includes("trusted_hash"));

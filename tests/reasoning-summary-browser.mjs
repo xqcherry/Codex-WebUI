@@ -101,14 +101,13 @@ try {
       await button("保存推理摘要设置").click();
       await panel
         .getByRole("alert")
-        .getByText("推理摘要配置已变化，请重新读取")
+        .getByText("推理摘要配置已变化，请核对当前设置")
         .waitFor();
       assert.equal(
         await readFile(file, "utf8"),
         original + "\n# changed outside the browser\n",
       );
-      await button("重新读取推理摘要设置").click();
-      await choice("concise");
+      await button("保留草稿并使用最新基线").click();
       await save();
       assert.equal((await modelConfig()).model_reasoning_summary, "concise");
       assert(

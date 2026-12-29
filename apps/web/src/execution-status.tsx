@@ -1,37 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLocale } from "./i18n";
-import { actionKind } from "./tool-groups";
+import { executionState, labels, type ExecutionInput } from "./execution";
+import { IssueView } from "./issue-view";
 
-type Run = {
-  startedAtMs?: number;
-  mode?: string;
-  reviewing?: boolean;
-  compacting?: boolean;
-  items: Parameters<typeof actionKind>[0][];
-};
-
-function activity(run: Run) {
-  if (run.compacting) return "正在压缩上下文";
-  if (run.reviewing) return "正在审查代码";
-  const item = run.items.findLast((i) => i.status === "inProgress");
-  if (item) {
-    switch (actionKind(item)) {
-      case "read":
-        return "正在读取文件";
-      case "search":
-        return "正在搜索";
-      case "command":
-        return "正在运行命令";
-      case "change":
-        return "正在修改文件";
-      case "mcp":
-        return "正在调用工具";
-    }
-  }
-  return run.mode === "plan" ? "正在规划" : "正在处理";
-}
-
-function Elapsed({ start }: { start: number }) {
+function Elapsed({ start, last }: { start: number; last?: number }) {
+  const { t: tr } = useLocale();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -40,68 +13,72 @@ function Elapsed({ start }: { start: number }) {
   const seconds = Math.floor((now - start) / 1000);
   if (seconds < 5) return null;
   return (
-    <span aria-hidden="true" className="execution-time">
-      {seconds < 60
-        ? seconds + "s"
-        : Math.floor(seconds / 60) +
-          "m " +
-          String(seconds % 60).padStart(2, "0") +
-          "s"}
-    </span>
+    <>
+      <span className="execution-time" aria-hidden="true">
+        {seconds < 60
+          ? seconds + "s"
+          : Math.floor(seconds / 60) +
+            "m " +
+            String(seconds % 60).padStart(2, "0") +
+            "s"}
+      </span>
+      {now - (last ?? start) >= 30000 && (
+        <span>{tr("本机服务已连接，正在等待输出")}</span>
+      )}
+    </>
   );
 }
 
-export function ExecutionStatus({
-  run,
-  request,
-  submission,
-  chat,
-}: {
-  run?: Run;
-  request?: string;
-  submission?: "sending" | "accepted";
-  chat?: boolean;
-}) {
+export function ExecutionStatus(props: ExecutionInput & { chat?: boolean }) {
   const { t: tr } = useLocale();
-  const sending = submission === "sending";
-  const label = run
-    ? activity(run)
-    : sending
-      ? "正在发送"
-      : submission
-        ? "正在处理"
-        : "";
-  const waiting = request === "input" ? "等待你的回答" : "等待你的确认";
-  const [shown, setShown] = useState(label);
-  // Skip fleeting tool transitions, but never delay an incoming request.
+  const state = executionState(props);
+  const current = state.kind === "active" ? state.activity : undefined;
+  const [shown, setShown] = useState(current);
+  const immediate =
+    !current ||
+    !!props.request ||
+    current === "sending" ||
+    current === "checking" ||
+    !shown ||
+    shown === "sending" ||
+    shown === "checking" ||
+    shown === "input" ||
+    shown === "approval";
   useEffect(() => {
-    if (label === shown) return;
-    if (request || !shown || sending || shown === "正在发送") {
-      setShown(label);
+    if (current === shown) return;
+    if (immediate) {
+      setShown(current);
       return;
     }
-    const timer = setTimeout(() => setShown(label), label ? 220 : 160);
+    const timer = setTimeout(() => setShown(current), 220);
     return () => clearTimeout(timer);
-  }, [label, shown, request, sending]);
+  }, [current, shown, immediate]);
 
-  if (!shown && !label) return null;
-  const start = run?.startedAtMs;
+  if (state.kind === "failed" || state.kind === "retrying")
+    return <IssueView issue={state.issue} className="turn-issue" />;
+  const label = immediate ? current : shown;
+  if (!label) return null;
+  const start = props.run?.startedAtMs;
+  const waiting = label === "input" || label === "approval";
   return (
     <small
       className="execution"
-      data-chat={!!chat}
-      data-waiting={!!request}
-      data-generic={!request && shown === "正在处理"}
-      data-sending={sending}
-      data-ending={!label}
+      data-chat={!!props.chat}
+      data-waiting={waiting}
+      data-generic={label === "processing"}
+      data-sending={label === "sending"}
     >
-      <span role="status">{tr(request ? waiting : shown || label)}</span>
-      {!request &&
-      typeof start === "number" &&
-      Number.isFinite(start) &&
-      start > 0 ? (
-        <Elapsed key={start} start={start} />
-      ) : null}
+      <span role="status">{tr(labels[label])}</span>
+      {!waiting &&
+        typeof start === "number" &&
+        Number.isFinite(start) &&
+        start > 0 && (
+          <Elapsed
+            key={start}
+            start={start}
+            last={props.run?.lastActivityAtMs}
+          />
+        )}
     </small>
   );
 }

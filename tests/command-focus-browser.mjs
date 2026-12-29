@@ -46,9 +46,14 @@ await localBrowser(async ({ page, l, cwd }) => {
   });
   await box.fill("/warnings");
   await box.press("Enter");
-  await dialog.locator(".warningPanel [role=alert]").waitFor();
+  await dialog
+    .locator('.warningPanel [data-issue="connection.lost"] [role=status]')
+    .waitFor();
   assert.equal(await dialog.getByText("暂无警告").count(), 0);
-  await dialog.getByRole("button", { name: "刷新警告" }).click();
+  assert.equal(
+    await dialog.getByRole("button", { name: "刷新警告" }).count(),
+    0,
+  );
   await dialog.getByText("暂无警告").waitFor();
   console.log("Command focus, Tab, Escape and return to composer OK");
 });

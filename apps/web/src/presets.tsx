@@ -1,9 +1,10 @@
-import { usePanels, usePanelData, useSlow } from "./panel-cache";
-import { ChevronDown, Plus, Play, Lock, RefreshCw } from "lucide-react";
+import { ConfigReview, useSetting } from "./config-recovery";
+import { usePanels, useSlow } from "./panel-cache";
+import { ChevronDown, Plus, Play, Lock } from "lucide-react";
 import { MoreActions } from "./more-actions";
 import { ChoiceMenu } from "./select";
 import { ToolSearch, ToolEmpty } from "./tool-panel";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
@@ -39,7 +40,21 @@ export function Presets({
   const [category, filter] = useState("");
   const cache = usePanels();
   const resource = cache.resource<View>("presets", { op: "read" });
-  const [view, show] = usePanelData(resource.peek);
+  const setting = useSetting<
+    View,
+    Preset & { slot: string; label: string; chooseSlot?: boolean }
+  >(resource.key, resource.read, {
+    initial: resource.peek(),
+    generation: cache,
+    invalidate: () => cache.invalidate("presets"),
+  });
+  const {
+    data: view,
+    draft: form,
+    edit: setForm,
+    review,
+    report: fail,
+  } = setting;
   const types: Record<string, string> = {
     model: "模型",
     permissions: "权限",
@@ -63,33 +78,14 @@ export function Presets({
           )))
     );
   });
-  const [form, setForm] = useState<{
-    slot: string;
-    input: string;
-    label: string;
-    chooseSlot?: boolean;
-  }>();
   const [proposal, setProposal] = useState<{
     change: Change;
     preview: Preview;
   }>();
-  const [busy, setBusy] = useState(false);
-  const [error, fail] = useState("");
+  const [saving, setBusy] = useState(false);
+  const busy = saving || review.blocked;
   const [notice, inform] = useState("");
-  const [revision, refresh] = useState(0);
-  const slow = useSlow(!view && !error);
-  useEffect(() => {
-    const controller = new AbortController();
-    resource
-      .read()
-      .then((data: View) => {
-        if (!controller.signal.aborted && resource.peek() === data) show(data);
-      })
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) fail(e.message);
-      });
-    return () => controller.abort();
-  }, [cache, revision]);
+  const slow = useSlow(!view && !review.issue);
 
   async function save(change: Change, expected?: string) {
     if (!view || busy || (change.preset && !change.preset.input.trim())) return;
@@ -105,16 +101,25 @@ export function Presets({
       });
       if (expected) {
         resource.replace(result);
-        show(result);
+        setting.saved(result);
         search("");
         filter("");
         setProposal(undefined);
-        setForm(undefined);
         inform("预设已保存并核对");
       } else setProposal({ change, preview: result });
     } catch (e) {
-      cache.invalidate("presets");
-      fail((e as Error).message);
+      setting.failed(
+        e,
+        expected
+          ? (actual) => {
+              const row = actual.rows.find((r) => r.slot === change.slot);
+              return change.preset
+                ? row?.input === change.preset.input &&
+                    row.label === change.preset.label
+                : !row;
+            }
+          : undefined,
+      );
       setProposal(undefined);
     } finally {
       setBusy(false);
@@ -148,7 +153,7 @@ export function Presets({
     try {
       capture(await permissionInput(), "当前权限设置");
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -184,7 +189,14 @@ export function Presets({
         }
       }}
     >
-      {error && <p role="alert">{tr(error)}</p>}
+      <ConfigReview state={review}>
+        {form && (
+          <>
+            <b>{tr("当前值")}</b>
+            <pre>{target?.input ?? tr("无")}</pre>
+          </>
+        )}
+      </ConfigReview>
       {notice && <p role="status">{tr(notice)}</p>}
       {proposal ? (
         <>
@@ -334,19 +346,6 @@ export function Presets({
                   {tr("已使用")} {view.rows.length} / 10
                 </small>
                 <button
-                  title={tr("重新读取")}
-                  aria-label={tr("重新读取")}
-                  disabled={busy}
-                  onClick={() => {
-                    fail("");
-                    inform("");
-                    cache.invalidate("presets");
-                    refresh((n) => n + 1);
-                  }}
-                >
-                  <RefreshCw size={16} />
-                </button>
-                <button
                   className="solid"
                   disabled={busy || !writable.length}
                   onClick={() => capture("", "")}
@@ -485,17 +484,6 @@ export function Presets({
             </>
           )}
           {slow && <p role="status">{tr("正在读取预设…")}</p>}
-          {!view && error && (
-            <button
-              onClick={() => {
-                fail("");
-                cache.invalidate("presets");
-                refresh((n) => n + 1);
-              }}
-            >
-              {tr("重新读取")}
-            </button>
-          )}
         </>
       )}
     </section>

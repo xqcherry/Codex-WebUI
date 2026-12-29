@@ -89,7 +89,7 @@ with server(root) as s:
     tid,
     pixel,
   );
-  await title("刷新").click();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await users.filter({ hasText: "tui-return-marker" }).waitFor();
   assert.equal(await users.count(), 2);
   async function checkImage() {

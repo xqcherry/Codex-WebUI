@@ -1,3 +1,9 @@
+import { forgetPins, isPinned, pinnedThreads, setPin } from "./thread-pins.mts";
+import {
+  createIssue,
+  type IssueCode,
+} from "../../packages/protocol/src/issues.mts";
+import { actionFailure, legacyMessage } from "./problem.mts";
 import { maxConcurrentTasks } from "./settings.mts";
 import { chatContext } from "./chat-harness.mts";
 import {
@@ -63,11 +69,8 @@ import {
 import { attachments, decodeFiles, skills, skillInput } from "./inputs.mts";
 import type { UserInput } from "../../packages/protocol/generated/v2/UserInput";
 import type { FastifyInstance } from "fastify";
-import {
-  networkIssue,
-  publicTurnError,
-  type NetworkIssue,
-} from "./network-error.mts";
+import type { NetworkIssue } from "./network-error.mts";
+import { completeTurn, trackTurn, type Completion } from "./turn-issues.mts";
 import { channel } from "./events.mts";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -94,6 +97,7 @@ import {
 type Presentation = { expressionMode?: "chat" | "work"; chat?: ChatStyle };
 type Run = Presentation & {
   startedAtMs?: number;
+  lastActivityAtMs?: number;
   threadId: string;
   cwd: string;
   turnId: string;
@@ -118,7 +122,6 @@ type Run = Presentation & {
   subagentRoot?: string;
   approvedPlanSource?: string;
   queued?: number;
-  issue?: NetworkIssue & { retry: boolean };
 };
 export function chat(
   app: FastifyInstance,
@@ -132,16 +135,16 @@ export function chat(
     const query = inventoryRequest.parse(r.body);
     const state = native.state();
     if (!state.online || !state.mcpInventory)
-      throw new Problem("当前 CLI 未开放 MCP 服务清单");
+      throw new Problem("runtime.mcpUnsupported");
     const owner = session(r);
-    if (discovering.has(owner)) throw new Problem("正在读取 MCP 服务清单");
+    if (discovering.has(owner)) throw new Problem("integration.mcpBusy");
     discovering.add(owner);
     try {
       const thread = query.threadId ? await visible(query.threadId) : undefined;
       if (thread) await authorized(thread.cwd);
       const result = await inventory(native, query);
       if (state.generation !== native.state().generation)
-        throw new Problem("本机服务正在恢复");
+        throw new Problem("runtime.recovering");
       if (thread) await authorized(thread.cwd);
       return result;
     } finally {
@@ -185,7 +188,7 @@ export function chat(
       .parse(r.body);
     await authorized(cwd);
     if (threadId && (await visible(threadId)).cwd !== cwd)
-      throw new Problem("线程目录不符");
+      throw new Problem("thread.projectMismatch");
     const local = await skills(native, cwd);
     const { config } = await call("config/read", { cwd, includeLayers: false });
     const mcp = new Map<string, string>();
@@ -207,13 +210,40 @@ export function chat(
     };
   });
   const turnErrors = new Map<string, NetworkIssue>();
+  function rememberError(
+    threadId: string,
+    turnId: string,
+    issue: NetworkIssue,
+  ) {
+    const key = threadId + ":" + turnId;
+    if (!turnErrors.has(key) && turnErrors.size >= 256)
+      turnErrors.delete(turnErrors.keys().next().value!);
+    turnErrors.set(key, issue);
+  }
+  // History sometimes omits the final error, or supplies only a generic
+  // completion. Keep the more specific observed result for the same turn.
+  function turnResult(
+    threadId: string,
+    turn: { id: string; status: string; error?: unknown },
+  ) {
+    let error = turnErrors.get(threadId + ":" + turn.id);
+    if (
+      !error &&
+      turn.status !== "inProgress" &&
+      (turn.status === "failed" || turn.error)
+    ) {
+      error = completeTurn(turn.status, turn.error, undefined, "history").issue;
+      if (error) rememberError(threadId, turn.id, error);
+    }
+    return { status: error ? "failed" : turn.status, error };
+  }
   const details = new Map<string, TurnDetails>();
   const observed = new Map<string, ReturnType<typeof observedTurn>>();
   const usage = new Map<string, { turnId: string; usage: unknown }>();
   const runs = new Map<string, Run>(),
     busy = new Set<string>();
   const recaps = new Map<string, AbortController>();
-  let accountChanging: string | undefined;
+  let accountChanging: IssueCode | undefined;
   const side = sideQuestions(
     app,
     native,
@@ -221,9 +251,8 @@ export function chat(
     visible,
     (parentId, cleanupOnly) => {
       if (draining || accountChanging || !native.state().online)
-        throw new Problem("本机服务暂停接收任务");
-      if (runs.get(parentId)?.reviewing)
-        throw new Problem("审查期间不能从此对话开始旁问");
+        throw new Problem("runtime.paused");
+      if (runs.get(parentId)?.reviewing) throw new Problem("thread.sideReview");
       if (!cleanupOnly) assertTaskCapacity();
     },
   );
@@ -231,19 +260,16 @@ export function chat(
   function assertTaskCapacity() {
     const limit = maxConcurrentTasks();
     if (limit && activeTaskCount() >= limit)
-      throw new Problem(
-        `已达到最大并发任务数（${limit}），请等待其他任务结束或调整并发设置。`,
-      );
+      throw new Problem("operation.capacity", { params: { limit } });
   }
   app.post("/api/v1/recap", async (r, reply) => {
     const query = recapRequest.parse(r.body);
-    if (draining || !native.state().online)
-      throw new Problem("本机服务暂停接收任务");
+    if (draining || !native.state().online) throw new Problem("runtime.paused");
     const source = await visible(query.threadId);
     if (accountChanging) throw new Problem(accountChanging);
-    if (source.cwd !== query.cwd) throw new Problem("线程目录不符");
+    if (source.cwd !== query.cwd) throw new Problem("thread.projectMismatch");
     if (busy.has(source.id) || runs.has(source.id))
-      throw new Problem("请等当前轮次结束后再生成摘要");
+      throw new Problem("thread.recapBusy");
     assertTaskCapacity();
     const controller = new AbortController();
     const close = () => {
@@ -263,10 +289,16 @@ export function chat(
       busy.delete(source.id);
     }
   });
-  const agents = subagents(app, native, visible, (threadId, rootId) => {
-    const run = runs.get(threadId);
-    return run?.subagentRoot === rootId ? run.turnId : undefined;
-  });
+  const agents = subagents(
+    app,
+    native,
+    visible,
+    (threadId, rootId) => {
+      const run = runs.get(threadId);
+      return run?.subagentRoot === rootId ? run.turnId : undefined;
+    },
+    turnResult,
+  );
   backgroundTerminals(
     app,
     native,
@@ -338,12 +370,17 @@ export function chat(
   const favorites = new Set<string>();
   type Finished = {
     threadId: string;
+    turnId?: string;
+    issue?: NetworkIssue;
     subagentRoot?: string;
     cwd: string;
     status: string;
     receipt: string;
   };
   let inbox: Finished[] = [];
+  // Consumers use the same normalized terminal result as the timeline. Raw
+  // native completion notices can race the receipt or omit an earlier error.
+  const completions = new Set<(item: Finished) => void>();
   function finished(item: Omit<Finished, "receipt">) {
     const record = { ...item, receipt: secret() };
     inbox = [
@@ -351,6 +388,7 @@ export function chat(
       record,
     ].slice(-50);
     emit("done", record);
+    for (const listener of completions) listener(record);
   }
   const versions = new WeakMap<Run, number>();
   const version = (run: Run) => versions.get(run) ?? 0;
@@ -358,11 +396,16 @@ export function chat(
     return info;
   }
   function describe(run: Run) {
-    return { ...metadata(run), version: version(run) };
+    return {
+      ...metadata(run),
+      issue: trackTurn(run).issue ?? null,
+      version: version(run),
+    };
   }
   function publish(run: Run, patch?: object) {
     if (!patch) return emit("run", describe(run));
     versions.set(run, version(run) + 1);
+    run.lastActivityAtMs = Date.now();
     if (Buffer.byteLength(JSON.stringify(patch)) > 64 * 1024)
       return emit("run", { ...describe(run), reloadItems: true });
     if ("delta" in patch)
@@ -389,7 +432,7 @@ export function chat(
     for (const page of snapshots) if (!run || page.run === run) page.expire();
   }
   const pages = new WeakMap<object, Map<string, Snapshot>>();
-  app.post("/api/v1/run-items", async (r, reply) => {
+  app.post("/api/v1/run-items", async (r) => {
     const owner = session(r);
     const { threadId, turnId, cursor } = z
       .strictObject({
@@ -404,7 +447,9 @@ export function chat(
       })
       .parse(r.body);
     const run = runs.get(threadId);
-    const stale = () => reply.code(409).send({ error: "轮次快照已过期" });
+    const stale = () => {
+      throw new Problem("runtime.snapshotExpired");
+    };
     if (!run || run.turnId !== turnId) return stale();
     const active = pages.get(owner) ?? new Map<string, Snapshot>();
     const key = cursor?.key ?? secret();
@@ -464,7 +509,7 @@ export function chat(
       (patch.enabled || patch.lastMode === "chat") &&
       !native.state().chatContext
     )
-      throw new Problem("当前 CLI 不支持聊天表达上下文");
+      throw new Problem("runtime.chatUnsupported");
     const update = await updateExpression(patch);
     emit("chatPreferences", update);
     return update;
@@ -481,7 +526,12 @@ export function chat(
       run.turnId,
       run.expressionMode,
       run.chat,
-    ).catch(() => emit("expressionError", { threadId: run.threadId }));
+    ).catch(() =>
+      emit("expressionError", {
+        threadId: run.threadId,
+        issue: createIssue("operation.expression"),
+      }),
+    );
     recorded.set(run, write);
     return write;
   }
@@ -506,10 +556,30 @@ export function chat(
     requests.delete(key);
     emit("resolved", key);
   }
+  function dismissRequests(run: Run) {
+    for (const [key, request] of requests) {
+      if (
+        request.params.threadId !== run.threadId ||
+        request.params.turnId !== run.turnId
+      )
+        continue;
+      clear(key);
+      send({
+        id: request.id,
+        result: decision(request.kind, request.params, false),
+      });
+    }
+  }
   events.on("request", ({ method, params: p, id }) => {
     const run = runs.get(p?.threadId);
     const kind = kinds.get(method);
-    if (!kind || !run || !run.turnId || run.turnId !== p.turnId)
+    if (
+      !kind ||
+      !run ||
+      !run.turnId ||
+      run.turnId !== p.turnId ||
+      trackTurn(run).issue?.retry === false
+    )
       return send({
         id,
         error: { code: -32601, message: "Unsupported or expired" },
@@ -560,12 +630,91 @@ export function chat(
       emit("goal", { threadId: run.threadId });
     }, 3500).unref();
   }
+  function bindTurn(run: Run, id: string) {
+    const tracker = trackTurn(run);
+    if (!tracker.bind(id)) return false;
+    run.turnId = id;
+    run.startedAtMs ??= Date.now();
+    if (tracker.completion) finishTurn(run, tracker.completion);
+    return true;
+  }
+  function finishTurn(run: Run, { status, issue }: Completion) {
+    if (runs.get(run.threadId) !== run) return;
+    discardSnapshots(run);
+    if (observed.size >= 256 && !observed.has(run.threadId))
+      observed.delete(observed.keys().next().value!);
+    observed.set(
+      run.threadId,
+      observedTurn(
+        { ...run, statusDetails: details.get(run.threadId) },
+        status,
+      ),
+    );
+    if (issue) rememberError(run.threadId, run.turnId, issue);
+    if (run.usage) {
+      if (usage.size >= 256) usage.delete(usage.keys().next().value!);
+      usage.set(run.threadId, { turnId: run.turnId, usage: run.usage });
+    }
+    // CLI drains the queue itself. Keep the subscription and concurrency
+    // slot across the gap, but never carry items/approvals into a new turn.
+    if ((run.queued || run.goalActive) && status === "completed") {
+      const next: Run = {
+        ...run,
+        expressionMode: undefined,
+        chat: undefined,
+        startedAtMs: undefined,
+        lastActivityAtMs: undefined,
+        turnId: "",
+        items: [],
+        queued: Math.max(0, (run.queued ?? 0) - 1),
+        plan: undefined,
+        explanation: undefined,
+        diff: undefined,
+        usage: undefined,
+        actualModel: undefined,
+      };
+      runs.set(run.threadId, next);
+      publish(next);
+      emit("refresh", run.threadId);
+      if (run.goalActive) finishGoalWhenIdle(next, status);
+      else
+        setTimeout(() => {
+          if (runs.get(next.threadId) !== next || next.turnId) return;
+          runs.delete(next.threadId);
+          details.delete(next.threadId);
+          void release(next.threadId);
+          finished({
+            threadId: next.threadId,
+            cwd: next.cwd,
+            status,
+          });
+        }, 3000).unref();
+    } else {
+      runs.delete(run.threadId);
+      details.delete(run.threadId);
+      void release(run.threadId);
+    }
+    for (const [k, q] of requests)
+      if (q.params.threadId === run.threadId) clear(k);
+    if (!runs.has(run.threadId))
+      finished({
+        threadId: run.threadId,
+        cwd: run.cwd,
+        subagentRoot: run.subagentRoot,
+        turnId: run.turnId,
+        issue,
+        status,
+      });
+  }
   events.on("notice", ({ method, params: p }) => {
     if (
       method === "thread/deleted" &&
       z.string().uuid().safeParse(p?.threadId).success
     ) {
       const threadId = p.threadId as string;
+      void removePins([threadId]);
+      for (const key of turnErrors.keys())
+        if (key.startsWith(threadId + ":")) turnErrors.delete(key);
       if (favorites.delete(threadId)) emit("favorites", [...favorites]);
       const remaining = inbox.filter((entry) => entry.threadId !== threadId);
       if (remaining.length !== inbox.length) {
@@ -610,26 +759,44 @@ export function chat(
       return;
     }
     const run = runs.get(p?.threadId);
+    if (
+      ["thread/archived", "thread/unarchived", "thread/name/updated"].includes(method) &&
+      (isPinned(p?.threadId) || favorites.has(p?.threadId))
+    ) {
+      pinsChanged();
+      emit("refresh", p.threadId);
+    }
     if (method === "thread/queue/changed") emit("refresh", p.threadId);
     if (!run) return;
-    // A native inline review can announce a nested turn under the same thread.
-    // Its receipt, items and completion all use the outer review ID.
-    if (method === "turn/started" && !run.reviewing) {
-      if (run.turnId !== p.turn.id) {
-        delete run.issue;
-        if (run.turnId || !run.startedAtMs) run.startedAtMs = Date.now();
+    const tracker = trackTurn(run);
+    if (method === "error" || method === "turn/completed") {
+      if (!tracker.notice(method, p)) return;
+      if (tracker.completion) finishTurn(run, tracker.completion);
+      else {
+        if (tracker.issue?.retry === false) dismissRequests(run);
+        publish(run);
       }
-      run.turnId = p.turn.id;
-      void record(run);
+      return;
     }
-    if (
+    // An inline review may announce a nested turn; only its outer receipt
+    // or enteredReviewMode item can bind this subscription.
+    if (method === "turn/started" && !run.reviewing) {
+      if (!bindTurn(run, p.turn?.id)) return;
+      void record(run);
+    } else if (
       run.reviewing &&
       !run.turnId &&
       method === "item/started" &&
       p.item?.type === "enteredReviewMode"
+    ) {
+      if (!bindTurn(run, p.turnId)) return;
+    }
+    if (
+      !run.turnId ||
+      run.turnId !== (p.turnId ?? p.turn?.id) ||
+      tracker.completion
     )
-      run.turnId = p.turnId;
-    if (!run.turnId || run.turnId !== (p.turnId ?? p.turn?.id)) return;
+      return;
     if (method === "model/rerouted") {
       if (typeof p.toModel === "string" && p.toModel.length <= 256) {
         run.actualModel = p.toModel;
@@ -637,99 +804,11 @@ export function chat(
       }
       return;
     }
-    if (method === "error") {
-      const sanitized = publicTurnError(p.error);
-      if (!sanitized || typeof p.willRetry !== "boolean") return;
-      run.issue = { ...sanitized, retry: p.willRetry };
-      publish(run);
-      return;
-    }
-    if (method === "turn/completed") {
-      discardSnapshots(run);
-      if (observed.size >= 256 && !observed.has(run.threadId))
-        observed.delete(observed.keys().next().value!);
-      observed.set(
-        run.threadId,
-        observedTurn(
-          { ...run, statusDetails: details.get(run.threadId) },
-          p.turn.status,
-        ),
-      );
-      if (p.turn.status === "failed") {
-        const outcome =
-          networkIssue(p.turn.error) ??
-          run.issue ??
-          publicTurnError(p.turn.error);
-        if (outcome) {
-          if (turnErrors.size >= 256)
-            turnErrors.delete(turnErrors.keys().next().value!);
-          const { code, message, proxy } = outcome;
-          turnErrors.set(run.threadId + ":" + run.turnId, {
-            code,
-            message,
-            proxy,
-          });
-        }
-      }
-      if (run.usage) {
-        if (usage.size >= 256) usage.delete(usage.keys().next().value!);
-        usage.set(run.threadId, { turnId: run.turnId, usage: run.usage });
-      }
-      // CLI drains the queue itself. Keep the subscription and concurrency
-      // slot across the gap, but never carry items/approvals into a new turn.
-      if ((run.queued || run.goalActive) && p.turn.status === "completed") {
-        const next: Run = {
-          ...run,
-          expressionMode: undefined,
-          chat: undefined,
-          startedAtMs: undefined,
-          turnId: "",
-          items: [],
-          queued: Math.max(0, (run.queued ?? 0) - 1),
-          plan: undefined,
-          explanation: undefined,
-          diff: undefined,
-          usage: undefined,
-          actualModel: undefined,
-          issue: undefined,
-        };
-        runs.set(run.threadId, next);
-        publish(next);
-        emit("refresh", run.threadId);
-        if (run.goalActive) finishGoalWhenIdle(next, p.turn.status);
-        else
-          setTimeout(() => {
-            if (runs.get(next.threadId) !== next || next.turnId) return;
-            runs.delete(next.threadId);
-            details.delete(next.threadId);
-            void release(next.threadId);
-            finished({
-              threadId: next.threadId,
-              cwd: next.cwd,
-              status: p.turn.status,
-            });
-          }, 3000).unref();
-      } else {
-        runs.delete(run.threadId);
-        details.delete(run.threadId);
-        void release(run.threadId);
-      }
-      for (const [k, q] of requests)
-        if (q.params.threadId === run.threadId) clear(k);
-      if (!runs.has(run.threadId))
-        finished({
-          threadId: run.threadId,
-          cwd: run.cwd,
-          subagentRoot: run.subagentRoot,
-          status: p.turn.status,
-        });
-      return;
-    }
     if (method === "item/started" || method === "item/completed") {
       p.item = publicItem(p.item);
-      if (p.item?.type === "agentMessage" && p.item.text && run.issue?.retry)
-        delete run.issue;
       const i = run.items.findIndex((v) => v.id === p.item.id);
+      if (p.item?.type === "agentMessage")
+        tracker.output(run.turnId, p.item.text, run.items[i]?.text);
       if (i < 0) run.items.push(p.item);
       else run.items[i] = p.item;
       return publish(run, { item: p.item });
@@ -747,6 +826,7 @@ export function chat(
         typeof p.delta !== "string"
       )
         return;
+      if (tracker.output(run.turnId, p.delta)) publish(run);
       item.summary[index] = (item.summary[index] ?? "") + p.delta;
       publish(run, {
         itemId: p.itemId,
@@ -762,10 +842,12 @@ export function chat(
     ) {
       const item = run.items.find((v) => v.id === p.itemId);
       if (!item) return;
-      if (method === "item/agentMessage/delta" && run.issue) {
-        delete run.issue;
+      if (typeof p.delta !== "string" || !p.delta) return;
+      if (
+        method !== "item/commandExecution/outputDelta" &&
+        tracker.output(run.turnId, p.delta)
+      )
         publish(run);
-      }
       const k = method.includes("commandExecution")
         ? "aggregatedOutput"
         : "text";
@@ -793,7 +875,7 @@ export function chat(
       .strictObject({ threadId: id, cwd: z.string().max(4096), locale: z.enum(["en", "zh-CN"]).optional() })
       .parse(r.body);
     if (runs.has(threadId) || busy.has(threadId))
-      throw new Problem("请等计划轮次结束后再确认");
+      throw new Problem("turn.planBusy");
     return lookupPlan(native, visible, threadId, cwd, locale);
   });
   app.post("/api/v1/session-status", async (r) => {
@@ -804,14 +886,14 @@ export function chat(
       })
       .parse(r.body);
     const state = native.state();
-    if (!state.online) throw new Problem("本机服务暂停接收任务");
+    if (!state.online) throw new Problem("runtime.paused");
     const inFlight = query.threadId ? runs.get(query.threadId) : undefined;
     const row =
       query.threadId && !inFlight ? await visible(query.threadId) : undefined;
-    if (inFlight?.subagentRoot) throw new Problem("线程不可用");
+    if (inFlight?.subagentRoot) throw new Problem("thread.missing");
     const path = inFlight?.cwd ?? row?.cwd ?? query.cwd;
     if (path && query.cwd !== undefined && path !== query.cwd)
-      throw new Problem("线程目录不符");
+      throw new Problem("thread.projectMismatch");
     const cwd = path ? await authorized(path) : undefined;
     const [{ config }, nativeThread] = await Promise.all([
       call("config/read", { cwd, includeLayers: false }),
@@ -822,9 +904,9 @@ export function chat(
     const recognized =
       !!query.threadId && nativeThread?.thread?.id === query.threadId;
     if (recognized && nativeThread.thread.cwd !== cwd)
-      throw new Problem("线程目录不符");
+      throw new Problem("thread.projectMismatch");
     if (state.generation !== native.state().generation)
-      throw new Problem("服务正在切换，请检查线程状态");
+      throw new Problem("runtime.switching");
     const live = query.threadId ? runs.get(query.threadId) : undefined;
     const status = recognized ? nativeThread.thread.status?.type : undefined;
     return {
@@ -841,11 +923,61 @@ export function chat(
       live: live?.turnId
         ? observedTurn(
             { ...live, statusDetails: details.get(live.threadId) },
-            "inProgress",
+            trackTurn(live).issue
+              ? trackTurn(live).issue?.retry
+                ? "retrying"
+                : "failed"
+              : "inProgress",
           )
         : undefined,
       last: query.threadId ? observed.get(query.threadId) : undefined,
     };
+  });
+  // Share only concurrent reads, never completed summaries. A changed
+  // preference, native notification or new CLI generation starts a new read.
+  let pendingPins: ReturnType<typeof pinnedThreads> | undefined;
+  function pinsChanged() {
+    pendingPins = undefined;
+    emit("threadPins", null);
+  }
+  events.on("ready", () => { pendingPins = undefined; });
+  async function removePins(ids: string[]) {
+    try {
+      if (await forgetPins(ids)) pinsChanged();
+    } catch {
+      console.error("清理置顶记录失败");
+      pinsChanged();
+    }
+  }
+
+  app.post("/api/v1/thread-pins", async (r) => {
+    z.strictObject({}).parse(r.body);
+    const state = native.state();
+    if (!state.online) throw new Problem("runtime.recovering");
+    const read = pendingPins ??= pinnedThreads(visible, favorites);
+    try {
+      const result = await read;
+      if (!native.state().online || state.generation !== native.state().generation)
+        throw new Problem("runtime.recovering");
+      return result;
+    } finally {
+      if (pendingPins === read) pendingPins = undefined;
+    }
+  });
+  app.post("/api/v1/thread-pin", async (r) => {
+    const { threadId, pinned } = z.strictObject({
+      threadId: id,
+      pinned: z.boolean(),
+    }).parse(r.body);
+    const owner = session(r);
+    const changed = await setPin(threadId, pinned, async (id) => {
+      if (!native.state().online) throw new Problem("runtime.recovering");
+      const thread = await visible(id);
+      if (session(r) !== owner) throw new Problem("auth.expired");
+      return thread;
+    });
+    if (changed) pinsChanged();
+    return { changed };
   });
   app.post("/api/v1/favorite", async (r) => {
     const { threadId, star } = z
@@ -854,7 +986,7 @@ export function chat(
     await visible(threadId);
     if (star) {
       if (!favorites.has(threadId) && favorites.size >= 200)
-        throw new Problem("本次连接最多收藏 200 个对话");
+        throw new Problem("thread.favoriteLimit");
       favorites.add(threadId);
     } else favorites.delete(threadId);
     emit("favorites", [...favorites]);
@@ -885,16 +1017,16 @@ export function chat(
       })
       .parse(r.body);
     const q = requests.get(a.key);
-    if (!q) throw new Problem("请求已处理或过期");
+    if (!q) throw new Problem("operation.requestClosed");
     const t = await visible(q.params.threadId);
     if (
       t.archived ||
       !requests.has(a.key) ||
       runs.get(t.id)?.turnId !== q.params.turnId
     )
-      throw new Problem("请求已失效");
+      throw new Problem("operation.requestExpired");
     if (a.approve) await authorized(t.cwd);
-    if (!requests.has(a.key)) throw new Problem("请求已失效");
+    if (!requests.has(a.key)) throw new Problem("operation.requestExpired");
     const result = decision(q.kind, q.params, a.approve, a.answers);
     clear(a.key);
     send({ id: q.id, result });
@@ -919,14 +1051,15 @@ export function chat(
   }
   app.post("/api/v1/queue", async (r) => {
     const { threadId } = z.strictObject({ threadId: id }).parse(r.body);
-    if (!native.state().nativeQueue) throw new Problem("当前 CLI 不支持队列");
+    if (!native.state().nativeQueue)
+      throw new Problem("runtime.queueUnsupported");
     const t = await visible(threadId);
     await authorized(t.cwd);
     return queue(threadId);
   });
   app.post("/api/v1/goal", async (r) => {
     const { threadId } = z.strictObject({ threadId: id }).parse(r.body);
-    if (!native.state().goals) throw new Problem("当前 CLI 不支持 Goal");
+    if (!native.state().goals) throw new Problem("runtime.goalUnsupported");
     const cwd = runs.get(threadId)?.cwd ?? (await visible(threadId)).cwd;
     await authorized(cwd);
     return { goal: await readGoal(call, threadId) };
@@ -980,7 +1113,7 @@ export function chat(
   ) {
     const { generation, planMode, forkAtTurn } = native.state();
     if (a.lastTurnId && (a.op !== "fork" || !a.threadId || !forkAtTurn))
-      throw new Problem("当前 CLI 不支持从指定回复创建分支");
+      throw new Problem("runtime.forkUnsupported");
     const continuing = a.op === "continueQueue";
     const compacting = a.op === "compact";
     const reviewing = a.op === "review";
@@ -1004,7 +1137,7 @@ export function chat(
         a.serviceTier ||
         a.turnId)
     )
-      throw new Problem("项目指令生成必须在独立只读对话启动");
+      throw new Problem("turn.guideScope");
     if (
       implementingPlan !== !!a.approvedPlan ||
       (implementingPlan &&
@@ -1020,10 +1153,10 @@ export function chat(
           a.goal ||
           a.reviewTarget))
     )
-      throw new Problem("计划实施必须在同项目的新会话启动");
+      throw new Problem("turn.planScope");
 
     if (a.reviewTarget && (!reviewing || a.text))
-      throw new Problem("审查目标与操作不匹配");
+      throw new Problem("turn.reviewTarget");
     if (
       a.subagentRoot &&
       (!a.threadId ||
@@ -1041,18 +1174,18 @@ export function chat(
         a.reviewTarget ||
         a.goal)
     )
-      throw new Problem("子代理操作只接受只读追问或停止");
+      throw new Problem("turn.agentAction");
     const goal = a.op === "goal" ? a.goal : undefined;
     const activatingGoal = goal?.kind === "start" || goal?.kind === "resume";
     const acceptsSettings =
       a.op === "send" || implementingPlan || continuing || activatingGoal;
     if (a.serviceTier && (!acceptsSettings || bind || !native.state().serviceTiers))
-      throw new Problem("此操作不支持选择服务档位");
+      throw new Problem("turn.tierAction");
     if (
       (a.op === "goal") !== !!a.goal ||
       (goal && (!native.state().goals || bind))
     )
-      throw new Problem("当前 CLI 不支持 Goal");
+      throw new Problem("runtime.goalUnsupported");
     if (
       goal &&
       (a.retry ||
@@ -1062,11 +1195,11 @@ export function chat(
         a.mode ||
         (!activatingGoal && (a.model || a.effort)))
     )
-      throw new Problem("目标操作不接受聊天消息参数");
+      throw new Problem("turn.goalInput");
     if (a.permission) requireCapability(native, "permissionProfiles");
     if (a.permission?.kind === "inherit") requireCapability(native, "configRead");
     if (a.permission && (!acceptsSettings || a.readOnly || bind))
-      throw new Problem("此操作不支持选择权限配置");
+      throw new Problem("turn.permissionAction");
     if (
       reviewing &&
       (!native.state().review ||
@@ -1078,10 +1211,10 @@ export function chat(
         a.model ||
         a.effort)
     )
-      throw new Problem("请使用支持审查的 CLI 在独立会话启动");
+      throw new Problem("turn.reviewScope");
 
     if (compacting && !native.state().compact)
-      throw new Problem("当前 CLI 不支持上下文压缩");
+      throw new Problem("runtime.compactUnsupported");
     if (
       (a.mode ||
         (a.readOnly !== undefined &&
@@ -1091,9 +1224,8 @@ export function chat(
           !activatingGoal)) &&
       a.op !== "send"
     )
-      throw new Problem("仅新轮次允许切换模式");
-    if (a.mode === "plan" && !planMode)
-      throw new Problem("本机 CLI 未通过 Plan 模式探测");
+      throw new Problem("turn.modeChange");
+    if (a.mode === "plan" && !planMode) throw new Problem("runtime.planMode");
     if (a.threadId) await releasing.get(a.threadId);
     const pending = a.retry ? unsent.get(a.retry) : undefined;
     if (
@@ -1105,23 +1237,23 @@ export function chat(
         pending.expires <= Date.now() ||
         a.op !== "send")
     )
-      throw new Problem("重试句柄失效，请核对历史后再决定是否新建");
+      throw new Problem("turn.retryExpired");
     if (
       a.threadId &&
       !pending &&
       [...unsent.values()].some((v) => v.threadId === a.threadId)
     )
-      throw new Problem("首条消息未发送，请回到原标签重试");
+      throw new Problem("turn.unsent");
     if (
       a.expressionMode &&
       (bind || a.subagentRoot || !["send", "enqueue"].includes(a.op))
     )
-      throw new Problem("仅对话发送支持表达模式");
+      throw new Problem("turn.styleAction");
     const expression = pending ? pending.expressionMode : a.expressionMode;
     if (expression === "chat" && !native.state().chatContext)
-      throw new Problem("当前 CLI 不支持聊天表达上下文");
+      throw new Problem("runtime.chatUnsupported");
     if (expression === "chat" && a.op === "enqueue")
-      throw new Problem("原生队列不支持聊天指令，请等本轮结束后发送或切换到工作");
+      throw new Problem("turn.queueStyle");
     const style =
       expression === "chat" ? (pending?.chat ?? chatStyle()) : undefined;
     const localGoalRun =
@@ -1131,7 +1263,7 @@ export function chat(
         ? await agents.scoped(a.subagentRoot, a.threadId)
         : undefined;
     if (subagent && subagent.root.cwd !== a.cwd)
-      throw new Problem("线程目录不符");
+      throw new Problem("thread.projectMismatch");
     const t = subagent
       ? {
           ...subagent.root,
@@ -1144,7 +1276,7 @@ export function chat(
         : null;
     const run = localGoalRun ?? (t && runs.get(t.id));
     if (subagent && run && run.subagentRoot !== a.subagentRoot)
-      throw new Problem("子代理不属于当前对话或已不可用");
+      throw new Problem("thread.agentMissing");
     if (
       subagent &&
       a.op === "send" &&
@@ -1152,30 +1284,29 @@ export function chat(
         (native.state().goals &&
           (await readGoal(call, subagent.child.id))?.status === "active"))
     )
-      throw new Problem("子代理仍在原生执行，请等待当前任务结束");
+      throw new Problem("thread.agentBusy");
     if (goal) {
       if ((goal.kind !== "start" && !a.threadId) || t?.archived)
-        throw new Problem("请选择未归档的对话");
+        throw new Problem("thread.archived");
       const cwd = await authorized(run?.cwd ?? t?.cwd ?? a.cwd ?? "");
-      if (cwd !== a.cwd) throw new Problem("线程目录不符");
+      if (cwd !== a.cwd) throw new Problem("thread.projectMismatch");
       const current = a.threadId ? await readGoal(call, a.threadId) : null;
       if (goal.kind === "start" ? current : !current)
-        throw new Problem("目标已变化，请重新读取");
+        throw new Problem("thread.goalChanged");
       if (!activatingGoal && current && a.threadId) {
         if (!run && current.status === "active") {
           const { thread } = await call("thread/read", {
             threadId: a.threadId,
           });
           if (thread?.status?.type === "active")
-            throw new Problem("目标正在其他客户端运行");
+            throw new Problem("thread.goalOwned");
         }
         if (goal.kind === "clear") {
           const result = await call("thread/goal/clear", {
             threadId: a.threadId,
             origin: "user",
           });
-          if (result?.cleared !== true)
-            throw new Problem("目标已变化，请重新读取");
+          if (result?.cleared !== true) throw new Problem("thread.goalChanged");
         } else {
           parseGoal(
             (
@@ -1198,15 +1329,16 @@ export function chat(
     }
     if (continuing || a.op === "enqueue" || a.op === "dequeue") {
       if (!native.state().nativeQueue || !t || t.archived)
-        throw new Problem("当前线程不支持队列");
+        throw new Problem("thread.queueUnsupported");
       await authorized(t.cwd);
       if (a.op === "dequeue") {
-        if (!a.queuedSubmissionId) throw new Problem("缺少队列项");
+        if (!a.queuedSubmissionId)
+          throw new Problem("thread.queueItemRequired");
         const { deleted } = await call("thread/queue/delete", {
           threadId: t.id,
           queuedSubmissionId: a.queuedSubmissionId,
         });
-        if (!deleted) throw new Problem("队列已变化，请刷新");
+        if (!deleted) throw new Problem("thread.queueChanged");
         if (run?.queued) run.queued--;
         return {};
       }
@@ -1233,6 +1365,7 @@ export function chat(
     if (a.op === "enqueue") {
       if (
         !run?.turnId ||
+        trackTurn(run).issue?.retry === false ||
         run.compacting ||
         run.reviewing ||
         run.initializing ||
@@ -1240,8 +1373,8 @@ export function chat(
         runs.get(run.threadId) !== run ||
         !a.text
       )
-        throw new Problem("请核对轮次及排队内容");
-      if ((run.queued ?? 0) >= 50) throw new Problem("队列已满");
+        throw new Problem("turn.queueMismatch");
+      if ((run.queued ?? 0) >= 50) throw new Problem("thread.queueFull");
       run.queued = (run.queued ?? 0) + 1;
       try {
         await call("thread/queue/add", {
@@ -1257,12 +1390,18 @@ export function chat(
     }
     if (a.op === "interrupt" || a.op === "steer") {
       if (run?.initializing && a.op === "steer")
-        throw new Problem("生成项目指令时不能追加指导");
+        throw new Problem("turn.guideSteer");
       if (run?.reviewing && a.op === "steer")
-        throw new Problem("请等待审查完成");
+        throw new Problem("turn.reviewBusy");
       if (run?.compacting && a.op === "steer")
-        throw new Problem("压缩中不能追加指导");
-      if (!run || run.turnId !== a.turnId) throw new Problem("轮次已改变");
+        throw new Problem("turn.compactBusy");
+      if (
+        !run ||
+        run.turnId !== a.turnId ||
+        runs.get(run.threadId) !== run ||
+        (a.op === "steer" && trackTurn(run).issue?.retry === false)
+      )
+        throw new Problem("turn.changed");
       if (a.op === "interrupt")
         await call("turn/interrupt", {
           threadId: run.threadId,
@@ -1275,13 +1414,13 @@ export function chat(
           expectedTurnId: a.turnId,
           input,
         });
-      else throw new Problem("缺少内容");
+      else throw new Problem("turn.empty");
       return {};
     }
     if (run || (t?.archived && a.op !== "unarchive"))
-      throw new Problem("线程正在执行或已归档");
+      throw new Problem("thread.inactive");
     if ((a.op === "rename" || a.op === "fork") && a.cwd && t?.cwd !== a.cwd)
-      throw new Problem("线程目录不符");
+      throw new Problem("thread.projectMismatch");
     if (t && !t.archived) {
       const { data } = await call("thread/turns/list", {
         threadId: t.id,
@@ -1289,12 +1428,11 @@ export function chat(
         sortDirection: "desc",
         limit: 1,
       });
-      if (data[0]?.status === "inProgress")
-        throw new Problem("原生轮次尚未结束，当前只读");
+      if (data[0]?.status === "inProgress") throw new Problem("thread.active");
     }
     if (a.op === "handoff") {
       if (!t || t.archived || a.cwd !== t.cwd)
-        throw new Problem("请选择当前项目的对话");
+        throw new Problem("thread.selectProject");
       const idle = () => {
         if (
           generation !== native.state().generation ||
@@ -1305,7 +1443,7 @@ export function chat(
           unsent.size ||
           releasing.size
         )
-          throw new Problem("有任务、审批或待重试消息，请处理完再交还终端");
+          throw new Problem("thread.handoffBusy");
       };
       idle();
       await authorized(t.cwd);
@@ -1316,12 +1454,12 @@ export function chat(
         loaded.data.length > 100 ||
         !loaded.data.every((v: unknown) => id.safeParse(v).success)
       )
-        throw new Problem("无法确认所有原生线程的状态");
+        throw new Problem("runtime.threadState");
       if (!loaded.data.includes(t.id)) return { released: false };
       for (const threadId of loaded.data) {
         const { thread } = await call("thread/read", { threadId }, 5000);
         if (thread?.id !== threadId || thread.status?.type !== "idle")
-          throw new Problem("原生线程尚未空闲，请稍后重试");
+          throw new Problem("thread.busy");
       }
       await authorized(t.cwd);
       idle();
@@ -1342,9 +1480,9 @@ export function chat(
       const { entries, more } = await queue(t.id);
       if (continuing) {
         if (!entries.length || entries[0].id !== a.queuedSubmissionId || more)
-          throw new Problem("请核对队首及队列长度");
+          throw new Problem("thread.queueHead");
         remaining = entries.length - 1;
-      } else if (entries.length) throw new Problem("请先继续或移除排队消息");
+      } else if (entries.length) throw new Problem("thread.queued");
     }
     if (
       !reviewing &&
@@ -1356,12 +1494,13 @@ export function chat(
       !initializing &&
       a.op !== "fork"
     ) {
-      if (!t) throw new Problem("缺少线程");
+      if (!t) throw new Problem("thread.required");
       if (a.op === "rename") {
-        if (!a.text) throw new Problem("请输入标题");
-        if (a.text.length > 256) throw new Problem("对话标题最多 256 个字符");
+        if (!a.text) throw new Problem("thread.titleRequired");
+        if (a.text.length > 256) throw new Problem("thread.titleLength");
         await call("thread/name/set", { threadId: t.id, name: a.text });
       } else await call("thread/" + a.op, { threadId: t.id });
+      if (isPinned(t.id) || favorites.has(t.id)) pinsChanged();
       emit("refresh", t.id);
       return {};
     }
@@ -1374,7 +1513,7 @@ export function chat(
           !initializing &&
           !a.text
     )
-      throw new Problem("缺少线程或内容");
+      throw new Problem("thread.inputRequired");
     assertTaskCapacity();
     const cwd = await authorized(t?.cwd ?? a.cwd ?? "");
     if (initializing) {
@@ -1389,10 +1528,10 @@ export function chat(
         runs.has(source) ||
         [...runs.values()].some((run) => run.approvedPlanSource === source)
       )
-        throw new Problem("原对话或已批准计划仍在运行");
+        throw new Problem("thread.planBusy");
       const confirmed = await lookupPlan(native, visible, source, cwd);
       if (confirmed.expected !== a.approvedPlan.expected)
-        throw new Problem("计划已变化，请重新预览");
+        throw new Problem("turn.planChanged");
       approvedMarkdown = confirmed.markdown;
       planTitle = cleanTitle(a.approvedPlan.title ?? "") || confirmed.suggestedTitle;
     }
@@ -1401,7 +1540,7 @@ export function chat(
       : undefined;
     const fork = a.op === "fork";
     if (generation !== native.state().generation || draining)
-      throw new Problem("服务正在切换，请检查线程状态");
+      throw new Problem("runtime.switching");
     let threadId: string,
       sandbox: string,
       policy: string,
@@ -1418,15 +1557,15 @@ export function chat(
       serviceTier = pending.serviceTier;
       statusDetails = pending.statusDetails;
       if (a.serviceTier !== pending.requestedTier)
-        throw new Problem("服务档位已变化，请恢复原选择或新建对话");
+        throw new Problem("turn.tierChanged");
       profile = pending.profile;
       reviewer = pending.reviewer;
       if (JSON.stringify(a.permission) !== JSON.stringify(pending.selection))
-        throw new Problem("权限选择已变化，请恢复原选择或新建对话");
+        throw new Problem("turn.permissionChanged");
       defaultModel = pending.defaultModel;
       defaultEffort = pending.defaultEffort;
       if (a.readOnly && sandbox !== "readOnly")
-        throw new Problem("重试线程不是只读沙箱，请改为新建");
+        throw new Problem("turn.retrySandbox");
       const { thread } = await call("thread/read", { threadId });
       if (
         thread &&
@@ -1435,19 +1574,19 @@ export function chat(
           thread.forkedFromId ||
           thread.preview)
       )
-        throw new Problem("线程状态已变化，请核对历史");
+        throw new Problem("thread.changed");
       // A newly allocated rollout can have a path before its first write.
       // Only an absent file may use the session-bound unsent handle directly.
       const persisted =
         thread?.path &&
         (await lstat(thread.path).catch((error) => {
           if (error.code === "ENOENT") return null;
-          throw new Problem("原生线程路径不可用");
+          throw new Problem("thread.pathUnavailable");
         }));
       if (persisted) {
         const row = await visible(threadId);
         if (row.archived || row.cwd !== cwd)
-          throw new Problem("原生线程已不可用");
+          throw new Problem("thread.unavailable");
       }
     } else {
       if (activatingGoal || implementingPlan)
@@ -1480,12 +1619,12 @@ export function chat(
           const parsed = configuredReviewer.safeParse(
             config.approvals_reviewer,
           );
-          if (!parsed.success) throw new Problem("CLI 未确认默认权限配置");
+          if (!parsed.success) throw new Problem("runtime.defaultPermission");
           reviewerChoice = parsed.data;
         }
       }
       if (generation !== native.state().generation || draining)
-        throw new Problem("服务正在切换，请检查线程状态");
+        throw new Problem("runtime.switching");
       let state = await call(
         fork ? "thread/fork" : t ? "thread/resume" : "thread/start",
         {
@@ -1523,7 +1662,7 @@ export function chat(
             (!classifyOrigin(thread) && !resumedImport)) ||
         (!fork && t && threadId !== t.id)
       )
-        throw new Problem("本地运行环境核验失败");
+        throw new Problem("runtime.environment");
       if (subagent) {
         const matches = (reply: any) =>
           reply.sandbox?.type === "readOnly" &&
@@ -1532,7 +1671,7 @@ export function chat(
           reply.approvalsReviewer === "user";
         try {
           if (thread.status?.type === "active")
-            throw new Problem("子代理仍在原生执行，请等待当前任务结束");
+            throw new Problem("thread.agentBusy");
           if (!matches(state)) {
             // Resuming an already loaded subagent preserves its existing
             // settings. Set them explicitly and verify before starting a turn.
@@ -1554,7 +1693,7 @@ export function chat(
               subagent.child.parentThreadId ||
             state.thread.status?.type !== "idle"
           )
-            throw new Problem("CLI 未确认子代理只读追问的审批边界");
+            throw new Problem("runtime.agentPolicy");
         } catch (error) {
           void release(threadId);
           throw error;
@@ -1568,13 +1707,13 @@ export function chat(
       }
       if (state.approvalsReviewer !== reviewerChoice) {
         void release(threadId);
-        throw new Problem("CLI 未确认所选审批者，已停止发送");
+        throw new Problem("runtime.reviewerMismatch");
       }
       serviceTier = tierName(state.serviceTier);
       statusDetails = turnDetails(state);
       if (requestedTier && serviceTier !== requestedTier) {
         void release(threadId);
-        throw new Problem("CLI 未确认所选服务档位，已停止发送");
+        throw new Problem("runtime.tierMismatch");
       }
       if (requestedTier === "priority" && continuing) {
         try {
@@ -1601,7 +1740,7 @@ export function chat(
             !isDeepStrictEqual(state.approvalPolicy, selected.approvalPolicy)))
       ) {
         void release(threadId);
-        throw new Problem("CLI 未确认所选权限或审批策略，已停止发送");
+        throw new Problem("runtime.policyMismatch");
       }
       if (
         !["readOnly", "workspaceWrite"].includes(state.sandbox?.type) &&
@@ -1612,7 +1751,7 @@ export function chat(
         )
       ) {
         void release(threadId);
-        throw new Problem("当前沙箱不受支持，请先调整 CLI 配置");
+        throw new Problem("config.sandboxUnsupported");
       }
 
       if (
@@ -1620,7 +1759,7 @@ export function chat(
         state.sandbox.type !== "readOnly"
       ) {
         void release(threadId);
-        throw new Problem("CLI 未确认只读沙箱，已停止发送");
+        throw new Problem("runtime.readOnlyMismatch");
       }
       if (
         initializing &&
@@ -1629,7 +1768,7 @@ export function chat(
           state.approvalPolicy !== "never")
       ) {
         void release(threadId);
-        throw new Problem("CLI 未确认项目指令生成的只读隔离");
+        throw new Problem("runtime.guideIsolation");
       }
       if (
         activatingGoal &&
@@ -1637,7 +1776,7 @@ export function chat(
           (a.effort && state.reasoningEffort !== a.effort))
       ) {
         void release(threadId);
-        throw new Problem("CLI 未确认目标所选模型或推理强度");
+        throw new Problem("runtime.goalModelMismatch");
       }
       defaultModel = state.model;
       defaultEffort = state.reasoningEffort;
@@ -1645,14 +1784,14 @@ export function chat(
       const name = approvalName(state.approvalPolicy);
       if (!name) {
         void release(threadId);
-        throw new Problem("未知原生审批策略，已停止发送");
+        throw new Problem("runtime.approvalUnknown");
       }
       policy = name;
     }
     const checkPreparedThread = () => {
       try {
         if (generation !== native.state().generation || draining)
-          throw new Problem("服务正在切换，请检查线程状态");
+          throw new Problem("runtime.switching");
         assertTaskCapacity();
       } catch (error) {
         if (!pending && generation === native.state().generation)
@@ -1667,7 +1806,7 @@ export function chat(
       a.effort ?? (model === defaultModel ? defaultEffort : undefined);
     if (planMode && !model) {
       if (!pending) void release(threadId);
-      throw new Problem("未能核实协作模式使用的模型");
+      throw new Problem("runtime.collaborationModel");
     }
     const mode =
       planMode && !compacting && !continuing
@@ -1721,12 +1860,37 @@ export function chat(
         linkPlan(threadId, a.approvedPlan.threadId),
       ]);
       emit("refresh", threadId);
+      // The turn is running. A metadata failure is not a failed submission.
+      const warnings = [];
+      if (name.status === "rejected")
+        warnings.push(createIssue("thread.planNameFailed"));
+      if (link.status === "rejected")
+        warnings.push(createIssue("thread.planLinkFailed"));
       return {
         threadId,
-        warnings: [
-          ...(name.status === "rejected" ? ["实施已启动，但会话名称保存失败"] : []),
-          ...(link.status === "rejected" ? ["实施已启动，但计划关联保存失败"] : []),
-        ],
+        warning:
+          warnings.length > 1
+            ? createIssue("thread.planMetadataFailed")
+            : warnings[0],
+        warnings: warnings.map(legacyMessage),
+      };
+    }
+    function conflictingReceipt(cause: Problem) {
+      // An early start and a different RPC receipt cannot both identify this
+      // write. Detach only this provisional subscription. Do not turn either
+      // id into a control target, a failed history entry or a second send.
+      if (runs.get(threadId) === next) {
+        discardSnapshots(next);
+        runs.delete(threadId);
+        details.delete(threadId);
+        dismissRequests(next);
+        void release(threadId);
+        emit("unconfirmed", { threadId, turnId: next.turnId });
+      }
+      return {
+        threadId,
+        unconfirmed: true,
+        ...actionFailure(new Problem("operation.submissionUnknown", { cause })),
       };
     }
     if (bind) {
@@ -1734,7 +1898,7 @@ export function chat(
         await bind(threadId);
         await authorized(cwd);
         if (draining || generation !== native.state().generation)
-          throw new Problem("执行环境已变化");
+          throw new Problem("runtime.environmentChanged");
         assertTaskCapacity();
       } catch (e) {
         void release(threadId);
@@ -1782,9 +1946,11 @@ export function chat(
           delivery: "inline",
           target,
         });
-        if (result.reviewThreadId !== threadId || !result.turn?.id)
-          throw new Problem("原生审查回执异常，请核对任务");
-        next.turnId = result.turn.id;
+        if (
+          result?.reviewThreadId !== threadId ||
+          !bindTurn(next, result.turn?.id)
+        )
+          return conflictingReceipt(new Problem("runtime.reviewReceipt"));
         if (runs.get(threadId) === next) publish(next);
         return { threadId };
       }
@@ -1802,10 +1968,10 @@ export function chat(
           cwd,
         );
         if (confirmed.expected !== a.approvedPlan.expected)
-          throw new Problem("计划已变化，请重新预览");
+          throw new Problem("turn.planChanged");
         const prompt = await preparePlan(native, threadId, approvedMarkdown);
         if (draining || generation !== native.state().generation)
-          throw new Problem("服务正在切换，请检查线程状态");
+          throw new Problem("runtime.switching");
         await authorized(cwd);
         input[0] = { type: "text", text: prompt, text_elements: [] };
       }
@@ -1845,9 +2011,12 @@ export function chat(
                 }
               : { model: a.model, effort: a.effort }),
           });
-      if (typeof result?.turn?.id !== "string" || !result.turn.id)
-        throw protocolProblem((continuing ? "thread/queue/start" : "turn/start") + ".turn.id");
-      next.turnId = result.turn.id;
+      if (!bindTurn(next, result?.turn?.id))
+        return conflictingReceipt(
+          protocolProblem(
+            (continuing ? "thread/queue/start" : "turn/start") + ".turn.id",
+          ),
+        );
       await record(next);
       if (runs.get(threadId) === next) publish(next);
       return accepted();
@@ -1870,7 +2039,7 @@ export function chat(
           initializing
         ) {
           void release(threadId);
-          return { threadId, rejected: true, failure: e.message };
+          return { threadId, rejected: true, ...actionFailure(e) };
         } else {
           const retry = secret();
           unsent.set(retry, {
@@ -1890,7 +2059,7 @@ export function chat(
             defaultEffort,
             expires: Date.now() + 600000,
           });
-          return { threadId, retry, failure: e.message };
+          return { threadId, retry, ...actionFailure(e) };
         }
       }
       if (
@@ -1904,7 +2073,11 @@ export function chat(
           (implementingPlan || initializing) && e instanceof NativeTimeout
             ? true
             : undefined,
-        failure: e instanceof Problem ? e.message : "发送结果未知，请核对历史",
+        ...actionFailure(
+          e instanceof Problem
+            ? e
+            : new Problem("operation.submissionUnknown", { cause: e }),
+        ),
       };
     }
   }
@@ -1915,23 +2088,22 @@ export function chat(
   app.post("/api/v1/receipt", async (r) => {
     const record = records.get(z.strictObject({ key: id }).parse(r.body).key);
     if (!record || record.owner !== session(r))
-      throw new Problem("没有可确认的回执，请核对历史，未自动重发");
+      throw new Problem("operation.receiptUnknown");
     return record.result;
   });
   app.post("/api/v1/action", { bodyLimit: 36 * 1024 * 1024 }, async (r) => {
-    if (draining || !native.state().online)
-      throw new Problem("本机服务暂停接收任务");
+    if (draining || !native.state().online) throw new Problem("runtime.paused");
     const a = schema.parse(r.body),
       digest = hash(JSON.stringify(a)),
       old = records.get(a.key);
     if (old) {
       if (old.owner !== session(r) || old.digest !== digest)
-        throw new Problem("请求键冲突");
+        throw new Problem("operation.keyConflict");
       return old.result;
     }
     if (accountChanging) throw new Problem(accountChanging);
     const k = a.threadId || a.approvedPlan?.threadId || a.key;
-    if (busy.has(k)) throw new Problem("当前操作尚未完成");
+    if (busy.has(k)) throw new Problem("operation.busy");
     busy.add(k);
     const owner = session(r);
     const result = execute(a, owner)
@@ -1947,7 +2119,7 @@ export function chat(
         )
           return {
             threadId: a.threadId,
-            failure: error.message,
+            ...actionFailure(error),
             unconfirmed: a.op === "init" || undefined,
           };
         throw error;
@@ -1972,8 +2144,8 @@ export function chat(
   }
   return {
     lockIdleAccount(
-      busy = "请等任务和待处理请求结束后再退出 Codex 账号",
-      running = "正在退出 Codex 账号",
+      busy: IssueCode = "operation.logoutBlocked",
+      running: IssueCode = "operation.logoutRunning",
     ) {
       if (!native.state().online || !canReload()) throw new Problem(busy);
       accountChanging = running;
@@ -1993,20 +2165,28 @@ export function chat(
         !native.state().online ||
         busy.has(key)
       )
-        throw new Problem("暂不可用");
+        throw new Problem("operation.unavailable");
       const a = schema.parse({ op: "send", key, cwd, text, readOnly: true });
       busy.add(key);
       try {
         const result = await execute(a, {}, bind);
-        if ("failure" in result) throw new Problem("自动任务未确认提交");
+        if ("issue" in result && result.issue)
+          throw new Problem(result.issue.code);
+        if ("failure" in result)
+          throw new Problem("operation.scheduleUnconfirmed");
       } finally {
         busy.delete(key);
       }
+    },
+    onFinished(listener: (item: Finished) => void) {
+      completions.add(listener);
+      return () => completions.delete(listener);
     },
     scheduleChanged(unread: number) {
       automationUnread = unread;
       emit("automations", { unread });
     },
+    turnResult,
     turnError(threadId: string, turnId: string) {
       return turnErrors.get(threadId + ":" + turnId);
     },
@@ -2029,6 +2209,7 @@ export function chat(
         : observed.get(threadId);
       return { model: seen?.model, effort: seen?.effort };
     },
+    removePins,
     projectsChanged(removed?: string) {
       if (removed) side.remove(removed);
       emit("projects", null);
@@ -2037,7 +2218,7 @@ export function chat(
       draining = true;
       side.drain();
       for (const current of recaps.values())
-        current.abort(new Problem("本机服务切换，请重新生成摘要"));
+        current.abort(new Problem("runtime.recapReset"));
       console.log(
         "停止接收任务，运行中：" + runs.size + "，待处理：" + requests.size,
       );

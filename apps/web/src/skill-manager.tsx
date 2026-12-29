@@ -1,5 +1,6 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { useLocale } from "./i18n";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { post } from "./api";
 import { ChoiceMenu } from "./select";
 import { skillOrigin, skillScope, skillSearchText } from "./skill-origin";
@@ -25,33 +26,24 @@ type Plan = {
 };
 export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
   const { t: tr } = useLocale();
-  const [data, set] = useState<{ items: Item[]; errors: number }>(),
-    [busy, wait] = useState(false),
+  const [busy, wait] = useState(false),
     [plan, preview] = useState<Plan>(),
     [source, edit] = useState(""),
     [term, search] = useState(""),
     [origin, chooseOrigin] = useState("all"),
-    [error, warn] = useState(""),
+    [error, warn] = useIssue(cwd),
     [message, notify] = useState(""),
     [revision, refresh] = useState(0);
-  useEffect(() => {
-    const c = new AbortController();
-    post("skills", { op: "list", cwd }, c.signal)
-      .then((x) => {
-        if (!c.signal.aborted) set(x);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) warn(e.message);
-      });
-    return () => c.abort();
-  }, [cwd, revision]);
-  function reload() {
-    warn("");
-    set(undefined);
-    refresh((n) => n + 1);
-  }
+  const { data, issue, pending } = useResource<{
+    items: Item[];
+    errors: number;
+  }>(
+    cwd,
+    (signal, observe) => post("skills", { op: "list", cwd }, signal, observe),
+    revision,
+  );
   async function submit(request: Request) {
-    if (busy) return;
+    if (busy || pending || issue) return;
     wait(true);
     warn("");
     notify("");
@@ -82,10 +74,11 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
         chooseOrigin("user");
       }
       preview(undefined);
-      reload();
+      refresh((n) => n + 1);
     } catch (e) {
-      warn((e as Error).message);
+      warn(e);
       preview(undefined);
+      if (plan) refresh((n) => n + 1);
     } finally {
       wait(false);
     }
@@ -98,7 +91,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
   );
   return (
     <section className="skillManager">
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error ?? issue} />
       {message && <p role="status">{tr(message)}</p>}
       {plan ? (
         <>
@@ -125,7 +118,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
           )}
           <button
             className="solid"
-            disabled={busy}
+            disabled={busy || pending || !!issue}
             onClick={() => submit(plan.request)}
           >
             {tr("确认")}{" "}
@@ -135,7 +128,10 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
                 ? tr("启用")
                 : tr("停用")}
           </button>
-          <button disabled={busy} onClick={() => preview(undefined)}>
+          <button
+            disabled={busy || pending || !!issue}
+            onClick={() => preview(undefined)}
+          >
             {tr("取消")}
           </button>
         </>
@@ -162,9 +158,6 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               ]}
               change={chooseOrigin}
             />
-            <button onClick={reload} disabled={busy}>
-              {tr("重新扫描")}
-            </button>
           </div>
           <details className="skill-install">
             <summary>{tr("安装项目技能")}</summary>
@@ -177,7 +170,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               />
             </label>
             <button
-              disabled={busy}
+              disabled={busy || pending || !!issue}
               onClick={() => submit({ op: "install", source })}
             >
               {tr("预览安装")}
@@ -203,7 +196,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
                   </div>
                   {s.mutable ? (
                     <button
-                      disabled={busy}
+                      disabled={busy || pending || !!issue}
                       onClick={() =>
                         submit({
                           op: "toggle",
@@ -230,7 +223,7 @@ export function SkillManager({ cwd, back }: { cwd: string; back: () => void }) {
               )}
             </>
           ) : (
-            !error && <p>{tr("正在读取本机技能…")}</p>
+            !error && !issue && <p>{tr("正在读取本机技能…")}</p>
           )}
           <button onClick={back}>{tr("返回设置")}</button>
         </>

@@ -16,8 +16,8 @@ import { hash } from "./runtime.mts";
 
 const key = "model_reasoning_summary";
 const cwd = z.string().min(1).max(4096).optional();
-const stale = () => new Problem("推理摘要配置已变化，请重新读取");
-const unavailable = () => new Problem("CLI 未返回兼容的推理摘要配置");
+const stale = () => new Problem("config.reasoningChanged");
+const unavailable = () => new Problem("runtime.reasoningUnsupported");
 export const reasoningSummaryRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("read"), cwd }),
   z.strictObject({
@@ -98,8 +98,7 @@ export async function reasoningSummary(
   return exclusiveConfig(async () => {
     const before = await snapshot();
     if (before.view.version !== a.version) throw stale();
-    if (before.view.locked)
-      throw new Problem("用户推理摘要设置由其他配置层控制");
+    if (before.view.locked) throw new Problem("config.reasoningManaged");
     checkSession();
     if (before.view.localStyle === a.style) return before.view;
     const after = await writeSettings(
@@ -110,7 +109,7 @@ export async function reasoningSummary(
       snapshot,
     );
     if (after.view.localStyle !== a.style || after.view.globalStyle !== a.style)
-      throw new Problem("请刷新后核对 CLI 推理摘要设置");
+      throw new Problem("config.reasoningUnknown");
     return after.view;
   });
 }

@@ -1,6 +1,7 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { useLocale } from "./i18n";
 import { useEffect, useState, useRef } from "react";
-import { Folder, FolderCheck, FolderPlus, RefreshCw } from "lucide-react";
+import { Folder, FolderCheck, FolderPlus } from "lucide-react";
 import { post } from "./api";
 export type Project = {
   worktreeOf?: string;
@@ -25,30 +26,29 @@ export function DirectoryPicker({
   const crumbs = useRef<HTMLElement>(null);
   const [name, edit] = useState<string>();
   const [creating, lock] = useState(false);
-  const [creationError, report] = useState("");
+  const [creationError, report] = useIssue();
   const [parts, navigate] = useState<string[]>([]);
   const [query, filter] = useState("");
-  const [retry, reload] = useState(0);
   const [result, setResult] = useState<{
     path: string;
     selectable: boolean;
     names: string[];
   }>();
-  const [error, warn] = useState("");
+  const [error, warn, recovered] = useIssue(JSON.stringify(parts));
   useEffect(() => {
     const controller = new AbortController();
-    post("project-directories", { parts }, controller.signal).then(
+    post("project-directories", { parts }, controller.signal, warn).then(
       (data) => {
         if (controller.signal.aborted) return;
         setResult(data);
         onPath?.(data.selectable ? data.path : "");
       },
       (e) => {
-        if (!controller.signal.aborted) warn(e.message);
+        if (!controller.signal.aborted) warn(e);
       },
     );
     return () => controller.abort();
-  }, [parts, retry, onPath]);
+  }, [parts, recovered, onPath]);
   useEffect(() => {
     if (crumbs.current) crumbs.current.scrollLeft = crumbs.current.scrollWidth;
   }, [parts]);
@@ -60,7 +60,7 @@ export function DirectoryPicker({
       const data = await post("project-directories/create", { parts, name });
       move(data.parts);
     } catch (e) {
-      report((e as Error).message);
+      report(e);
     } finally {
       lock(false);
     }
@@ -164,7 +164,7 @@ export function DirectoryPicker({
               {tr("创建")}
             </button>
           </div>
-          {creationError && <p role="alert">{tr(creationError)}</p>}
+          <IssueView issue={creationError} />
         </>
       )}
       <input
@@ -183,18 +183,7 @@ export function DirectoryPicker({
         </button>
       )}
       {error ? (
-        <>
-          <p role="alert">{tr(error)}</p>
-          <button
-            type="button"
-            onClick={() => {
-              warn("");
-              reload(retry + 1);
-            }}
-          >
-            {tr("重试")}
-          </button>
-        </>
+        <IssueView issue={error} />
       ) : !result ? (
         <p role="status">{tr("正在加载…")}</p>
       ) : (
@@ -241,7 +230,7 @@ export function AddProject({
   const [selected, set] = useState(""),
     [proposal, check] = useState<{ cwd: string; key: string }>(),
     [busy, wait] = useState(false),
-    [error, warn] = useState("");
+    [error, warn] = useIssue();
   const path = manual ?? selected;
   async function submit() {
     if (busy || !path) return;
@@ -254,7 +243,7 @@ export function AddProject({
       } else
         finish(proposal.cwd, await post("project", { ...proposal, op: "add" }));
     } catch (e) {
-      warn((e as Error).message);
+      warn(e);
       check(undefined);
     } finally {
       wait(false);
@@ -303,7 +292,7 @@ export function AddProject({
           </p>
         </>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       <button className="solid" disabled={busy || !path}>
         {busy
           ? tr("处理中…")
@@ -320,50 +309,31 @@ type Limit = {
   resetsAt?: number;
 };
 
-export function useQuota(enabled: boolean, revision: number) {
-  const [limits, show] = useState<Limit[]>([]);
-  const [loading, wait] = useState(false);
-  const [error, warn] = useState("");
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    wait(true);
-    warn("");
-    post("limits", {}, signal)
-      .then((r) => {
-        if (!signal.aborted)
-          show(
-            [r.primary, r.secondary].filter((v) =>
-              Number.isFinite(v?.usedPercent),
-            ),
-          );
-      })
-      .catch(() => {
-        if (signal.aborted) return;
-        show([]);
-        warn("额度暂不可用，请检查 CLI 登录和网络。历史记录仍可查看");
-      })
-      .finally(() => {
-        if (!signal.aborted) wait(false);
-      });
-    return () => controller.abort();
-  }, [enabled, revision]);
-  return { limits, loading: enabled && loading, error };
+export function useQuota(enabled: boolean) {
+  const { data, pending, issue } = useResource<Limit[]>(
+    "limits",
+    async (signal, report) => {
+      const r = await post("limits", {}, signal, report);
+      return [r.primary, r.secondary].filter((v) =>
+        Number.isFinite(v?.usedPercent),
+      );
+    },
+    0,
+    { enabled },
+  );
+  return { limits: data ?? [], loading: enabled && pending, error: issue };
 }
 
 export function Quota() {
-  const [revision, reload] = useState(0);
-  const state = useQuota(true, revision);
-  return <QuotaView {...state} load={() => reload((n) => n + 1)} />;
+  const state = useQuota(true);
+  return <QuotaView {...state} />;
 }
 
 export function QuotaView({
   limits,
   loading,
   error,
-  load,
-}: ReturnType<typeof useQuota> & { load?: () => void }) {
+}: ReturnType<typeof useQuota>) {
   const { t: tr, locale } = useLocale();
   return (
     <div className="quota">
@@ -398,16 +368,11 @@ export function QuotaView({
           </section>
         );
       })}
-      <p role="status">
-        {loading
-          ? tr("正在查询额度…")
-          : tr(error) || (!limits.length ? tr("当前账号未提供额度窗口") : "")}
-      </p>
-      {load && (
-        <button disabled={loading} onClick={load}>
-          <RefreshCw />
-          {tr("刷新额度")}
-        </button>
+      <IssueView issue={error} />
+      {!error && (loading || !limits.length) && (
+        <p role="status">
+          {loading ? tr("正在查询额度…") : tr("当前账号未提供额度窗口")}
+        </p>
       )}
     </div>
   );

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { AppError, normalizeIssue } from "./issue";
+import { issueOf, IssueView, useIssue, useResource } from "./issue-view";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
@@ -25,28 +27,25 @@ export function ThreadDelete({
   deleted: () => void;
 }) {
   const { t: tr } = useLocale();
-  const [preview, show] = useState<Preview>();
-  const [refresh, refreshPreview] = useState(0);
+  const [revision, invalidate] = useState(0);
   const [busy, waiting] = useState(false);
-  const [error, fail] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    show(undefined);
-    fail("");
-    post(
-      "thread-delete",
-      { op: "preview", threadId: id },
-      controller.signal,
-    ).then(
-      (value) => {
-        if (!controller.signal.aborted) show(value);
-      },
-      (e) => {
-        if (!controller.signal.aborted) fail(e.message);
-      },
-    );
-    return () => controller.abort();
-  }, [id, refresh]);
+  const [error, fail] = useIssue(id);
+  const {
+    data: preview,
+    issue,
+    pending,
+  } = useResource<Preview>(
+    id,
+    (signal, observe) =>
+      post("thread-delete", { op: "preview", threadId: id }, signal, observe),
+    revision,
+  );
+  const blocked =
+    busy ||
+    pending ||
+    !!issue ||
+    hasDraft ||
+    issueOf(error)?.recovery === "reconcile";
   const draftInMember = !!preview?.members.some((member) =>
     memberHasDraft?.(member.id),
   );
@@ -56,10 +55,11 @@ export function ThreadDelete({
       preview.threadId !== id ||
       hasDraft ||
       draftInMember ||
-      busy
+      blocked
     )
       return;
     waiting(true);
+    fail();
     try {
       const result = await post("thread-delete", {
         op: "apply",
@@ -67,11 +67,18 @@ export function ThreadDelete({
         expected: preview.expected,
       });
       if (!result.deleted.includes(id))
-        throw Error("CLI 尚未确认永久删除，请刷新核对会话");
+        throw new AppError("thread.deleteUnknown");
       deleted();
     } catch (e) {
-      fail((e as Error).message);
-      show(undefined);
+      const problem = normalizeIssue(e);
+      fail(problem);
+      // Verify the scope, never repeat a destructive operation. An uncertain
+      // result still requires checking the conversation before a new decision.
+      if (
+        problem?.code === "thread.deleteChanged" ||
+        problem?.recovery === "reconcile"
+      )
+        invalidate((n) => n + 1);
     } finally {
       waiting(false);
     }
@@ -112,26 +119,20 @@ export function ThreadDelete({
           )}
         </>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
-      {!preview && !error && <p role="status">{tr("正在核对删除范围…")}</p>}
+      <IssueView issue={error ?? issue} />
+      {pending && !issue && <p role="status">{tr("正在核对删除范围…")}</p>}
       <div className="tool-footer sticky-actions">
         <button disabled={busy} onClick={close}>
           {tr("取消")}
         </button>
-        {preview ? (
+        {preview && (
           <button
             className="deleteThreadButton"
-            disabled={busy || hasDraft || draftInMember}
+            disabled={blocked || draftInMember}
             onClick={() => void remove()}
           >
             {tr(busy ? "正在核对删除结果…" : "确认永久删除")}
           </button>
-        ) : (
-          error && (
-            <button onClick={() => refreshPreview((x) => x + 1)}>
-              {tr("重新预览删除")}
-            </button>
-          )
         )}
       </div>
     </section>

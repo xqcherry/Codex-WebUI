@@ -1,5 +1,6 @@
+import { IssueView, useResource } from "./issue-view";
 import { Folder } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 import { Item } from "./messages";
@@ -8,35 +9,34 @@ export function PlanApproval({
   cwd,
   threadId,
   busy,
-  pending,
+  submitting,
+  check,
+  checking,
   approve,
 }: {
   cwd: string;
   threadId: string;
   busy: boolean;
-  pending?: ReactNode;
+  submitting: boolean;
+  check?: () => void;
+  checking: boolean;
   approve: (expected: string, title: string) => void;
 }) {
   const { t: tr, locale } = useLocale();
-  const [title, setTitle] = useState("");
-  const [preview, show] = useState<{ markdown: string; expected: string; suggestedTitle: string }>();
-  const [error, fail] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    post("approved-plan", { cwd, threadId, locale }, signal)
-      .then((result) => {
-        if (!signal.aborted) {
-          setTitle(result.suggestedTitle);
-          show(result);
-        }
-      })
-      .catch((e: Error) => {
-        if (!signal.aborted) fail(e.message);
-      });
-    return () => controller.abort();
-  }, [cwd, threadId, locale]);
-  if (pending) return <section className="defaultsPanel">{pending}</section>;
+  const key = JSON.stringify([cwd, threadId, locale]);
+  const [draft, edit] = useState<{ key: string; value: string }>();
+  const { data: preview, issue: error } = useResource<{
+    markdown: string;
+    expected: string;
+    suggestedTitle: string;
+  }>(
+    key,
+    (signal, observe) =>
+      post("approved-plan", { cwd, threadId, locale }, signal, observe),
+    0,
+  );
+  const title =
+    draft?.key === key ? draft.value : (preview?.suggestedTitle ?? "");
   return (
     <section className="plan-approval">
       <div className="plan-preview">
@@ -45,7 +45,7 @@ export function PlanApproval({
           <code>{cwd}</code>
         </div>
         {error ? (
-          <p role="alert">{tr(error)}</p>
+          <IssueView issue={error} />
         ) : preview ? (
           <>
             <label className="plan-name">
@@ -54,7 +54,7 @@ export function PlanApproval({
                 maxLength={256}
                 value={title}
                 placeholder={preview.suggestedTitle}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) => edit({ key, value: event.target.value })}
                 disabled={busy}
               />
             </label>
@@ -66,14 +66,26 @@ export function PlanApproval({
       </div>
       {preview && (
         <footer className="tool-footer sticky-actions">
-          <small>{tr("将在新会话中实施，保留原对话和草稿。")}</small>
-          <button
-            className="solid"
-            disabled={busy}
-            onClick={() => approve(preview.expected, title.trim() || preview.suggestedTitle)}
-          >
-            {tr("确认并开始实施")}
-          </button>
+          <small>{tr("将在新会话中实施，保留原对话和草稿")}</small>
+          {check ? (
+            <button className="solid" disabled={checking} onClick={check}>
+              {tr("核对计划实施回执")}
+            </button>
+          ) : (
+            <button
+              aria-busy={submitting}
+              className="solid"
+              disabled={busy}
+              onClick={() =>
+                approve(
+                  preview.expected,
+                  title.trim() || preview.suggestedTitle,
+                )
+              }
+            >
+              {tr(submitting ? "正在实施…" : "确认并开始实施")}
+            </button>
+          )}
         </footer>
       )}
     </section>

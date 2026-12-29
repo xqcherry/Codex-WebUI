@@ -1,3 +1,4 @@
+import { createIssue } from "../../packages/protocol/src/issues.mts";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { linkExpiry, redeem, forget } from "./link.mts";
 import cookie from "@fastify/cookie";
@@ -45,7 +46,7 @@ export function access(app: FastifyInstance, origin: string) {
       "http://" + h.host !== origin ||
       Object.keys(h).some((k) => /^(forwarded|x-forwarded|x-real-ip)/.test(k))
     )
-      return res.code(403).send({});
+      return res.code(403).send({ issue: createIssue("auth.origin") });
     if (!r.routeOptions.url?.startsWith("/api/")) return;
     if (
       h.origin !== origin ||
@@ -53,11 +54,11 @@ export function access(app: FastifyInstance, origin: string) {
       h["x-webui"] !== "1" ||
       h["content-type"] !== "application/json"
     )
-      return res.code(403).send({});
+      return res.code(403).send({ issue: createIssue("auth.origin") });
     if (r.routeOptions.url === "/api/v1/session") return;
     const s = sessions.get(key(r));
     if (!s || !active(s) || !s.pages.has(hash(String(h["x-page"]))))
-      return res.code(401).send({});
+      return res.code(401).send({ issue: createIssue("auth.access") });
     if (
       ["/api/v1/activity", "/api/v1/action", "/api/v1/answer"].includes(
         r.routeOptions.url,
@@ -76,7 +77,11 @@ export function access(app: FastifyInstance, origin: string) {
     let s = sessions.get(key(r)),
       recovery = factor;
     const known = linkExpiry(key(r));
-    if (code && failures >= 12) return res.code(429).send({});
+    if (code && failures >= 12)
+      return res
+        .header("Retry-After", "10")
+        .code(429)
+        .send({ issue: createIssue("auth.limit") });
     const id = known ? r.cookies[name]! : secret();
     const end = code ? redeem(code, clientKey(r, id)) : restore ? known : 0;
     if (end) {
@@ -104,7 +109,7 @@ export function access(app: FastifyInstance, origin: string) {
     } else if (code) {
       if (!consume(code)) {
         failures++;
-        return res.code(401).send({});
+        return res.code(401).send({ issue: createIssue("auth.access") });
       }
       recovery = secret();
       if (s && active(s)) {
@@ -129,7 +134,7 @@ export function access(app: FastifyInstance, origin: string) {
       }
     }
     if (!s || !active(s) || !recovery || !s.factors.has(hash(recovery)))
-      return res.code(401).send({});
+      return res.code(401).send({ issue: createIssue("auth.access") });
     const page = secret();
     if (s.pages.size >= 64) s.pages.delete(s.pages.values().next().value!);
     s.pages.add(hash(page));

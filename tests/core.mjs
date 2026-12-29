@@ -260,3 +260,76 @@ test("conversation capabilities follow independent RPC contracts", async (t) => 
   await schema("TurnStartParams", ["threadId", "input", "collaborationMode", "newKey"], ["newKey"]);
   assert.equal((await check()).collaborationModes, false);
 });
+
+import {
+  groupThreads,
+  mergePinned,
+  projectPage,
+  projectPaths,
+  resolveProjectNames,
+} from "../apps/web/src/sidebar/model/navigation.ts";
+
+test("navigation keeps full path identity, empty projects and history-only directories", () => {
+  const paths = projectPaths(
+    [{ cwd: "/empty" }, { cwd: "/b/app", pinned: true }],
+    [{ id: "a", cwd: "/a/app" }, { id: "b", cwd: "/b/app" }],
+  );
+  assert.deepEqual(paths, ["/b/app", "/empty", "/a/app"]);
+  assert.deepEqual([...resolveProjectNames(paths).values()], ["app · b", "empty", "app · a"]);
+});
+
+test("favorites remain separate across appended pages and archive switches", () => {
+  const recent = { id: "new", cwd: "/a" };
+  const favorite = { id: "star", cwd: "/a" };
+  const selected = { id: "older", cwd: "/a" };
+  const stars = [favorite.id];
+  const first = [recent, favorite];
+  assert.deepEqual(groupThreads(first, stars).groups.get("/a"), [recent]);
+  const next = groupThreads([...first, selected], stars);
+  assert.deepEqual(next.groups.get("/a"), [recent, selected]);
+  assert.deepEqual(next.favorites, [favorite]);
+  const archived = groupThreads([{ id: "archived", cwd: "/b" }], stars);
+  assert.deepEqual(archived.favorites, []);
+  assert.equal(archived.groups.has("/a"), false);
+});
+
+test("project pagination clamps after filtering and ignores a hidden search field", () => {
+  const paths = Array.from({ length: 101 }, (_, i) => "/Project/" + i);
+  assert.deepEqual(projectPage(paths, "", 1).visible, paths.slice(50, 100));
+  assert.deepEqual(projectPage(paths, "", 2).visible, [paths[100]]);
+  assert.deepEqual(projectPage(paths, " PROJECT/100 ", 2), {
+    visible: [paths[100]], currentPage: 0, lastPage: 0, query: "project/100",
+  });
+  assert.deepEqual(projectPage(paths, "missing", 1).visible, []);
+  assert.equal(projectPage(paths.slice(0, 50), "missing", 1).visible.length, 50);
+});
+
+test("pins precede favorites per project without consuming or mutating cursor rows", () => {
+  const a = {id:"a",cwd:"/a",name:"fresh"};
+  const b = {id:"b",cwd:"/b"};
+  const c = {id:"c",cwd:"/a"};
+  const d = {id:"d",cwd:"/a"};
+  const page = [d,a,b];
+  const merged = mergePinned(page,[c,b,{...a,name:"stale"},c]);
+  assert.deepEqual(merged,[c,b,a,d]);
+  const {groups,favorites} = groupThreads(merged,["a","d"],new Set(["a","b","c"]));
+  assert.deepEqual(groups.get("/a"),[c,a]);
+  assert.deepEqual(groups.get("/b"),[b]);
+  assert.deepEqual(favorites,[d]);
+  assert.deepEqual(groupThreads(mergePinned(page,[]),["a","d"]).favorites,[d,a]);
+  assert.deepEqual(page,[d,a,b]);
+});
+
+import { projectMove } from "../apps/web/src/project-order.ts";
+test("relative moves require different registered projects in the same visible group", () => {
+  const page = ["/pin", "/a", "/b", "/c"];
+  const pinned = new Set(["/pin"]);
+  assert.deepEqual(projectMove(page, pinned, "/a", "/c"),
+    {op:"move", cwd:"/a", anchorCwd:"/c", position:"after"});
+  assert.deepEqual(projectMove(page, pinned, "/c", "/a"),
+    {op:"move", cwd:"/c", anchorCwd:"/a", position:"before"});
+  assert.equal(projectMove(page, pinned, "/pin", "/a"), undefined);
+  assert.equal(projectMove(page, pinned, "/a", "/a"), undefined);
+  assert.equal(projectMove(page, pinned, "/history", "/a"), undefined);
+  assert.equal(projectMove(page, pinned, "/a", "/off-page"), undefined);
+});

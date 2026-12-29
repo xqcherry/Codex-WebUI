@@ -12,9 +12,10 @@ DOCS = ".agents/skills/codex-webui-docs/scripts/check.py"
 ALL = {"build", "core", "browser", "deploy", "automation", "docker"}
 
 
+ISSUE_TESTS = ("issues", "issue-guard", "language-keys", "network")
 CORE_TESTS = (
     "core", "cli-capabilities", "project", "access", "chat", "events", "terminal",
-    "delivery/release-gate.test",
+    *ISSUE_TESTS, "delivery/release-gate.test",
 )
 CORE_PATHS = {f"tests/{name}.mjs" for name in CORE_TESTS} | {"tests/production-pty.mjs"}
 BROWSER_PATHS = {
@@ -110,17 +111,22 @@ def run(groups, root, install=False):
         call("pnpm", "install", "--frozen-lockfile")
     if "build" in groups:
         call("pnpm", "build")
-    if "core" in groups:
+    # Web-only changes must also pass the issue and translation contracts.
+    if groups & {"core", "browser"}:
+        tests = CORE_TESTS if "core" in groups else ISSUE_TESTS
         with tempfile.TemporaryDirectory(prefix="webui-core-") as home:
             call(
                 "node",
                 "--test",
-                *(f"tests/{name}.mjs" for name in CORE_TESTS),
+                *(f"tests/{name}.mjs" for name in tests),
                 env={**os.environ, "CODEX_HOME": home},
             )
+    if "core" in groups:
         call("node", "tests/production-pty.mjs")
     if "browser" in groups:
         call("pnpm", "test:continuity")
+        call("node", "tests/issues-browser.mjs")
+        call("node", "tests/issues-browser.mjs", env={**os.environ, "TEST_BROWSER": "firefox"})
     if "deploy" in groups:
         call("bash", "-n", "deploy/release.sh")
         call("python3", "-B", "tests/deployment.py")

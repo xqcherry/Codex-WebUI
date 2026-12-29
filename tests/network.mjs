@@ -24,30 +24,30 @@ test("only explicit proxy evidence gets a proxy diagnosis; errors never expose r
       failure("request failed", {
         httpConnectionFailed: { httpStatusCode: 407 },
       }),
-      "proxyAuth",
+      "proxy.auth",
     ],
-    [failure("proxy connect error: Connection refused"), "proxyRefused"],
-    [failure("failed to connect to the proxy"), "proxy"],
-    [failure("request timed out"), "timeout"],
-    [failure("Connection refused"), "disconnected"],
+    [failure("proxy connect error: Connection refused"), "proxy.refused"],
+    [failure("failed to connect to the proxy"), "proxy.failed"],
+    [failure("request timed out"), "provider.timeout"],
+    [failure("Connection refused"), "provider.disconnected"],
     [
       failure("stream disconnected", {
         responseStreamDisconnected: { httpStatusCode: null },
       }),
-      "disconnected",
+      "provider.disconnected",
     ],
     [
       failure("unexpected upstream HTTP 503", {
         httpConnectionFailed: { httpStatusCode: 503 },
       }),
-      "overloaded",
+      "provider.overloaded",
     ],
-    [failure("unexpected response"), "failed"],
+    [failure("unexpected response"), "turn.failed"],
   ];
   for (const [input, code] of cases) {
     const result = publicTurnError(input);
     assert.equal(result.code, code);
-    assert.equal(result.proxy, code.startsWith("proxy"));
+    assert.equal(result.proxy, code.startsWith("proxy."));
     assert(!JSON.stringify(result).includes("PRIVATE_SECRET"));
   }
   assert.equal(

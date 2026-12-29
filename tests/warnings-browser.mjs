@@ -146,7 +146,8 @@ try {
         },
         { token, device },
       );
-      assert.equal(disallowed[0], 409);
+      assert.equal(disallowed[0], 404);
+      assert.equal(disallowed[1].issue.code, "thread.missing");
       assert.equal(disallowed[1].rows, undefined);
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /^设置/ }).first().click();
@@ -195,7 +196,7 @@ try {
           r.url().endsWith("/api/v1/warnings") &&
           !r.request().postDataJSON()?.threadId,
       );
-      await btn("刷新警告").click();
+      assert.equal(await btn("刷新警告").count(), 0);
       const after = (await (await refreshed).json()).rows.find(
         (row) => row.id === oldWarning.id,
       );

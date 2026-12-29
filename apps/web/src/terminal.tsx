@@ -1,5 +1,8 @@
+import { createIssue } from "./issue";
+import { recoverRead } from "./recovery";
+import { IssueView, useIssue } from "./issue-view";
 import { useLocale } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -81,13 +84,59 @@ export default function ShellPanel({
     [max, maximize] = useState(false),
     [busy, setBusy] = useState(false);
   const [tool, edit] = useState<"rename" | "search" | "close">(),
-    [error, warn] = useState("");
+    [error, warn] = useIssue(cwd);
+  const [readIssue, reportRead, recovered] = useIssue(cwd);
+  const cursors = useRef<Record<string, number>>(undefined);
+  const paused = useRef(false);
   const views = useRef(new Map<string, View>());
   const active = tabs.find((t) => t.id === selected) ?? tabs[0];
-  useEffect(() => edit(undefined), [active?.id]);
+  const [clipboardIssue, reportClipboard] = useIssue(cwd);
+  const transfer = useRef(0);
+  useLayoutEffect(() => {
+    edit(undefined);
+    reportClipboard();
+    // A delayed clipboard grant must never write into a background terminal.
+    return () => {
+      transfer.current++;
+    };
+  }, [active?.id, reportClipboard]);
+  async function clipboard(view: View, op: "copy" | "paste") {
+    const request = ++transfer.current;
+    const { term } = view;
+    reportClipboard();
+    try {
+      if (op === "copy") {
+        if (!term.hasSelection()) return reportClipboard("请先选择终端文字");
+        await navigator.clipboard.writeText(term.getSelection());
+      } else {
+        const writable = () =>
+          !paused.current && !view.closing && view.exit === undefined;
+        if (!writable()) return;
+        const text = await navigator.clipboard.readText();
+        if (request === transfer.current && writable()) term.paste(text);
+      }
+    } catch {
+      if (request === transfer.current)
+        reportClipboard(
+          createIssue(
+            op === "copy"
+              ? "operation.clipboardWrite"
+              : "operation.clipboardRead",
+          ),
+        );
+    }
+  }
   const action = (op: string, args: object) =>
     post("terminal", { cwd, op, ...args });
-  const report = (e: Error) => warn(e.message);
+  const report = (e: unknown) => warn(e);
+  useEffect(() => {
+    const pool = views.current;
+    return () => {
+      pool.forEach((v) => v.term.dispose());
+      pool.clear();
+      cursors.current = undefined;
+    };
+  }, [cwd]);
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal,
@@ -111,10 +160,14 @@ export default function ShellPanel({
         pending: Promise.resolve(),
       };
       function enqueue(op: string, params: object) {
-        if (view.closing) return;
+        if (view.closing || paused.current) return;
         view.pending = view.pending
           .then(async () => {
-            if (!signal.aborted && pool.has(id) && view.exit === undefined)
+            if (
+              !paused.current &&
+              pool.get(id) === view &&
+              view.exit === undefined
+            )
               await action(op, { id, ...params });
           })
           .catch(report);
@@ -139,15 +192,12 @@ export default function ShellPanel({
         }
         if (e.code === "KeyC" && term.hasSelection()) {
           e.preventDefault();
-          navigator.clipboard.writeText(term.getSelection()).catch(report);
+          void clipboard(view, "copy");
           return false;
         }
         if (e.code === "KeyV") {
           e.preventDefault();
-          navigator.clipboard
-            .readText()
-            .then((s) => term.paste(s))
-            .catch(report);
+          void clipboard(view, "paste");
           return false;
         }
         return true;
@@ -156,13 +206,16 @@ export default function ShellPanel({
       return view;
     }
     async function read() {
-      let cursors: Record<string, number> | undefined;
       while (!signal.aborted) {
         try {
-          const frames: Frame[] = await post(
-            "terminal/read",
-            { cwd, cursors },
+          const frames: Frame[] = await recoverRead(
+            () =>
+              post("terminal/read", { cwd, cursors: cursors.current }, signal),
             signal,
+            (issue) => {
+              paused.current = !!issue;
+              reportRead(issue);
+            },
           );
           if (signal.aborted) return;
           for (const [id, v] of pool)
@@ -170,7 +223,7 @@ export default function ShellPanel({
               v.term.dispose();
               pool.delete(id);
             }
-          cursors = {};
+          cursors.current = {};
           for (const f of frames) {
             const v = pool.get(f.id) ?? create(f.id);
             if (f.reset) {
@@ -178,7 +231,7 @@ export default function ShellPanel({
               v.term.writeln(tr("… 较早输出已截断 …"));
             }
             if (f.data) v.term.write(f.data);
-            cursors[f.id] = f.offset;
+            cursors.current[f.id] = f.offset;
             v.exit = f.exit;
           }
           const meta = frames.map(({ id, name, exit }) => ({ id, name, exit }));
@@ -187,18 +240,15 @@ export default function ShellPanel({
           );
         } catch (e) {
           if (signal.aborted) return;
-          report(e as Error);
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+          paused.current = true;
+          reportRead(e);
+          return;
         }
       }
     }
     void read();
-    return () => {
-      controller.abort();
-      pool.forEach((v) => v.term.dispose());
-      pool.clear();
-    };
-  }, [cwd]);
+    return () => controller.abort();
+  }, [cwd, recovered]);
   const view = active && views.current.get(active.id);
   async function open() {
     if (busy) return;
@@ -265,7 +315,11 @@ export default function ShellPanel({
             </button>
           ))}
         </div>
-        <button title={tr("新建终端")} disabled={busy} onClick={open}>
+        <button
+          title={tr("新建终端")}
+          disabled={busy || !!readIssue}
+          onClick={open}
+        >
           <Plus />
         </button>
         <button
@@ -293,25 +347,14 @@ export default function ShellPanel({
         <button
           title={tr("复制终端选区")}
           disabled={!view}
-          onClick={() => {
-            if (view?.term.hasSelection())
-              navigator.clipboard
-                .writeText(view.term.getSelection())
-                .catch(report);
-            else warn("请先选择终端文字");
-          }}
+          onClick={() => view && void clipboard(view, "copy")}
         >
           <Copy />
         </button>
         <button
           title={tr("粘贴到终端")}
-          disabled={!view || view.exit !== undefined}
-          onClick={() =>
-            navigator.clipboard
-              .readText()
-              .then((s) => view?.term.paste(s))
-              .catch(report)
-          }
+          disabled={!view || !!readIssue || view.exit !== undefined}
+          onClick={() => view && void clipboard(view, "paste")}
         >
           <Clipboard />
         </button>
@@ -339,13 +382,16 @@ export default function ShellPanel({
           <ChevronDown />
         </button>
       </div>
-      {error && (
-        <div role="alert">
-          {tr(error)}
-          <button title={tr("关闭终端提示")} onClick={() => warn("")}>
+      <IssueView issue={readIssue} />
+      {(clipboardIssue || error) && (
+        <IssueView issue={clipboardIssue || error}>
+          <button
+            title={tr("关闭终端提示")}
+            onClick={() => (clipboardIssue ? reportClipboard() : warn())}
+          >
             <X />
           </button>
-        </div>
+        </IssueView>
       )}
       {tool && active && (
         <form
@@ -416,7 +462,7 @@ export default function ShellPanel({
           />
         ))}
         {!active && (
-          <button disabled={busy} onClick={open}>
+          <button disabled={busy || !!readIssue} onClick={open}>
             {tr("在当前项目新建终端")}
           </button>
         )}

@@ -69,19 +69,19 @@ export function terminals(
       owner.end <= Date.now() ||
       owner.idle <= Date.now()
     )
-      throw new Problem("终端会话已结束");
+      throw new Problem("runtime.terminalClosed");
   }
   app.post("/api/v1/terminal", async (r) => {
     const a = action.parse(r.body),
       owner = session(r);
     await check(owner, a.cwd);
-    if (session(r) !== owner) throw new Problem("终端会话已结束");
+    if (session(r) !== owner) throw new Problem("runtime.terminalClosed");
     if (a.op === "open") {
       if (
         tabs.size >= 24 ||
         [...tabs.values()].filter((t) => t.owner === owner).length >= 8
       )
-        throw new Problem("请先关闭不用的终端");
+        throw new Problem("runtime.terminalLimit");
       const shell = userInfo().shell || "/bin/sh";
       const env: Record<string, string> = {
         TERM: "xterm-256color",
@@ -149,12 +149,13 @@ export function terminals(
     }
     const tab = tabs.get(a.id);
     if (!tab || tab.owner !== owner || tab.cwd !== a.cwd)
-      throw new Problem("找不到当前项目的终端");
+      throw new Problem("runtime.terminalMissing");
     if (a.op === "close") tab.close();
     else if (a.op === "rename") {
       tab.name = a.name;
       wake(owner);
-    } else if (tab.exit !== undefined) throw new Problem("终端已退出");
+    } else if (tab.exit !== undefined)
+      throw new Problem("runtime.terminalExited");
     else if (a.op === "resize") tab.pty.resize(a.cols, a.rows);
     else tab.pty.write(a.data);
     return {};
@@ -173,7 +174,7 @@ export function terminals(
       initial.every((t) => cursors[t.id] === t.offset)
     ) {
       const set = listeners.get(owner) ?? new Set<() => void>();
-      if (set.size >= 10) throw new Problem("终端连接过多");
+      if (set.size >= 10) throw new Problem("runtime.terminalConnections");
       listeners.set(owner, set);
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -189,7 +190,7 @@ export function terminals(
       });
       await check(owner, cwd);
     }
-    if (session(r) !== owner) throw new Problem("终端会话已结束");
+    if (session(r) !== owner) throw new Problem("runtime.terminalClosed");
     return current().map((t) => {
       const cursor = cursors?.[t.id] ?? 0,
         start = t.offset - t.tail.length;

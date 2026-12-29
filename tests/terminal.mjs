@@ -20,7 +20,8 @@ test("real local PTYs: ownership, TTY size, Ctrl+C, replay, exit and logout", as
   const a = session(),
     b = session();
   const manager = terminals(app, (r) => (r.headers.owner === "b" ? b : a));
-  app.setErrorHandler((e, r, res) => res.code(409).send({ error: e.message }));
+  const { handleProblem } = await import("../apps/bff/problem.mts");
+  app.setErrorHandler(handleProblem);
   t.after(async () => {
     await app.close();
     await rm(root, { recursive: true, force: true });
@@ -33,7 +34,7 @@ test("real local PTYs: ownership, TTY size, Ctrl+C, replay, exit and logout", as
       payload: { cwd, ...body },
     });
   const open = { op: "open", cols: 80, rows: 24 };
-  assert.equal((await post(open)).statusCode, 409);
+  assert.equal((await post(open)).statusCode, 403);
   await change(cwd, "add", await resolveProject(cwd));
   async function run(body) {
     const r = await post(body);
@@ -55,7 +56,7 @@ test("real local PTYs: ownership, TTY size, Ctrl+C, replay, exit and logout", as
   assert.deepEqual(await list("b"), []);
   assert.equal(
     (await post({ op: "write", id, data: "echo blocked\r" }, "b")).statusCode,
-    409,
+    404,
   );
   await run({ op: "resize", id, cols: 91, rows: 33 });
   const write = (id, data) => run({ op: "write", id, data });

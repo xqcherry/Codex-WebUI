@@ -28,8 +28,8 @@ const mcpName = z
   .refine(key);
 export const isSettingsKey = (value: string) =>
   value === "config" || value.startsWith("mcp:");
-const changed = () => new Problem("迁移来源或目标已变化，请重新扫描和预览");
-const invalidOutput = () => new Problem("CLI 未生成有效的迁移文件");
+const changed = () => new Problem("integration.importChanged");
+const invalidOutput = () => new Problem("integration.importFile");
 const target = ".codex/config.toml";
 const privateSalt = secret();
 const sources = {
@@ -160,12 +160,12 @@ async function readUserSource(rel: string) {
       stack.push(fd);
       const st = await fd.stat({ bigint: true });
       if (st.uid !== BigInt(profile.uid!) || st.mode & 0o022n)
-        throw new Problem("用户配置来源的路径或权限异常");
+        throw new Problem("integration.settingsPath");
     }
     const st = await fd.stat({ bigint: true });
     const limit = rel === ".claude.json" ? 32n * 1024n * 1024n : 1048576n;
     if (!st.isFile() || st.size > limit || st.nlink !== 1n)
-      throw new Problem("用户配置来源的类型或大小异常");
+      throw new Problem("integration.settingsFile");
     const data = Buffer.alloc(Number(st.size));
     const { bytesRead } = await fd.read(data, 0, data.length, 0);
     if (
@@ -195,7 +195,7 @@ async function readUserSource(rel: string) {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     if (e instanceof Problem) throw e;
-    throw new Problem("用户配置来源的路径或权限异常");
+    throw new Problem("integration.settingsPath");
   } finally {
     await Promise.all(stack.map((fd) => fd.close()));
   }
@@ -215,7 +215,7 @@ async function readSource(cwd: string | undefined, rel: string) {
       throw changed();
     return data;
   }).catch((e) => {
-    if (e instanceof Problem && e.message === "文件或目录不存在")
+    if (e instanceof Problem && e.issue.code === "filesystem.missing")
       return undefined;
     throw e;
   });
@@ -440,8 +440,7 @@ export async function scanSettings(
   }));
 }
 
-const invalidMerge = () =>
-  new Problem("目标 TOML 格式无法无损追加，已保留原配置");
+const invalidMerge = () => new Problem("config.appendUnsupported");
 function same(candidate: string, expected: Doc) {
   try {
     return (

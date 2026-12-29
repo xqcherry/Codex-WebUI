@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { ToolEmpty } from "./tool-panel";
 import { SquareTerminal } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
@@ -27,10 +28,9 @@ export function BackgroundTerminalsPanel({
 }) {
   const { t: tr } = useLocale();
   const [view, show] = useState<Snapshot>();
-  const [error, fail] = useState("");
+  const [error, fail, recovered] = useIssue(threadId);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirmation>();
-  const [revision, refresh] = useState(0);
   const initialStop = useRef(stop);
   useEffect(() => {
     if (!connected || busy || confirm) return;
@@ -40,7 +40,7 @@ export function BackgroundTerminalsPanel({
     function load() {
       if (reading || document.hidden) return;
       reading = true;
-      post("background-terminals", { op: "list", threadId, cwd }, signal)
+      post("background-terminals", { op: "list", threadId, cwd }, signal, fail)
         .then((data) => {
           if (!signal.aborted) {
             show(data);
@@ -52,7 +52,8 @@ export function BackgroundTerminalsPanel({
         })
         .catch((e: Error) => {
           if (!signal.aborted) {
-            fail(e.message);
+            clearInterval(timer);
+            fail(e);
           }
         })
         .finally(() => {
@@ -65,7 +66,7 @@ export function BackgroundTerminalsPanel({
       controller.abort();
       clearInterval(timer);
     };
-  }, [threadId, cwd, connected, busy, confirm, revision]);
+  }, [threadId, cwd, connected, busy, confirm, recovered]);
   const count = view?.terminals.length ?? 0;
   async function run() {
     if (!confirm || busy || !connected) return;
@@ -89,8 +90,8 @@ export function BackgroundTerminalsPanel({
       );
       setConfirm(undefined);
     } catch (e) {
-      fail((e as Error).message);
-      // Keep the failed confirmation visible until explicitly refreshed.
+      fail(e);
+      // Do not resend a stop command. Closing the confirmation resumes the list.
     } finally {
       setBusy(false);
     }
@@ -109,17 +110,9 @@ export function BackgroundTerminalsPanel({
             : tr("当前列出的后台终端数")}
           {view?.loaded && " · " + rows.length}
         </b>
-        {!confirm && (
-          <button
-            disabled={!connected || busy}
-            onClick={() => refresh((n) => n + 1)}
-          >
-            {tr("重新读取")}
-          </button>
-        )}
       </header>
       <small>{tr("只管理此对话中由 CLI 启动的后台终端，不影响独立终端")}</small>
-      {error && <div role="alert">{tr(error)}</div>}
+      <IssueView issue={error} />
       {!connected && <div role="status">{tr("当前未连接 CLI")}</div>}
       {!view || !view.loaded || !count ? (
         connected &&
@@ -175,10 +168,9 @@ export function BackgroundTerminalsPanel({
                   onClick={() => {
                     setConfirm(undefined);
                     fail("");
-                    refresh((n) => n + 1);
                   }}
                 >
-                  {tr(error ? "重新读取" : "取消")}
+                  {tr("取消")}
                 </button>
                 <button className="solid" disabled={disabled} onClick={run}>
                   {tr("确认结束")}

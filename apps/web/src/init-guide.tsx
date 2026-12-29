@@ -1,5 +1,6 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { ToolSteps } from "./tool-panel";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
@@ -32,29 +33,25 @@ export function InitGuide({
   openInstructions: () => void;
 }) {
   const { t: tr } = useLocale();
-  const [data, show] = useState<View>();
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue(threadId);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [revision, refresh] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    post(
-      "init-guide",
-      threadId ? { op: "preview", cwd, threadId } : { op: "read", cwd },
-      controller.signal,
-    )
-      .then((result) => {
-        if (!controller.signal.aborted) show(result);
-      })
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) fail(e.message);
-      });
-    return () => controller.abort();
-  }, [cwd, threadId, revision]);
+  const { data, issue, pending } = useResource<View>(
+    JSON.stringify([cwd, threadId]),
+    (signal, report) =>
+      post(
+        "init-guide",
+        threadId ? { op: "preview", cwd, threadId } : { op: "read", cwd },
+        signal,
+        report,
+      ),
+    revision,
+  );
 
   async function create() {
-    if (!threadId || !data?.expected || saving || saved) return;
+    if (!threadId || !data?.expected || saving || saved || issue || pending)
+      return;
     setSaving(true);
     fail("");
     try {
@@ -66,7 +63,8 @@ export function InitGuide({
       });
       setSaved(true);
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
+      refresh((n) => n + 1);
     } finally {
       setSaving(false);
     }
@@ -80,8 +78,10 @@ export function InitGuide({
       />
       {busy && <progress aria-label={tr("正在生成…")} />}
       {data?.path && <code>{data.path}</code>}
-      {error && <p role="alert">{tr(error)}</p>}
-      {!data && !error && <p role="status">{tr("正在检查项目指令…")}</p>}
+      <IssueView issue={issue ?? error} />
+      {!data && !error && !issue && (
+        <p role="status">{tr("正在检查项目指令…")}</p>
+      )}
       {threadId ? (
         <>
           {data?.markdown && (
@@ -93,7 +93,11 @@ export function InitGuide({
               </p>
               <pre className="init-guide-preview">{data.markdown}</pre>
               {!saved && (
-                <button className="solid" disabled={saving} onClick={create}>
+                <button
+                  className="solid"
+                  disabled={saving || !!issue || pending}
+                  onClick={create}
+                >
                   {tr("创建 AGENTS.md")}
                 </button>
               )}
@@ -142,18 +146,6 @@ export function InitGuide({
       )}
       <footer className="tool-footer">
         <button onClick={openInstructions}>{tr("查看项目指令")}</button>
-        {!saved && (
-          <button
-            disabled={saving || busy}
-            onClick={() => {
-              show(undefined);
-              fail("");
-              refresh((n) => n + 1);
-            }}
-          >
-            {tr("重新读取")}
-          </button>
-        )}
       </footer>
     </section>
   );

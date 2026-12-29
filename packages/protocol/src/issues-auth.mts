@@ -1,0 +1,16 @@
+export const auth = {
+  "auth.access": "session",
+  "auth.addressInvalid": "denied",
+  "auth.busy": "busy",
+  "auth.expired": "session",
+  "auth.forbidden": "denied",
+  "auth.limit": "limited",
+  "auth.loginBusy": "busy",
+  "auth.logoutUnknown": "uncertain",
+  "auth.origin": "denied",
+  "auth.provider": "auth",
+  "auth.quota": "rejected",
+  "auth.refused": "denied",
+  "auth.sessionUnconfirmed": "uncertain",
+  "auth.unnecessary": "conflict",
+} as const;

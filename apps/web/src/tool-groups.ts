@@ -2,6 +2,8 @@ type Action = {
   type: string;
   id: string;
   commandActions?: { type: string }[];
+  text?: string;
+  review?: string;
   status?: string;
   exitCode?: number;
   tool?: string;
@@ -39,7 +41,17 @@ export function grouped<T extends Action>(
   )[] = [];
   let last = "",
     group: T[] = [];
-  for (const item of items) {
+  let reviewing = false;
+  for (const [index, item] of items.entries()) {
+    // The inline reviewer streams its own answer inside the review block.
+    // The CLI then publishes a result and may echo it as the final reply.
+    if (item.type === "enteredReviewMode") reviewing = true;
+    if (reviewing && item.type === "agentMessage") continue;
+    if (item.type === "exitedReviewMode") {
+      reviewing = false;
+      const next = items[index + 1];
+      if (next?.type === "agentMessage" && next.text === item.review) continue;
+    }
     const kind = actionKind(item);
     const key =
       kind && item.status === "completed" && !item.exitCode && !pending?.(item)

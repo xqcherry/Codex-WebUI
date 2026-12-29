@@ -1,15 +1,11 @@
-import { useEffect, useState } from "react";
-import { Thumbnail, type Extras } from "./attachments";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { Thumbnail, encodeFiles } from "./attachments";
+import { ChatSubmissionController, type SentDraft } from "./chat-submission";
+import { PlanSubmissionController } from "./plan-submission";
+import { useSubmissions } from "./submission/hooks";
 import { UserMessageActions } from "./code";
 import { useLocale } from "./i18n";
 import type { Turn } from "./timeline";
-
-export type SentDraft = {
-  value: string;
-  source?: string;
-  extras: Extras;
-  preserveDraft?: boolean;
-};
 
 type Echo = {
   owner: string;
@@ -29,51 +25,71 @@ export function useOutgoing(
   displayed: { turnId: string; items: Turn["items"] } | undefined,
   queue: QueueEntry[],
 ) {
-  const [entries, setEntries] = useState<Echo[]>([]);
-  function begin(op: Echo["op"], draft: SentDraft, chat = false) {
-    const clientId = crypto.randomUUID();
-    setEntries((old) => [...old, { owner, clientId, op, draft, chat }]);
-    return clientId;
-  }
-  function settle(clientId: string, target?: string) {
-    setEntries((old) =>
-      target
-        ? old.map((row) =>
-            row.clientId === clientId
-              ? { ...row, owner: target, accepted: true }
-              : row,
-          )
-        : old.filter((row) => row.clientId !== clientId),
-    );
-  }
-
-  // Match by request identity, not user text: identical submissions are valid.
-  const obsolete = entries.filter((row) => {
-    if (row.owner !== owner) return row.accepted;
-    const matches = (item: Turn["items"][number]) =>
-      item.type === "userMessage" && item.clientId === row.clientId;
-    return (
-      displayed?.items.some(matches) ||
-      turns?.some((t) => t.id !== displayed?.turnId && t.items.some(matches)) ||
-      queue.some((q) => q.clientId === row.clientId)
-    );
-  });
-  useEffect(() => {
-    if (obsolete.length)
-      setEntries((old) => old.filter((entry) => !obsolete.includes(entry)));
-  }, [obsolete]);
-  const visible = entries.filter(
-    (entry) => entry.owner === owner && !obsolete.includes(entry),
+  const [controller] = useState(
+    () => new ChatSubmissionController(encodeFiles),
   );
+  const [plans] = useState(() => new PlanSubmissionController());
+  useLayoutEffect(
+    () => () => {
+      controller.store.clear();
+      plans.store.clear();
+    },
+    [controller, plans],
+  );
+  const planRows = useSubmissions(plans.store, owner);
+  const { t: tr } = useLocale();
+  const rows = useSubmissions(controller.store, owner);
+  const { matches, messages, queued } = useMemo(() => {
+    const visible: Echo[] = [];
+    const matches = new Set<string>();
+    const acceptedPlans = planRows
+      .filter((row) => row.phase === "accepted")
+      .map((row) => ({
+        ...row,
+        payload: {
+          draft: { value: tr("在新会话实施计划"), extras: {} },
+          chat: false,
+        },
+      }));
+    for (const row of [...rows, ...acceptedPlans]) {
+      if (row.kind === "side" || row.phase === "reconciled") continue;
+      const match = (item: Turn["items"][number]) =>
+        item.type === "userMessage" && item.clientId === row.clientId;
+      if (
+        displayed?.items.some(match) ||
+        turns?.some((t) => t.id !== displayed?.turnId && t.items.some(match)) ||
+        queue.some((q) => q.clientId === row.clientId)
+      ) {
+        matches.add(row.clientId);
+      } else if (row.phase !== "uncertain") {
+        visible.push({
+          owner,
+          op: row.kind,
+          clientId: row.clientId,
+          ...row.payload,
+          accepted: row.phase === "accepted",
+        });
+      }
+    }
+    return {
+      matches,
+      messages: visible.filter((row) => row.op !== "enqueue"),
+      queued: visible.filter((row) => row.op === "enqueue"),
+    };
+  }, [owner, rows, planRows, tr, displayed, turns, queue]);
+  useLayoutEffect(() => {
+    if (matches.size) {
+      controller.store.reconcile(owner, matches);
+      plans.store.reconcile(owner, matches);
+    }
+  }, [controller, plans, owner, matches]);
   return {
-    begin,
-    settle,
-    messages: visible.filter(
-      (row) =>
-        row.op !== "enqueue" && (row.op !== "implementPlan" || row.accepted),
-    ),
-    plan: visible.find((row) => row.op === "implementPlan" && !row.accepted),
-    queued: visible.filter((row) => row.op === "enqueue"),
+    controller,
+    plans,
+    matches,
+    operation: planRows.find((row) => row.phase !== "accepted"),
+    messages,
+    queued,
   };
 }
 

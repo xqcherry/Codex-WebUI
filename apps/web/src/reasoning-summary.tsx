@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { ConfigReview, useSetting } from "./config-recovery";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
@@ -28,37 +29,25 @@ export function ReasoningSummaryPanel({
   back: () => void;
 }) {
   const { t } = useLocale();
-  const [result, show] = useState<SummaryConfig>();
-  const [choice, choose] = useState<keyof typeof labels>();
-  const [revision, refresh] = useState(0);
-  const [busy, wait] = useState(true);
-  const [error, fail] = useState("");
+  const setting = useSetting<SummaryConfig, keyof typeof labels>(
+    "reasoning-summary:" + (cwd ?? ""),
+    (signal, report) =>
+      post("reasoning-summary", { op: "read", cwd }, signal, report),
+  );
+  const { data: result, draft: choice, edit: choose, review } = setting;
+  const [saving, wait] = useState(false);
+  const busy = saving || review.blocked;
   const [saved, confirm] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    post("reasoning-summary", { op: "read", cwd }, controller.signal)
-      .then((view) => {
-        if (!controller.signal.aborted) show(view);
-      })
-      .catch((err: Error) => {
-        if (!controller.signal.aborted) fail(err.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) wait(false);
-      });
-    return () => controller.abort();
-  }, [cwd, revision]);
 
   const current = result?.localStyle ?? "inherit";
   const next = choice ?? current;
   async function save() {
     if (!result || result.locked || busy || next === current) return;
     wait(true);
-    fail("");
+    setting.report();
     confirm(false);
     try {
-      show(
+      setting.saved(
         await post("reasoning-summary", {
           op: "save",
           cwd,
@@ -66,10 +55,12 @@ export function ReasoningSummaryPanel({
           version: result.version,
         }),
       );
-      choose(undefined);
       confirm(true);
     } catch (err) {
-      fail((err as Error).message);
+      setting.failed(
+        err,
+        (actual) => (actual.localStyle ?? "inherit") === next,
+      );
     } finally {
       wait(false);
     }
@@ -107,7 +98,7 @@ export function ReasoningSummaryPanel({
             change={(key) => {
               if (Object.hasOwn(labels, key))
                 choose(key as keyof typeof labels);
-              fail("");
+              setting.report();
               confirm(false);
             }}
           />
@@ -120,25 +111,13 @@ export function ReasoningSummaryPanel({
           </button>
         </>
       )}
-      {busy && !result && <p role="status">{t("正在读取 CLI 配置…")}</p>}
-      {error && (
-        <p role="alert" className="error">
-          {t(error)}
-        </p>
+      {!result && !review.issue && (
+        <p role="status">{t("正在读取 CLI 配置…")}</p>
       )}
+      <ConfigReview state={review}>
+        {t("当前值")}：{t(labels[current])} · {t("草稿值")}：{t(labels[next])}
+      </ConfigReview>
       {saved && <p role="status">{t("推理摘要设置已保存并核对")}</p>}
-      <button
-        disabled={busy}
-        onClick={() => {
-          wait(true);
-          choose(undefined);
-          fail("");
-          confirm(false);
-          refresh((v) => v + 1);
-        }}
-      >
-        {t("重新读取推理摘要设置")}
-      </button>
     </section>
   );
 }

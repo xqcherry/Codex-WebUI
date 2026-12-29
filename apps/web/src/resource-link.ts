@@ -1,14 +1,22 @@
+import {
+  createIssue,
+  type AppIssue,
+} from "../../../packages/protocol/src/issues.mts";
+
 export type LineRange = { start: number; end: number };
 type Group = "index" | "work" | "new";
 export type ResourceLink =
   | { kind: "external"; href: string }
   | { kind: "file"; path: string; cwd?: string; lines?: LineRange }
   | { kind: "diff"; path: string; cwd?: string; group: Group }
-  | { kind: "error"; message: string };
+  | { kind: "error"; issue: AppIssue };
 
-const invalid = (message = "链接格式无效或不受支持"): ResourceLink => ({
+const invalid = (
+  code:
+    "filesystem.invalidLink" | "filesystem.apiLink" = "filesystem.invalidLink",
+): ResourceLink => ({
   kind: "error",
-  message,
+  issue: createIssue(code),
 });
 
 function lineRange(first: string, last?: string): LineRange | undefined {
@@ -101,7 +109,7 @@ export function classifyLink(raw: string, origin: string): ResourceLink {
         const link = filePath(encodeURIComponent(path));
         return { kind: "diff", path: link.path, cwd, group };
       }
-      return invalid("此接口不是可查看的文件或变更链接");
+      return invalid("filesystem.apiLink");
     }
     const hash = local.indexOf("#");
     return {

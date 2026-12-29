@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Folder, FolderPlus, LockKeyhole } from "lucide-react";
 import { post } from "./api";
@@ -19,7 +20,7 @@ export function PreviewGrant({
   const [value, edit] = useState(folder ?? "");
   const [proposal, confirm] = useState<{ cwd: string; key: string }>();
   const [busy, wait] = useState(false);
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
   const form = useRef<HTMLFormElement>(null);
   const returnFocus = useRef(false);
   useLayoutEffect(() => {
@@ -54,7 +55,7 @@ export function PreviewGrant({
       }
     } catch (e) {
       confirm(undefined);
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(false);
     }
@@ -96,7 +97,7 @@ export function PreviewGrant({
           )}
         </small>
       )}
-      {error && <small role="alert">{tr(error)}</small>}
+      <IssueView issue={error} />
       <button
         type="submit"
         className={proposal ? "solid" : undefined}
@@ -128,7 +129,7 @@ export function PreviewGrant({
 export function PreviewFolders({ changed }: { changed: () => void }) {
   const { t: tr } = useLocale();
   const [folders, show] = useState<Folders>();
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
   const [removing, remove] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -138,7 +139,7 @@ export function PreviewFolders({ changed }: { changed: () => void }) {
         if (!signal.aborted) show(result);
       },
       (e) => {
-        if (!signal.aborted) fail(e.message);
+        if (!signal.aborted) fail(e);
       },
     );
     return () => controller.abort();
@@ -153,7 +154,7 @@ export function PreviewFolders({ changed }: { changed: () => void }) {
     try {
       update(await post("preview-roots", { op: "remove", cwd }));
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       remove("");
     }
@@ -161,7 +162,7 @@ export function PreviewFolders({ changed }: { changed: () => void }) {
   return (
     <SettingsSection title={tr("只读预览目录")}>
       <p>{tr("通过对话中的文件链接查看项目外的文件。请只授权需要的目录")}</p>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {folders?.locked && (
         <p role="alert">{tr("设置已被外部修改或版本不兼容，已保留原件")}</p>
       )}

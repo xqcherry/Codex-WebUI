@@ -173,6 +173,18 @@ class Selection(unittest.TestCase):
                          {"build", "core", "deploy", "docker"})
         self.assertEqual(select(fix + ["tests/unknown.xyz"]), checks["ALL"])
 
+    def test_issue_guards_run_once_for_web_or_bff(self):
+        for paths in (
+            ["apps/web/src/main.tsx"],
+            ["apps/bff/main.mts"],
+            ["packages/protocol/src/issues.mts"],
+        ):
+            with self.subTest(paths=paths), patch("subprocess.run") as run:
+                checks["run"](select(paths), Path.cwd())
+                args = [arg for call in run.call_args_list for arg in call.args[0]]
+                for name in ("issues", "issue-guard", "language-keys", "network"):
+                    self.assertEqual(args.count(f"tests/{name}.mjs"), 1)
+
     def test_expansion(self):
         for name in ("package.json", "pnpm-lock.yaml", "unknown"):
             self.assertEqual(select([name]), checks["ALL"])

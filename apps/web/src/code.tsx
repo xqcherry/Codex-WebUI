@@ -22,18 +22,18 @@ export function CopyButton({
   showLabel?: boolean;
 }) {
   const { t: tr } = useLocale();
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<"copied" | "failed">();
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 2200);
+    const timer = setTimeout(() => setNotice(undefined), 2200);
     return () => clearTimeout(timer);
   }, [notice]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      setNotice("已复制");
+      setNotice("copied");
     } catch {
-      setNotice("复制失败，请手动选择");
+      setNotice("failed");
     }
   }
   return (
@@ -44,9 +44,13 @@ export function CopyButton({
       aria-label={tr(label)}
       onClick={copy}
     >
-      {notice === "已复制" ? <Check /> : notice ? <CircleAlert /> : <Copy />}
+      {notice === "copied" ? <Check /> : notice ? <CircleAlert /> : <Copy />}
       {showLabel && !notice && <span className="copy-label">{tr(label)}</span>}
-      <span role="status">{tr(notice)}</span>
+      <span role="status">
+        {notice === "copied"
+          ? tr("已复制")
+          : notice && tr("复制失败，请手动选择")}
+      </span>
     </button>
   );
 }

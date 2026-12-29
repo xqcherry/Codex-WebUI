@@ -142,15 +142,17 @@ try {
       assert.deepEqual([reopened.use, reopened.generate], [false, false]);
       await checked().nth(0).check();
       await appendFile(cfg, "\n# Concurrent config edit\n");
+      const readback = page.waitForResponse((r) => matches(r, "read"));
       const stale = await request(
         "save",
         () => btn("保存记忆设置").click(),
         409,
       );
       assert.match(stale.error, /记忆设置已变化/);
-      const refreshed = await request("read", () =>
-        btn("刷新记忆设置").click(),
-      );
+      const refreshed = await (await readback).json();
+      assert.equal(await checked().nth(0).isChecked(), true);
+      await btn("放弃草稿并采用当前值").click();
+      assert.equal(await checked().nth(0).isChecked(), false);
       assert.equal(refreshed.use, false);
 
       const marker = join(cwd, "local-project-file");
@@ -176,8 +178,9 @@ try {
       const bad = await request(
         "reset",
         () => btn("确认清空本机记忆").click(),
-        409,
+        403,
       );
+      assert.equal(bad.issue.code, "config.memoryPath");
       assert.match(bad.error, /目录路径或权限异常/);
       assert.equal(
         await readFile(join(home, roots[1], "nested", "fixture.md"), "utf8"),
@@ -186,7 +189,8 @@ try {
       await rm(join(home, roots[2]));
       await mkdir(join(home, roots[2]), { recursive: true });
       await writeFile(join(home, roots[2], "fixture.md"), "extension memory");
-      await request("read", () => btn("刷新记忆设置").click());
+      await page.keyboard.press("Escape");
+      await request("read", slash);
       await btn("清空本机记忆").click();
       const reset = await request("reset", () =>
         btn("确认清空本机记忆").click(),

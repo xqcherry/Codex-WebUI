@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { IssueView, useResource } from "./issue-view";
+import { useState } from "react";
 import { useLocale } from "./i18n";
 import { post } from "./api";
 import { CopyButton } from "./code";
 import { useQuota, QuotaView } from "./dialogs";
-import { RefreshCw, Settings as SettingsIcon, X } from "lucide-react";
+import { Settings as SettingsIcon, X } from "lucide-react";
 import { outcome } from "./workspace";
 import { sandboxLabel } from "./turn-options";
 
@@ -123,46 +124,17 @@ export function SessionStatusPanel({
   close: () => void;
 }) {
   const { t: tr, locale } = useLocale();
-  const [value, set] = useState<View>();
-  const [error, fail] = useState("");
+  const { data: value, issue: error } = useResource<View>(
+    JSON.stringify([cwd, threadId]),
+    (signal, report) =>
+      post("session-status", { cwd, threadId }, signal, report),
+    JSON.stringify([activeTurnId, revision]),
+    { enabled: connected, pollMs: 3500 },
+  );
   const [tab, choose] = useState<"overview" | "configuration" | "session">(
     "overview",
   );
-  const [refresh, reload] = useState(0);
-  const [settled, complete] = useState(0);
-  const quota = useQuota(connected, refresh);
-  const refreshing =
-    connected && refresh > 0 && (settled !== refresh || quota.loading);
-  useEffect(() => {
-    if (!connected) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    let reading = false;
-    function read() {
-      if (reading || document.hidden) return;
-      reading = true;
-      post("session-status", { cwd, threadId }, signal)
-        .then((view) => {
-          if (!signal.aborted) {
-            set(view);
-            fail("");
-          }
-        })
-        .catch((e: Error) => {
-          if (!signal.aborted) fail(e.message);
-        })
-        .finally(() => {
-          reading = false;
-          if (!signal.aborted) complete(refresh);
-        });
-    }
-    read();
-    const timer = setInterval(read, 3500);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [cwd, threadId, connected, activeTurnId, revision, refresh]);
+  const quota = useQuota(connected);
 
   const actual = value?.live ?? value?.last;
   const label = value?.live ? tr("当前轮次已观测配置") : tr("上一轮已观测配置");
@@ -189,7 +161,11 @@ export function SessionStatusPanel({
   }
   const result =
     actual &&
-    (actual.state === "inProgress" ? tr("执行中") : tr(outcome(actual.state)));
+    (actual.state === "inProgress"
+      ? tr("执行中")
+      : actual.state === "retrying"
+        ? tr("正在重试")
+        : tr(outcome(actual.state)));
   const name = value?.nativeStatus ? states[value.nativeStatus] : undefined;
   const session: Row[] = [
     [tr("目录"), value?.cwd, "复制目录"],
@@ -298,15 +274,6 @@ export function SessionStatusPanel({
           {tr("会话状态")}
         </b>
         {value && <CopyButton text={copy} label="复制会话状态" />}
-        <button
-          title={tr("重新读取")}
-          aria-label={tr("重新读取")}
-          disabled={!connected || refreshing || quota.loading}
-          aria-busy={refreshing}
-          onClick={() => reload((n) => n + 1)}
-        >
-          <RefreshCw />
-        </button>
         {settings && (
           <button
             title={tr("打开设置")}
@@ -333,7 +300,7 @@ export function SessionStatusPanel({
       </div>
       <div className="status-body" key={tab} tabIndex={0}>
         {!connected && <p role="status">{tr("当前未连接 CLI")}</p>}
-        {error && <p role="alert">{tr(error)}</p>}
+        <IssueView issue={error} />
         {!value && !error && connected && (
           <p role="status">{tr("正在读取会话状态…")}</p>
         )}

@@ -53,17 +53,18 @@ export async function environment(body: unknown) {
       locked: data.locked,
     };
   }
-  if (a.op !== "read") {
+  if (a.op === "read") await data.revalidate();
+  else {
     await data.update((all) => {
       const current = view(all);
       if (a.version !== current.version)
-        throw new Problem("环境配置已变化，请重新读取");
+        throw new Problem("config.environmentChanged");
       const id = a.op === "save" ? a.preset.id : a.id;
       const presets = current.presets.filter((p) => p.id !== id);
       if (a.op === "save") {
         if (presets.some((p) => p.name === a.preset.name))
-          throw new Problem("环境名称重复");
-        if (presets.length >= 40) throw new Problem("单项目最多 40 个环境");
+          throw new Problem("config.environmentDuplicate");
+        if (presets.length >= 40) throw new Problem("config.environmentLimit");
         presets.unshift(a.preset);
       }
       const rest = all.filter((v) => v.root !== root);

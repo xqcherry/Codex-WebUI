@@ -56,7 +56,7 @@ summary {
 }
 button,
 footer,
-header,
+header:where(:not(.session-header)),
 .bar,
 .folder,
 small,
@@ -98,17 +98,17 @@ small svg {
 }
 .bar,
 .folder,
-header,
+header:where(:not(.session-header)),
 footer {
   justify-content: space-between;
 }
 button small,
-header small,
+header:where(:not(.session-header)) small,
 footer .round {
   margin-left: auto;
 }
 button span,
-header strong {
+header:where(:not(.session-header)) strong {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -169,7 +169,7 @@ aside {
   line-height: var(--nav-leading);
 }
 .bar,
-header {
+header:where(:not(.session-header)) {
   min-height: 54px;
   padding: 0 6px;
 }
@@ -221,13 +221,13 @@ button:focus-visible {
 main {
   flex: 1;
 }
-header {
+header:where(:not(.session-header)) {
   padding: 0 16px;
   font-size: 14px;
   justify-content: flex-start;
   border-bottom: 1px solid var(--line);
 }
-header strong {
+header:where(:not(.session-header)) strong {
   font-weight: 550;
 }
 .column {
@@ -412,24 +412,6 @@ aside {
   background: #0002;
   z-index: 4;
 }
-.crumb {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 32%;
-  color: var(--muted);
-  font-size: var(--nav-size);
-}
-.crumb svg {
-  width: 14px;
-}
-.crumb span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .welcome .chat-viewport {
   /* 首页没有轮次导航，标题和输入区共用 main 的纵向居中布局。 */
   display: contents;
@@ -468,15 +450,12 @@ h1 {
   .column {
     width: calc(100% - 22px);
   }
-  header {
+  header:where(:not(.session-header)) {
     padding: 0 6px;
     gap: 3px;
   }
   .folder button:last-child {
     opacity: 1;
-  }
-  .crumb {
-    display: none;
   }
   .welcome .compose {
     padding-bottom: 6dvh;
@@ -742,10 +721,6 @@ h1 {
 }
 .right .thread {
   padding-left: 4px;
-}
-.attention {
-  white-space: nowrap;
-  background: light-dark(#fff1cf, #523c14);
 }
 .approval {
   display: grid;
@@ -1176,7 +1151,7 @@ article > .copy, .fork-reply {
   font-size: var(--caption);
 }
 /* Keep activity on the assistant's text axis, immediately after the
-   current row. Use part of the column's end padding for the fading tail. */
+   current row. Use part of the column's end padding for the status. */
 .execution {
   display: flex;
   align-items: center;
@@ -1236,12 +1211,6 @@ article > .copy, .fork-reply {
   to { background-position: 0 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .execution {
-    transition: opacity 150ms ease-out;
-  }
-  .execution[data-ending="true"] {
-    opacity: 0;
-  }
   @supports (background-clip: text) {
     @media (forced-colors: none) {
       .execution[data-waiting="false"] [role="status"] {
@@ -1284,7 +1253,7 @@ textarea {
   }
   .thread,
   .folder button,
-  header button,
+  header:where(:not(.session-header)) button,
   .fork-reply,
   .copy {
     min-height: 40px;
@@ -1292,7 +1261,7 @@ textarea {
   .user {
     max-width: 94%;
   }
-  header small {
+  header:where(:not(.session-header)) small {
     white-space: normal;
     line-height: 1.4;
   }
@@ -1389,6 +1358,13 @@ kbd {
 .shortcuts .choice-trigger:hover { background: var(--hover); }
 .shortcuts kbd { white-space: nowrap; }
 .shortcuts .choice-popup small { margin-left: auto; }
+.thread-pin {
+  width: 13px;
+  height: 13px;
+  vertical-align: middle;
+  margin-right: 5px;
+  opacity: .72;
+}
 .favorite {
   width: 13px;
   vertical-align: middle;
@@ -1536,11 +1512,6 @@ dialog :is(button, summary) {
 .favorites > small {
   padding: 6px 9px;
 }
-.task-count {
-  background: var(--tint);
-  color: var(--accent);
-  white-space: nowrap;
-}
 .task {
   width: 100%;
   justify-content: space-between;
@@ -1567,10 +1538,10 @@ dialog :is(button, summary) {
   margin-top: 8px;
   border-top: 1px solid var(--line);
 }
-:is(header, .bar, .quick-compose) > button[title]:focus-visible {
+:is(header, .bar, .quick-compose, .session-row > div) > button[title]:focus-visible {
   position: relative;
 }
-:is(header, .bar, .quick-compose) > button[title]:focus-visible:after {
+:is(header, .bar, .quick-compose, .session-row > div) > button[title]:focus-visible:after {
   content: attr(title);
   position: absolute;
   right: 0;
@@ -1584,19 +1555,13 @@ dialog :is(button, summary) {
   font: var(--caption)/18px var(--ui-font);
   pointer-events: none;
 }
-header button[title][data-opener="left"]:focus-visible:after {
+.session-header button[title][data-opener="left"]:focus-visible:after {
   left: 0;
   right: auto;
 }
 @media (max-width: 600px) {
-  header :is(.task-count, .attention) svg {
-    display: none;
-  }
-  header button {
+  header:where(:not(.session-header)) button {
     padding-inline: 6px;
-  }
-  header :is(.task-count, .attention) {
-    font-size: var(--caption);
   }
 }
 
@@ -1864,7 +1829,7 @@ textarea {
   .layout :is(button, summary) {
     min-height: 42px;
   }
-  .layout button:has(> svg:only-child) {
+  .layout button:where(:not(.session-row button)):has(> svg:only-child) {
     min-width: 40px;
     justify-content: center;
   }
@@ -1915,17 +1880,12 @@ textarea {
   .layout .diff-tools {
     gap: 1px;
   }
-  .layout header {
+  .layout header:where(:not(.session-header)) {
     gap: 2px;
     padding-inline: 2px;
   }
-  .layout header strong {
+  .layout header:where(:not(.session-header)) strong {
     min-width: 0;
-  }
-  header .attention,
-  header .task-count {
-    flex: none;
-    white-space: nowrap;
   }
   .layout .thread-menu {
     max-height: calc(var(--visible-height) - 24px);
@@ -1970,7 +1930,7 @@ textarea {
 [data-short] .approval footer {
   padding-top: 4px;
 }
-[data-short] .layout header,
+[data-short] .layout header:where(:not(.session-header)),
 [data-short] .bar {
   min-height: 42px;
 }
@@ -2233,7 +2193,8 @@ textarea {
   font-size: var(--nav-size);
   color: var(--muted);
 }
-.project-tip {
+.tooltip {
+  width: max-content;
   position: fixed;
   z-index: 100;
   pointer-events: none;
@@ -2606,11 +2567,6 @@ textarea.file-editor {
 .workflow ul {
   max-height: 20vh;
   overflow: auto;
-}
-header .treeToggle {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 12px;
 }
 dialog.worktree-dialog { width: min(580px, 95vw); }
 .trees, .trees article, .trees label, .tree-confirm, .tree-form {
@@ -3234,8 +3190,13 @@ form details {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+article.service-row > .issue-view {
+  order: 3;
+  flex-basis: 100%;
+}
 article.service-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: flex-start;
   padding: 7px 0;
@@ -4357,10 +4318,6 @@ dialog[open]:has(> .plan-approval) {
 .plan-role { display: inline-flex; vertical-align: -2px; margin-inline-end: 6px; color: var(--muted); }
 .plan-role svg { width: 14px; height: 14px; }
 .thread.active .plan-role { color: inherit; }
-@media (max-width: 380px) {
-  header:has(.plan-role) .treeToggle { width: 40px; justify-content: center; }
-  header:has(.plan-role) .treeToggle span { position: absolute; clip-path: inset(50%); }
-}
 .plan-approval .plan-preview { overflow: auto; overscroll-behavior: contain; }
 .plan-approval .plan-path {
   display: flex;
@@ -4889,3 +4846,117 @@ dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh;
   .permission-popover:popover-open { animation: permission-in 120ms ease-out; }
 }
 @keyframes permission-in { from { opacity: 0; } }
+
+.project-group { position: relative; }
+.folder .project-grip {
+  order: -1;
+  padding: 3px 0;
+  width: 18px;
+  flex: none;
+  justify-content: center;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0;
+  touch-action: pan-y;
+}
+.folder:focus-within .project-grip,
+.folder:hover .project-grip { opacity: 1; }
+@media (hover: none) {
+  .folder .project-grip { width: 26px; opacity: .75; }
+}
+.project-group[data-dragging] { opacity: .4; }
+.project-group[data-insert]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.project-group[data-insert="before"]::after { top: 0; }
+.project-group[data-insert="after"]::after { bottom: 0; }
+.project-ghost {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Issues flow with their owning field, timeline row or panel. */
+.issue-view,
+.issue-diagnostic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font: inherit;
+  font-size: var(--nav-size);
+  line-height: var(--nav-leading);
+}
+.issue-view {
+  margin-block: 6px;
+  color: var(--fg);
+}
+.issue-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.compose > .issue-view > .issue-label {
+  flex: 1 1 170px;
+}
+.issue-label svg {
+  margin-top: 2px;
+}
+.issue-view[data-severity="error"] .issue-label > svg {
+  color: var(--danger);
+}
+.issue-view[data-severity="info"],
+.issue-diagnostic {
+  color: var(--muted);
+}
+.issue-view button {
+  color: var(--accent);
+  padding: 4px 7px;
+}
+.issue-diagnostic button,
+.issue-diagnostic code {
+  font-size: var(--caption);
+}
+.issue-diagnostic[data-expanded="true"] {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+}
+.issue-diagnostic code {
+  grid-area: 2 / 1 / auto / -1;
+  padding: 8px 10px;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.issue-view.workspace-issue {
+  padding-inline: 14px;
+  justify-content: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .issue-view .issue-progress {
+    animation: issue-spin 1.4s linear infinite;
+  }
+}
+@keyframes issue-spin {
+  to { transform: rotate(1turn); }
+}

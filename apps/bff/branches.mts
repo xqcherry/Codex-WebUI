@@ -43,7 +43,7 @@ export const compareRequest = z.strictObject({
 
 async function output(cwd: string, args: string[]) {
   const { bytes, truncated } = await readGit(cwd, args);
-  if (truncated) throw new Problem("Git 返回内容过大，请缩小范围");
+  if (truncated) throw new Problem("git.outputLimit");
   return bytes.toString();
 }
 export async function branches(cwd: string) {
@@ -186,7 +186,7 @@ async function metadata(cwd: string, source: string, destination?: string) {
   try {
     await authorized(cwd);
     lock = await open(lockPath, "wx", 0o600).catch(() => {
-      throw new Problem("仓库配置被占用，请稍后重试");
+      throw new Problem("git.configBusy");
     });
     const st = await lstat(config);
     if (
@@ -195,13 +195,13 @@ async function metadata(cwd: string, source: string, destination?: string) {
       st.size > 2 * 1024 * 1024 ||
       st.uid !== process.getuid!()
     )
-      throw new Problem("配置文件需由当前用户持有");
+      throw new Problem("git.configOwner");
     const pairs = await configPairs(cwd);
     if (
       destination &&
       pairs.some(([key]) => key.startsWith("branch." + destination + "."))
     )
-      throw new Problem("目标名称已有分支配置");
+      throw new Problem("git.branchConfigured");
     const hasSection = pairs.some(
       ([key]) => key.slice(0, key.lastIndexOf(".")) === "branch." + source,
     );
@@ -270,15 +270,14 @@ async function metadata(cwd: string, source: string, destination?: string) {
 export async function branchAction(a: z.infer<typeof branchRequest>) {
   const { cwd, op, source, destination } = a;
   const state = await branches(cwd);
-  if (a.expected !== state.expected)
-    throw new Problem("工作区或分支已变化，请刷新后重新确认");
+  if (a.expected !== state.expected) throw new Problem("git.checkoutChanged");
   const selected = state.refs.find((r) => r.ref === source);
   if (
     !selected ||
     selected.name.startsWith("-") ||
     (selected.remote && op !== "create")
   )
-    throw new Problem("请选择有效分支");
+    throw new Problem("git.branchRequired");
   if (op === "create" || op === "rename") {
     if (
       !destination ||
@@ -286,10 +285,10 @@ export async function branchAction(a: z.infer<typeof branchRequest>) {
       destination === "HEAD" ||
       state.refs.some((r) => !r.remote && r.name === destination)
     )
-      throw new Problem("目标分支名无效或已存在");
+      throw new Problem("git.branchUnavailable");
     await readGit(cwd, ["check-ref-format", "refs/heads/" + destination]).catch(
       () => {
-        throw new Problem("分支名无效");
+        throw new Problem("git.invalidBranch");
       },
     );
   }
@@ -311,7 +310,7 @@ export async function branchAction(a: z.infer<typeof branchRequest>) {
     );
   else {
     if (op === "delete" && selected.name === state.branch)
-      throw new Problem("请先切换到其他分支");
+      throw new Problem("git.currentBranch");
     await metadata(
       cwd,
       selected.name,

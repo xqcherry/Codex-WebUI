@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { localBrowser, prepareClipboard } from "./local-browser.mjs";
 
 const hold = Promise.withResolvers();
 let requests = 0;
@@ -120,9 +120,7 @@ try {
       assert.equal(await field("累计输出").innerText(), "40");
       assert.equal(requests, 1);
 
-      await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"]);
+      await prepareClipboard(page);
       const copied = async (name) => {
         await button(name).click();
         await button(name).getByText("已复制").waitFor();
@@ -133,23 +131,22 @@ try {
       for (const key of ["目录", "会话 ID", "轮次 ID"])
         assert.equal(await copied("复制" + key), await field(key).innerText());
 
-      const refresh = button("重新读取");
-      await Promise.all([
-        page.waitForResponse((r) => r.url().endsWith("/api/v1/session-status")),
-        page.waitForResponse((r) => r.url().endsWith("/api/v1/limits")),
-        refresh.click(),
-      ]);
-      await modal.locator('[aria-busy="false"]:enabled').waitFor();
+      assert.equal(await button("重新读取").count(), 0);
       assert.equal(await button("刷新额度").count(), 0);
       await button("概览").click();
       await checkLayout(page, modal, "status", ["概览", "配置", "会话"]);
+      await button("概览").click();
       await page.route("**/api/v1/session-status", (route) => route.abort(), {
         times: 1,
       });
-      await refresh.click();
-      await modal.getByRole("alert").waitFor();
-      await refresh.click();
-      await modal.getByRole("alert").waitFor({ state: "hidden" });
+      const recovered = page.waitForResponse(
+        (r) => r.url().endsWith("/api/v1/session-status") && r.ok(),
+      );
+      const syncing = modal.locator('[data-issue="connection.lost"]');
+      await syncing.waitFor();
+      assert.equal(await field("累计令牌").innerText(), "200");
+      await recovered;
+      await syncing.waitFor({ state: "hidden" });
       await button("打开设置").click();
       await page.getByRole("dialog", { name: "设置", exact: true }).waitFor();
       await page.keyboard.press("Escape");

@@ -29,6 +29,7 @@ app.post("/api/v1/:key", async (r, reply) => {
     case "projects":
     case "models":
       return [];
+    case "thread-pins":
     case "list":
       return { items: [] };
     default:

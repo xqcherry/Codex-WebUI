@@ -103,8 +103,11 @@ try {
         await button("MCP 服务配置");
       };
       await open();
-      await button("更多操作");
-      await page.getByRole("menuitem", { name: "刷新服务" }).click();
+      await panel.locator(".config-path").waitFor();
+      assert.equal(
+        await panel.getByRole("button", { name: "更多操作" }).count(),
+        0,
+      );
       await panel.getByText("新增 HTTP 服务").click();
       await page.getByLabel("服务名称").fill("trial");
       const field = page.getByLabel("服务地址");
@@ -126,7 +129,29 @@ try {
       await panel.getByText("trial · 已配置").waitFor();
       assert.deepEqual(calls, []);
       assert(!(await panel.innerText()).includes("hidden-value"));
+      let checks = 0;
+      await page.route("**/api/v1/mcp", async (route) => {
+        if (route.request().postDataJSON().op !== "check")
+          return route.continue();
+        ++checks;
+        await route.fulfill({
+          status: 422,
+          json: {
+            issue: { code: "integration.mcpAuth" },
+            error: "never expose this",
+          },
+        });
+      });
       await button("检查连接");
+      const problem = panel.locator(
+        'article [data-issue="integration.mcpAuth"]',
+      );
+      await problem.waitFor();
+      assert(!(await panel.innerText()).includes("never expose this"));
+      assert.equal(checks, 1);
+      await page.unroute("**/api/v1/mcp");
+      await button("检查连接");
+      await problem.waitFor({ state: "hidden" });
       await panel.getByText(/已发现 1 个工具/).waitFor();
       await panel.locator("article summary").click();
       await panel.getByText("hello", { exact: true }).waitFor();
@@ -214,7 +239,7 @@ try {
         ),
         data: { detail: "verbose", threadId: crypto.randomUUID() },
       });
-      assert.equal(denied.status(), 409);
+      assert.equal(denied.status(), 404);
       assert.equal(modelTurns, 1);
       await inventory
         .getByRole("button", { name: "MCP 服务配置", exact: true })

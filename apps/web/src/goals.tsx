@@ -1,3 +1,4 @@
+import { IssueView, useResource, type IssueValue } from "./issue-view";
 import {
   Target,
   ChevronRight,
@@ -13,7 +14,7 @@ import {
   Play,
   Pause,
 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
@@ -36,43 +37,20 @@ export type GoalEdit = {
   objective: string;
 };
 export type GoalAction = GoalEdit | { kind: "pause" | "resume" | "clear" };
-export type GoalRead = { goal?: Goal | null; error?: string };
+export type GoalRead = { goal?: Goal | null; error?: IssueValue };
 
-export function useGoal(id: string, enabled: boolean, revision: number) {
-  const [value, set] = useState<GoalRead & { id: string }>();
-  useEffect(() => {
-    if (!id || !enabled) return;
-    const c = new AbortController();
-    let reading = false;
-    function refresh() {
-      if (reading || document.hidden) return;
-      reading = true;
-      post("goal", { threadId: id }, c.signal)
-        .then(({ goal }) => {
-          if (!c.signal.aborted) set({ id, goal });
-        })
-        .catch((e) => {
-          if (!c.signal.aborted)
-            set((old) => ({
-              id,
-              goal: old?.id === id ? old.goal : undefined,
-              error: e.message,
-            }));
-        })
-        .finally(() => {
-          reading = false;
-        });
-    }
-    refresh();
-    window.addEventListener("focus", refresh);
-    const timeout = setInterval(refresh, 7000);
-    return () => {
-      c.abort();
-      clearInterval(timeout);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [id, enabled, revision]);
-  return id && value?.id === id ? value : { goal: id ? undefined : null };
+export function useGoal(
+  id: string,
+  enabled: boolean,
+  revision: number,
+): GoalRead {
+  const { data, issue } = useResource<{ goal: Goal | null }>(
+    id,
+    (signal, report) => post("goal", { threadId: id }, signal, report),
+    revision,
+    { enabled, pollMs: 7000 },
+  );
+  return { goal: id ? data?.goal : null, error: issue };
 }
 
 function GoalStatus({ goal }: { goal: Goal }) {
@@ -200,7 +178,7 @@ export function GoalPanel({
       </div>
       <section className="goal-panel">
         <div className="goal-body" key={title}>
-          {error && <p role="alert">{tr(error)}</p>}
+          <IssueView issue={error} />
           {goal === undefined && !error && (
             <p role="status">{tr("正在读取目标…")}</p>
           )}

@@ -53,17 +53,17 @@ const diffFlags = [
 ];
 async function output(cwd: string, args: string[]) {
   const { bytes, truncated } = await readGit(cwd, args);
-  if (truncated) throw new Problem("变更过大，无法完整预览");
+  if (truncated) throw new Problem("git.diffLimit");
   return bytes.toString();
 }
 async function stateFiles(cwd: string) {
   await authorized(cwd);
   const base = (await repository(cwd)).admin;
-  if (!(await lstat(base)).isDirectory()) throw new Problem("请选择仓库根目录");
+  if (!(await lstat(base)).isDirectory()) throw new Problem("git.rootRequired");
   const exists = async (file: string) =>
     lstat(join(base, file)).then(
       (st) => {
-        if (st.isSymbolicLink()) throw new Problem("Git 操作状态不能是链接");
+        if (st.isSymbolicLink()) throw new Problem("git.operationLink");
         return true;
       },
       (e) => {
@@ -85,7 +85,7 @@ async function stateFiles(cwd: string) {
 export async function workflow(cwd: string) {
   const state = await branches(cwd);
   const { changes, truncated } = await git({ cwd });
-  if (truncated) throw new Problem("变更列表不完整，请缩小工作区");
+  if (truncated) throw new Problem("git.incompleteChanges");
   const current = await stateFiles(cwd);
   const stashes = (
     await output(cwd, ["stash", "list", "--format=%H%x00%gs", "-n", "100"])
@@ -118,14 +118,14 @@ async function snapshot(a: Action) {
   if (op === "restore" && target) parts(target);
   const state = await workflow(cwd);
   const { head, branch, current, conflicts, stashes, refs } = state;
-  if (!head) throw new Problem("请先创建初始提交");
-  if (current === "other") throw new Problem("仓库存在其他尚未结束的 Git 操作");
+  if (!head) throw new Problem("git.initialCommit");
+  if (current === "other") throw new Problem("git.operationBusy");
   if (
     (current || conflicts.length) &&
     !["continue", "abort", "resolve"].includes(op)
   )
-    throw new Problem("请先处理当前冲突或进行中的操作");
-  if (!branch && !current) throw new Problem("请先切换到本地分支");
+    throw new Problem("git.activeConflict");
+  if (!branch && !current) throw new Problem("git.localBranchRequired");
   const status = await output(cwd, [
     "status",
     "--porcelain=v1",
@@ -165,7 +165,7 @@ async function snapshot(a: Action) {
       .split("\0")
       .filter(Boolean);
   const clean = () => {
-    if (tracked.length) throw new Problem("请先提交或储藏已跟踪的修改");
+    if (tracked.length) throw new Problem("git.trackedChanges");
   };
   const stash = stashes.find((s) => s.ref === target);
   switch (op) {
@@ -177,15 +177,12 @@ async function snapshot(a: Action) {
           .filter((s) => s.startsWith("?? "))) {
           const path = row.slice(3);
           const file = await browse({ cwd, path, mode: "preview" });
-          if (!file.version)
-            throw new Problem(
-              "未跟踪内容含大文件或二进制文件，请仅储藏已跟踪修改",
-            );
+          if (!file.version) throw new Problem("git.stashBinary");
           versions.push(file.version);
           paths.push(path);
         }
       }
-      if (!paths.length) throw new Problem("没有可储藏的修改");
+      if (!paths.length) throw new Problem("git.emptyStash");
       impact = a.includeNew
         ? "将已跟踪修改和未跟踪文件一并储藏"
         : "储藏已暂存与未暂存的修改，未跟踪文件保留";
@@ -200,7 +197,7 @@ async function snapshot(a: Action) {
     case "apply":
     case "pop":
     case "drop":
-      if (!stash) throw new Problem("储藏记录已变化");
+      if (!stash) throw new Problem("git.stashChanged");
       if (op !== "drop") clean();
       paths = await changed(stash.id + "^1", stash.id);
       const parents = (
@@ -241,12 +238,12 @@ async function snapshot(a: Action) {
     case "cherry-pick": {
       clean();
       const ref = refs.find((r) => r.ref === target);
-      if (!ref || ref.id === head) throw new Problem("请选择其他分支");
+      if (!ref || ref.id === head) throw new Problem("git.otherBranch");
       const parents = (await output(cwd, ["show", "-s", "--format=%P", ref.id]))
         .trim()
         .split(" ");
       if (parents.length !== 1 || !parents[0])
-        throw new Problem("仅支持转移单父提交");
+        throw new Problem("git.mergeCherryPick");
       paths = await changed(parents[0], ref.id);
       patch = await output(cwd, [
         "diff",
@@ -270,7 +267,7 @@ async function snapshot(a: Action) {
     case "rebase": {
       clean();
       const ref = refs.find((r) => r.ref === target);
-      if (!ref || ref.id === head) throw new Problem("请选择其他分支");
+      if (!ref || ref.id === head) throw new Problem("git.otherBranch");
       paths = await changed(head, ref.id);
       impact =
         op === "merge"
@@ -284,9 +281,9 @@ async function snapshot(a: Action) {
     }
     case "continue":
     case "abort":
-      if (!current) throw new Problem("没有正在进行的合并或变基");
+      if (!current) throw new Problem("git.noMerge");
       if (op === "continue" && conflicts.length)
-        throw new Problem("仍有未解决的冲突");
+        throw new Problem("git.unresolved");
       if (op === "continue" && current === "rebase") {
         const todo = join(
           (await repository(cwd)).admin,
@@ -300,7 +297,7 @@ async function snapshot(a: Action) {
             .split("\n")
             .every((line) => /^\s*(?:#.*|pick [a-f0-9]+ .*)?$/.test(line))
         )
-          throw new Problem("当前变基包含需单独审核的动作");
+          throw new Problem("git.rebaseReview");
       }
       paths = tracked;
       if (op === "abort" && current !== "cherry-pick")
@@ -321,7 +318,7 @@ async function snapshot(a: Action) {
         !tracked.includes(target) ||
         !status.split("\0").some((r) => r.slice(3) === target && r[1] !== " ")
       )
-        throw new Problem("请选择有未暂存修改的文件");
+        throw new Problem("git.unstagedRequired");
       paths = [target];
       impact = "用索引版本恢复该文件，丢弃未暂存的修改";
       patch = await output(cwd, ["diff", ...diffFlags, "--", target]);
@@ -333,9 +330,9 @@ async function snapshot(a: Action) {
       )
         .trim()
         .split(" ");
-      if (!parent || others.length) throw new Problem("仅支持撤销单父提交");
+      if (!parent || others.length) throw new Problem("git.revertMerge");
       if ((await output(cwd, ["branch", "-r", "--contains", head])).trim())
-        throw new Problem("当前提交已存在于远端跟踪分支，请勿改写已发布历史");
+        throw new Problem("git.publishedCommit");
       paths = await changed(parent, head);
       patch = await output(cwd, ["diff", ...diffFlags, parent, head, "--"]);
       impact =
@@ -349,7 +346,7 @@ async function snapshot(a: Action) {
     }
     case "resolve": {
       if (!target || !conflicts.includes(target))
-        throw new Problem("冲突已变化，请刷新");
+        throw new Problem("git.conflictChanged");
       paths = [target];
       impact = "将所选内容写入工作区，并标记该文件已解决";
       const file = await browse({ cwd, path: target, mode: "preview" }).catch(
@@ -377,14 +374,14 @@ async function snapshot(a: Action) {
           impact = "所选版本删除了文件，将删除工作区文件并标记已解决";
           args = ["rm", "-f", "--", target];
         }
-      } else if (!version) throw new Problem("请选择当前方或另一方版本");
+      } else if (!version) throw new Problem("git.sideRequired");
       break;
     }
   }
   paths = [...new Set(paths)];
   for (const path of paths)
     if (!parts(path).length || path.includes("\ufffd"))
-      throw new Problem("操作包含无法核对的路径");
+      throw new Problem("git.unverifiedPath");
   const pending =
     current === "cherry-pick"
       ? await output(cwd, ["rev-parse", "CHERRY_PICK_HEAD"])
@@ -441,8 +438,7 @@ export async function operate(a: Action) {
   } = await snapshot(a);
   if (!a.expected)
     return { expected, head, branch, impact, paths, patch, content };
-  if (expected !== a.expected)
-    throw new Problem("HEAD、索引或工作区已变化，请重新预览");
+  if (expected !== a.expected) throw new Problem("git.previewChanged");
   const identity =
     a.name && a.email
       ? ["-c", "user.name=" + a.name, "-c", "user.email=" + a.email]
@@ -454,13 +450,13 @@ export async function operate(a: Action) {
         text === undefined ||
         /^(?:<<<<<<< |=======\r?$|>>>>>>> )/m.test(text)
       )
-        throw new Problem("请先处理所有冲突标记");
+        throw new Problem("git.markers");
       if (a.resolution === "manual")
         await editFile(
           editRequest.parse({ cwd, path: target, op: "save", version, text }),
         );
     } else if (args.length) await readGit(cwd, args, { write: "tree" });
-    else throw new Problem("请选择解决方法");
+    else throw new Problem("git.resolutionRequired");
     if (args[0] !== "rm")
       await readGit(cwd, ["add", "--", target], { write: "refs" });
   } else {

@@ -32,6 +32,52 @@ test("registered file tree and isolated Git views", async (t) => {
     await import("../apps/bff/files.mts");
   const { change, resolveProject, projects } =
     await import("../apps/bff/projects.mts");
+  await t.test(
+    "pin capacity, bounded reads, restart, failure and corrupt preferences",
+    async () => {
+      const file = join(process.env.CODEX_HOME, "webui/thread-pins.json");
+      const ids = Array.from({ length: 200 }, () => crypto.randomUUID());
+      const seed = JSON.stringify({ version: 1, value: { threadIds: ids } });
+      await writeFile(file, seed, { mode: 0o600 });
+      const { setPin, pinnedThreads, forgetPins } =
+        await import("../apps/bff/thread-pins.mts");
+      const lookup = async (id) => ({ id, archived: false });
+      await assert.rejects(setPin(crypto.randomUUID(), true, lookup), /200/);
+      assert.equal(await setPin(ids[13], true, lookup), false);
+      let active = 0,
+        peak = 0,
+        count = 0;
+      const partial = await pinnedThreads(async (id) => {
+        count++;
+        peak = Math.max(++active, peak);
+        await new Promise((resolve) => setImmediate(resolve));
+        active--;
+        if (id === ids[5]) throw Error("temporary");
+        return { id, archived: id === ids[9] };
+      });
+      assert.equal(peak, 4);
+      assert.equal(count, 200);
+      assert.deepEqual(
+        partial.items.map((x) => x.id),
+        ids.filter((_, i) => i !== 5 && i !== 9),
+      );
+      assert.equal(await readFile(file, "utf8"), seed);
+      await forgetPins(ids);
+      await Promise.all(ids.slice(0, 3).map((id) => setPin(id, true, lookup)));
+      const restart = await import("../apps/bff/thread-pins.mts?restart");
+      assert.deepEqual(
+        (await restart.pinnedThreads(lookup)).items.map((t) => t.id),
+        ids.slice(0, 3).reverse(),
+      );
+      await writeFile(file, "{");
+      await assert.rejects(setPin(ids[3], true, lookup), /外部修改/);
+      const broken = await import("../apps/bff/thread-pins.mts?broken");
+      await assert.rejects(broken.pinnedThreads(lookup), /损坏/);
+      await assert.rejects(broken.setPin(ids[0], true, lookup), /保留原件/);
+      assert.equal(await readFile(file, "utf8"), "{");
+      await rm(file);
+    },
+  );
   const preview = (path) => browse({ cwd, path, mode: "preview" });
   const patch = (path, group = "new") => git({ cwd, diff: { path, group } });
   const write = (path, data) => writeFile(join(cwd, path), data);
@@ -164,6 +210,34 @@ test("registered file tree and isolated Git views", async (t) => {
       await assert.rejects(git({ cwd: other }), /不是标准 Git/);
       await change(cwd, "add", await resolveProject(alias));
       assert.equal((await projects()).length, 2);
+      const before = await projects();
+      const move = (anchorCwd, position = "before") => ({ op: "move", anchorCwd, position });
+      assert.deepEqual(await change(cwd, move(cwd)), before);
+      await assert.rejects(change(alias, move(cwd)), /项目不存在/);
+      await assert.rejects(change(cwd, move(alias)), /目标项目/);
+      assert.deepEqual(await change(cwd, move(other, "after")), before);
+      assert.deepEqual(await change(cwd, move(other)), [...before].reverse());
+      assert.deepEqual(await change(cwd, "down"), before);
+      await change(cwd, "up");
+      const third = join(dir, "worktree");
+      await mkdir(third);
+      await change(third, "add", await resolveProject(third), cwd);
+      const projectsFile = join(process.env.CODEX_HOME,"webui/projects.json");
+      const persisted = async () => JSON.parse(await readFile(projectsFile,"utf8")).value;
+      const [linked, main, sibling] = await persisted();
+      assert.equal(linked.worktreeOf,cwd);
+      await Promise.all([
+        change(third,move(other,"after")),
+        change(cwd,move(other,"after")),
+      ]);
+      assert.deepEqual(await persisted(), [sibling,main,linked]);
+      const saved = await readFile(projectsFile,"utf8");
+      await writeFile(projectsFile,saved+" ");
+      await assert.rejects(change(third,move(cwd)),/外部修改/);
+      assert.equal(await readFile(projectsFile,"utf8"),saved+" ");
+      assert.deepEqual((await projects()).map(p=>p.cwd),[other,cwd,third]);
+      await writeFile(projectsFile,saved);
+      await change(third, "remove");
       await change(cwd, "up");
       const rows = await change(cwd, "pin");
       assert.deepEqual(
@@ -192,6 +266,7 @@ test("registered file tree and isolated Git views", async (t) => {
             },
           ),
         );
+      await assert.rejects(change(cwd, move(other)), /固定状态/);
       assert.deepEqual(restart(), rows);
       await change(other, "remove");
       assert.deepEqual(restart(), [rows[0]]);

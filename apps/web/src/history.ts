@@ -1,3 +1,4 @@
+import { AppError } from "./issue.ts";
 import type { Turn } from "./timeline";
 
 type Page = {
@@ -17,7 +18,7 @@ export function validate(page: Page, id: string) {
     !Array.isArray(page.turns) ||
     (cursor != null && (typeof cursor !== "string" || !cursor))
   )
-    throw Error("历史分页或线程异常，请重新读取");
+    throw new AppError("thread.history");
   for (const turn of page.turns) {
     if (
       !turn ||
@@ -26,7 +27,7 @@ export function validate(page: Page, id: string) {
       seen.has(turn.id) ||
       !Array.isArray(turn.items)
     )
-      throw Error("历史分页重复或格式异常，请重新读取");
+      throw new AppError("thread.history");
     seen.add(turn.id);
   }
   return page;
@@ -38,7 +39,7 @@ function prefix(older: Turn[], newer: Turn[]) {
   const pivot = older.findIndex((t) => ids.has(t.id));
   if (pivot < 0) return older;
   if (older.slice(pivot).some((t, i) => t.id !== newer[i]?.id))
-    throw Error("历史分页顺序异常，请重新读取");
+    throw new AppError("thread.history");
   return older.slice(0, pivot);
 }
 
@@ -47,7 +48,7 @@ export function prepend(current: Page, page: Page, cursor: string) {
   const consumed = [...(current.consumed ?? []), cursor];
   const add = prefix(page.turns, current.turns);
   if (page.nextCursor && (!add.length || consumed.includes(page.nextCursor)))
-    throw Error("历史分页游标循环，请重新读取");
+    throw new AppError("thread.history");
   return {
     ...current,
     expanded: true,

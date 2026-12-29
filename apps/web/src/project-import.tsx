@@ -1,3 +1,5 @@
+import { createIssue, type AppIssue } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import { usePanels } from "./panel-cache";
 import { ImportWizard, type Operation, type Source } from "./import-wizard";
 import { useState } from "react";
@@ -49,7 +51,7 @@ const groupNames: Record<Row["kind"], string> = {
   HOOKS: "Hooks",
   MCP_SERVER_CONFIG: "MCP",
 };
-type Outcome = { key: string; target: string; done: boolean; error?: string };
+type Outcome = { key: string; target: string; done: boolean; issue?: AppIssue };
 
 export function ProjectImport({
   cwd,
@@ -93,8 +95,8 @@ export function ProjectImport({
   const [outcome, finish] = useState<Outcome[]>();
   const [pending, wait] = useState<Operation>();
   const busy = !!pending;
-  const [error, fail] = useState("");
-  const [notices, announce] = useState<string[]>([]);
+  const [error, fail] = useIssue();
+  const [notices, announce] = useState<AppIssue[]>([]);
   const label = (row: Pick<Row, "key" | "kind" | "title" | "sourcePath">) => {
     if (row.kind === "AGENTS_MD") return tr(user ? "用户指令" : "项目指令");
     if (row.kind === "SKILLS") return row.key.slice(6);
@@ -130,7 +132,7 @@ export function ProjectImport({
         announce([]);
         const result = await post(endpoint, { op, cwd, source });
         show(result.rows);
-        announce(result.notices ?? []);
+        announce(result.issues ?? []);
       } else if (op === "preview") {
         stage(undefined);
         stage(await post(endpoint, { op, cwd, source, keys: chosen }));
@@ -150,7 +152,7 @@ export function ProjectImport({
         cache.invalidate("defaults", "permission-profiles");
       }
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(undefined);
     }
@@ -185,11 +187,9 @@ export function ProjectImport({
           )}
         </p>
       </div>
-      {error && <p role="alert">{tr(error)}</p>}
-      {notices.map((notice) => (
-        <p key={notice} role="status">
-          {tr(notice)}
-        </p>
+      <IssueView issue={error} />
+      {notices.map((notice, i) => (
+        <IssueView key={i} issue={notice} />
       ))}
       {rows?.length === 0 && !notices.length && (
         <p role="status">
@@ -406,8 +406,14 @@ export function ProjectImport({
           {outcome.map((row) => {
             const item = rows?.find((candidate) => candidate.key === row.key);
             return (
-              <p key={row.key} role={row.done ? "status" : "alert"}>
-                {row.done ? tr("已迁移") : tr(row.error ?? "迁移文件写入失败")}{" "}
+              <p key={row.key} role={row.done ? "status" : undefined}>
+                {row.done ? (
+                  tr("已迁移")
+                ) : (
+                  <IssueView
+                    issue={row.issue ?? createIssue("integration.importWrite")}
+                  />
+                )}{" "}
                 · {item && <>{label(item)} · </>}
                 <code>{row.target}</code>
               </p>

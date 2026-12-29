@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import Markdown from "./markdown";
 import gfm from "remark-gfm";
 import { RefreshCw } from "lucide-react";
@@ -23,7 +24,7 @@ export function Recap({
 }) {
   const { t: tr, locale } = useLocale();
   const [data, show] = useState<View>();
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
   const [revision, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -32,7 +33,7 @@ export function Recap({
         if (!controller.signal.aborted) show(result);
       })
       .catch((e: Error) => {
-        if (!controller.signal.aborted) fail(e.message);
+        if (!controller.signal.aborted) fail(e);
       });
     return () => controller.abort();
   }, [cwd, threadId, model, effort, locale, revision]);
@@ -41,7 +42,7 @@ export function Recap({
     <section className="recap-panel">
       <small>{tr("摘要在原生临时会话中生成，不压缩、不更改原对话")}</small>
       <div className="tool-body">
-        {error && <p role="alert">{tr(error)}</p>}
+        <IssueView issue={error} />
         {data && (
           <>
             <h3>{tr("会话摘要")}</h3>
