@@ -1,3 +1,5 @@
+import { AppError } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import { PlanIcon, type PlanRole } from "./plan-role";
 import { useLocale } from "./i18n";
 import { useEffect, useState } from "react";
@@ -54,14 +56,13 @@ export function Finder({
     [cursor, C] = useState<string>(),
     [next, N] = useState<string>(),
     [busy, B] = useState(false),
-    [error, E] = useState("");
+    [error, E, recovered] = useIssue();
   const [days, setDays] = useState(0);
   const [scope, setScope] = useState("all");
   const [sortKey, setSort] = useState<"updated_at" | "created_at">(
     "updated_at",
   );
   const sort = scope === "recent" ? "updated_at" : sortKey;
-  const [retry, retrySearch] = useState(0);
   const groups: Record<string, string[]> = {
     recent,
     starred,
@@ -97,25 +98,47 @@ export function Finder({
     const t = setTimeout(
       async () => {
         try {
-          const page = await post(
-            "list",
-            {
-              query,
-              cwd: cwd || undefined,
-              archived: archive,
-              sortKey: sort,
-              cursor,
-            },
-            ctrl.signal,
-          );
+          const read = (after?: string) =>
+            post(
+              "list",
+              {
+                query,
+                cwd: cwd || undefined,
+                archived: archive,
+                sortKey: sort,
+                cursor: after,
+              },
+              ctrl.signal,
+              E,
+            );
+          let page,
+            append = !!cursor;
+          try {
+            page = await read(cursor);
+          } catch (error) {
+            // An expired cursor is invalidated once, not retried forever.
+            if (
+              !(error instanceof AppError) ||
+              error.issue.code !== "thread.listChanged"
+            )
+              throw error;
+            append = false;
+            page = await read();
+          }
           if (ctrl.signal.aborted) return;
-          H((old) => [
-            ...old,
-            ...page.items.filter((t: Hit) => !old.some((x) => x.id === t.id)),
-          ]);
+          H((old) =>
+            append
+              ? [
+                  ...old,
+                  ...page.items.filter(
+                    (t: Hit) => !old.some((x) => x.id === t.id),
+                  ),
+                ]
+              : page.items,
+          );
           N(page.nextCursor);
         } catch (e) {
-          if (!ctrl.signal.aborted) E((e as Error).message);
+          if (!ctrl.signal.aborted) E(e);
         } finally {
           if (!ctrl.signal.aborted) B(false);
         }
@@ -126,7 +149,7 @@ export function Finder({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [query, cwd, archive, cursor, commandMode, sort, retry]);
+  }, [query, cwd, archive, cursor, commandMode, sort, recovered]);
   return (
     <div
       className="finder"
@@ -308,17 +331,7 @@ export function Finder({
             </button>
           ))}
           {error ? (
-            <>
-              <div role="alert">{tr(error)}</div>
-              <button
-                onClick={() => {
-                  C(undefined);
-                  retrySearch((revision) => revision + 1);
-                }}
-              >
-                {tr("重新搜索对话")}
-              </button>
-            </>
+            <IssueView issue={error} />
           ) : busy ? (
             <small role="status">{tr("搜索中…")}</small>
           ) : next ? (

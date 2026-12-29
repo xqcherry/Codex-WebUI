@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { ImportWizard, type Operation, type Source } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
@@ -20,7 +21,7 @@ export function PluginImport({
   const [pending, wait] = useState<Operation>();
   const busy = !!pending;
   const [done, receipt] = useState("");
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
 
   async function request(op: Operation, row?: Row) {
     if (busy) return;
@@ -53,7 +54,7 @@ export function PluginImport({
         );
       }
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(undefined);
     }
@@ -84,7 +85,7 @@ export function PluginImport({
           )}
         </p>
       </div>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {!plan &&
         rows?.map((row) => (
           <article

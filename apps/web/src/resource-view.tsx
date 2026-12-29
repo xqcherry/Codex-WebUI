@@ -1,11 +1,6 @@
+import { IssueView, useResource } from "./issue-view";
 import { useLocale } from "./i18n";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { post } from "./api";
 import { Diff } from "./code";
 import { classifyLink, type ResourceLink } from "./resource-link";
@@ -47,26 +42,18 @@ export type LinkedDiff = {
 };
 export function ResourceDiff({ cwd, path, group }: LinkedDiff) {
   const { t: tr } = useLocale();
-  const [data, setData] = useState<{ text?: string; error?: string }>();
-  useEffect(() => {
-    const abort = new AbortController();
-    post("git", { cwd, diff: { path, group } }, abort.signal).then(
-      (result) => {
-        if (!abort.signal.aborted) setData(result);
-      },
-      (e) => {
-        if (!abort.signal.aborted) setData({ error: e.message });
-      },
-    );
-    return () => abort.abort();
-  }, [cwd, path, group]);
+  const { data, issue } = useResource<{ text?: string }>(
+    JSON.stringify([cwd, path, group]),
+    (signal, report) =>
+      post("git", { cwd, diff: { path, group } }, signal, report),
+  );
   return (
     <section className="preview">
       <b>{path}</b>
       {data?.text ? (
         <Diff text={data.text} />
-      ) : data?.error ? (
-        <p role="alert">{tr(data.error)}</p>
+      ) : issue ? (
+        <IssueView issue={issue} />
       ) : (
         <p role="status">
           {data ? tr("没有可显示的差异") : tr("正在读取差异…")}

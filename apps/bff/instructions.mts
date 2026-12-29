@@ -40,14 +40,13 @@ export async function instructions(a: z.infer<typeof instructionRequest>) {
       overridden: !!override && !!override.trim(),
     };
   }
-  if (a.version !== f.version)
-    throw new Problem("指令文件已变化，草稿已保留，请重新读取");
+  if (a.version !== f.version) throw new Problem("config.instructionsChanged");
   const next = a.op === "restore" ? f.previous : a.text;
-  if (next === undefined) throw new Problem("没有匹配的指令备份");
-  if (next === f.original) throw new Problem("指令没有变化");
+  if (next === undefined) throw new Problem("config.instructionsBackup");
+  if (next === f.original) throw new Problem("config.instructionsUnchanged");
   const expected = hash(JSON.stringify([f.version, a.op, next]));
   if (!a.expected) return { expected, text: next ?? "", remove: next === null };
-  if (expected !== a.expected) throw new Problem("指令内容已变化，请重新预览");
+  if (expected !== a.expected) throw new Problem("config.instructionsPreview");
   return exclusiveConfig(async () => {
     await f.commit(next, async () => {
       const result = await configFile(a.cwd, a.filename);

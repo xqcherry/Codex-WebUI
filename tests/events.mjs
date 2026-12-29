@@ -167,3 +167,171 @@ test("client retains complete frames and only abandons two failed replays", asyn
   assert.equal(delays.length, 3);
   delays.forEach((ms, i) => assert(Math.abs(ms / (2000 * 2 ** i) - 1) < 0.11));
 });
+
+test("the event stream pauses offline, honors Retry-After, and stops on terminal failure", async (t) => {
+  const { listen } = await import("../apps/web/src/api.ts");
+  function replace(object, key, value) {
+    const before = Object.getOwnPropertyDescriptor(object, key);
+    Object.defineProperty(object, key, {
+      configurable: true,
+      writable: true,
+      value,
+    });
+    t.after(() =>
+      before ? Object.defineProperty(object, key, before) : delete object[key],
+    );
+  }
+  replace(globalThis, "localStorage", { getItem: () => "device" });
+  replace(navigator, "onLine", false);
+  const delays = [];
+  const target = new EventTarget();
+  target.setTimeout = (callback, ms) => delays.push({ callback, ms });
+  replace(globalThis, "window", target);
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    if (calls === 1)
+      return Response.json(
+        {},
+        { status: 503, headers: { "Retry-After": "7" } },
+      );
+    return Response.json({}, { status: 403 });
+  });
+  const issues = [];
+  const stop = listen((type, payload) =>
+    issues.push([type, payload.code, payload.severity]),
+  );
+  t.after(stop);
+  assert.equal(calls, 0);
+  navigator.onLine = true;
+  window.dispatchEvent(new Event("online"));
+  await wait(0);
+  assert.equal(calls, 1);
+  assert.deepEqual(
+    delays.map((d) => d.ms),
+    [7000],
+  );
+  window.dispatchEvent(new Event("online"));
+  await wait(0);
+  assert.equal(calls, 1);
+  delays.shift().callback();
+  await wait(0);
+  assert.equal(calls, 2);
+  assert.equal(delays.length, 0);
+  assert.deepEqual(issues, [
+    ["offline", "connection.offline", "info"],
+    ["offline", "connection.unavailable", "info"],
+    ["offline", "operation.denied", "error"],
+  ]);
+});
+
+function streamClock(t) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  const device = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const window = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: () => "device" },
+  });
+  const timers = new EventTarget();
+  const delays = [];
+  timers.setTimeout = (fn, ms) => {
+    if (ms < 30000) delays.push(ms);
+    return setTimeout(fn, ms);
+  };
+  timers.clearTimeout = clearTimeout;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: timers,
+  });
+  t.after(() => {
+    if (device) Object.defineProperty(globalThis, "localStorage", device);
+    else delete globalThis.localStorage;
+    if (window) Object.defineProperty(globalThis, "window", window);
+    else delete globalThis.window;
+  });
+  return {
+    delays,
+    async tick(ms) {
+      t.mock.timers.tick(ms);
+      await wait(0);
+    },
+  };
+}
+
+function handshake(generation, type = "sync") {
+  return (
+    "data: " +
+    JSON.stringify({ generation, seq: 0, type, payload: { token: "t" } }) +
+    "\n\n"
+  );
+}
+
+test("transport backoff survives rapid flaps but not a fresh stream generation", async (t) => {
+  const { listen } = await import("../apps/web/src/api.ts");
+  const { delays, tick } = streamClock(t);
+  const replies = [handshake("a"), handshake("a", "caughtUp"), handshake("b")];
+  const calls = t.mock.method(globalThis, "fetch", async () =>
+    replies.length
+      ? new Response(replies.shift())
+      : Response.json({}, { status: 403 }),
+  );
+  const stop = listen(() => {});
+  t.after(stop);
+  await tick(0);
+  await tick(2300);
+  await tick(4500);
+  assert.equal(delays.length, 3);
+  for (const [i, delay] of [2000, 4000, 2000].entries())
+    assert(
+      Math.abs(delays[i] / delay - 1) < 0.11,
+      "delay " + i + " " + delays[i],
+    );
+  await tick(2300);
+  assert.equal(calls.mock.callCount(), 4);
+});
+
+test("heartbeats distinguish a quiet model from a silent socket and retain the cursor", async (t) => {
+  const { listen } = await import("../apps/web/src/api.ts");
+  const { tick } = streamClock(t);
+  const attempts = [],
+    issues = [];
+  let ping, stopped;
+  t.mock.method(globalThis, "fetch", async (_, { body, signal }) => {
+    attempts.push(JSON.parse(body));
+    if (attempts.length > 1) return Response.json({}, { status: 403 });
+    stopped = signal;
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          const write = (s) => controller.enqueue(new TextEncoder().encode(s));
+          write(handshake("a"));
+          ping = () => write(": ping\n\n");
+          signal.addEventListener("abort", () =>
+            controller.error(signal.reason),
+          );
+        },
+      }),
+    );
+  });
+  const stop = listen((type, p) => {
+    if (type === "offline") issues.push(p.code);
+  });
+  t.after(stop);
+  await tick(0);
+  await tick(55000);
+  ping();
+  await tick(0);
+  await tick(55000);
+  assert(!stopped.aborted);
+  assert.deepEqual(issues, []);
+  await tick(5000);
+  assert(stopped.aborted);
+  assert.deepEqual(issues, ["connection.timeout"]);
+  await tick(2300);
+  assert.deepEqual(attempts, [
+    {},
+    { last: { seq: 0, generation: "a", token: "t" } },
+  ]);
+  assert.deepEqual(issues, ["connection.timeout", "operation.denied"]);
+});

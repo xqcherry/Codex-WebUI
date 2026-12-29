@@ -71,9 +71,9 @@ const completed = idResult.extend({
     )
     .length(1),
 });
-const invalid = () => new Problem("CLI 未返回可核对的用户级插件清单");
-const stale = () => new Problem("插件来源或用户配置已变化，请重新扫描和预览");
-const uncertain = () => new Problem("插件迁移结果待核对，请先刷新已安装扩展");
+const invalid = () => new Problem("integration.pluginList");
+const stale = () => new Problem("integration.pluginSourceChanged");
+const uncertain = () => new Problem("integration.pluginImportUnknown");
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
 
 async function catalog(
@@ -231,7 +231,7 @@ async function submit(
     if (!receipt || native.state().generation !== generation) throw uncertain();
     const { successes, failures } = receipt.itemTypeResults[0];
     if (failures.length && !successes.length)
-      throw new Problem("CLI 未完成插件安装，请核对市场来源和已安装清单");
+      throw new Problem("integration.pluginInstallFailed");
     if (
       failures.length ||
       successes.length !== 1 ||
@@ -255,7 +255,7 @@ async function submit(
   } catch (e) {
     if (e instanceof NativeRejection && importId === undefined) {
       unresolved.delete(native);
-      throw new Problem("CLI 未完成插件安装，请核对市场来源和已安装清单");
+      throw new Problem("integration.pluginInstallFailed");
     }
     throw e;
   } finally {
@@ -288,7 +288,7 @@ export async function pluginImport(
   lock: () => () => void,
 ) {
   if (!native.state().projectImport)
-    throw new Problem("当前 CLI 不支持用户级插件迁移");
+    throw new Problem("runtime.pluginImportUnsupported");
   if (a.op === "scan")
     return { rows: [...(await catalog(native, a.migrationSource)).values()] };
   const id = a.plugin + "@" + a.marketplace;

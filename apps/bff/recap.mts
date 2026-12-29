@@ -1,3 +1,4 @@
+import { TurnTracker } from "./turn-issues.mts";
 import { z } from "zod";
 import { NATIVE_CREATION } from "../../packages/protocol/src/origin.mts";
 import {
@@ -54,10 +55,10 @@ function clip(text: string, size: number) {
 export function recapContext(raw: unknown) {
   const parsed = history.safeParse(raw);
   if (!parsed.success || parsed.data.data.length > 25)
-    throw new Problem("CLI 未返回可用于摘要的会话历史");
+    throw new Problem("thread.recapHistory");
   const turns = parsed.data.data;
   if (turns.some((turn) => turn.status === "inProgress"))
-    throw new Problem("请等当前轮次结束后再生成摘要");
+    throw new Problem("thread.recapBusy");
 
   const entries: { role: string; status: string; text: string }[] = [];
   let truncated = !!parsed.data.nextCursor;
@@ -100,13 +101,13 @@ export function recapContext(raw: unknown) {
       entries.push({ role, status: turn.status, text });
     }
   }
-  if (!entries.length) throw new Problem("此会话尚无可摘要的正文");
+  if (!entries.length) throw new Problem("thread.recapEmpty");
   return { entries: entries.reverse(), truncated };
 }
 
 export function isolatedQuestionConfig(config: unknown) {
   if (!config || typeof config !== "object")
-    throw new Problem("CLI 未返回可核对的项目配置");
+    throw new Problem("runtime.projectConfig");
   const mcp =
     (config as { mcp_servers?: Record<string, unknown> }).mcp_servers ?? {};
   const overrides: Record<string, unknown> = {
@@ -122,7 +123,7 @@ export function isolatedQuestionConfig(config: unknown) {
   };
   for (const name of Object.keys(mcp)) {
     if (!/^[A-Za-z0-9_-]+$/.test(name))
-      throw new Problem("当前 MCP 配置无法为摘要安全停用");
+      throw new Problem("integration.recapMcp");
     overrides["mcp_servers." + name + ".enabled"] = false;
   }
   return overrides;
@@ -158,16 +159,16 @@ export async function nativeRecap(
     lost.signal,
     AbortSignal.timeout(70000),
   ]);
-  const disconnect = () =>
-    lost.abort(new Problem("本机服务切换，请重新生成摘要"));
+  const disconnect = () => lost.abort(new Problem("runtime.recapReset"));
   const ensure = () => {
     signal.throwIfAborted();
     if (generation !== native.state().generation)
-      throw new Problem("本机服务切换，请重新生成摘要");
+      throw new Problem("runtime.recapReset");
   };
   let threadId: string | undefined;
   let turnId: string | undefined;
   let observedTurn: string | undefined;
+  const tracker = new TurnTracker();
   let completed = false;
   let finalText: string | undefined;
   type Completion = { id: string; text: string };
@@ -182,13 +183,24 @@ export async function nativeRecap(
   const abort = () => reject(signal.reason);
   const notice = ({ method, params }: { method: string; params: any }) => {
     if (!threadId || params?.threadId !== threadId) return;
-    if (method === "turn/started") observedTurn = params.turn?.id;
+    if (method === "turn/started" && tracker.bind(params.turn?.id))
+      observedTurn = params.turn.id;
     const eventId = params.turn?.id ?? params.turnId;
     if (!eventId || (turnId && turnId !== eventId)) return;
-    if (method === "item/completed" && params.item?.type === "agentMessage")
+    if (method === "error") {
+      tracker.notice(method, params);
+      return;
+    }
+    if (method === "item/completed" && params.item?.type === "agentMessage") {
+      tracker.output(eventId, params.item.text, finalText);
       finalText = params.item.text;
+    }
     if (method !== "turn/completed") return;
+    if (!tracker.bind(eventId) || !tracker.notice("turn/completed", params))
+      return;
     completed = true;
+    if (tracker.completion?.issue)
+      return reject(new Problem(tracker.completion.issue.code));
     const items = params.turn?.items;
     const text =
       (Array.isArray(items)
@@ -199,7 +211,7 @@ export async function nativeRecap(
       typeof text !== "string" ||
       text.length > 16000
     )
-      reject(new Problem("CLI 未生成有效的会话摘要"));
+      reject(new Problem("turn.recapFailed"));
     else complete({ id: eventId, text });
   };
   signal.addEventListener("abort", abort, { once: true });
@@ -253,7 +265,7 @@ export async function nativeRecap(
       start.approvalPolicy !== "never" ||
       start.approvalsReviewer !== "user"
     )
-      throw new Problem("CLI 未确认摘要临时会话的只读隔离");
+      throw new Problem("runtime.recapIsolation");
     await authorized(source.cwd);
     ensure();
     const response = await call(
@@ -277,25 +289,26 @@ export async function nativeRecap(
       12000,
     );
     turnId = z.string().uuid().parse(response?.turn?.id);
+    if (!tracker.bind(turnId)) throw new Problem("turn.recapChanged");
     ensure();
     const result = await finished;
     ensure();
     await authorized(source.cwd);
     ensure();
-    if (result.id !== turnId) throw new Problem("CLI 摘要轮次已变化");
+    if (result.id !== turnId) throw new Problem("turn.recapChanged");
     try {
       return {
         ...answer.parse(JSON.parse(result.text)),
         truncated: context.truncated,
       };
     } catch {
-      throw new Problem("CLI 未生成有效的会话摘要");
+      throw new Problem("turn.recapFailed");
     }
   } catch (e) {
     if (signal.aborted && !browserSignal.aborted)
       throw lost.signal.aborted
         ? lost.signal.reason
-        : new Problem("生成摘要超时，请稍后重试");
+        : new Problem("turn.recapTimeout");
     throw e;
   } finally {
     events.off("notice", notice);

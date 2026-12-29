@@ -1,3 +1,5 @@
+import { AppError } from "./issue";
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { useLocale } from "./i18n";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, CloudDownload, RefreshCw } from "lucide-react";
@@ -27,44 +29,43 @@ export function RemoteSync({
   refresh: () => void;
 }) {
   const { t: tr } = useLocale();
-  const [targets, set] = useState<Targets>();
   const [name, choose] = useState(""),
     [branch, edit] = useState("");
   const [op, select] = useState<Op>(),
-    [busy, wait] = useState(false);
-  const [error, fail] = useState(""),
+    [sending, wait] = useState(false);
+  const [error, fail] = useIssue(cwd),
     [result, report] = useState("");
+  const {
+    data: targets,
+    issue,
+    pending,
+  } = useResource<Targets>(
+    op ? JSON.stringify([cwd, op]) : undefined,
+    async (signal, observe) => {
+      const data: Targets = await post("git/remotes", { cwd }, signal, observe);
+      signal.throwIfAborted();
+      const remotes = data.remotes.filter((r) =>
+        op === "push" ? r.push : r.source,
+      );
+      const initial =
+        remotes.find((r) => r.name === data.current) ??
+        remotes.find((r) => r.name === "origin") ??
+        remotes[0];
+      if (!initial) throw new AppError("git.noRemote");
+      chooseTarget(initial);
+      return { ...data, remotes };
+    },
+  );
+  const busy = sending || pending;
   const remote = targets?.remotes.find((r) => r.name === name);
   function chooseTarget(item: Remote) {
     choose(item.name);
     edit(item.branch);
   }
-  async function open(action: Op) {
-    wait(true);
-    fail("");
+  function open(action: Op) {
+    fail();
     report("");
     select(action);
-    try {
-      const data: Targets = await post("git/remotes", { cwd });
-      const available = data.remotes.filter((r) =>
-        action === "push" ? r.push : r.source,
-      );
-      const initial =
-        available.find((r) => r.name === data.current) ??
-        available.find((r) => r.name === "origin") ??
-        available[0];
-      if (!initial)
-        throw Error(
-          "未找到可用远端，请检查仓库的 HTTPS、SSH 或本地裸仓库地址",
-        );
-      set({ ...data, remotes: available });
-      chooseTarget(initial);
-    } catch (e) {
-      fail((e as Error).message);
-      select(undefined);
-    } finally {
-      wait(false);
-    }
   }
   async function submit() {
     if (!op || !remote || busy) return;
@@ -88,11 +89,10 @@ export function RemoteSync({
           head.slice(0, 10),
       );
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(false);
       select(undefined);
-      set(undefined);
       refresh();
     }
   }
@@ -162,17 +162,19 @@ export function RemoteSync({
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                select(undefined);
-                set(undefined);
-              }}
+              onClick={() => select(undefined)}
             >
               {tr("取消")}
             </button>
           </div>
         </div>
       ) : null}
-      {busy && (
+      {op && !targets && (
+        <button type="button" onClick={() => select(undefined)}>
+          {tr("取消")}
+        </button>
+      )}
+      {busy && !issue && (
         <small role="status">
           <RefreshCw />
           {op && targets
@@ -187,7 +189,7 @@ export function RemoteSync({
             : tr("正在读取远端…")}
         </small>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error ?? issue} />
       {result && <small role="status">{result}</small>}
     </section>
   );

@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { glob, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { codexLauncher } from "../apps/bff/compat.mts";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 
 let selected;
 const requests = [];
@@ -132,15 +132,14 @@ try {
         (route) => route.fulfill({ status: 500, json: { error: "preview failed" } }),
         { times: 1 },
       );
-      await implement.click();
-      await preview.getByRole("alert").waitFor();
-      assert.equal(await preview.getByText("确认并开始实施").count(), 0);
-      await page.keyboard.press("Escape");
       const oldReply = page.waitForResponse(
         (r) => r.ok() && r.url().endsWith("/approved-plan"),
       );
       await checkActions("obsolete plan marker");
       await implement.click();
+      await preview.locator('[data-issue="connection.unavailable"]').waitFor();
+      assert.equal(await preview.getByText("确认并开始实施").count(), 0);
+      assert.equal(await preview.getByText("preview failed").count(), 0);
       const old = await oldReply;
       const { threadId } = old.request().postDataJSON();
       const obsolete = (await old.json()).expected;
@@ -225,7 +224,7 @@ try {
       const footer = preview.locator(".sticky-actions");
       assert.equal(
         await footer.locator("small").innerText(),
-        "将在新会话中实施，保留原对话和草稿。",
+        "将在新会话中实施，保留原对话和草稿",
       );
       await checkTasks(preview.locator("article"));
       const { expected, suggestedTitle } = await (await currentReply).json();
@@ -239,12 +238,31 @@ try {
         model: "missing-plan-model",
       });
       assert.match((await invalid.json()).error, /未提供所选模型/);
+      const typedTitle = await field.inputValue();
+      const previewBody = preview.locator(".plan-preview");
+      await previewBody.evaluate((node) => { window.originalPreview = node; });
+      await page.route("**/api/v1/action", (route) => route.fulfill({
+        status: 409, json: {error:"plan submission refused"},
+      }), {times:1});
+      await preview.getByRole("button", {name:"确认并开始实施"}).click();
+      await preview.locator('[data-issue="operation.conflict"]').waitFor();
+      await preview.getByTitle("关闭提示").click();
+      assert.equal(await field.inputValue(), typedTitle);
+      assert(await previewBody.evaluate((node) => node === window.originalPreview));
+      assert.equal(requests.length, 2);
       // Exercise both normal delivery and manual receipt recovery in the browser matrix.
       const recover = process.env.TEST_BROWSER === "firefox";
       if (recover)
-        await page.route("**/api/v1/receipt", (route) => route.abort(), {
-          times: 1,
-        });
+        await page.route(
+          "**/api/v1/receipt",
+          (route) =>
+            route.fulfill({
+              status: 503,
+              headers: { "Retry-After": "0" },
+              json: {},
+            }),
+          { times: 4 },
+        );
       const accepted = page.waitForResponse(
         (r) =>
           r.ok() &&
@@ -263,9 +281,24 @@ try {
         },
         { times: 1 },
       );
+      const top = await previewBody.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+        return node.scrollTop;
+      });
+      const bounds = await previewBody.boundingBox();
       await confirm();
       try {
-        await preview.locator(".outgoing").getByText("发送中…").waitFor();
+        const progress = preview.getByRole("button", {name:"正在实施…"});
+        await progress.waitFor();
+        assert(await progress.isDisabled());
+        assert(await field.isDisabled());
+        assert.equal(await field.inputValue(), typedTitle);
+        assert(await previewBody.evaluate((node) => node === window.originalPreview));
+        assert.equal(await previewBody.evaluate(node => node.scrollTop), top);
+        assert.deepEqual(await previewBody.boundingBox(), bounds);
+        assert.equal(await preview.locator(".outgoing").count(), 0);
+        assert.equal(await preview.getByRole("button",{name:"复制消息"}).count(),0);
+        console.log("Plan rejection and pending state kept preview, title, geometry and scroll position");
         assert.equal(await l(".scroll .outgoing").count(), 0);
       } finally {
         gate.resolve();
@@ -299,7 +332,13 @@ try {
       const heading = l("header strong").filter({ hasText: title });
       await heading.getByRole("img", { name: "实施会话" }).waitFor();
       await l(".thread.active").getByRole("img", { name: "实施会话" }).waitFor();
-      await l(".thread").getByRole("img", { name: "计划会话" }).waitFor();
+      const planIcon = l(".thread").getByRole("img", { name: "计划会话" });
+      await planIcon.hover();
+      assert.equal(await planIcon.getAttribute("title"), null);
+      const tip = page.getByRole("tooltip");
+      await tip.waitFor();
+      assert.equal(await tip.textContent(), "parent conversation marker");
+      await page.mouse.move(0, 0);
       assert.equal(requests.length, 3);
       await fast.waitFor();
       assert.match(await modes.innerText(), /自动判断审批/);
@@ -359,8 +398,7 @@ try {
         .nth(1)
         .waitFor();
       await l(".execution").waitFor({ state: "hidden" });
-      await page
-        .getByTitle("parent conversation marker", { exact: true })
+      await threadByTitle(page.locator("aside nav"), "parent conversation marker")
         .click();
       assert.equal(await box.inputValue(), "keep original conversation draft");
       await fast.waitFor();

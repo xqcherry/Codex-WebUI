@@ -68,7 +68,7 @@ export async function readGit(
     await authorized(cwd);
     const current = await lstat(cwd);
     if (st.dev !== current.dev || st.ino !== current.ino)
-      throw new Problem("项目目录已更换");
+      throw new Problem("git.projectChanged");
     common = await open(
       layout.id ? layout.common : "/proc/self/fd/" + root.fd + "/.git",
       f.O_DIRECTORY | f.O_NOFOLLOW,
@@ -86,9 +86,9 @@ export async function readGit(
         () => false,
       ))
     )
-      throw new Problem("此目录不是标准 Git 仓库根目录");
+      throw new Problem("git.notRepository");
     if (stage && !(await lstat(gitdir + "/objects")).isDirectory())
-      throw new Problem("Git 对象目录异常");
+      throw new Problem("git.objectDirectory");
     const network = transport && transport.protocol !== "file";
     const ssh = transport?.protocol === "ssh";
     const mounts: string[] = [];
@@ -112,7 +112,7 @@ export async function readGit(
         !(await lstat(agent).catch(() => null))?.isSocket() ||
         !(await lstat(hosts).catch(() => null))?.isFile()
       )
-        throw new Problem("SSH 需要本机已连接的密钥代理和已确认的主机记录");
+        throw new Problem("git.sshUnavailable");
       mounts.push(
         "--ro-bind",
         agent,
@@ -263,24 +263,24 @@ export async function readGit(
               /non-fast-forward|fetch first|failed to push|Not possible to fast-forward/i.test(
                 diagnostic,
               )
-                ? "分支已分叉或远端更新，请先获取并比较，未强制覆盖"
+                ? "git.diverged"
                 : /not fully merged/i.test(diagnostic)
-                  ? "该分支有未合并提交，已保留分支"
+                  ? "git.unmerged"
                   : /already checked out|used by worktree/i.test(diagnostic)
-                    ? "该分支已被其他工作树使用"
+                    ? "git.branchInUse"
                     : /would be overwritten/i.test(diagnostic)
-                      ? "操作会覆盖本地文件，请先保存或暂存到 Stash"
+                      ? "git.overwrite"
                       : /couldn't find remote ref/.test(diagnostic)
-                        ? "远端没有对应分支"
+                        ? "git.remoteBranchMissing"
                         : /authentication|permission denied|could not read username|host key verification/i.test(
                               diagnostic,
                             )
-                          ? "远端认证或主机校验失败，请检查访问权限"
+                          ? "git.remoteAuth"
                           : transport
-                            ? "同步失败，请检查远端地址、网络和访问权限，刷新后核对结果"
+                            ? "git.syncUnknown"
                             : stage || write || args[0] === "update-ref"
-                              ? "Git 写入失败，请刷新并核对仓库状态"
-                              : "隔离读取 Git 失败，请检查 bubblewrap 和仓库状态",
+                              ? "git.writeUnknown"
+                              : "git.readFailed",
             ),
           );
         proc.once("error", failed);
@@ -304,7 +304,7 @@ export async function configPairs(cwd: string) {
     ["config", "--no-includes", "--null", "--list", "--file", "/settings"],
     { configOnly: true },
   );
-  if (truncated) throw new Problem("Git 配置过大，无法核对跟踪关系");
+  if (truncated) throw new Problem("git.configLimit");
   const pairs: [string, string][] = [];
   for (const pair of bytes.toString().split("\0")) {
     const at = pair.indexOf("\n");
@@ -467,7 +467,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
     const st = await root.stat(),
       current = await lstat(cwd);
     if (st.dev !== current.dev || st.ino !== current.ino)
-      throw new Problem("项目目录已更换");
+      throw new Problem("git.projectChanged");
     const repo = await open(
       (await repository(cwd)).admin,
       f.O_DIRECTORY | f.O_NOFOLLOW,
@@ -475,7 +475,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
     try {
       const dir = "/proc/self/fd/" + repo.fd;
       const lock = await open(dir + "/index.lock", "wx", 0o600).catch(() => {
-        throw new Problem("索引已锁定，请等待其他 Git 操作完成");
+        throw new Problem("git.indexBusy");
       });
       let installed = false,
         temp = "";
@@ -483,7 +483,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
         const check = async () => {
           const result = await snapshot(cwd, diff);
           if (!("expected" in result) || expected !== result.expected)
-            throw new Problem("Git 状态已变化，请重新确认");
+            throw new Problem("git.changed");
           return result;
         };
         const result = await check();
@@ -498,7 +498,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
             previous.nlink !== 1 ||
             previous.size > 128 * 1024 * 1024
           )
-            throw new Problem("索引文件异常或过大");
+            throw new Problem("git.invalidIndex");
           await copyFile(index, join(temp, "index"));
         }
         const reverse = diff.group === "index";
@@ -506,7 +506,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
           ? ["reset", "-q", "--", diff.path]
           : ["add", "--", diff.path];
         if (hunk !== undefined) {
-          if (hunk >= result.hunkCount) throw new Problem("请选择有效差异块");
+          if (hunk >= result.hunkCount) throw new Problem("git.hunkRequired");
           const { meta, hunks } = chunks(result.text ?? "");
           await writeFile(join(temp, "selected.patch"), meta + hunks[hunk]);
           args = [
@@ -520,7 +520,7 @@ export async function stage(a: z.infer<typeof stageRequest>) {
         await readGit(cwd, args, { stage: temp });
         const bytes = await readFile(join(temp, "index"));
         if (bytes.toString("ascii", 0, 4) !== "DIRC")
-          throw new Problem("临时索引无效");
+          throw new Problem("git.temporaryIndex");
         await lock.writeFile(bytes);
         await lock.sync();
         await check();
@@ -566,9 +566,9 @@ export async function commitPreview(cwd: string) {
   const branch = status.repo?.branch,
     head = status.repo?.head;
   if (!branch || branch.includes("\ufffd"))
-    throw new Problem("请先切换到本地分支");
+    throw new Problem("git.localBranchRequired");
   if (status.truncated || status.changes?.some((c) => c.group === "conflict"))
-    throw new Problem("存在冲突或变更列表不完整");
+    throw new Problem("git.conflict");
   const { bytes, truncated } = await readGit(cwd, [
     "diff",
     "--cached",
@@ -579,13 +579,13 @@ export async function commitPreview(cwd: string) {
     "--no-ext-diff",
     "--no-textconv",
   ]);
-  if (truncated || !bytes.length) throw new Problem("没有可完整预览的暂存修改");
+  if (truncated || !bytes.length) throw new Problem("git.noStagedChanges");
   const fields = bytes.toString().split("\0").slice(0, -1);
   const files: string[] = [];
   for (let i = 1; i < fields.length; i += 2) {
     const path = fields[i];
     if (path.includes("\ufffd") || !parts(path).length)
-      throw new Problem("暂存区包含无法核对的路径");
+      throw new Problem("git.indexPath");
     files.push(path);
   }
   const expected = createHash("sha256")
@@ -598,8 +598,7 @@ export async function commit(a: z.infer<typeof commitRequest>) {
   const { cwd, expected } = a;
   const check = async () => {
     const preview = await commitPreview(cwd);
-    if (preview.expected !== expected)
-      throw new Problem("分支或暂存内容已改变，请重新确认");
+    if (preview.expected !== expected) throw new Problem("git.stagedChanged");
     return preview;
   };
   const { branch, head } = await check();
@@ -611,7 +610,7 @@ export async function commit(a: z.infer<typeof commitRequest>) {
   try {
     await authorized(cwd);
     const lock = await open(dir + "/index.lock", "wx", 0o600).catch(() => {
-      throw new Problem("索引已锁定，请稍后重试");
+      throw new Problem("git.indexLocked");
     });
     let temp = "";
     try {
@@ -628,7 +627,7 @@ export async function commit(a: z.infer<typeof commitRequest>) {
           () => true,
           (e) => e.code !== "ENOENT",
         );
-        if (exists) throw new Problem("请先完成当前 Git 操作");
+        if (exists) throw new Problem("git.busy");
       }
       const index = await lstat(dir + "/index");
       if (
@@ -636,14 +635,14 @@ export async function commit(a: z.infer<typeof commitRequest>) {
         index.nlink !== 1 ||
         index.size > 128 * 1024 * 1024
       )
-        throw new Problem("索引异常或过大");
+        throw new Problem("git.indexLimit");
       temp = await mkdtemp(join(tmpdir(), "webui-commit-"));
       await copyFile(dir + "/index", join(temp, "index"));
       const create = async (args: string[]) => {
         const oid = (await readGit(cwd, args, { stage: temp })).bytes
           .toString()
           .trim();
-        if (!/^[a-f0-9]{40}$/.test(oid)) throw new Problem("创建 Git 对象失败");
+        if (!/^[a-f0-9]{40}$/.test(oid)) throw new Problem("git.objectWrite");
         return oid;
       };
       const identity = [

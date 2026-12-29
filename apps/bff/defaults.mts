@@ -1,3 +1,4 @@
+import { publicIssue, legacyMessage } from "./problem.mts";
 import { z } from "zod";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -148,7 +149,7 @@ export async function defaults(native: Native, a: Request) {
     const unavailable = {
       profiles: [],
       requirements: null,
-      error: "",
+      issue: undefined,
       locked: permissionFields,
     };
     if (!native.state().permissionDefaults) return unavailable;
@@ -172,12 +173,12 @@ export async function defaults(native: Native, a: Request) {
           (!requirements?.defaultPermissions ||
             p.id === requirements.defaultPermissions),
       }));
-      return { profiles, requirements, locked, error: "" };
+      return { profiles, requirements, locked, issue: undefined };
     } catch (e) {
       if (changingPermissions) throw e;
       return {
         ...unavailable,
-        error: e instanceof Problem ? e.message : "读取权限配置失败，请重试",
+        issue: publicIssue(e, "rpc"),
       };
     }
   }
@@ -205,7 +206,7 @@ export async function defaults(native: Native, a: Request) {
     );
     const access = await permissions(raw, layer);
     if (native.state().generation !== generation)
-      throw new Problem("本机服务切换，请重新读取");
+      throw new Problem("runtime.generationChanged");
     return {
       access,
       effective: summary(config),
@@ -222,13 +223,13 @@ export async function defaults(native: Native, a: Request) {
     requirements,
     profiles,
     locked,
-    error: permissionError,
+    issue: permissionIssue,
   } = state.access;
   const allowed = (list: unknown, value: string) =>
     list == null || (Array.isArray(list) && list.includes(value));
   const current = state.effective;
   const namedSupported =
-    !!native.state().permissionDefaults && !permissionError;
+    !!native.state().permissionDefaults && !permissionIssue;
   const reviewers = namedSupported
     ? permissionReviewers.map((id) => ({
         id,
@@ -278,23 +279,24 @@ export async function defaults(native: Native, a: Request) {
     current,
     profiles,
     reviewers,
-    permissionError,
+    permissionIssue,
+    permissionError: permissionIssue ? legacyMessage(permissionIssue) : "",
     can,
     disabled: state.disabled,
     layer,
     restore: restore !== undefined,
   };
   if (a.op === "read") return view;
-  if (a.version !== version)
-    throw new Problem("配置或原生策略已变化，请重新读取");
-  if (state.disabled) throw new Problem("CLI 未启用此项目配置，未修改信任级别");
+  if (a.version !== version) throw new Problem("config.policyChanged");
+  if (state.disabled) throw new Problem("config.projectDisabled");
   let next: string | null;
   if (a.op === "restore") {
-    if (restore === undefined) throw new Problem("没有匹配的配置备份");
+    if (restore === undefined) throw new Problem("config.backupMissing");
     next = restore;
   } else {
     const { patch } = a;
-    if (!Object.keys(patch).length) throw new Problem("请先选择设置");
+    if (!Object.keys(patch).length)
+      throw new Problem("config.selectionRequired");
     if (
       (patch.sandbox_mode && !can.sandbox) ||
       (patch.approval_policy && !can.approval) ||
@@ -312,7 +314,7 @@ export async function defaults(native: Native, a: Request) {
             ))) ||
       (patch.sandbox_mode && patch.default_permissions !== undefined)
     )
-      throw new Problem("当前原生权限策略不允许此变更");
+      throw new Problem("config.policyDenied");
     if (patch.model || patch.model_reasoning_effort) {
       const name = patch.model || current.model;
       const effort =
@@ -329,7 +331,7 @@ export async function defaults(native: Native, a: Request) {
       patch.service_tier !== undefined &&
       (!can.serviceTier || (patch.service_tier === null && !can.clearTier))
     )
-      throw new Problem("此操作不支持选择服务档位");
+      throw new Problem("turn.tierAction");
     if (
       patch.service_tier === "fast" ||
       (patch.service_tier === undefined &&
@@ -339,7 +341,7 @@ export async function defaults(native: Native, a: Request) {
       await checkFastTier(native, patch.model || current.model, cwd);
     next = replaceFields(file.original, patch);
   }
-  if (next === file.original) throw new Problem("配置没有变化");
+  if (next === file.original) throw new Problem("config.unchanged");
   const target = summary(documentOf(next));
   const changes = Object.entries(target)
     .filter(([k, v]) => v !== view.layer[k as keyof typeof target])
@@ -348,13 +350,13 @@ export async function defaults(native: Native, a: Request) {
       value,
       from: view.layer[key as keyof typeof target],
     }));
-  if (!changes.length) throw new Problem("没有可恢复的模型或推理变更");
+  if (!changes.length) throw new Problem("config.modelBackupMissing");
   const expected = hash(JSON.stringify([version, a.op, next]));
   if (!a.expected) return { changes, expected, path: file.path };
-  if (expected !== a.expected) throw new Problem("确认内容已变化，请重新预览");
+  if (expected !== a.expected) throw new Problem("config.previewChanged");
   return exclusiveConfig(async () => {
     if (!isDeepStrictEqual(state, await load()))
-      throw new Problem("原生设置已变化，请重新预览");
+      throw new Problem("config.nativeChanged");
     await file.commit(next, async () => {
       const after = await load();
       if (after.disabled || (next !== null && !after.enabled))

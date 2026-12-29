@@ -44,13 +44,13 @@ async function experimentCatalog(native: Native) {
       if (feature.stage !== "beta" || !name.safeParse(feature.name).success)
         continue;
       if (result.has(feature.name))
-        throw new Problem("CLI 返回了重复的实验选项");
+        throw new Problem("runtime.duplicateFeature");
       result.set(feature.name, feature);
     }
     cursor = response.nextCursor;
     if (cursor !== null) {
       if (visited.has(cursor) || visited.size >= 30)
-        throw new Problem("CLI 实验选项分页异常");
+        throw new Problem("runtime.featureCursor");
       visited.add(cursor);
     }
   } while (cursor !== null);
@@ -72,7 +72,7 @@ export function replaceFeatureFlags(
     typeof expected.features !== "object" ||
     Array.isArray(expected.features)
   )
-    throw new Problem("实验选项使用复杂配置，已保留原文件");
+    throw new Problem("config.featureFormat");
   const flags = expected.features as Record<string, unknown>;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   if (text && !text.endsWith("\n")) text += eol;
@@ -148,7 +148,7 @@ export function replaceFeatureFlags(
     Buffer.byteLength(text) > 1024 * 1024 ||
     !isDeepStrictEqual(expected, documentOf(text))
   )
-    throw new Problem("实验选项使用复杂配置，已保留原文件");
+    throw new Problem("config.featureFormat");
   return text;
 }
 
@@ -157,7 +157,7 @@ export async function experimentalFeatures(
   a: z.infer<typeof featureRequest>,
 ) {
   if (!native.state().experimentalFeatures)
-    throw new Problem("当前 CLI 不支持实验选项目录");
+    throw new Problem("runtime.featuresUnsupported");
   async function snapshot() {
     const file = await configFile();
     const { requirements } = await native.call("configRequirements/read", {});
@@ -176,28 +176,28 @@ export async function experimentalFeatures(
   const state = await snapshot();
   const { file, features, version } = state;
   if (a.op === "read") return { path: file.path, features, version };
-  if (a.version !== version) throw new Problem("实验选项已变化，请重新读取");
+  if (a.version !== version) throw new Problem("config.featuresChanged");
   const edits = [...a.edits].sort((x, y) => x.name.localeCompare(y.name));
   if (new Set(edits.map((e) => e.name)).size !== edits.length)
-    throw new Problem("实验选项重复");
+    throw new Problem("config.featureDuplicate");
   const changes = edits.map(({ name, enabled }) => {
     const feature = features.find((item) => item.name === name);
     if (!feature || feature.managed || enabled === feature.enabled)
-      throw new Problem("实验选项已变化或受管理，请重新读取");
+      throw new Problem("config.featureManaged");
     return { name, label: feature.displayName, from: feature.enabled, enabled };
   });
   const next = replaceFeatureFlags(file.original, edits);
   const expected = hash(JSON.stringify([version, next]));
   if (!a.expected) return { expected, changes, path: file.path };
-  if (a.expected !== expected) throw new Problem("确认内容已变化，请重新预览");
+  if (a.expected !== expected) throw new Problem("config.previewChanged");
   return exclusiveConfig(async () => {
     if ((await snapshot()).version !== version)
-      throw new Problem("实验选项已变化，请重新读取");
+      throw new Problem("config.featuresChanged");
     await file.commit(next, async () => {
       const after = await experimentCatalog(native);
       for (const { name, enabled } of edits)
         if (after.find((feature) => feature.name === name)?.enabled !== enabled)
-          throw new Problem("CLI 未确认实验选项已生效");
+          throw new Problem("config.featureUnconfirmed");
     });
     return { saved: true };
   });

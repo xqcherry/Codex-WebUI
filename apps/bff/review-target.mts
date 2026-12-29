@@ -30,7 +30,7 @@ export async function reviewTarget(
     const repo = await branches(cwd);
     const branch = repo.refs.find((r) => r.ref === selected.ref);
     if (!branch || branch.id !== selected.tip || repo.head !== selected.head)
-      throw new Problem("审查分支或当前 HEAD 已变化，请刷新后重新选择");
+      throw new Problem("git.reviewChanged");
     // Use the exact local/remote-tracking ref, never a revision expression.
     return { type: "baseBranch", branch: branch.ref };
   }
@@ -47,6 +47,6 @@ export async function reviewTarget(
     result.truncated ||
     result.bytes.toString().trim() !== selected.sha
   )
-    throw new Problem("当前仓库中没有此审查提交");
+    throw new Problem("git.commitMissing");
   return { type: "commit", sha: selected.sha, title: null };
 }

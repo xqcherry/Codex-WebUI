@@ -1,3 +1,4 @@
+import { IssueView } from "./issue-view";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -278,7 +279,7 @@ function PermissionPanel({
     resource: ReturnType<typeof useProfileResource>;
   }) {
   const { t: tr } = useLocale();
-  const { data, loading, error, retry, permitted } = useProfiles(
+  const { data, loading, error, permitted } = useProfiles(
     resource,
     native && !!cwd,
   );
@@ -305,9 +306,7 @@ function PermissionPanel({
   const { permission, readOnly } = selection;
   const selected = permission?.kind ?? (readOnly ? "readOnly" : "inherit");
   const status = error ? (
-    <p role="alert">
-      {tr(error)} <button onClick={retry}>{tr("重试")}</button>
-    </p>
+    <IssueView issue={error} />
   ) : native && (!cwd || loading) ? (
     <p role="status">
       {tr(cwd ? "正在读取 CLI 权限配置…" : "选择项目后查看 CLI 权限配置")}

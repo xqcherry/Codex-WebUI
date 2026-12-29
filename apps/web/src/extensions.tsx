@@ -1,8 +1,10 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { ToolSearch } from "./tool-panel";
 import { useLocale } from "./i18n";
-import { lazy, Suspense, useState, useEffect } from "react";
+import { useState } from "react";
 import { post } from "./api";
-const ServiceActions = lazy(() => import("./service-actions"));
+import { normalizeIssue, type AppIssue } from "./issue";
+import { needsCheck } from "./config-recovery";
 
 type Entry = {
   kind: "hook" | "plugin";
@@ -32,18 +34,16 @@ const trust: Record<string, string> = {
   managed: "受管理",
 };
 function HookExecution({ id, cwd }: { id: string; cwd?: string }) {
-  const [content, set] = useState("加载中…");
-  useEffect(() => {
-    const c = new AbortController();
-    post("extensions", { op: "detail", id, cwd }, c.signal).then(
-      (r) => set(r.execution || "暂无执行详情"),
-      (e) => {
-        if (!c.signal.aborted) set(e.message);
-      },
-    );
-    return () => c.abort();
-  }, [id, cwd]);
-  return <pre>{content}</pre>;
+  const { t: tr } = useLocale();
+  const { data, issue } = useResource<{ execution?: string }>(
+    JSON.stringify([cwd, id]),
+    (signal, observe) =>
+      post("extensions", { op: "detail", id, cwd }, signal, observe),
+  );
+  if (issue) return <IssueView issue={issue} />;
+  return (
+    <pre>{data ? data.execution || tr("暂无执行详情") : tr("加载中…")}</pre>
+  );
 }
 export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
   const { t: tr } = useLocale();
@@ -51,27 +51,23 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
   const activeCwd = project ? cwd : undefined;
   const [query, search] = useState("");
   const [expanded, expand] = useState("");
-  const [data, set] = useState<{ entries: Entry[]; errors: string[] }>(),
-    [error, warn] = useState(""),
+  const scope = JSON.stringify([activeCwd]);
+  const [error, warn] = useIssue(scope),
     [message, notify] = useState(""),
     [revision, refresh] = useState(0),
     [plan, preview] = useState<Plan>(),
     [busy, wait] = useState(false);
-  useEffect(() => {
-    const c = new AbortController();
-    post("extensions", { cwd: activeCwd, op: "read" }, c.signal)
-      .then((r) => {
-        if (!c.signal.aborted) set(r);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) warn(e.message);
-      });
-    return () => c.abort();
-  }, [activeCwd, revision]);
-  function reload() {
+  const { data, issue, pending } = useResource<{
+    entries: Entry[];
+    issues: AppIssue[];
+  }>(
+    scope,
+    (signal, observe) =>
+      post("extensions", { cwd: activeCwd, op: "read" }, signal, observe),
+    revision,
+  );
+  function invalidate() {
     expand("");
-    set(undefined);
-    warn("");
     refresh((n) => n + 1);
   }
   async function submit(item: Entry, action: Action = "toggle") {
@@ -94,9 +90,11 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
       }
       preview(undefined);
       notify(item.label + tr(" · 已回读确认，请在新会话中使用"));
-      reload();
+      invalidate();
     } catch (e) {
-      warn((e as Error).message);
+      const problem = normalizeIssue(e);
+      warn(problem);
+      if (problem && needsCheck(problem)) invalidate();
       preview(undefined);
     } finally {
       wait(false);
@@ -113,7 +111,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
               if (project) {
                 chooseProject(false);
                 notify("");
-                reload();
+                expand("");
               }
             }}
           >
@@ -126,7 +124,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
               if (!project) {
                 chooseProject(true);
                 notify("");
-                reload();
+                expand("");
               }
             }}
           >
@@ -134,7 +132,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
           </button>
         </div>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error ?? issue} />
       {message && <p role="status">{tr(message)}</p>}
       {plan ? (
         <>
@@ -177,8 +175,8 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
             value={query}
             change={search}
           />
-          {data?.errors.map((e) => (
-            <small key={e}>{e}</small>
+          {data?.issues?.map((problem) => (
+            <IssueView key={problem.code} issue={problem} />
           ))}
           {data
             ? (["hook", "plugin"] as const).map((kind) => {
@@ -245,7 +243,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                               <button
                                 className="service-toggle"
                                 aria-pressed={item.enabled}
-                                disabled={busy}
+                                disabled={busy || pending || !!issue}
                                 onClick={() => submit(item)}
                               >
                                 {item.enabled ? tr("停用") : tr("启用")}
@@ -253,7 +251,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                             )}
                             {item.trustMutable && item.trust !== "trusted" && (
                               <button
-                                disabled={busy}
+                                disabled={busy || pending || !!issue}
                                 onClick={() => submit(item, "trust")}
                               >
                                 {tr("核对并信任")}
@@ -264,7 +262,7 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                                 item.trust ?? "",
                               ) && (
                                 <button
-                                  disabled={busy}
+                                  disabled={busy || pending || !!issue}
                                   onClick={() => submit(item, "revoke")}
                                 >
                                   {tr("撤销信任")}
@@ -277,18 +275,10 @@ export function Extensions({ cwd, back }: { cwd?: string; back: () => void }) {
                   </section>
                 );
               })
-            : !error && <small>{tr("正在读取本机扩展…")}</small>}
-          <Suspense fallback={<button onClick={back}>{tr("返回设置")}</button>}>
-            <ServiceActions
-              back={back}
-              busy={busy}
-              label={tr("刷新扩展")}
-              refresh={() => {
-                notify("");
-                reload();
-              }}
-            />
-          </Suspense>
+            : !error && !issue && <small>{tr("正在读取本机扩展…")}</small>}
+          <button onClick={back} disabled={busy}>
+            {tr("返回设置")}
+          </button>
         </>
       )}
     </section>

@@ -1,20 +1,44 @@
+import { ConfigDrafts } from "./config-recovery";
+import { AppError, createIssue, readIssue } from "./issue";
+import { recoverRead } from "./recovery";
+import {
+  IssueBoundary,
+  IssueProvider,
+  IssueView,
+  useIssue,
+  useResource,
+  useServiceIssues,
+} from "./issue-view";
 import { LocaleProvider, useLocale } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Monitor, CodeXml } from "lucide-react";
 import { useViewport } from "./desktop";
-import { AccessDenied, post, lock } from "./api";
+import { AccessDenied, post, lock, logout } from "./api";
 import { NetworkSettings } from "./network";
 import { WarningsPanel } from "./warnings";
 
 import "./style.css";
+import "./session-header.css";
 function Gate() {
   const { t: tr } = useLocale();
   useViewport();
-  const [workspace, loaded] = useState<typeof import("./main") | null>();
+  const { data: workspace, issue: bundleIssue } = useResource(
+    "workspace",
+    (signal, report) =>
+      recoverRead(
+        () =>
+          import("./main").catch((cause) => {
+            throw new AppError("connection.workspace", { cause });
+          }),
+        signal,
+        report,
+      ),
+  );
   const App = workspace?.default;
-  const [ready, set] = useState<any>(null),
-    [error, fail] = useState("");
+  const [ready, set] = useState<any>(null);
+  const [error, fail, recovered] = useIssue();
+  const { report: service } = useServiceIssues();
   const request = useRef<AbortController | null>(null);
   const [connecting, pending] = useState(false);
   const [retryStatus, retry] = useState(false);
@@ -39,7 +63,7 @@ function Gate() {
         await post("session", data, signal);
         paired = true;
       }
-      const status = await post("status", {}, signal);
+      const status = await post("status", {}, controller.signal, fail);
       if (!controller.signal.aborted) {
         retry(false);
         set(status);
@@ -48,17 +72,7 @@ function Gate() {
       if (controller.signal.aborted) return;
       set(false);
       retry(paired);
-      fail(
-        paired
-          ? "工作区暂不可用，请重试"
-          : data?.restore && error instanceof AccessDenied
-            ? ""
-            : signal.aborted || error instanceof TypeError
-              ? "连接失败，请检查本机服务"
-              : error instanceof Error
-                ? error.message
-                : "连接失败，请重新登录",
-      );
+      if (!(data?.restore && error instanceof AccessDenied)) fail(error);
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -68,15 +82,15 @@ function Gate() {
   }
   useEffect(() => {
     // Pairing and module loading are independent; never mount before authentication.
-    import("./main").then(loaded, () => loaded(null));
-    function reset() {
+    function reset(event: Event) {
       request.current?.abort();
       request.current = null;
       pending(false);
+      service();
       retry(false);
       showStartupWarnings(false);
       set(false);
-      fail("已锁定");
+      fail(readIssue((event as CustomEvent).detail) ?? "已锁定");
     }
     addEventListener("webui-lock", reset);
     const factor = sessionStorage.getItem("factor");
@@ -95,27 +109,21 @@ function Gate() {
           : { restore: true, factor: factor ?? undefined },
       );
     return () => {
+      request.current?.abort();
       removeEventListener("webui-lock", reset);
     };
   }, []);
+  useEffect(() => {
+    if (recovered && retryStatus) void login();
+  }, [recovered]);
   if (retryStatus)
     return (
       <div className="gate">
         <div className="diagnosis">
           <Monitor />
           <h2>{tr("连接工作区")}</h2>
-          {connecting ? (
-            <p role="status">{tr("正在重新连接…")}</p>
-          ) : (
-            <p role="alert">{tr(error)}</p>
-          )}
-          <button
-            className="solid"
-            disabled={connecting}
-            onClick={() => login()}
-          >
-            {tr("重新连接")}
-          </button>
+          {connecting && !error && <p role="status">{tr("正在重新连接…")}</p>}
+          <IssueView issue={error} primary />
           <button onClick={lock}>{tr("重新登录")}</button>
         </div>
       </div>
@@ -123,16 +131,21 @@ function Gate() {
   if (ready === null)
     return (
       <div className="gate" role="status">
-        {tr("正在恢复连接…")}
+        {error ? <IssueView issue={error} primary /> : tr("正在恢复连接…")}
       </div>
     );
-  if (ready?.startupFault)
+  if (ready?.startupFault || (ready?.attempt === -1 && ready?.startupIssue))
     return (
       <div className="gate">
         <div className="diagnosis">
           <Monitor />
           <h2>{tr("本机诊断")}</h2>
-          <p>{tr(ready.startupFault)}</p>
+          <IssueView
+            issue={
+              readIssue(ready.startupIssue) ?? createIssue("runtime.setup")
+            }
+            primary
+          />
           <p>{tr("请修复后重新启动服务。未开放历史、文件或执行接口")}</p>
           <details>
             <summary>{tr("网络与代理")}</summary>
@@ -142,19 +155,14 @@ function Gate() {
             <summary>{tr("CLI 警告")}</summary>
             {startupWarnings && <WarningsPanel />}
           </details>
-          <button onClick={() => post("logout").finally(lock)}>
-            {tr("断开连接")}
-          </button>
+          <button onClick={logout}>{tr("断开连接")}</button>
         </div>
       </div>
     );
-  if (ready && workspace === null)
+  if (ready && bundleIssue)
     return (
       <div className="gate">
-        <div role="alert">
-          {tr("工作区加载失败，请检查本机连接")}{" "}
-          <button onClick={() => location.reload()}>{tr("重新加载")}</button>
-        </div>
+        <IssueView issue={bundleIssue} primary />
       </div>
     );
   if (ready && !App)
@@ -164,7 +172,9 @@ function Gate() {
       </div>
     );
   return ready && App ? (
-    <App profile={ready.profile} />
+    <ConfigDrafts>
+      <App profile={ready.profile} />
+    </ConfigDrafts>
   ) : (
     <div className="gate">
       <form
@@ -197,7 +207,7 @@ function Gate() {
           data-1p-ignore="true"
           data-lpignore="true"
         />
-        <small role="alert">{tr(error)}</small>
+        <IssueView issue={error} primary />
         <button className="solid" disabled={connecting}>
           {connecting ? tr("正在连接…") : tr("连接")}
         </button>
@@ -205,8 +215,16 @@ function Gate() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("root")!, {
+  // Local boundaries record only the issue identity, not an exception
+  // containing component props, source URLs or a native stack.
+  onCaughtError: () => {},
+}).render(
   <LocaleProvider>
-    <Gate />
+    <IssueProvider>
+      <IssueBoundary>
+        <Gate />
+      </IssueBoundary>
+    </IssueProvider>
   </LocaleProvider>,
 );

@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "smol-toml";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, localBrowser } from "./local-browser.mjs";
 
 const custom = `<?xml version="1.0"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -136,10 +136,10 @@ try {
       );
       await appendFile(cfg, "\n# External CLI config edit\n");
       const stale = await persist(409);
-      assert.equal(stale.error, "语法主题已变化，请重新读取");
+      assert.equal(stale.issue.code, "config.themeChanged");
       assert.equal((await config()).theme, "dracula");
-      await btn("刷新语法主题").click();
-      await select.selectOption("fixture");
+      await btn("保留草稿并使用最新基线").click();
+      assert.equal(await select.inputValue(), "fixture");
       await rendered(example, "fixture");
       const after = await persist();
       assert.equal(after.configured, "fixture");
@@ -156,8 +156,7 @@ try {
       const project = btn("project", page);
       if ((await project.getAttribute("aria-expanded")) !== "true")
         await project.click();
-      await l("aside button.thread")
-        .and(page.getByTitle("Syntax theme fixture request", { exact: true }))
+      await threadByTitle(page.locator("aside nav"), "Syntax theme fixture request")
         .click();
       await rendered(source, "fixture");
       await open();

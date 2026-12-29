@@ -1,5 +1,6 @@
 // Observe the real Orca speech generator, not Chrome's accessibility tree.
 // Run only via tests/orca.sh; synthesis and audio output are disabled.
+import { createIssue } from "../packages/protocol/src/issues.mts";
 import { chineseUI } from "./chinese-ui.mjs";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -21,6 +22,8 @@ if (process.argv[2] === "--check") {
     "允许执行命令",
     "拒绝",
     "仅允许一次",
+    "打开代理设置",
+    "代理要求认证",
   ]) {
     const i = speech.findIndex(
       (line, index) => index >= start && line.includes(label),
@@ -81,9 +84,26 @@ try {
   await focusStep(page.getByRole("button", { name: "仅允许一次" }), () =>
     page.keyboard.press("Tab"),
   );
+  emit("resolved", "demo");
+  await decline.waitFor({ state: "hidden" });
+  await focusStep(input, () => input.focus());
+  emit("run", {
+    threadId: thread.id,
+    turnId: "failure",
+    cwd,
+    items: [],
+    issue: createIssue("proxy.auth"),
+  });
+  await page.locator(".turn-issue").getByRole("alert").waitFor();
+  // Do not steal focus from the draft. The recovery button must carry
+  // the cause as a description, even if live announcements are muted.
+  assert(await input.evaluate((el) => el === document.activeElement));
+  await delay(600);
+  const proxy = page.getByRole("button", { name: "打开代理设置" });
+  await focusStep(proxy, () => proxy.focus());
   assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
-  console.log("Browser focus return and approval traversal OK; no writes");
+  console.log("Browser focus, approval and error recovery traversal OK; no writes");
 } finally {
   await browser.close();
   await app.close();

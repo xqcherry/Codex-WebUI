@@ -1,8 +1,11 @@
+import { AppError, actionError as receiptError, type AppIssue } from "./issue";
+import { runPhase, runLabels } from "./execution";
+import { IssueView, useIssue } from "./issue-view";
 import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { ToolEmpty } from "./tool-panel";
 import { MoreActions } from "./more-actions";
 import { ChoiceMenu } from "./select";
-import { Search, RefreshCw, ArrowLeft } from "lucide-react";
+import { Search, ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { lookupReceipt, post, ReceiptUnknown, writeAction } from "./api";
 import { displayPath, type Project } from "./dialogs";
@@ -25,13 +28,14 @@ type TaskWrite = TaskTarget &
 type TaskReceipt = { key: string; op: TaskWrite["op"]; cwd: string };
 export type TaskTransaction = { busy: boolean; receipt?: TaskReceipt };
 type Edit = { kind: "rename" | "fork"; id: string; name: string };
+type DisplayStatus = TaskStatus | keyof typeof runLabels;
 const statuses = {
   needsYou: "需要处理",
-  working: "执行中",
+  ...runLabels,
   ready: "就绪",
   inactive: "非活动",
-} as const satisfies Record<TaskStatus, string>;
-const filters = ["all", ...Object.keys(statuses)] as ("all" | TaskStatus)[];
+} as const satisfies Record<DisplayStatus, string>;
+const filters = ["all", ...Object.keys(statuses)] as ("all" | DisplayStatus)[];
 
 export function AgentTasks({
   cwd,
@@ -60,7 +64,13 @@ export function AgentTasks({
   running: Readonly<
     Record<
       string,
-      { turnId?: string; model?: string; actualModel?: string; effort?: string }
+      {
+        issue?: AppIssue;
+        turnId?: string;
+        model?: string;
+        actualModel?: string;
+        effort?: string;
+      }
     >
   >;
   open: (cwd: string, id: string, waiting: boolean) => void;
@@ -80,13 +90,24 @@ export function AgentTasks({
   const resource = cache.resource<Page>("agent-tasks", { query }, revision);
   const [page, setPage] = usePanelData(resource.peek);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError, recovered] = useIssue(resource.key);
+  const { busy: writing, receipt } = transaction;
   const [retry, bump] = useState(0);
   const slow = useSlow(loading);
-  function reread() {
+  function invalidate() {
     cache.invalidate("agent-tasks");
     bump((n) => n + 1);
   }
+  // A focus event can follow changes made in another native client. Use
+  // the existing cache TTL and never restart a failed poll just on focus.
+  useEffect(() => {
+    function focus() {
+      if (connected && !error && !loading && !writing && !document.hidden)
+        bump((n) => n + 1);
+    }
+    window.addEventListener("focus", focus);
+    return () => window.removeEventListener("focus", focus);
+  }, [connected, error, loading, writing]);
   useEffect(() => {
     if (input === query) return;
     const timer = setTimeout(() => search(input), 160);
@@ -98,8 +119,7 @@ export function AgentTasks({
   const [details, showDetails] = useState(false);
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [preferred, setPreferred] = useState("");
-  const { busy: writing, receipt } = transaction;
-  const [actionError, setActionError] = useState("");
+  const [actionError, setActionError] = useIssue();
   const [edit, setEdit] = useState<Edit>();
   const [deleteTarget, setDeleteTarget] = useState<string>();
   const [deleteDone, setDeleteDone] = useState(false);
@@ -110,7 +130,7 @@ export function AgentTasks({
   const depth = useRef({ query, pages: 1 });
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
-    if (!connected) setPage(undefined);
+    if (depth.current.query !== query) setPage(resource.peek());
     setError("");
     setLoading(connected);
     if (!connected) return;
@@ -120,7 +140,7 @@ export function AgentTasks({
     // displayed rows mounted until the replacement is complete.
     async function refreshPage() {
       if (depth.current.query !== query) depth.current = { query, pages: 1 };
-      let result = await resource.read();
+      let result = await resource.read(request.signal, setError);
       for (let i = 1; i < depth.current.pages && result.nextCursor; i++) {
         if (request.signal.aborted) return result;
         result = await append(result, request.signal);
@@ -136,7 +156,7 @@ export function AgentTasks({
       },
       (e: Error) => {
         if (!request.signal.aborted) {
-          setError(e.message);
+          setError(e);
           setLoading(false);
         }
       },
@@ -145,13 +165,14 @@ export function AgentTasks({
       request.abort();
       controller.current = undefined;
     };
-  }, [cache, connected, revision, retry, query]);
+  }, [cache, connected, revision, retry, query, recovered]);
 
   async function append(first: Page, signal: AbortSignal): Promise<Page> {
     const next: Page = await post(
       "agent-tasks",
       { cursor: first.nextCursor, query },
       signal,
+      setError,
     );
     return {
       ...next,
@@ -174,7 +195,7 @@ export function AgentTasks({
         setPage(result);
       }
     } catch (e) {
-      if (!request.signal.aborted) setError((e as Error).message);
+      if (!request.signal.aborted) setError(e);
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
@@ -183,10 +204,10 @@ export function AgentTasks({
     projects.filter((p) => p.available).map((p) => [p.cwd, p]),
   );
   const pending = new Set(waiting);
-  function status(task: Task): TaskStatus {
+  function status(task: Task): DisplayStatus {
     if (!connected) return "inactive";
     if (pending.has(task.id)) return "needsYou";
-    if (running[task.id]) return "working";
+    if (running[task.id]) return runPhase(running[task.id]);
     return task.taskStatus;
   }
   const label = (row: Task) =>
@@ -209,6 +230,8 @@ export function AgentTasks({
     all: rows.length,
     needsYou: 0,
     working: 0,
+    failed: 0,
+    retrying: 0,
     ready: 0,
     inactive: 0,
   };
@@ -243,7 +266,8 @@ export function AgentTasks({
   const state = selected && status(selected);
   const available =
     input === query && connected && !loading && !error && !writing && !receipt;
-  const editable = available && state !== "working" && state !== "needsYou";
+  const editable =
+    available && !live && state !== "working" && state !== "needsYou";
   const activeEdit = edit && edit.id === selected?.id ? edit : undefined;
   function chooseTask(id: string) {
     if (id !== selected?.id) setEdit(undefined);
@@ -264,19 +288,19 @@ export function AgentTasks({
       const result = receipt
         ? await lookupReceipt(receipt.key)
         : await writeAction(action!);
-      if (result.failure) throw Error(result.failure);
+      if (result.issue || result.failure) throw receiptError(result);
       if (info.op === "fork") {
         if (typeof result.threadId !== "string")
-          throw Error("请刷新后核对新分支");
+          throw new AppError("git.branchUnconfirmed");
         setForked({ cwd: info.cwd, threadId: result.threadId });
       }
       setRenamed(info.op === "rename");
       setEdit(undefined);
-      reread();
+      invalidate();
     } catch (e) {
       if (e instanceof ReceiptUnknown)
         unresolved = { key: e.key, cwd: info.cwd, op: info.op };
-      setActionError((e as Error).message);
+      setActionError(e);
     } finally {
       inFlight.current = false;
       track({ busy: false, receipt: unresolved });
@@ -300,7 +324,7 @@ export function AgentTasks({
             setDeleteTarget(undefined);
             setPreferred("");
             setDeleteDone(true);
-            reread();
+            invalidate();
             deleted();
           }}
         />
@@ -310,15 +334,22 @@ export function AgentTasks({
     <section className="agent-tasks" data-detail={details && !!selected}>
       <div className="agent-task-controls">
         <div role="group" aria-label={tr("按任务状态筛选")}>
-          {filters.map((key) => (
-            <button
-              key={key}
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-            >
-              {filterLabel(key)} <span>{counts[key]}</span>
-            </button>
-          ))}
+          {filters
+            .filter(
+              (key) =>
+                !["retrying", "failed"].includes(key) ||
+                key === filter ||
+                counts[key],
+            )
+            .map((key) => (
+              <button
+                key={key}
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+              >
+                {filterLabel(key)} <span>{counts[key]}</span>
+              </button>
+            ))}
         </div>
         <label className="task-search">
           <Search size={15} aria-hidden />
@@ -365,14 +396,6 @@ export function AgentTasks({
             ["name", tr("按名称")],
           ]}
         />
-        <button disabled={!connected || loading} onClick={() => reread()}>
-          <RefreshCw
-            className={slow ? "task-refreshing" : undefined}
-            size={14}
-            aria-hidden
-          />{" "}
-          {tr("刷新任务")}
-        </button>
         <button
           className="solid"
           onClick={() =>
@@ -384,16 +407,8 @@ export function AgentTasks({
         <button onClick={history}>{tr("恢复历史对话")}</button>
       </div>
       {!connected && <ToolEmpty title={tr("等待本机连接，请检查连接状态")} />}
-      {error &&
-        (page ? (
-          <p role="alert">{tr(error)}</p>
-        ) : (
-          <div className="tool-empty" role="alert">
-            {tr(error)}
-            <button onClick={() => reread()}>{tr("重新读取")}</button>
-          </div>
-        ))}
-      {actionError && <p role="alert">{tr(actionError)}</p>}
+      <IssueView issue={error} />
+      <IssueView issue={actionError} />
       {renamed && <p role="status">{tr("任务已重命名")}</p>}
       {deleteDone && <p role="status">{tr("对话已永久删除")}</p>}
       {forked && (
@@ -458,7 +473,7 @@ export function AgentTasks({
                   {groupedByPath
                     ? displayPath(key, home)
                     : group === "status"
-                      ? filterLabel(key as TaskStatus)
+                      ? filterLabel(key as DisplayStatus)
                       : key}
                 </h3>
                 {items.map((row) => (
@@ -555,7 +570,7 @@ export function AgentTasks({
                 >
                   {tr("工作树")}
                 </button>
-                {live?.turnId && target ? (
+                {live?.turnId && target && state !== "failed" ? (
                   <button
                     disabled={!available}
                     onClick={() =>
@@ -569,6 +584,7 @@ export function AgentTasks({
                     {tr("停止")}
                   </button>
                 ) : (
+                  !live &&
                   state !== "working" &&
                   state !== "needsYou" &&
                   target && (

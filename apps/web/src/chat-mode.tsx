@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { useState, useRef } from "react";
 import { BriefcaseBusiness, MessageCircle } from "lucide-react";
 import { post } from "./api";
@@ -19,12 +20,12 @@ type Update = { preferences: Preferences; threadId?: string };
 export function useChatMode(
   id: string,
   fromHistory: Mode | undefined,
-  fail: (message: string) => void,
+  fail: (error: unknown) => void,
 ) {
   const [preferences, setPreferences] = useState<Preferences>();
   const [choices, setChoices] = useState<Record<string, Mode>>({});
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useIssue();
   // Events are ordered across tabs. A slow POST response must not undo a
   // newer setting already delivered through the event stream.
   const updates = useRef(0);
@@ -48,8 +49,8 @@ export function useChatMode(
       const saved = await post("chat-mode", patch);
       if (updates.current === seen) receive(saved);
     } catch (e) {
-      if (patch.lastMode) fail((e as Error).message);
-      else setError((e as Error).message);
+      if (patch.lastMode) fail(e);
+      else setError(e);
     } finally {
       setSaving(false);
     }
@@ -128,7 +129,7 @@ export function ChatSettings({
           </SettingRow>
         </>
       )}
-      {control.error && <p role="alert">{tr(control.error)}</p>}
+      <IssueView issue={control.error} />
     </SettingsSection>
   );
 }

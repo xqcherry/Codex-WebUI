@@ -63,9 +63,9 @@ export async function presets(
       .safeParse(config.tui?.presets ?? {});
     const local = fromDocument.safeParse(documentOf(file.original));
     if (!nativePresets.success || !local.success || user.disabledReason)
-      throw new Problem("当前 CLI 未公开兼容的用户预设配置");
+      throw new Problem("runtime.presetsUnsupported");
     if (generation !== native.state().generation)
-      throw new Problem("本机服务切换，请重新读取");
+      throw new Problem("runtime.generationChanged");
     const saved = local.data.tui?.presets ?? {};
     const rows = Object.entries(nativePresets.data).map(([slot, value]) => ({
       slot,
@@ -92,13 +92,13 @@ export async function presets(
         version: current.version,
       };
     if (request.version !== current.version)
-      throw new Problem("预设配置已变化，请重新读取");
+      throw new Problem("config.presetsChanged");
     const old = current.saved[request.slot] ?? null;
     const effective = current.rows.find((row) => row.slot === request.slot);
     if (effective ? !effective.editable : old !== null)
-      throw new Problem("此预设槽位由其他配置层提供");
+      throw new Problem("config.presetManaged");
     if (isDeepStrictEqual(old, request.preset))
-      throw new Problem("预设内容没有变化");
+      throw new Problem("config.presetUnchanged");
 
     const expected = hash(
       JSON.stringify([current.version, request.slot, request.preset]),
@@ -111,7 +111,7 @@ export async function presets(
         after: request.preset,
       };
     if (expected !== request.expected)
-      throw new Problem("预设确认内容已变化，请重新预览");
+      throw new Problem("config.presetPreview");
 
     const key = "tui.presets." + request.slot;
     const put = (keyPath: string, value: unknown) => ({ keyPath, value });
@@ -147,7 +147,7 @@ export async function presets(
       snapshot,
     );
     if (!isDeepStrictEqual(after.saved[request.slot] ?? null, request.preset))
-      throw new Problem("CLI 写入已返回，请重新读取以核对预设");
+      throw new Problem("config.presetUnknown");
     return { path: after.file.path, rows: after.rows, version: after.version };
   }
   return request.op === "save" && request.expected

@@ -40,6 +40,7 @@ const fixture = {
   account: {},
   models: [],
   projects: [{ cwd, available: true }],
+  "thread-pins": { items: [] },
   list: { items: [thread] },
   history,
 };

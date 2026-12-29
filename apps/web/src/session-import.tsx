@@ -1,3 +1,5 @@
+import { createIssue, type AppIssue } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import { ImportWizard, type Operation, type Source } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
@@ -26,7 +28,7 @@ type Outcome = {
     done: boolean;
     threadId?: string;
     archived?: boolean;
-    error?: string;
+    issue?: AppIssue;
   }[];
   notice?: string;
 };
@@ -46,7 +48,7 @@ export function SessionImport({
   const [keys, select] = useState<string[]>([]);
   const [plan, preview] = useState<Preview>();
   const [outcome, finish] = useState<Outcome>();
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
   const [pending, wait] = useState<Operation>();
   const busy = !!pending;
   const title = (value: string | null) => value || tr("无标题会话");
@@ -82,7 +84,7 @@ export function SessionImport({
         );
       }
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(undefined);
     }
@@ -123,7 +125,7 @@ export function SessionImport({
           )}
         </p>
       </div>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {data && !plan && (
         <>
           <p>
@@ -221,11 +223,17 @@ export function SessionImport({
           <h3>{tr("迁移结果")}</h3>
           {outcome.rows.map((row) => (
             <article className="service-row" key={row.key}>
-              <span role={row.done ? "status" : "alert"}>
+              <span role={row.done ? "status" : undefined}>
                 {title(row.title)} ·{" "}
-                {row.done
-                  ? tr("已迁移")
-                  : tr(row.error ?? "CLI 未确认此会话已迁移")}
+                {row.done ? (
+                  tr("已迁移")
+                ) : (
+                  <IssueView
+                    issue={
+                      row.issue ?? createIssue("integration.importUnconfirmed")
+                    }
+                  />
+                )}
               </span>
               {row.threadId && (
                 <button onClick={() => open(row.threadId!)}>

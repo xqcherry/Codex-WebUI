@@ -54,7 +54,7 @@ export function invalidateCatalog() {
 }
 export function catalog(native: Native) {
   const { generation, online } = native.state();
-  if (!online) throw new Problem("模型目录暂不可用");
+  if (!online) throw new Problem("provider.catalogUnavailable");
   if (
     !cached ||
     cached.generation !== generation ||
@@ -110,11 +110,11 @@ export async function checkModel(
   const match = options.find((m) =>
     selected ? m.model === selected : m.default,
   );
-  if (name && !match) throw new Problem("当前 CLI 未提供所选模型，请重新选择");
+  if (name && !match) throw new Problem("provider.modelUnavailable");
   if (effort && !match?.efforts.includes(effort))
-    throw new Problem("所选模型不支持该推理强度");
+    throw new Problem("provider.effortUnsupported");
   if (image && match && !match.images)
-    throw new Problem("所选模型不支持图片，附件已保留");
+    throw new Problem("provider.imagesUnsupported");
 }
 
 export function tierName(value: unknown) {
@@ -143,10 +143,10 @@ export async function checkFastTier(
   cwd?: string,
 ) {
   const defaults = await modelDefaults(native, cwd);
-  if (!defaults.fastEnabled) throw new Problem("当前 CLI 不支持快速档位");
+  if (!defaults.fastEnabled) throw new Problem("runtime.fastUnsupported");
   const name = selected || defaults.model;
   const model = (await catalog(native)).find((m) =>
     name ? m.model === name : m.default,
   );
-  if (!model?.fastTier) throw new Problem("所选模型不支持快速档位");
+  if (!model?.fastTier) throw new Problem("provider.fastUnsupported");
 }

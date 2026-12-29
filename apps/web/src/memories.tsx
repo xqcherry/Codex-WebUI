@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { ConfigReview, useSetting } from "./config-recovery";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
@@ -22,14 +23,17 @@ export function Memories({
   back?: () => void;
 }) {
   const { t } = useLocale();
-  const [state, setState] = useState<State>();
-  const [use, setUse] = useState(false);
-  const [generate, setGenerate] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const setting = useSetting<State, Pick<State, "use" | "generate">>(
+    "memories:" + (threadId ?? ""),
+    (signal, report) =>
+      post("memories", { op: "read", threadId }, signal, report),
+  );
+  const { data: state, draft, review } = setting;
+  const { use, generate } = draft ?? state ?? { use: false, generate: false };
+  const [saving, setBusy] = useState(false);
+  const busy = saving || review.blocked;
   const [confirmation, confirm] = useState<"enable" | "reset">();
-  const [error, fail] = useState("");
   const [message, note] = useState("");
-  const [revision, refresh] = useState(0);
   const source = (i: number) =>
     t(
       state?.sources?.[i] === "managed"
@@ -38,30 +42,10 @@ export function Memories({
           ? "用户配置"
           : "CLI 默认",
     );
-  function display(value: State) {
-    setState(value);
-    setUse(value.use);
-    setGenerate(value.generate);
-  }
-  useEffect(() => {
-    const control = new AbortController();
-    setState(undefined);
-    fail("");
-    post("memories", { op: "read", threadId }, control.signal).then(
-      (value) => {
-        if (!control.signal.aborted) display(value);
-      },
-      (e) => {
-        if (!control.signal.aborted) fail(e.message);
-      },
-    );
-    return () => control.abort();
-  }, [threadId, revision]);
-
   async function apply(op: "enable" | "save" | "reset") {
     if (!state || busy) return;
     setBusy(true);
-    fail("");
+    setting.report();
     note("");
     try {
       const value: State = await post("memories", {
@@ -70,7 +54,7 @@ export function Memories({
         version: state.version,
         ...(op === "save" ? { use, generate } : {}),
       });
-      display(value);
+      setting.saved(value);
       confirm(undefined);
       note(
         value.reset
@@ -80,8 +64,12 @@ export function Memories({
             : "记忆设置已保存",
       );
     } catch (e) {
-      fail((e as Error).message);
-      setState(undefined);
+      setting.failed(
+        e,
+        op === "save"
+          ? (actual) => actual.use === use && actual.generate === generate
+          : undefined,
+      );
       confirm(undefined);
     } finally {
       setBusy(false);
@@ -101,7 +89,7 @@ export function Memories({
         </header>
       )}
       {back && (
-        <button disabled={busy} onClick={back}>
+        <button disabled={saving} onClick={back}>
           {t("返回设置")}
         </button>
       )}
@@ -125,7 +113,9 @@ export function Memories({
                 type="checkbox"
                 checked={use}
                 disabled={busy || !!confirmation || state.locked[1]}
-                onChange={(e) => setUse(e.target.checked)}
+                onChange={(e) =>
+                  setting.edit({ use: e.target.checked, generate })
+                }
               />{" "}
               {t("使用记忆")}
             </label>
@@ -138,7 +128,9 @@ export function Memories({
                 type="checkbox"
                 checked={generate}
                 disabled={busy || !!confirmation || state.locked[2]}
-                onChange={(e) => setGenerate(e.target.checked)}
+                onChange={(e) =>
+                  setting.edit({ use, generate: e.target.checked })
+                }
               />{" "}
               {t("生成记忆")}
             </label>
@@ -205,16 +197,17 @@ export function Memories({
           </div>
         </section>
       )}
-      {error ? (
-        <>
-          <p role="alert">{t(error)}</p>
-          <button onClick={() => refresh((x) => x + 1)}>
-            {t("刷新记忆设置")}
-          </button>
-        </>
-      ) : (
-        !state && <p role="status">{t("正在读取记忆设置…")}</p>
-      )}
+      <ConfigReview state={review}>
+        {state && (
+          <small>
+            {t("当前值")}：
+            {[state.use, state.generate]
+              .map((v) => t(v ? "已启用" : "已停用"))
+              .join(" · ")}
+          </small>
+        )}
+      </ConfigReview>
+      {!state && !review.issue && <p role="status">{t("正在读取记忆设置…")}</p>}
       {message && <p role="status">{t(message)}</p>}
     </section>
   );

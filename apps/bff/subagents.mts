@@ -10,7 +10,7 @@ import { Problem, type connectNative } from "./native.mts";
 import { authorized } from "./projects.mts";
 import { home } from "./runtime.mts";
 import { publicItem } from "./review.mts";
-import { publicTurnError } from "./network-error.mts";
+import type { NetworkIssue } from "./network-error.mts";
 
 const id = z.string().uuid();
 const child = z.object({
@@ -89,14 +89,18 @@ export function subagents(
   native: Native,
   visible: (id: string) => Promise<Summary>,
   activeTurn: (threadId: string, rootId: string) => string | undefined,
+  turnResult: (
+    threadId: string,
+    turn: { id: string; status: string; error?: unknown },
+  ) => { status: string; error?: NetworkIssue },
 ) {
   const { call } = native;
   async function root(rootId: string) {
     if (!native.state().subagents || !native.state().online)
-      throw new Problem("当前 CLI 不支持子代理导航");
+      throw new Problem("runtime.agentsUnsupported");
     const row = await visible(rootId);
     await authorized(row.cwd);
-    if (row.archived) throw new Problem("请选择未归档的对话");
+    if (row.archived) throw new Problem("thread.archived");
     return row;
   }
   async function scoped(rootId: string, threadId: string, current?: Summary) {
@@ -108,13 +112,13 @@ export function subagents(
       const { thread } = await call("thread/read", { threadId: cursor });
       const row = await realChild(thread, cursor, top.cwd);
       if (!row || seen.has(row.parentThreadId))
-        throw new Problem("子代理不属于当前对话或已不可用");
+        throw new Problem("thread.agentMissing");
       path.push(row);
       cursor = row.parentThreadId;
       seen.add(cursor);
     }
     if (cursor !== rootId || !path.length)
-      throw new Problem("子代理不属于当前对话或已不可用");
+      throw new Problem("thread.agentMissing");
     return { root: top, path, child: path[0] };
   }
   app.post("/api/v1/subagents", async (r) => {
@@ -163,8 +167,7 @@ export function subagents(
         nextCursor: turns.nextCursor,
         data: turns.data.reverse().map((turn: any) => ({
           id: turn.id,
-          status: turn.status,
-          error: publicTurnError(turn.error),
+          ...turnResult(scope!.child.id, turn),
           items: turn.items.map(publicItem),
         })),
       },

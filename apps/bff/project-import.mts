@@ -1,3 +1,8 @@
+import {
+  createIssue,
+  type AppIssue,
+} from "../../packages/protocol/src/issues.mts";
+import { errorBody, publicIssue, legacyMessage } from "./problem.mts";
 import { spawn } from "node:child_process";
 import {
   link,
@@ -68,13 +73,11 @@ const name = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const maxFile = 1024 * 1024;
 const fdPath = (fd: FileHandle) => "/proc/self/fd/" + fd.fd;
 const absent = (e: unknown) => (e as NodeJS.ErrnoException)?.code === "ENOENT";
-const changed = () => new Problem("迁移来源或目标已变化，请重新扫描和预览");
+const changed = () => new Problem("integration.importChanged");
 type FileScope = string | undefined;
 const unconfirmed = (cwd: FileScope) =>
   new Problem(
-    cwd === undefined
-      ? "CLI 未确认当前用户的迁移清单"
-      : "CLI 未确认当前项目的迁移清单",
+    cwd === undefined ? "integration.userList" : "integration.projectList",
   );
 const inScope = (cwd: FileScope, worker: string, returned?: string | null) =>
   cwd === undefined ? !returned : returned === worker;
@@ -90,7 +93,7 @@ async function optional<T>(
       ? withUserImportSource(path, mode, run)
       : withHandle(cwd, path, mode, run)
   ).catch((e) => {
-    if (e instanceof Problem && e.message === "文件或目录不存在")
+    if (e instanceof Problem && e.issue.code === "filesystem.missing")
       return undefined;
     throw e;
   });
@@ -111,7 +114,7 @@ async function readInstruction(cwd: FileScope, rel: string) {
   return optional(cwd, rel, "preview", async (fd) => {
     const before = await fd.stat({ bigint: true });
     if (before.size > BigInt(maxFile))
-      throw new Problem("迁移指令文件超过 1 MiB");
+      throw new Problem("integration.instructionsLimit");
     const buf = Buffer.alloc(Number(before.size));
     const { bytesRead } = await fd.read(buf, 0, buf.length, 0);
     if (
@@ -122,7 +125,7 @@ async function readInstruction(cwd: FileScope, rel: string) {
     try {
       return new TextDecoder("utf-8", { fatal: true }).decode(buf);
     } catch {
-      throw new Problem("迁移指令须为 UTF-8 文本");
+      throw new Problem("integration.instructionsEncoding");
     }
   });
 }
@@ -165,7 +168,7 @@ async function destinationExists(cwd: FileScope, row: Candidate) {
         (kind === "instruction" &&
           (await entryExists(fd, "AGENTS.override.md"))),
     ).catch((e) => {
-      if (e instanceof Problem && e.message === "文件或目录不存在")
+      if (e instanceof Problem && e.issue.code === "filesystem.missing")
         return false;
       throw e;
     }));
@@ -196,13 +199,13 @@ async function extraSources(cwd: FileScope, origin: Source) {
   const results: Extra[] = [];
   let count = 0;
   async function scanFolder(path: string, kind: Extra["kind"], depth: number) {
-    if (depth > 8) throw new Problem("项目命令或子代理来源目录层级过深");
+    if (depth > 8) throw new Problem("integration.commandDepth");
     const items = await optional(cwd, path, "list", (fd) =>
       readdir(fdPath(fd), { withFileTypes: true }),
     );
     for (const item of items?.sort((a, b) => a.name.localeCompare(b.name)) ??
       []) {
-      if (++count > 128) throw new Problem("项目命令和子代理来源超过 128 项");
+      if (++count > 128) throw new Problem("integration.commandLimit");
       if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$/.test(item.name)) continue;
       const sourcePath = path + "/" + item.name;
       if (item.isDirectory() && kind === "COMMANDS") {
@@ -321,7 +324,7 @@ async function candidates(
       readdir(fdPath(fd), { withFileTypes: true }),
     );
     if ((count += folders?.length ?? 0) > 128)
-      throw new Problem("来源技能目录超过 128 项");
+      throw new Problem("integration.skillCount");
     for (const folder of folders?.sort((a, b) =>
       a.name.localeCompare(b.name),
     ) ?? []) {
@@ -454,11 +457,12 @@ function decode(data: Buffer) {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(data);
   } catch {
-    throw new Problem("CLI 未生成有效的迁移文件");
+    throw new Problem("integration.importFile");
   }
 }
 async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
-  if (new Set(keys).size !== keys.length) throw new Problem("迁移项重复");
+  if (new Set(keys).size !== keys.length)
+    throw new Problem("integration.duplicateImport");
   const available = await candidates(cwd, origin);
   const extras = keys.some(
     (k) => k.startsWith("command:") || k.startsWith("agent:"),
@@ -489,7 +493,7 @@ async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
             : await skillBundle(cwd, row.sourcePath);
         total += bundle.files.reduce((n, f) => n + f.data.length, 0);
         if (total > 32 * 1024 * 1024)
-          throw new Problem("单次迁移技能合计上限为 32 MiB");
+          throw new Problem("integration.skillImportLimit");
         selected.push({
           ...row,
           input: bundle.files.map((f) => ({
@@ -511,7 +515,7 @@ async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
       }
     }
     if (new Set(selected.map((row) => row.target)).size !== selected.length)
-      throw new Problem("所选迁移项包含同一目标，请只保留其中一项");
+      throw new Problem("integration.targetDuplicate");
     await saveFiles(
       cwd === undefined ? cli.home : project,
       selected.flatMap((r) => r.input),
@@ -542,7 +546,7 @@ async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
         (r) => r.failures.length || !kinds.has(r.itemType),
       )
     )
-      throw new Problem("CLI 未生成有效的迁移文件");
+      throw new Problem("integration.importFile");
     const results: Prepared[] = [];
     for (const row of selected) {
       const kind = row.kind;
@@ -564,11 +568,11 @@ async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
             ),
         )
       )
-        throw new Problem("CLI 未生成有效的迁移文件");
+        throw new Problem("integration.importFile");
       if (kind === "AGENTS_MD") {
         const data = await readFile(target);
         if (!data.length || data.length > maxFile)
-          throw new Problem("CLI 未生成有效的迁移文件");
+          throw new Problem("integration.importFile");
         results.push({
           row,
           output: [{ path: "AGENTS.md", mode: 0o600, data }],
@@ -583,7 +587,7 @@ async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
           st.size > maxFile ||
           (await realpath(file)) !== file
         )
-          throw new Problem("CLI 未生成有效的迁移文件");
+          throw new Problem("integration.importFile");
         const data = await readFile(file);
         const markdown = decode(data);
         let sandbox: string | undefined;
@@ -606,7 +610,7 @@ async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
             if (config.name !== reported) throw new Error();
             sandbox = config.sandbox_mode;
           } catch {
-            throw new Problem("CLI 未生成有效的迁移文件");
+            throw new Problem("integration.importFile");
           }
         }
         results.push({
@@ -622,7 +626,7 @@ async function prepare(cwd: FileScope, origin: Source, keys: string[]) {
           const location = join(target, path);
           const st = await lstat(location);
           if (!st.isFile() || st.nlink !== 1 || st.size > 4 * maxFile)
-            throw new Problem("CLI 未生成有效的迁移文件");
+            throw new Problem("integration.importFile");
           output.push({ path, mode: f.mode, data: await readFile(location) });
         }
         results.push({
@@ -715,7 +719,7 @@ async function publishSkillAt(
       child.once("exit", resolve);
     });
     if (code === 2) throw changed();
-    if (code !== 0) throw new Problem("无法安全创建技能目录");
+    if (code !== 0) throw new Problem("integration.skillCreateFailed");
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -791,32 +795,29 @@ export async function userImport(
   lock: () => () => void,
 ) {
   if (a.op === "scan") {
-    const notices: string[] = [];
+    const issues: AppIssue[] = [];
     const files = await scan(undefined, a.source).catch((e) => {
-      notices.push(
-        e instanceof Problem ? e.message : "用户指令或能力文件未通过迁移校验",
-      );
+      issues.push(publicIssue(e));
       return { rows: [] };
     });
     const settings = await scanSettings(native, undefined, a.source).catch(
       (e) => {
-        notices.push(
-          e instanceof Problem
-            ? e.message
-            : "用户设置或 MCP 清单未通过迁移校验",
-        );
+        issues.push(publicIssue(e));
         return [];
       },
     );
     const hooks = await scanHooks(undefined, a.source).catch((e) => {
-      notices.push(
-        e instanceof Problem ? e.message : "用户 Hooks 清单未通过迁移校验",
-      );
+      issues.push(publicIssue(e));
       return [];
     });
-    return { rows: [...files.rows, ...settings, ...hooks], notices };
+    return {
+      rows: [...files.rows, ...settings, ...hooks],
+      issues,
+      notices: issues.map(legacyMessage),
+    };
   }
-  if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
+  if (new Set(a.keys).size !== a.keys.length)
+    throw new Problem("integration.duplicateImport");
   const hookKeys = a.keys.filter((key) => key.startsWith("hook:")).sort();
   const fileKeys = a.keys.filter(
     (key) => !isSettingsKey(key) && !key.startsWith("hook:"),
@@ -862,6 +863,7 @@ export async function userImport(
         target: string;
         done: boolean;
         error?: string;
+        issue?: AppIssue;
       }[] = settings ? await settings.apply() : [];
       if (hooks) {
         try {
@@ -872,7 +874,7 @@ export async function userImport(
               key,
               target: join(home, "hooks.json"),
               done: false,
-              error: e instanceof Problem ? e.message : "迁移文件写入失败",
+              ...errorBody(publicIssue(e)),
             })),
           );
         }
@@ -887,7 +889,7 @@ export async function userImport(
             key: result.row.key,
             target,
             done: false,
-            error: e instanceof Problem ? e.message : "迁移文件写入失败",
+            ...errorBody(publicIssue(e)),
           });
         }
       }
@@ -906,19 +908,24 @@ export async function projectImport(
   const cwd = await authorized(a.cwd);
   if (a.op === "scan") {
     const files = await scan(cwd, a.source);
-    const notices: string[] = [];
+    const issues: AppIssue[] = [];
     const settings = await scanSettings(native, cwd, a.source).catch(() => {
       // Invalid/sealed project settings do not hide independent file imports.
-      notices.push("项目设置或 MCP 清单未通过校验，其他项目迁移仍可继续");
+      issues.push(createIssue("integration.projectSettingsPartial"));
       return [];
     });
     const hooks = await scanHooks(cwd, a.source).catch(() => {
-      notices.push("项目 Hooks 清单未通过校验，其他项目迁移仍可继续");
+      issues.push(createIssue("integration.projectHooksPartial"));
       return [];
     });
-    return { rows: [...files.rows, ...settings, ...hooks], notices };
+    return {
+      rows: [...files.rows, ...settings, ...hooks],
+      issues,
+      notices: issues.map(legacyMessage),
+    };
   }
-  if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
+  if (new Set(a.keys).size !== a.keys.length)
+    throw new Problem("integration.duplicateImport");
   const fileKeys = a.keys.filter(
     (k) => !isSettingsKey(k) && !k.startsWith("hook:"),
   );
@@ -955,6 +962,7 @@ export async function projectImport(
       target: string;
       done: boolean;
       error?: string;
+      issue?: AppIssue;
     }[] = [];
     if (settings) rows.push(...(await settings.apply()));
     if (hooks) {
@@ -967,7 +975,7 @@ export async function projectImport(
             key,
             target: ".codex/hooks.json",
             done: false,
-            error: e instanceof Problem ? e.message : "迁移文件写入失败",
+            ...errorBody(publicIssue(e)),
           })),
         );
       }
@@ -992,7 +1000,7 @@ export async function projectImport(
           key: result.row.key,
           target: result.row.target,
           done: false,
-          error: e instanceof Problem ? e.message : "迁移文件写入失败",
+          ...errorBody(publicIssue(e)),
         });
       }
     }

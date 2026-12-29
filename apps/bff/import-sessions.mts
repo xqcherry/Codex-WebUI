@@ -1,3 +1,5 @@
+import { createIssue } from "../../packages/protocol/src/issues.mts";
+import { errorBody } from "./problem.mts";
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { basename, isAbsolute, relative, sep } from "node:path";
@@ -83,9 +85,9 @@ const history = z.object({
 });
 type History = z.infer<typeof history>["data"];
 const pending = new WeakMap<Native, number>();
-const changed = () => new Problem("会话来源或项目配置已变化，请重新扫描和预览");
-const uncertain = () => new Problem("原生会话迁移结果待核对，请刷新迁移记录");
-const invalid = () => new Problem("CLI 未返回可核对的会话清单");
+const changed = () => new Problem("integration.sessionChanged");
+const uncertain = () => new Problem("integration.sessionImportUnknown");
+const invalid = () => new Problem("integration.sessionList");
 
 function sourceFile(path: string, origin: Source) {
   if (!isAbsolute(path)) return null;
@@ -114,7 +116,7 @@ async function readInput(path: string, origin: Source, digest: boolean) {
     if ((await realpath("/proc/self/fd/" + fd.fd)) !== path) throw changed();
     const before = await fd.stat({ bigint: true });
     if (before.size > BigInt(maxSourceBytes) || before.size < 1n)
-      throw new Problem("会话来源文件超过 32 MiB 或为空");
+      throw new Problem("integration.sessionFileLimit");
     const sum = createHash("sha256");
     if (digest) {
       const stream = fd.createReadStream({
@@ -284,7 +286,7 @@ export async function importSessions(
   lock: () => () => void,
 ) {
   if (!native.state().projectImport)
-    throw new Problem("当前 CLI 不支持项目会话迁移");
+    throw new Problem("runtime.sessionImportUnsupported");
   const project = await authorized(a.cwd);
   const origin = a.source;
   const generation = native.state().generation;
@@ -320,7 +322,8 @@ export async function importSessions(
       incomplete,
     };
   }
-  if (new Set(a.keys).size !== a.keys.length) throw new Problem("迁移项重复");
+  if (new Set(a.keys).size !== a.keys.length)
+    throw new Problem("integration.duplicateImport");
   const rows = a.keys.map((key) => {
     const item = entries.get(key);
     if (!item) throw changed();
@@ -397,7 +400,7 @@ export async function importSessions(
           key: row.key,
           title: row.title,
           done: false,
-          error: "CLI 未确认此会话已迁移",
+          ...errorBody(createIssue("integration.importUnconfirmed")),
         };
       }),
     );

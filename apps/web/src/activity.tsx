@@ -1,3 +1,5 @@
+import { IssueView } from "./issue-view";
+import { readIssue, type AppIssue } from "./issue";
 import { createPortal } from "react-dom";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { anchorPopover } from "./popover";
@@ -104,11 +106,13 @@ export function Activity({
   const states = Object.values(i.agentsStates ?? {}) as {
     status: string;
     message?: string;
+    issue?: AppIssue;
   }[];
   const broken =
+    !!i.issue ||
     ["failed", "errored", "declined"].includes(i.status) ||
     (typeof i.exitCode === "number" && i.exitCode !== 0) ||
-    states.some((s) => s.status === "errored" || s.status === "notFound");
+    states.some((s) => ["errored", "failed", "notFound"].includes(s.status));
   const action = i.commandActions?.[0];
   const subject =
     kind === "read"
@@ -174,6 +178,7 @@ export function Activity({
         </small>
         <ChevronRight />
       </summary>
+      <IssueView issue={readIssue(i.issue)} />
       {file ? (
         i.changes.map((c: any, n: number) => <Change key={n} change={c} />)
       ) : reason ? (
@@ -194,7 +199,11 @@ export function Activity({
               <b>
                 {tr("代理")} {n + 1} · {tr(state(s.status))}
               </b>
-              {s.message && "\n" + s.message}
+              {s.issue ? (
+                <IssueView issue={readIssue(s.issue)} />
+              ) : (
+                s.message && "\n" + s.message
+              )}
             </p>
           ))}
           <details>

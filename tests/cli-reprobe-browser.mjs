@@ -115,7 +115,10 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
       let attempts = 0;
       await page.route(path, async (route) => {
         if (++attempts === 1)
-          return route.fulfill({ status: 409, json: { error: "permissionProfile/list failed" } });
+          return route.fulfill({
+            status: 503,
+            json: { error: "permissionProfile/list failed" },
+          });
         await route.fulfill({ json: restricted });
       });
       // Expire the successful read; a warm reopen should not hit the route.
@@ -129,9 +132,15 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
         window.restoreTime = () => { Date.now = now; };
       });
       await button("权限").evaluate((button) => button.click());
-      await page.getByText("permissionProfile/list failed", { exact: false }).waitFor();
+      await page.locator('[data-issue="connection.unavailable"]').waitFor();
+      assert.equal(
+        await page
+          .getByText("permissionProfile/list failed", { exact: false })
+          .count(),
+        0,
+      );
       assert.ok(await button("请求审批").isDisabled());
-      await button("重试").click();
+      assert.equal(await button("重试").count(), 0);
       await page.waitForFunction(() => document.querySelector('[aria-label="请求审批"]:not(:disabled)'));
       await group.getByRole("button", { name: "fixture" }).waitFor();
       for (const name of ["fixture", "自动判断审批"])
@@ -206,8 +215,8 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
       for (const key of flags) assert.equal(changed[key], key !== "pluginCatalog", key);
       assert.equal(changed.capabilityIssues.pluginCatalog.detail, "plugin/install");
       const denied = await call("plugin-catalog", { op: "list" });
-      assert.equal(denied.status, 409);
-      assert.match(denied.body.error, /plugin\/install/);
+      assert.equal(denied.status, 422);
+      assert.equal(denied.body.issue.code, "runtime.capability");
       assert.equal((await call("marketplace-sources", { op: "read" })).status, 200);
       await open();
       await button("技能与扩展").click();
@@ -231,8 +240,9 @@ fields["approvals_reviewer"] = {"type": "integer"}`,
         );
       assert.equal(changedTypes.capabilityIssues.sessionPicker.kind, "incompatible");
       const blocked = await call("session-picker", { op: "read" });
-      assert.equal(blocked.status, 409);
-      assert.match(blocked.body.error, /session_picker_view/);
+      assert.equal(blocked.status, 502);
+      assert.equal(blocked.body.issue.code, "runtime.protocol");
+      assert.ok(blocked.body.issue.diagnosticId);
       assert.equal((await call("reasoning-summary", { op: "read" })).status, 200);
       await open();
       await button("外观与交互").click();

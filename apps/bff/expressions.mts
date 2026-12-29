@@ -53,10 +53,12 @@ export async function updateExpression({
   threadId,
   ...patch
 }: z.infer<typeof expressionPatch>) {
-  if (threadId && !patch.lastMode) throw new Problem("缺少表达模式");
+  if (threadId && !patch.lastMode)
+    throw new Problem("config.expressionRequired");
   await db.update((old) => {
     const prefs = { ...old.preferences, ...patch };
-    if (patch.lastMode && !prefs.enabled) throw new Problem("请先开启聊天模式");
+    if (patch.lastMode && !prefs.enabled)
+      throw new Problem("config.chatDisabled");
     return {
       preferences: prefs,
       threads: threadId
@@ -76,7 +78,7 @@ export async function updateExpression({
 
 export function chatStyle(): ChatStyle {
   const { enabled, locked, verbosity, visuals } = chatPreferences();
-  if (!enabled || locked) throw new Problem("请先开启聊天模式");
+  if (!enabled || locked) throw new Problem("config.chatDisabled");
   return { version: 1, verbosity, visuals };
 }
 

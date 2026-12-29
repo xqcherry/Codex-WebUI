@@ -1,3 +1,4 @@
+import { completeTurn } from "./turn-issues.mts";
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
@@ -141,7 +142,7 @@ export async function savedThread(
 ) {
   const { thread } = await call("thread/read", { threadId: childId }, 5000);
   if (!attachedIdentity(thread, parent, childId) || !(await checkpoint(thread)))
-    throw new Problem("此附属旁问不属于当前主对话或尚未初始化");
+    throw new Problem("thread.sideMissing");
   return thread;
 }
 
@@ -152,6 +153,7 @@ const pageResponse = z.object({
 const row = z.object({
   id,
   status: z.enum(["completed", "interrupted", "failed", "inProgress"]),
+  error: z.unknown().optional(),
   items: z.array(z.unknown()).max(5000),
 });
 const block = z.object({
@@ -160,7 +162,7 @@ const block = z.object({
 });
 export function savedTurn(input: unknown) {
   const turn = row.safeParse(input);
-  if (!turn.success) throw new Problem("CLI 未返回有效的旁问历史");
+  if (!turn.success) throw new Problem("runtime.sideHistory");
   const items = turn.data.items;
   const user = items.find(
     (item): item is { content: unknown[] } =>
@@ -200,10 +202,9 @@ export function savedTurn(input: unknown) {
       .slice(0, 120000),
     attachments: attachments.slice(0, 8),
     answer: answer?.success ? (answer.data.text ?? "").slice(0, 64000) : "",
-    status:
-      turn.data.status === "inProgress"
-        ? ("running" as const)
-        : turn.data.status,
+    ...(turn.data.status === "inProgress"
+      ? { status: "running" as const }
+      : completeTurn(turn.data.status, turn.data.error, undefined, "history")),
   };
 }
 export async function savedHistory(
@@ -225,7 +226,7 @@ export async function savedHistory(
       5000,
     ),
   );
-  if (!page.success) throw new Problem("CLI 未返回有效的旁问历史");
+  if (!page.success) throw new Problem("runtime.sideHistory");
   return {
     turns: page.data.data.map(savedTurn).reverse(),
     cursor: page.data.nextCursor,
@@ -247,7 +248,7 @@ export async function listSaved(call: Call, parent: Summary, cursor?: string) {
       5000,
     ),
   );
-  if (!page.success) throw new Problem("CLI 未返回有效的附属旁问清单");
+  if (!page.success) throw new Problem("runtime.sideList");
   const results = await Promise.all(
     page.data.data.map(async (candidate) => {
       const ref = id.safeParse((candidate as { id?: unknown } | null)?.id);
@@ -265,7 +266,7 @@ export async function listSaved(call: Call, parent: Summary, cursor?: string) {
         // another client has finished creating it.
         if (
           error instanceof Problem &&
-          error.message === "此附属旁问不属于当前主对话或尚未初始化"
+          error.issue.code === "thread.sideMissing"
         )
           return null;
         throw error;
@@ -307,5 +308,5 @@ export async function verifySavedDeletion(
     remaining.data.nextCursor ||
     !removed
   )
-    throw new Problem("CLI 尚未确认删除附属旁问");
+    throw new Problem("thread.sideDeleteUnknown");
 }

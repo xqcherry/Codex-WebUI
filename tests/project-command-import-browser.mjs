@@ -72,7 +72,7 @@ await localBrowser(
     await duplicate.check();
     let pending = response("preview");
     await button("预览所选迁移项").click();
-    assert.equal((await pending).status(), 409);
+    assert.equal((await pending).status(), 400);
     await panel
       .getByRole("alert")
       .getByText("所选迁移项包含同一目标，请只保留其中一项", { exact: true })
@@ -177,7 +177,7 @@ await localBrowser(
     await symlink(at("protected"), at(".codex/agents"));
     pending = response("apply");
     await button("确认迁移所选项").click();
-    assert.equal((await pending).status(), 409);
+    assert.equal((await pending).status(), 403);
     assert.equal(
       await readFile(at("protected/late-guard.toml"), "utf8"),
       "Do not write through this link\n",

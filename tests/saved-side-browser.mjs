@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { glob, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { localBrowser } from "./local-browser.mjs";
+import { threadByTitle, activeThreadTitle, localBrowser } from "./local-browser.mjs";
 
 const primary = "Independent primary fixture marker";
 const question = "First saved side question";
@@ -79,7 +79,7 @@ try {
       await message.press("Enter");
       await primaryResult.waitFor();
       await l(".execution").waitFor({ state: "hidden" });
-      const title = await l("aside button.thread.active").getAttribute("title");
+      const title = await activeThreadTitle(page.locator("aside nav"));
       const root = await snapshots();
       assert.equal(Object.keys(root).length, 1);
       const parentFile = Object.keys(root)[0];
@@ -92,7 +92,46 @@ try {
       const childId = (await createdResponse.json()).id;
       const parentId = createdResponse.request().postDataJSON().parentId;
       assert.notEqual(childId, parentId);
-      await ask(question);
+      // Hold the first saved send before the BFF. The owner, not the
+      // mounted tab, must retain both the echo and the next draft.
+      const gate = Promise.withResolvers();
+      let submissions = 0;
+      await page.route("**/api/v1/side", async (route) => {
+        const data = route.request().postDataJSON();
+        if (data.op === "send" && data.savedId === childId) {
+          submissions++;
+          await gate.promise;
+        }
+        await route.continue();
+      });
+      try {
+        await sideBox.fill(question);
+        await btn("发送旁问").click();
+        const echo = dialog.getByText(question, { exact: true });
+        await echo.waitFor();
+        assert(!bodies.has(question));
+        assert.equal(await sideBox.inputValue(), "");
+        await sideBox.fill("next saved draft");
+        await btn("临时旁问").click();
+        assert.equal(await sideBox.inputValue(), "");
+        await sideBox.fill("temporary draft");
+        await btn("已保存旁问").click();
+        await echo.waitFor();
+        assert.equal(await sideBox.inputValue(), "next saved draft");
+      } finally {
+        gate.resolve();
+      }
+      await result(question).waitFor();
+      await btn("停止旁问").waitFor({ state: "hidden" });
+      assert.equal(
+        await dialog.getByText(question, { exact: true }).count(),
+        1,
+      );
+      assert.equal(await sideBox.inputValue(), "next saved draft");
+      assert.equal(submissions, 1);
+      console.log(
+        "Saved echo and subsequent draft survived a temporary-tab switch, single dispatch OK",
+      );
       const first = await snapshots();
       assert.equal(Object.keys(first).length, 2);
       const childFile = Object.keys(first).find((p) =>
@@ -117,8 +156,7 @@ try {
       });
       if ((await project.getAttribute("aria-expanded")) !== "true")
         await project.click();
-      await l("aside button.thread")
-        .and(page.getByTitle(title, { exact: true }))
+      await threadByTitle(page.locator("aside nav"), title)
         .click();
       await primaryResult.waitFor();
       const listing = page.waitForResponse((r) => matches(r, "listSaved"));
@@ -154,7 +192,7 @@ try {
         },
         { token, device, url, cwd, parentId, childId: parentId },
       );
-      assert.deepEqual(misbound, [409, 409]);
+      assert.deepEqual(misbound, [404, 404]);
 
       await btn(question).click();
       await result(question).waitFor();

@@ -39,7 +39,7 @@ const completed = z.object({
     .max(7),
 });
 type Source = "claude-code" | "cursor";
-const nativeFault = () => new Problem("隔离 CLI 未确认迁移结果，未写入项目");
+const nativeFault = () => new Problem("integration.importValidation");
 
 export async function withImportNative<T>(
   source: Source,
@@ -62,7 +62,7 @@ export async function withImportNative<T>(
   const nativeHome = memory === "apply" ? home : join(folder, "codex");
   const fault = () =>
     memory === "apply"
-      ? new Problem("原生记忆迁移结果待核对，请刷新迁移清单")
+      ? new Problem("integration.memoryUnknown")
       : nativeFault();
   try {
     await mkdir(project);

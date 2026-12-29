@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { ConfigReview, useSetting } from "./config-recovery";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
@@ -6,38 +7,40 @@ import { SettingRow, SettingsSection } from "./settings-layout";
 
 export function TaskCapacity() {
   const { t } = useLocale();
-  const [limit, setLimit] = useState<number>();
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  function apply(value: number) {
-    setLimit(value);
-    setDraft(value ? String(value) : null);
-  }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    post("preferences", {}, controller.signal)
-      .then((prefs) => {
-        if (prefs.locked) setError("偏好版本不兼容或文件损坏，已保留原件");
-        else apply(prefs.maxConcurrentTasks ?? 0);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, []);
-
+  type Capacity = {
+    maxConcurrentTasks: number;
+    version: string;
+    locked: boolean;
+  };
+  const capacity = (prefs: Capacity) => ({
+    ...prefs,
+    version: String(prefs.maxConcurrentTasks ?? 0),
+  });
+  const setting = useSetting<Capacity, string>(
+    "task-capacity",
+    async (signal, report) =>
+      capacity(await post("preferences", {}, signal, report)),
+  );
+  const { data, review } = setting;
+  const limit = data?.maxConcurrentTasks;
+  const draft = setting.draft ?? (limit ? String(limit) : null);
+  const [busy, setSaving] = useState(false);
+  const saving = busy || review.blocked || data?.locked;
   async function save(value: number) {
-    setError("");
-    if (value === limit) return apply(value);
+    if (saving || limit === undefined) return;
+    if (value === limit) return setting.edit();
+    setting.report();
     setSaving(true);
     try {
-      const prefs = await post("preferences", { maxConcurrentTasks: value });
-      apply(prefs.maxConcurrentTasks);
+      const prefs = capacity(
+        await post("preferences", {
+          maxConcurrentTasks: value,
+          expectedLimit: limit,
+        }),
+      );
+      setting.saved(prefs);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "操作失败");
+      setting.failed(e, (current) => current.maxConcurrentTasks === value);
     } finally {
       setSaving(false);
     }
@@ -50,10 +53,10 @@ export function TaskCapacity() {
     <SettingsSection title={t("任务执行")}>
       <SettingRow
         label={t("最大并发任务数")}
-        description={t("包括对话、旁问、摘要和自动任务。")}
+        description={t("包括对话、旁问、摘要和自动任务")}
       >
         <ChoiceMenu
-          label="最大并发任务数"
+          label={t("最大并发任务数")}
           disabled={saving || limit === undefined}
           value={draft === null ? "off" : "custom"}
           choices={[
@@ -62,14 +65,14 @@ export function TaskCapacity() {
           ]}
           change={(mode) => {
             if (mode === "off") void save(0);
-            else if (draft === null) setDraft("3");
+            else if (draft === null) setting.edit("3");
           }}
         />
       </SettingRow>
       {draft !== null && (
         <SettingRow
           label={t("并发上限")}
-          description={t("降低上限不会中断正在运行的任务。")}
+          description={t("降低上限不会中断正在运行的任务")}
         >
           <input
             aria-label={t("并发上限")}
@@ -79,8 +82,7 @@ export function TaskCapacity() {
             value={draft}
             aria-invalid={!valid}
             onChange={(e) => {
-              setDraft(e.target.value);
-              setError("");
+              setting.edit(e.target.value);
             }}
           />
           <button
@@ -93,9 +95,16 @@ export function TaskCapacity() {
         </SettingRow>
       )}
       {draft !== null && !valid && (
-        <p role="alert">{t("请输入 1 至 9007199254740991 之间的整数。")}</p>
+        <p role="alert">{t("请输入 1 至 9007199254740991 之间的整数")}</p>
       )}
-      {error && <p role="alert">{t(error)}</p>}
+      {data?.locked && (
+        <small role="alert">{t("偏好版本不兼容或文件损坏，已保留原件")}</small>
+      )}
+      <ConfigReview state={review}>
+        <small>
+          {t("当前值")}：{limit || t("不限制")}
+        </small>
+      </ConfigReview>
     </SettingsSection>
   );
 }

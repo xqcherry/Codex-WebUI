@@ -62,7 +62,7 @@ export function login(
   app.post("/api/v1/account-logout", async (r, res) => {
     res.header("Cache-Control", "no-store");
     z.strictObject({ confirm: z.literal(true) }).parse(r.body);
-    if (busy || pending) throw new Problem("请先结束当前账号操作");
+    if (busy || pending) throw new Problem("auth.busy");
     const unlock = lockIdleAccount();
     busy = true;
     try {
@@ -74,7 +74,7 @@ export function login(
         account?.account !== null ||
         typeof account.requiresOpenaiAuth !== "boolean"
       )
-        throw new Problem("CLI 未确认已退出账号，请刷新账号状态");
+        throw new Problem("auth.logoutUnknown");
       return accountStatus(account);
     } finally {
       busy = false;
@@ -90,7 +90,7 @@ export function login(
     if (op === "status")
       return { url: pending?.owner === owner ? pending.url : undefined };
     if (busy || (pending && pending.owner !== owner))
-      throw new Problem("已有登录请求，请稍后再试");
+      throw new Problem("auth.loginBusy");
     busy = true;
     try {
       if (op === "cancel") {
@@ -100,8 +100,8 @@ export function login(
       if (pending) return { url: pending.url };
       const a = await call("account/read", { refreshToken: false });
       if (a.account || !a.requiresOpenaiAuth)
-        throw new Problem("当前账号或提供商无需登录，请刷新状态");
-      if (session(r) !== owner) throw new Problem("配对已失效");
+        throw new Problem("auth.unnecessary");
+      if (session(r) !== owner) throw new Problem("auth.expired");
       const result = await call("account/login/start", { type: "chatgpt" });
       const id = result.loginId;
       const url = URL.parse(result.authUrl);
@@ -116,7 +116,7 @@ export function login(
         url.pathname !== "/oauth/authorize"
       ) {
         if (id) await call("account/login/cancel", { loginId: id });
-        throw new Problem("本机登录地址核验失败，请检查 CLI 和配对状态");
+        throw new Problem("auth.addressInvalid");
       }
       pending = {
         owner,

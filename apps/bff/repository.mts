@@ -8,7 +8,7 @@ async function pointer(path: string) {
   try {
     const st = await handle.stat();
     if (!st.isFile() || st.nlink !== 1 || st.size > 8192)
-      throw new Problem("工作树关联文件异常");
+      throw new Problem("git.worktreeLink");
     return (await handle.readFile("utf8")).replace(/\r?\n$/, "");
   } finally {
     await handle.close();
@@ -21,9 +21,9 @@ export async function repository(cwd: string) {
   const dot = join(cwd, ".git");
   const st = await lstat(dot).catch(() => null);
   if (st?.isDirectory()) return { main: cwd, common: dot, admin: dot, id: "" };
-  if (!st?.isFile()) throw new Problem("此目录不是标准 Git 仓库根目录");
+  if (!st?.isFile()) throw new Problem("git.notRepository");
   const line = await pointer(dot);
-  if (!line.startsWith("gitdir: ")) throw new Problem("无效工作树指针");
+  if (!line.startsWith("gitdir: ")) throw new Problem("git.worktreePointer");
   const admin = resolve(cwd, line.slice(8)),
     id = basename(admin),
     common = dirname(dirname(admin)),
@@ -33,7 +33,7 @@ export async function repository(cwd: string) {
     basename(dirname(admin)) !== "worktrees" ||
     /[\x00-\x1f]/.test(id)
   )
-    throw new Problem("只支持标准关联工作树");
+    throw new Problem("git.worktreeUnsupported");
   await authorized(main);
   if (
     (await realpath(admin)) !== admin ||
@@ -41,6 +41,6 @@ export async function repository(cwd: string) {
     resolve(admin, await pointer(join(admin, "gitdir"))) !== dot ||
     resolve(admin, await pointer(join(admin, "commondir"))) !== common
   )
-    throw new Problem("工作树与主仓库的关联不匹配");
+    throw new Problem("git.worktreeMismatch");
   return { main, common, admin, id };
 }

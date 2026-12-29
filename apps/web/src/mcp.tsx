@@ -1,13 +1,16 @@
+import { IssueView } from "./issue-view";
 import { useLocale } from "./i18n";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import { post } from "./api";
-const ServiceActions = lazy(() => import("./service-actions"));
+import { normalizeIssue, type AppIssue } from "./issue";
+import { ConfigReview, useSetting } from "./config-recovery";
 
 type Item = {
   name: string;
   enabled: boolean;
   origin: string;
+  process?: boolean;
   local: boolean;
   mutable: boolean;
   checkable: boolean;
@@ -20,6 +23,7 @@ type Preview = {
   expected: string;
   name: string;
   origin: string;
+  process?: boolean;
   enabled: boolean;
 };
 export function McpSettings({ cwd, back }: { cwd?: string; back: () => void }) {
@@ -47,44 +51,35 @@ export function McpSettings({ cwd, back }: { cwd?: string; back: () => void }) {
 }
 function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
   const { t: tr } = useLocale();
-  const serverOrigin = (origin: string) =>
-    origin === "本地进程" ? tr("本地进程") : origin;
-  const [state, set] = useState<{
-      items: Item[];
-      path: string;
-      version: string;
-      disabled: boolean;
-    }>(),
-    [name, rename] = useState(""),
-    [url, address] = useState(""),
-    [plan, preview] = useState<Preview>(),
+  const serverOrigin = (server: Item | Preview) =>
+    server.process ? tr("本地进程") : server.origin;
+  const {
+    data: state,
+    draft,
+    edit,
+    review,
+    failed,
+    saved,
+    refresh,
+    report,
+  } = useSetting<
+    { items: Item[]; path: string; version: string; disabled: boolean },
+    { name: string; url: string }
+  >(JSON.stringify(["mcp", cwd]), (signal, observe) =>
+    post("mcp", { op: "read", cwd }, signal, observe),
+  );
+  const { name = "", url = "" } = draft ?? {};
+  const [plan, preview] = useState<Preview>(),
     [busy, wait] = useState(false),
-    [revision, refresh] = useState(0),
-    [error, warn] = useState(""),
     [message, notify] = useState("");
-  useEffect(() => {
-    const c = new AbortController();
-    post("mcp", { op: "read", cwd }, c.signal)
-      .then((x) => {
-        if (!c.signal.aborted) set(x);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) warn(e.message);
-      });
-    return () => c.abort();
-  }, [cwd, revision]);
-  function reload() {
-    discovered(new Map());
-    set(undefined);
-    warn("");
-    refresh((n) => n + 1);
-  }
-  const [adding, showForm] = useState(false);
-  const [tools, discovered] = useState(new Map<string, string[]>());
+  const [adding, showForm] = useState(!!draft);
+  const [checks, update] = useState(
+    new Map<string, { names?: string[]; issue?: AppIssue }>(),
+  );
   async function send(request: Request | { op: "check"; name: string }) {
-    if (!state || busy) return;
+    if (!state || busy || review.blocked) return;
     wait(true);
-    warn("");
+    report();
     notify("");
     try {
       const result = await post("mcp", {
@@ -94,7 +89,9 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
         expected: plan?.expected,
       });
       if (request.op === "check") {
-        discovered((old) => new Map(old).set(request.name, result.names));
+        update((old) =>
+          new Map(old).set(request.name, { names: result.names }),
+        );
         notify(
           request.name + tr(" · CLI 已发现 ") + result.tools + tr(" 个工具"),
         );
@@ -107,19 +104,28 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
       notify(request.name + tr(" · 已核对配置，新会话生效"));
       if (request.op === "add") {
         showForm(false);
-        rename("");
-        address("");
       }
       preview(undefined);
-      reload();
+      update(new Map());
+      if (request.op === "toggle" && draft) refresh();
+      else saved();
     } catch (e) {
-      if (request.op === "check")
-        discovered((old) => {
-          const next = new Map(old);
-          next.delete(request.name);
-          return next;
-        });
-      warn((e as Error).message);
+      const issue = normalizeIssue(e);
+      if (request.op === "check" && issue?.recovery !== "resolve") {
+        update((old) => new Map(old).set(request.name, { issue }));
+      } else {
+        failed(
+          e,
+          request.op === "toggle" && plan && !draft
+            ? (data) =>
+                data.items.some(
+                  (item) =>
+                    item.name === request.name &&
+                    item.enabled === request.enabled,
+                )
+            : undefined,
+        );
+      }
       preview(undefined);
     } finally {
       wait(false);
@@ -127,14 +133,14 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
   }
   return (
     <>
-      {error && <p role="alert">{tr(error)}</p>}
+      <ConfigReview state={review} />
       {message && <p role="status">{tr(message)}</p>}
       {state ? (
         <>
           {plan ? (
             <>
               <strong>
-                {plan.name} · {serverOrigin(plan.origin)}
+                {plan.name} · {serverOrigin(plan)}
               </strong>
               <p>
                 {plan.request.op === "add"
@@ -145,7 +151,7 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                 {tr("将自动备份")}
               </p>
               <button
-                disabled={busy}
+                disabled={busy || review.blocked}
                 className="solid"
                 onClick={() => send(plan.request)}
               >
@@ -172,26 +178,27 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                       <strong>
                         {s.name} · {s.enabled ? tr("已配置") : tr("已停用")}
                       </strong>
-                      {tools.has(s.name) && (
+                      {checks.get(s.name)?.names && (
                         <small>
-                          {tr("已连接 ·")} {tools.get(s.name)?.length}{" "}
+                          {tr("已连接 ·")} {checks.get(s.name)?.names?.length}{" "}
                           {tr("个工具")}
                         </small>
                       )}
                     </summary>
                     <div>
-                      {serverOrigin(s.origin)}
+                      {serverOrigin(s)}
                       {!s.local && tr(" · 继承")}
                     </div>
-                    {tools.get(s.name)?.map((tool) => (
+                    {checks.get(s.name)?.names?.map((tool) => (
                       <div key={tool}>{tool}</div>
                     ))}
                   </details>
+                  <IssueView issue={checks.get(s.name)?.issue} />
                   {s.mutable && (
                     <button
                       className="service-toggle"
                       aria-pressed={s.enabled}
-                      disabled={busy}
+                      disabled={busy || review.blocked}
                       onClick={() =>
                         send({
                           op: "toggle",
@@ -206,7 +213,7 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                   {s.checkable && (
                     <button
                       title={tr("由 CLI 查询工具目录")}
-                      disabled={busy}
+                      disabled={busy || review.blocked}
                       onClick={() => send({ op: "check", name: s.name })}
                     >
                       {tr("检查连接")}
@@ -231,7 +238,8 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                       aria-label={tr("服务名称")}
                       placeholder={tr("服务名称")}
                       value={name}
-                      onChange={(e) => rename(e.target.value)}
+                      onChange={(e) => edit({ name: e.target.value, url })}
+                      disabled={busy}
                       maxLength={80}
                     />
                     <input
@@ -239,14 +247,15 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
                       placeholder="https://…/mcp"
                       autoComplete="off"
                       value={url}
-                      onChange={(e) => address(e.target.value)}
+                      onChange={(e) => edit({ name, url: e.target.value })}
+                      disabled={busy}
                       maxLength={2048}
                     />
                     <small>
                       {tr("请勿填写令牌或账号密码。支持 HTTPS 和本机 HTTP")}
                     </small>
                     <button
-                      disabled={busy || !url || !name}
+                      disabled={busy || review.blocked || !url || !name}
                       onClick={() => send({ op: "add", name, url })}
                     >
                       {tr("预览新增")}
@@ -258,21 +267,15 @@ function McpLayer({ cwd, back }: { cwd?: string; back: () => void }) {
           )}
         </>
       ) : (
-        !error && <p>{tr("正在读取配置…")}</p>
+        !review.issue && <p>{tr("正在读取配置…")}</p>
       )}
       {!plan && (
-        <Suspense fallback={<button onClick={back}>{tr("返回设置")}</button>}>
-          <ServiceActions
-            path={state?.path}
-            back={back}
-            busy={busy}
-            label={tr("刷新服务")}
-            refresh={() => {
-              notify("");
-              reload();
-            }}
-          />
-        </Suspense>
+        <div className="service-actions">
+          <button onClick={back} disabled={busy}>
+            {tr("返回设置")}
+          </button>
+          {state?.path && <code className="config-path">{state.path}</code>}
+        </div>
       )}
     </>
   );

@@ -15,7 +15,7 @@ export function parts(path: string) {
         /[\x00-\x1f]/.test(n),
     )
   )
-    throw new Problem("路径受保护");
+    throw new Problem("filesystem.protected");
   return names;
 }
 
@@ -31,7 +31,7 @@ export function previewPath(path: string, directory = false) {
       (n) => !n || n === "." || n === ".." || /[\x00-\x1f\x7f\\]/.test(n),
     )
   )
-    throw new Problem("文件路径无效");
+    throw new Problem("filesystem.invalidPath");
   const localDocs =
     !directory &&
     names[0] === ".git" &&
@@ -42,14 +42,14 @@ export function previewPath(path: string, directory = false) {
     if (localDocs && i === 0) continue;
     if (example && i === names.length - 1) continue;
     if (name.toLowerCase() === ".git")
-      throw new Problem("仅可预览 Git 本地开发文档");
+      throw new Problem("filesystem.gitMetadata");
     if (
       sensitive.test(name) ||
       /^(?:\.git-credentials|\.bash_history|\.zsh_history|\.kubeconfig|\.password-store|\.mozilla|keyrings)$/i.test(
         name,
       )
     )
-      throw new Problem("凭据和敏感配置不支持预览");
+      throw new Problem("filesystem.sensitive");
   }
   return { names, localDocs, example };
 }

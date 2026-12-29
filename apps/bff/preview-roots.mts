@@ -32,13 +32,13 @@ export function checkPreviewFolder(path: string) {
     /^\/(?:dev|etc|proc|root|run|sys|boot)(?:\/|$)/.test(path) ||
     path.includes("\\")
   )
-    throw new Problem("请选择具体的非系统目录");
+    throw new Problem("filesystem.directoryRequired");
   previewPath(path.slice(1), true);
 }
 async function resolveRoot(path: string) {
   checkPreviewFolder(path);
   const root = await resolveProject(path);
-  if (root.cwd !== path) throw new Problem("请使用目录的真实绝对路径");
+  if (root.cwd !== path) throw new Problem("filesystem.realPath");
   return root;
 }
 const same = (a: Root, b: Root) =>
@@ -60,13 +60,13 @@ export async function previewRoots(session: object, body: unknown) {
       proposal.expires <= Date.now() ||
       proposal.root.cwd !== input.cwd
     )
-      throw new Problem("目录确认已过期，请重新检查");
+      throw new Problem("filesystem.approvalExpired");
     proposals.delete(session);
     const root = await resolveRoot(input.cwd);
-    if (!same(root, proposal.root)) throw new Problem("路径发生变化");
+    if (!same(root, proposal.root)) throw new Problem("filesystem.pathChanged");
     await roots.update((old) => {
       const others = old.filter((r) => r.cwd !== root.cwd);
-      if (others.length >= 64) throw new Problem("只读目录已达上限");
+      if (others.length >= 64) throw new Problem("filesystem.rootLimit");
       return [root, ...others];
     });
   } else if (input.op === "remove") {
@@ -85,5 +85,5 @@ export function previewRoot(path: string) {
 export async function authorizePreview(cwd: string) {
   const actual = await resolveRoot(cwd);
   if (!roots.get().some((r) => same(r, actual)))
-    throw new Problem("只读目录已更改或被撤销，请重新确认");
+    throw new Problem("filesystem.rootChanged");
 }

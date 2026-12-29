@@ -119,10 +119,10 @@ try {
         await page.getByRole("button", { name: /查看全部任务/ }).click();
         await byTask("agent task first project").waitFor();
         const size = await panel.boundingBox();
-        await button(panel, "刷新任务").click();
+        assert.equal(await button(panel, "刷新任务").count(), 0);
         assert(await taskList.isVisible());
         assert.deepEqual(await panel.boundingBox(), size);
-        await button(panel, "刷新任务").click();
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
         await extra("重命名");
         assert.deepEqual(await panel.boundingBox(), size);
         await button(taskDetails, "取消").click();
@@ -135,11 +135,14 @@ try {
             }),
           { times: 1 },
         );
-        await button(panel, "刷新任务").click();
-        await panel.getByRole("alert").waitFor();
+        await page.clock.setFixedTime(new Date(Date.now() + 8000));
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        const recover = panel.locator('[data-issue="connection.unavailable"]');
+        await recover.waitFor();
+        assert.equal(await panel.getByText("task-refresh-failed").count(), 0);
         assert(await taskList.isVisible());
         assert.deepEqual(await panel.boundingBox(), size);
-        await button(panel, "刷新任务").click();
+        await recover.waitFor({ state: "hidden" });
         const search = panel.getByLabel("搜索任务", { exact: true });
         await search.fill("missing-query-123");
         await taskList.waitFor({ state: "hidden" });

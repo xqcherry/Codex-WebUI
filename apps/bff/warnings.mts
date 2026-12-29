@@ -233,3 +233,27 @@ export function createWarningJournal(home: string) {
   }
   return { observe, read };
 }
+
+// Use the service's existing diagnostic stream. Explicit fields only: never
+// log the Error object, request payload, project path, thread ID or RPC reply.
+export function recordDiagnostic({
+  diagnosticId,
+  code,
+  source,
+  occurredAt,
+  phase,
+  attempts,
+  outcome,
+}: import("../../packages/protocol/src/issues.mts").IssueDiagnostic) {
+  console.warn(
+    JSON.stringify({
+      diagnosticId,
+      code,
+      source,
+      occurredAt,
+      phase,
+      attempts,
+      outcome,
+    }),
+  );
+}

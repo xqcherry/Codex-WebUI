@@ -1,3 +1,4 @@
+import { createIssue } from "../packages/protocol/src/issues.mts";
 // Synthetic races: no local credentials, native data, or model traffic.
 import { chineseUI } from "./chinese-ui.mjs";
 import Fastify from "fastify";
@@ -22,6 +23,7 @@ const api = {
   status: { profile: { username: "test" } },
   preferences: { theme: "system", left: 264, right: 400 },
   projects: [{ cwd, available: true }],
+  "thread-pins": { items: [] },
   list: { items: threads },
   models: [],
   account: {},
@@ -39,6 +41,7 @@ const turn = (n, text = "段落 " + n) => ({
   ],
 });
 const range = (from, n) => Array.from({ length: n }, (_, i) => turn(from + i));
+let lateMessage;
 let reads = 0,
   olderMode = "overlap",
   actions = [],
@@ -84,6 +87,8 @@ app.post("/api/v1/:name", async (req, res) => {
     const thread = threads.find((t) => t.id === req.body.threadId);
     if (thread.id === "two")
       return { thread, turns: [turn(201)], nextCursor: null };
+    if (lateMessage && !req.body.cursor)
+      return { thread, turns: [...range(101, 30), lateMessage], nextCursor: "previous" };
     if (!req.body.cursor)
       return { thread, turns: range(101, 30), nextCursor: "previous" };
     reads++;
@@ -122,15 +127,21 @@ app.post("/api/v1/:name", async (req, res) => {
       return {
         threadId: req.body.threadId,
         rejected: true,
-        failure: "未接受本次追问",
+        failure: "PRIVATE rejected",
+        issue: createIssue("runtime.rejected"),
       };
     if (reply === "first-unknown")
-      return { threadId: "two", failure: "首轮结果未知" };
+      return {
+        threadId: "two",
+        failure: "PRIVATE unknown",
+        issue: createIssue("operation.submissionUnknown"),
+      };
     if (reply === "retry")
       return {
         threadId: "two",
         retry: "retry-handle",
-        failure: "首轮明确拒绝",
+        failure: "PRIVATE retry",
+        issue: createIssue("runtime.rejected"),
       };
     if (reply === "lost" || reply === "unreachable") {
       res.hijack();
@@ -140,7 +151,11 @@ app.post("/api/v1/:name", async (req, res) => {
       res.raw.destroy();
       return;
     }
-    return { threadId: req.body.threadId, failure: "回执未确认，请核对历史" };
+    return {
+      threadId: req.body.threadId,
+      failure: "PRIVATE receipt",
+      issue: createIssue("operation.receiptUnknown"),
+    };
   }
   if (name === "receipt") {
     receipts.push(req.body);
@@ -308,6 +323,49 @@ try {
   console.log("slash commands opened model, status and diff without sending");
   if (!(await folder.isVisible())) await page.getByTitle("展开侧栏").click();
   await folder.click();
+  const tip = page.getByRole("tooltip");
+  const first = page.locator("nav button.thread").first();
+  const second = page.locator("nav button.thread").nth(1);
+  const hidden = () => tip.waitFor({ state: "detached" });
+  await first.hover();
+  await wait(80);
+  assert.equal(await tip.count(), 0);
+  await second.hover();
+  await tip.waitFor();
+  assert.equal(await tip.textContent(), "two");
+  assert.equal(await second.getAttribute("aria-describedby"), null);
+  await page.mouse.move(600, 300);
+  await hidden();
+
+  await folder.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  if (await page.locator(".project-grip:focus").count() || await page.locator(".folder button:focus").count()) await page.keyboard.press("Tab");
+  assert(await first.evaluate(el => document.activeElement === el));
+  await tip.waitFor();
+  assert.equal(await tip.textContent(), "one");
+  const tipId = await tip.getAttribute("id");
+  assert(tipId);
+  await second.hover();
+  await page.getByRole("tooltip", { name: "two" }).waitFor();
+  assert.equal(await tip.count(), 1);
+  assert.notEqual(await tip.getAttribute("id"), tipId);
+  await page.keyboard.press("Escape");
+  await hidden();
+  assert(await first.evaluate(el => document.activeElement === el));
+
+  await first.hover();
+  await tip.waitFor();
+  assert.equal(await tip.getAttribute("id"), tipId);
+  await page.locator("aside nav").dispatchEvent("scroll");
+  await hidden();
+  await second.hover();
+  await page.setViewportSize({ width: 1270, height: 800 });
+  await wait(350);
+  assert.equal(await tip.count(), 0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.mouse.move(600, 300);
+  console.log("sidebar tooltip: delayed hover, keyboard, exclusive ownership and dismissal OK");
   const select = async (name) =>
     page.locator("nav .thread").filter({ hasText: name }).first().click();
   const msg = (n) => page.getByText("段落 " + n, { exact: true });
@@ -320,7 +378,14 @@ try {
   assert.match(await menu.innerText(), /重命名/);
   assert.match(await menu.innerText(), /查找|导出|分支|归档|压缩/);
   await page.keyboard.press("Escape");
-  await scroll.evaluate((el) => (el.scrollTop = 0));
+  // A queue or inline issue may shrink the viewport just before a reader
+  // scrolls up, while the corresponding ResizeObserver callback is pending.
+  await scroll.evaluate((el) => {
+    el.style.maxHeight = el.clientHeight - 10 + "px";
+    el.scrollTop = 0;
+  });
+  await page.locator(".latest[data-visible=true]").waitFor();
+  await scroll.evaluate((el) => el.style.removeProperty("max-height"));
   await page.waitForTimeout(150);
   const offset = () =>
     msg(101).evaluate(
@@ -352,17 +417,27 @@ try {
   await msg(100).evaluate((el) => (el.style.paddingTop = "120px"));
   await page.waitForTimeout(200);
   assert(Math.abs((await offset()) - start) < 4, "remeasure shifted anchor");
-  await page.getByTitle("刷新", { exact: true }).click();
+  const updated = page.waitForResponse((r) => r.url().endsWith("/history"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await updated;
   await page.waitForTimeout(300);
   assert(Math.abs((await offset()) - start) < 4, "refresh shifted anchor");
   for (const mode of ["cycle", "invalid", "unordered"]) {
     olderMode = mode;
+    const completed = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/history") && !!r.request().postDataJSON().cursor,
+    );
     await more.click();
+    await completed;
     await page
       .getByRole("alert")
       .filter({ hasText: /历史|分页|线程/ })
       .waitFor();
-    await page.getByTitle("关闭提示").click();
+    assert.equal(
+      await page.locator('[data-issue="thread.history"]').count(),
+      1,
+    );
     assert.equal(await page.getByText("错误线程").count(), 0);
     assert.equal(
       await page
@@ -397,7 +472,11 @@ try {
   await attach("note.txt", "text/plain", "ok");
   await send.click();
   await box.fill("新编辑的文字");
-  await page.getByRole("alert").filter({ hasText: "回执未确认" }).waitFor();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "没有可确认的回执" })
+    .waitFor();
+  assert.equal(await page.getByText(/PRIVATE/).count(), 0);
   assert.equal(await box.inputValue(), "新编辑的文字");
   assert.equal(await page.getByTitle("移除附件").count(), 1);
   await select("one");
@@ -446,6 +525,7 @@ try {
   frame(2, "delta", { ...run, version: 2, itemId: "agent", k: "text", delta: "实时追加" });
   await page.getByText("分页基线实时追加", {exact:true}).waitFor();
   await execution.getByText("正在处理").waitFor();
+  await first.getByText("执行中", { exact: true }).waitFor();
   assert.equal(await execution.locator(".execution-time").count(), 0);
   const startedAtMs = Date.now() - 81000;
   const command = { id: "cmd", type: "commandExecution", status: "inProgress", command: "cat demo" };
@@ -463,6 +543,7 @@ try {
     params: { threadId: "one", cwd, command: "echo test" },
   });
   await page.locator(".approval").waitFor();
+  await first.getByText("待处理", { exact: true }).waitFor();
   const before = reads;
   await more.click();
   await page.getByText("正在加载历史…").waitFor();
@@ -472,8 +553,14 @@ try {
     .getByText(/正在重连/)
     .first()
     .waitFor();
-  await page.getByRole("alert").filter({ hasText: "本机服务已重启" }).waitFor();
-  assert.deepEqual(connections, [{}, {last:{seq:5, generation:"1", token:"token"}}]);
+  await page
+    .getByRole("status")
+    .filter({ hasText: "本机服务已重启" })
+    .waitFor();
+  assert.deepEqual(connections, [
+    {},
+    { last: { seq: 5, generation: "1", token: "token" } },
+  ]);
   assert.equal(reads, before + 1);
   assert.equal(await page.locator('[role="listitem"]').count(), 0);
   assert.equal((await page.evaluate(() => window.writes)).length, 3);
@@ -487,7 +574,10 @@ try {
   reply = "first-unknown";
   await send.click();
   await box.fill("仍在输入的下一条");
-  await page.getByRole("alert").filter({ hasText: "首轮结果未知" }).waitFor();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "发送结果待核对" })
+    .waitFor();
   assert.equal(
     await box.inputValue(),
     "仍在输入的下一条",
@@ -506,8 +596,11 @@ try {
   assert.equal((await page.evaluate(() => window.writes)).length, 4);
   reply = "retry";
   await send.click();
-  await page.getByRole("alert").filter({ hasText: "首轮明确拒绝" }).waitFor();
-  const repeat = page.getByTitle("重试", { exact: true });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "CLI 未接受当前操作" })
+    .waitFor();
+  const repeat = page.getByTitle("重试发送首条消息", { exact: true });
   assert(await repeat.isEnabled());
   reply = "unreachable";
   await repeat.click();
@@ -533,6 +626,11 @@ try {
   reply = "confirmed";
   await page.getByRole("button", { name: "再次核对回执" }).click();
   await page.getByText("再次核对回执").waitFor({ state: "hidden" });
+  const confirmed = page
+    .getByRole("status")
+    .filter({ hasText: "已确认原请求成功，未重复发送" });
+  await confirmed.waitFor();
+  assert.equal(await confirmed.locator(".issue-progress").count(), 0);
   assert.deepEqual(receipts.slice(-2), [{ key }, { key }]);
   assert.equal((await page.evaluate(() => window.writes)).length, 6);
   assert.equal(await box.inputValue(), "等待核对时的新文字");
@@ -548,7 +646,10 @@ try {
   await attach("first.txt", "text/plain", "preserve me");
   await send.click();
   await box.fill("之后编辑的草稿");
-  await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "CLI 未接受当前操作" })
+    .waitFor();
   assert.equal(await box.inputValue(), "之后编辑的草稿");
   assert.equal(await page.getByTitle("移除附件").count(), 0);
   const insert = page.getByRole("button", { name: "插入原消息" });
@@ -574,7 +675,10 @@ try {
   console.log("Restoring a rejected message merges files or leaves both drafts intact at the limit");
   await box.fill("明确拒绝");
   await send.click();
-  await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "CLI 未接受当前操作" })
+    .waitFor();
   assert(await send.isEnabled());
   const checked = page.waitForResponse((r) => r.url().endsWith("/receipt"));
   reply = "gateway";
@@ -598,6 +702,34 @@ try {
   console.log(
     "later files preserved, explicit refusal and 502 receipt while away OK",
   );
+  // A later history read can prove acceptance after both HTTP calls failed.
+  // Retyping identical text belongs to a different draft.
+  reply = "unreachable";
+  const repeated = "same text, new draft";
+  await box.fill(repeated);
+  await send.click();
+  const check = page.getByRole("button", { name: "再次核对回执" });
+  await check.waitFor();
+  const lateKey = actions.at(-1).key;
+  await box.fill("");
+  await box.fill(repeated);
+  lateMessage = turn(131, repeated);
+  lateMessage.items[0].clientId = "not-this-request";
+  const refreshHistory = async () => {
+    const updated = page.waitForResponse((r) => r.url().endsWith("/history"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await updated;
+  };
+  await refreshHistory();
+  await page.locator(".scroll .user").filter({ hasText: repeated }).waitFor();
+  assert(await check.isVisible());
+  lateMessage.items[0].clientId = lateKey;
+  await refreshHistory();
+  await check.waitFor({ state: "hidden" });
+  assert.equal(await box.inputValue(), repeated);
+  assert.equal((await page.evaluate(() => window.writes)).length, 10);
+  assert.equal(await page.locator(".scroll .user").filter({ hasText: repeated }).count(), 1);
+  console.log("Late history confirms only its original key and preserves a retyped identical draft");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

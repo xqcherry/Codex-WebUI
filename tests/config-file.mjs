@@ -50,7 +50,7 @@ test("scoped TOML transaction: unknown fields, exact rollback, stale edits and l
   await writeFile(path, "# external");
   await assert.rejects(
     saved.commit(raw, async () => {}),
-    /变化/,
+    (error) => error.issue?.code === "config.changed",
   );
   assert.equal((await configFile()).previous, undefined);
   await rm(path);

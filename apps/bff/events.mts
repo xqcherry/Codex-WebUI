@@ -1,3 +1,4 @@
+import { heartbeatMs } from "../../packages/protocol/src/issues-connection.mts";
 import { PassThrough } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -102,7 +103,7 @@ export function channel(
   }
   const heartbeat = setInterval(() => {
     for (const client of listeners) client.push(Buffer.from(": ping\n\n"));
-  }, 15000);
+  }, heartbeatMs);
   heartbeat.unref();
   app.addHook("onClose", async () => clearInterval(heartbeat));
   app.post("/api/v1/events", async (r, res) => {

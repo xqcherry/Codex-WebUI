@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { IssueView, useIssue, useResource } from "./issue-view";
+import { useState } from "react";
 import { post } from "./api";
 import { DirectoryPicker, displayPath } from "./dialogs";
 import { useLocale } from "./i18n";
@@ -36,7 +37,6 @@ export function MarketplaceSources({
   fromSettings?: boolean;
 }) {
   const { t } = useLocale();
-  const [rows, show] = useState<Source[]>();
   const [path, setPath] = useState("");
   const [picking, pick] = useState(false);
   const [gitForm, showGit] = useState(false);
@@ -44,22 +44,17 @@ export function MarketplaceSources({
   const [ref, setRef] = useState("");
   const [sparse, setSparse] = useState("");
   const [plan, preview] = useState<Plan>();
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
   const [notice, note] = useState("");
   const [busy, wait] = useState(false);
   const [revision, refresh] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    post("marketplace-sources", { op: "read" }, controller.signal).then(
-      (result: { rows: Source[] }) => {
-        if (!controller.signal.aborted) show(result.rows);
-      },
-      (err: Error) => {
-        if (!controller.signal.aborted) fail(err.message);
-      },
-    );
-    return () => controller.abort();
-  }, [revision]);
+  const { data, issue } = useResource<{ rows: Source[] }>(
+    "marketplace-sources",
+    (signal, observe) =>
+      post("marketplace-sources", { op: "read" }, signal, observe),
+    revision,
+  );
+  const rows = data?.rows;
 
   async function submit(request: Request, expected?: string) {
     if (busy) return;
@@ -72,7 +67,6 @@ export function MarketplaceSources({
         expected,
       });
       if (!expected) preview({ ...result, request });
-      else if (result.failed) throw new Error(result.failed);
       else {
         note(
           request.op === "remove"
@@ -93,7 +87,7 @@ export function MarketplaceSources({
         refresh((r) => r + 1);
       }
     } catch (err) {
-      fail((err as Error).message);
+      fail(err);
       preview(undefined);
       refresh((r) => r + 1);
     } finally {
@@ -109,11 +103,7 @@ export function MarketplaceSources({
       <p>
         {t("可登记主目录内的本机市场或 Git 市场。插件安装规则由 CLI 处理")}
       </p>
-      {error && (
-        <p role="alert" className="error">
-          {t(error)}
-        </p>
-      )}
+      <IssueView issue={error ?? issue} />
       {notice && <p role="status">{t(notice)}</p>}
       {plan ? (
         <article className="defaultsPanel" aria-label={t("市场来源预览")}>
@@ -189,15 +179,6 @@ export function MarketplaceSources({
               }}
             >
               {t("添加 Git 市场")}
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                fail("");
-                refresh((r) => r + 1);
-              }}
-            >
-              {t("刷新市场来源")}
             </button>
           </div>
           {picking && !busy && (
@@ -318,7 +299,7 @@ export function MarketplaceSources({
           ) : rows ? (
             <p>{t("没有显式登记的市场来源")}</p>
           ) : (
-            !error && <p role="status">{t("正在读取市场来源…")}</p>
+            !error && !issue && <p role="status">{t("正在读取市场来源…")}</p>
           )}
         </>
       )}

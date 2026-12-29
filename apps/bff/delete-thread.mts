@@ -55,9 +55,9 @@ const spawn = z.object({
 });
 const forkRef = z.object({ id, forkedFromId: id.nullable() });
 const salt = secret();
-const stale = () => new Problem("对话或关联会话已变化，请重新预览删除");
-const unsafe = () => new Problem("CLI 未确认对话关系，已保留会话");
-const uncertain = () => new Problem("CLI 尚未确认永久删除，请刷新核对会话");
+const stale = () => new Problem("thread.deleteChanged");
+const unsafe = () => new Problem("thread.relationshipUnknown");
+const uncertain = () => new Problem("thread.deleteUnknown");
 type Scope = "root" | "side" | "child";
 type Group = Record<string, unknown>;
 const missing = (e: unknown) => (e as NodeJS.ErrnoException)?.code === "ENOENT";
@@ -105,8 +105,7 @@ async function readMember(
     threadId,
     includeTurns: false,
   });
-  if (thread?.status?.type === "active")
-    throw new Problem("请先停止对话及其关联任务");
+  if (thread?.status?.type === "active") throw new Problem("thread.deleteBusy");
   const parsed = stored.safeParse(thread);
   if (!parsed.success) throw unsafe();
   const t = parsed.data;
@@ -177,7 +176,7 @@ async function checkForks(native: Native, affected: Set<string>) {
           }),
         );
         if (children.some((id) => id !== null && affected.has(id)))
-          throw new Problem("仍有独立分支依赖此对话，请先处理分支或改用归档");
+          throw new Problem("thread.hasBranches");
       }
     },
   );
@@ -281,7 +280,7 @@ export async function deleteThread(
   checkSession: () => void,
 ) {
   if (!native.state().threadDeletion)
-    throw new Problem("当前 CLI 未验证永久删除");
+    throw new Problem("runtime.deleteUnsupported");
   const run = async () => {
     const generation = native.state().generation;
     const plan = await planDelete(native, visible, a.threadId);

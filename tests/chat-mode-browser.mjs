@@ -294,7 +294,11 @@ try {
         { times: 1 },
       );
       await toggle.click();
-      await page.getByText("保存失败", { exact: true }).waitFor();
+      await l('[data-issue="operation.conflict"]').waitFor();
+      assert.equal(
+        await page.getByText("保存失败", { exact: true }).count(),
+        0,
+      );
       assert.equal(await toggle.getAttribute("aria-checked"), "false");
       await toggle.click();
       await page.getByRole("button", { name: "回答详细程度" }).click();
@@ -345,11 +349,11 @@ try {
           JSON.stringify(dims),
         );
       }
-      // Both charts share a lazy module. Losing its first download must
-      // leave the diagram readable, and each block can be retried locally.
+      // Both charts share a lazy module. Two consecutive download failures
+      // must leave the diagram readable and share each automatic retry.
       let chartLoads = 0;
       await page.route("**/chat-chart-*.js", (route) =>
-        ++chartLoads === 1 ? route.abort() : route.continue(),
+        ++chartLoads <= 2 ? route.abort() : route.continue(),
       );
       const id = await send("first");
       assert.equal(actions[0].expressionMode, "chat");
@@ -361,14 +365,14 @@ try {
       const first = l(".chat-answer").filter({ hasText: "Example first" });
       const interactive = first.locator('[data-component="interactive"]');
       const failures = first.locator(".visual-error");
-      await failures.nth(1).locator("pre").waitFor();
       await first.locator(".diagram-viewport img").waitFor();
-      const redraw = failures.first().getByRole("button", { name: "重新绘制" });
-      await redraw.click();
+      assert.equal(
+        await first.getByRole("button", { name: "重新绘制" }).count(),
+        0,
+      );
       await interactive.locator(".chat-chart canvas").waitFor();
-      await redraw.click();
       await first.locator('[data-component="chart"] canvas').waitFor();
-      assert.equal(chartLoads, 2);
+      assert.equal(chartLoads, 3);
       assert.equal(await failures.count(), 0);
       await first.locator(".chat-equation .katex").waitFor();
       assert.equal(await first.locator(".katex").count(), 2);
@@ -484,7 +488,7 @@ try {
           (await res.json()).items.some((thread) => thread.id === id),
       );
       await restart();
-      await click("刷新");
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await listed;
       const project = page.getByRole("button", {
         name: "project",

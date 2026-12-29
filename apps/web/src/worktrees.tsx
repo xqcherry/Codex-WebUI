@@ -1,12 +1,9 @@
+import { normalizeIssue, type AppIssue } from "./issue";
+import { needsCheck } from "./config-recovery";
+import { IssueView, useIssue } from "./issue-view";
 import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { ToolEmpty, ToolSearch } from "./tool-panel";
-import {
-  ArrowLeft,
-  GitBranch,
-  MoreHorizontal,
-  Plus,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowLeft, GitBranch, MoreHorizontal, Plus } from "lucide-react";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { Presets, initialize } from "./environments";
@@ -44,7 +41,7 @@ export function Worktrees({
     id?: string,
     rows?: Project[],
     terminal?: boolean,
-    error?: string,
+    error?: AppIssue,
   ) => void;
   register: (path: string) => void;
   unsaved: (path: string) => boolean;
@@ -53,7 +50,8 @@ export function Worktrees({
   const cache = usePanels();
   const resource = cache.resource<Inventory>("worktrees", { cwd });
   const [data, set] = usePanelData(resource.peek),
-    [error, warn] = useState(""),
+    [error, warn] = useIssue(cwd),
+    [readError, readFail, recovered] = useIssue(cwd),
     [source, base] = useState(""),
     [branch, name] = useState(""),
     [command, init] = useState(""),
@@ -66,15 +64,17 @@ export function Worktrees({
   const [advanced, setAdvanced] = useState(false);
   const [actions, setActions] = useState("");
   const alive = useRef(false);
-  const slow = useSlow(!data && !error);
+  const slow = useSlow(!data && !error && !readError);
   useEffect(() => {
     const ctrl = new AbortController();
     alive.current = true;
+    read(true);
     resource
-      .read()
+      .read(ctrl.signal, readFail)
       .then((result: Inventory) => {
         if (ctrl.signal.aborted) return;
         set(result);
+        readFail();
         read(false);
         const current = result.trees.find((t) => t.path === cwd)?.branch;
         base(
@@ -88,14 +88,14 @@ export function Worktrees({
       .catch((e) => {
         if (!ctrl.signal.aborted) {
           read(false);
-          warn(e.message);
+          readFail(e);
         }
       });
     return () => {
       alive.current = false;
       ctrl.abort();
     };
-  }, [cache, cwd, revision]);
+  }, [cache, cwd, revision, recovered]);
   function reason(t: Tree) {
     return (
       t.reason ||
@@ -111,7 +111,7 @@ export function Worktrees({
     );
   }
   async function submit(path?: string) {
-    if (busy) return;
+    if (busy || loading || readError) return;
     wait(true);
     warn("");
     try {
@@ -129,13 +129,13 @@ export function Worktrees({
         preview({ ...result, remove: !!path });
         return;
       }
-      let message = "";
+      let message: AppIssue | undefined;
       if (!path && command.trim()) {
         try {
           await initialize(result.path, command);
         } catch (e) {
-          message =
-            "工作树已创建，请核对终端初始化状态：" + (e as Error).message;
+          // Creation has a receipt. Only the subsequent terminal action failed.
+          message = normalizeIssue(e);
         }
       }
       if (alive.current)
@@ -147,8 +147,13 @@ export function Worktrees({
           message,
         );
     } catch (e) {
-      warn((e as Error).message);
+      const issue = normalizeIssue(e);
+      warn(issue);
       preview(undefined);
+      if (issue && needsCheck(issue)) {
+        cache.invalidate("worktrees");
+        refresh((n) => n + 1);
+      }
     } finally {
       wait(false);
     }
@@ -193,7 +198,7 @@ export function Worktrees({
         {t.managed && actions === t.path && (
           <div className="tree-remove">
             <button
-              disabled={busy || !!blocked}
+              disabled={busy || loading || !!readError || !!blocked}
               title={tr(blocked || "移除工作树")}
               onClick={() => submit(t.path)}
             >
@@ -230,7 +235,7 @@ export function Worktrees({
   const others = visible.filter((t) => t.path !== cwd);
   return (
     <section className="trees" aria-busy={busy}>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error ?? readError} />
       {plan ? (
         <div className="tree-confirm">
           <b>
@@ -338,21 +343,7 @@ export function Worktrees({
               change={search}
             />
             <button
-              aria-label={tr("刷新工作树")}
-              title={tr("刷新工作树")}
-              disabled={busy || loading}
-              onClick={() => {
-                read(true);
-                setActions("");
-                warn("");
-                cache.invalidate("worktrees");
-                refresh((n) => n + 1);
-              }}
-            >
-              <RefreshCw size={15} />
-            </button>
-            <button
-              disabled={busy || loading || !data?.refs.length}
+              disabled={busy || loading || !!readError || !data?.refs.length}
               className="solid"
               onClick={() => {
                 create(true);

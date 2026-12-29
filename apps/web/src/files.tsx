@@ -1,3 +1,10 @@
+import { AppError } from "./issue";
+import {
+  IssueView,
+  useIssue,
+  useResource,
+  type IssueValue,
+} from "./issue-view";
 import { useLocale } from "./i18n";
 import { createTwoFilesPatch } from "diff";
 import { Code, CopyButton, Diff } from "./code";
@@ -23,67 +30,52 @@ import {
   LockKeyhole,
   File,
   ChevronRight,
-  RefreshCw,
   AtSign,
   ArrowLeft,
   X,
 } from "lucide-react";
-import { post, PreviewUnavailable } from "./api";
+import { post } from "./api";
 import { PreviewGrant } from "./preview-folders";
 
 type Entry = { name: string; dir: boolean; readOnly?: boolean };
 type FileData = {
   readOnly?: boolean;
   needsAccess?: string;
-  permanent?: boolean;
   entries?: Entry[];
   text?: string;
   binary?: boolean;
   image?: string;
   truncated?: boolean;
   version?: string;
-  error?: string;
 };
-function useFile(cwd: string, path: string, mode: "list" | "preview") {
-  const [data, set] = useState<FileData>();
+function useFile(
+  cwd: string,
+  path: string,
+  mode: "list" | "preview",
+  revision = 0,
+  enabled = true,
+) {
   const [seq, refresh] = useState(0);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    const request =
+  const { data, issue, pending } = useResource<FileData>(
+    JSON.stringify([mode, cwd, path]),
+    (signal, report) =>
       mode === "preview"
-        ? post("files/preview", { cwd: cwd || undefined, path }, ctrl.signal)
-        : post("files", { cwd, path, mode }, ctrl.signal);
-    request
-      .then((result) => {
-        if (!ctrl.signal.aborted) set(result);
-      })
-      .catch((e) => {
-        if (!ctrl.signal.aborted)
-          set({ error: e.message, permanent: e instanceof PreviewUnavailable });
-      });
-    return () => ctrl.abort();
-  }, [cwd, path, mode, seq]);
-  const watch =
-    mode === "preview" && !!data && !data.error && !data.needsAccess;
-  useEffect(() => {
-    if (!watch) return;
-    const poll = () => {
-      if (!document.hidden) refresh((n) => n + 1);
-    };
-    const timer = setInterval(poll, 4000);
-    window.addEventListener("focus", poll);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", poll);
-    };
-  }, [watch]);
-  return {
-    data,
-    retry: () => {
-      if (data?.error || data?.needsAccess) set(undefined);
-      refresh((n) => n + 1);
+        ? post("files/preview", { cwd: cwd || undefined, path }, signal, report)
+        : post("files", { cwd, path, mode }, signal, report),
+    JSON.stringify([revision, seq]),
+    {
+      enabled,
+      pollMs: (value) =>
+        mode === "preview" && !value.needsAccess ? 4000 : undefined,
     },
-  };
+  );
+  const revalidate = useCallback(() => refresh((n) => n + 1), []);
+  useEffect(() => {
+    if (!enabled || !data || issue || pending || data.needsAccess) return;
+    window.addEventListener("focus", revalidate);
+    return () => window.removeEventListener("focus", revalidate);
+  }, [data, issue, pending, revalidate, enabled]);
+  return { data, issue, pending, revalidate };
 }
 
 async function downloadFile(cwd: string, path: string) {
@@ -104,6 +96,8 @@ type Target = {
   trigger: HTMLElement;
 };
 type TreeProps = {
+  revision: number;
+  enabled: boolean;
   menu: (target: Target) => void;
   cwd: string;
   path: string;
@@ -151,7 +145,15 @@ function treeActions(
   };
 }
 
-function Branch({ cwd, path, choose, selected, menu }: TreeProps) {
+function Branch({
+  cwd,
+  path,
+  choose,
+  selected,
+  menu,
+  revision,
+  enabled,
+}: TreeProps) {
   const [expanded, set] = useState(false);
   const { t: tr } = useLocale();
   const { more, ...events } = treeActions(path, "dir", menu, tr("更多操作"));
@@ -172,32 +174,45 @@ function Branch({ cwd, path, choose, selected, menu }: TreeProps) {
         </button>
         {more}
       </div>
-      {expanded && <Directory {...{ cwd, path, choose, selected, menu }} />}
+      {expanded && (
+        <Directory
+          {...{ cwd, path, choose, selected, menu, revision, enabled }}
+        />
+      )}
     </li>
   );
 }
-function Directory({ cwd, path, choose, selected, menu }: TreeProps) {
+function Directory({
+  cwd,
+  path,
+  choose,
+  selected,
+  menu,
+  revision,
+  enabled,
+}: TreeProps) {
   const { t: tr } = useLocale();
-  const { data, retry } = useFile(cwd, path, "list");
+  const { data, issue } = useFile(cwd, path, "list", revision, enabled);
   const [limit, show] = useState(100);
+  if (issue && !data) return <IssueView issue={issue} />;
   if (!data) return <small role="status">{tr("正在读取目录…")}</small>;
-  if (!data.entries)
-    return (
-      <button onClick={retry}>
-        <RefreshCw />
-        {tr(data.error || "") || tr("目录不可用")} {tr("· 重试")}
-      </button>
-    );
-  if (!data.entries.length) return <small>{tr("空目录")}</small>;
+  if (!data.entries) return <IssueView issue={tr("目录不可用")} />;
+  if (!data.entries.length)
+    return issue ? <IssueView issue={issue} /> : <small>{tr("空目录")}</small>;
   return (
     <ul>
+      {issue && (
+        <li>
+          <IssueView issue={issue} />
+        </li>
+      )}
       {data.entries.slice(0, limit).map((e) => {
         const item = path ? path + "/" + e.name : e.name;
         if (e.dir)
           return (
             <Branch
               key={item}
-              {...{ cwd, choose, selected, menu }}
+              {...{ cwd, choose, selected, menu, revision, enabled }}
               path={item}
             />
           );
@@ -317,34 +332,25 @@ export function Compare({ text, disk }: { text: string; disk: string }) {
 }
 function PreviewState({
   data,
-  retry,
+  revalidate,
   path,
+  issue,
 }: {
   data?: FileData;
-  retry: () => void;
+  revalidate: () => void;
+  issue: IssueValue;
   path: string;
 }) {
   const { t: tr } = useLocale();
+  if (issue) return <IssueView issue={issue} className="preview-notice" />;
   if (!data) return <small role="status">{tr("正在读取文件…")}</small>;
-  if (data.error)
-    return (
-      <div className="preview-notice" role="alert">
-        <span>{tr(data.error)}</span>
-        {!data.permanent && (
-          <button onClick={retry}>
-            <RefreshCw />
-            {tr("重试")}
-          </button>
-        )}
-      </div>
-    );
   if (data.needsAccess)
     return (
       <div className="preview-notice">
         <div role="alert">
           <span>{tr("此文件不在可用的已授权项目内")}</span>
         </div>
-        <PreviewGrant folder={data.needsAccess} granted={retry} />
+        <PreviewGrant folder={data.needsAccess} granted={revalidate} />
       </div>
     );
   return (
@@ -374,7 +380,7 @@ export function ExternalPreview({
   lines?: LineRange;
 }) {
   const { t: tr } = useLocale();
-  const { data, retry } = useFile("", file, "preview");
+  const { data, revalidate, issue } = useFile("", file, "preview");
   const [source, showSource] = useState(false);
   return (
     <section className="preview external-preview">
@@ -387,7 +393,12 @@ export function ExternalPreview({
         <CopyButton text={file} label="复制路径" />
       </div>
       {data?.readOnly && <ReadOnlyBadge />}
-      <PreviewState data={data} retry={retry} path={file} />
+      <PreviewState
+        data={data}
+        issue={issue}
+        revalidate={revalidate}
+        path={file}
+      />
       {data?.text !== undefined && (
         <FileContents
           text={data.text}
@@ -419,7 +430,7 @@ function Preview({
   refresh: () => void;
 }) {
   const { t: tr } = useLocale();
-  const { data, retry } = useFile(cwd, path, "preview");
+  const { data, revalidate, issue, pending } = useFile(cwd, path, "preview");
   const [source, showSource] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [operation, setOperation] = useState<{
@@ -431,14 +442,34 @@ function Preview({
     setOperation(tool ? { tool, version: data?.version } : undefined);
   }
   const [busy, wait] = useState(false),
-    [error, fail] = useState(""),
+    [error, fail] = useIssue(),
     [compare, toggle] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const tab = workspace.tabs.find((t) => t.path === path);
   const draft = tab?.draft;
   const lines = tab?.lines;
   const edit = (d?: Draft) => workspace.edit(path, d);
+  const [unverified, verify] = useState<Draft>();
+  const [confirmed, mark] = useState(false);
   const conflict = !!draft && !!data && draft.version !== data.version;
+  // A lost save response is reconciled against a fresh, complete snapshot.
+  // Never drop edits entered after the original request was submitted.
+  useEffect(() => {
+    if (
+      !unverified ||
+      issue ||
+      pending ||
+      !data?.version ||
+      data.version === unverified.version
+    )
+      return;
+    if (data.text === unverified.text && !data.truncated && !data.readOnly) {
+      workspace.saved(path, unverified);
+      fail();
+      mark(true);
+    }
+    verify(undefined);
+  }, [data, unverified, issue, pending]);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     button.current?.focus({ preventScroll: true });
@@ -463,7 +494,7 @@ function Preview({
     try {
       await downloadFile(cwd, path);
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       setDownloading(false);
     }
@@ -479,7 +510,16 @@ function Preview({
     insert(path, { start, end, text });
   }
   async function submit(op: "save" | "move" | "delete", to?: string) {
-    if (busy || !data?.version || conflict) return;
+    if (
+      busy ||
+      issue ||
+      pending ||
+      !data?.version ||
+      conflict ||
+      unverified ||
+      data.readOnly
+    )
+      return;
     if (op !== "save" && operation?.version !== data.version) {
       fail("文件已变化，请核对后重新操作");
       setTool();
@@ -490,6 +530,7 @@ function Preview({
       return;
     }
     wait(true);
+    mark(false);
     fail("");
     try {
       await post("files/edit", {
@@ -502,15 +543,20 @@ function Preview({
       });
       if (op === "save") {
         workspace.saved(path, draft!);
-        retry();
+        revalidate();
       } else {
         workspace.close(path);
         if (to) workspace.select(to);
       }
       refresh();
     } catch (e) {
-      fail((e as Error).message);
-      retry();
+      fail(e);
+      if (e instanceof AppError && e.issue.recovery === "reconcile") {
+        if (op === "save") verify(draft);
+        else setTool();
+        refresh();
+      }
+      revalidate();
     } finally {
       wait(false);
     }
@@ -525,21 +571,47 @@ function Preview({
       <PathActions
         path={path}
         readOnly={data?.readOnly}
-        insert={!data || data.readOnly || data.error ? undefined : insert}
+        insert={!data || data.readOnly || issue ? undefined : insert}
       />
-      <PreviewState data={data} retry={retry} path={path} />
+      <PreviewState
+        data={data}
+        issue={issue}
+        revalidate={revalidate}
+        path={path}
+      />
       {!data?.readOnly && (data?.binary || data?.truncated) && (
         <button disabled={downloading} onClick={download}>
           {downloading ? tr("正在读取…") : tr("下载文件")}
         </button>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
+      {!issue && !conflict && <IssueView issue={error} />}
+      {confirmed && (
+        <small role="status">{tr("当前值与编辑一致，未重复写入")}</small>
+      )}
+      {unverified && !pending && !issue && !conflict && (
+        <button
+          onClick={() => {
+            verify(undefined);
+            fail();
+            toggle(true);
+          }}
+        >
+          {tr("已核对磁盘版本")}
+        </button>
+      )}
       {draft ? (
         <>
           <div className="file-ops">
             <button
               disabled={
-                busy || !data?.version || conflict || draft.text === draft.base
+                busy ||
+                !!issue ||
+                pending ||
+                !!unverified ||
+                !data?.version ||
+                !!data.readOnly ||
+                conflict ||
+                draft.text === draft.base
               }
               onClick={() => submit("save")}
             >
@@ -592,15 +664,25 @@ function Preview({
           {conflict && (
             <p role="alert">
               {tr("磁盘版本已变化。已保留编辑，请比较后手动合并")}{" "}
-              {data?.version && (
-                <button
-                  onClick={() =>
-                    edit({ ...draft, base: data.text!, version: data.version! })
-                  }
-                >
-                  {tr("已核对，基于新版本继续编辑")}
-                </button>
-              )}
+              {data?.version &&
+                !issue &&
+                !pending &&
+                data.text !== undefined &&
+                !data.readOnly && (
+                  <button
+                    onClick={() => {
+                      fail();
+                      verify(undefined);
+                      edit({
+                        ...draft,
+                        base: data.text!,
+                        version: data.version!,
+                      });
+                    }}
+                  >
+                    {tr("已核对，基于新版本继续编辑")}
+                  </button>
+                )}
             </p>
           )}
           {(compare || conflict) && data?.text !== undefined && (
@@ -609,7 +691,7 @@ function Preview({
         </>
       ) : (
         <>
-          {data?.version && (
+          {data?.version && !issue && !data.readOnly && (
             <div className="file-ops">
               <button
                 onClick={() => {
@@ -656,7 +738,7 @@ function Preview({
                   {tr("永久删除")} {path}？
                 </span>
               )}
-              <button disabled={busy}>
+              <button disabled={busy || !!issue || pending}>
                 {tool === "move" ? tr("确认移动") : tr("确认删除")}
               </button>
               <button type="button" onClick={() => setTool(undefined)}>
@@ -846,33 +928,15 @@ function SearchFiles({
 }) {
   const { t: tr } = useLocale();
   const [query, type] = useState("");
-  const [result, set] = useState<{
+  const { data: result, issue } = useResource<{
     matches: string[];
     partial: boolean;
-    error?: string;
-  }>();
-  useEffect(() => {
-    set(undefined);
-    if (!query.trim()) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const timer = setTimeout(
-      () =>
-        post("files/search", { cwd, query }, signal)
-          .then((r) => {
-            if (!signal.aborted) set(r);
-          })
-          .catch((e) => {
-            if (!signal.aborted)
-              set({ matches: [], partial: false, error: e.message });
-          }),
-      200,
-    );
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [cwd, query]);
+  }>(
+    query.trim() ? JSON.stringify([cwd, query]) : undefined,
+    (signal, report) => post("files/search", { cwd, query }, signal, report),
+    0,
+    { debounceMs: 200 },
+  );
   function open(path: string) {
     type("");
     choose(path);
@@ -886,7 +950,6 @@ function SearchFiles({
         maxLength={256}
         value={query}
         onChange={(e) => {
-          set(undefined);
           type(e.target.value);
         }}
         onKeyDown={(e) => {
@@ -903,7 +966,9 @@ function SearchFiles({
       />
       {!!query.trim() && (
         <div>
-          {!result ? (
+          {issue ? (
+            <IssueView issue={issue} />
+          ) : !result ? (
             <small>{tr("正在搜索…")}</small>
           ) : result.matches.length ? (
             result.matches.map((p) => (
@@ -913,7 +978,7 @@ function SearchFiles({
               </button>
             ))
           ) : (
-            <small>{tr(result.error || "") || tr("未找到匹配文件")}</small>
+            <small>{tr("未找到匹配文件")}</small>
           )}
           {result?.partial && (
             <small>{tr("部分结果 · 限 100 项，默认跳过依赖与构建目录")}</small>
@@ -1067,19 +1132,23 @@ export function Files({
   const { t: tr } = useLocale();
   const { active: path, tabs, select, close } = workspace;
   const [creating, create] = useState(false),
-    [error, fail] = useState("");
+    [error, fail] = useIssue();
   const [selected, remember] = useState("");
   const [revision, refresh] = useState(0);
   const [target, menu] = useState<Target>();
-  const [transfer, status] = useState("");
+  const [transfer, downloading] = useState(false);
+  const [downloadIssue, reportDownload] = useIssue(cwd);
+  const [creatingFile, waitForFile] = useState(false);
   async function download(item: string) {
-    if (transfer === "正在读取…") return;
-    status("正在读取…");
+    if (transfer) return;
+    downloading(true);
+    reportDownload();
     try {
       await downloadFile(cwd, item);
-      status("");
     } catch (e) {
-      status((e as Error).message);
+      reportDownload(e);
+    } finally {
+      downloading(false);
     }
   }
   const tree = useRef<HTMLDivElement>(null);
@@ -1091,6 +1160,7 @@ export function Files({
   }
   function back() {
     select("");
+    refresh((n) => n + 1);
     requestAnimationFrame(() => {
       const nav = tree.current?.parentElement;
       if (nav) nav.scrollTop = scroll.current;
@@ -1135,18 +1205,14 @@ export function Files({
         <div className="bar">
           <small>{tr("项目文件")}</small>
           <button onClick={() => create(true)}>{tr("新建文件")}</button>
-          <button
-            title={tr("刷新文件树")}
-            onClick={() => refresh((n) => n + 1)}
-          >
-            <RefreshCw />
-          </button>
         </div>
         {creating && (
           <form
             className="file-ops"
             onSubmit={async (e) => {
               e.preventDefault();
+              if (creatingFile) return;
+              waitForFile(true);
               const path = String(new FormData(e.currentTarget).get("path"));
               try {
                 await post("files/edit", { op: "create", cwd, path });
@@ -1155,7 +1221,11 @@ export function Files({
                 fail("");
                 choose(path);
               } catch (e) {
-                fail((e as Error).message);
+                fail(e);
+                if (e instanceof AppError && e.issue.recovery === "reconcile")
+                  refresh((n) => n + 1);
+              } finally {
+                waitForFile(false);
               }
             }}
           >
@@ -1165,7 +1235,7 @@ export function Files({
               required
               aria-label={tr("新文件相对路径")}
             />
-            <button>{tr("创建")}</button>
+            <button disabled={creatingFile}>{tr("创建")}</button>
             <button
               type="button"
               onClick={() => {
@@ -1175,10 +1245,11 @@ export function Files({
             >
               {tr("取消")}
             </button>
-            {error && <p role="alert">{tr(error)}</p>}
+            <IssueView issue={error} />
           </form>
         )}
-        {transfer && <small role="status">{tr(transfer)}</small>}
+        {transfer && <small role="status">{tr("正在读取…")}</small>}
+        <IssueView issue={downloadIssue} />
         {!path && target && (
           <TreeMenu
             key={target.path}
@@ -1191,7 +1262,8 @@ export function Files({
         )}
         <Directory
           menu={menu}
-          key={revision}
+          revision={revision}
+          enabled={!path}
           cwd={cwd}
           path=""
           choose={choose}

@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { useEffect, useState } from "react";
 import { post } from "./api";
 import type { Commit, Refs } from "./branches";
@@ -10,7 +11,6 @@ import {
   MessageSquareText,
   Folder,
   LockKeyhole,
-  RefreshCw,
 } from "lucide-react";
 
 export type ReviewSelection =
@@ -20,6 +20,7 @@ export type ReviewSelection =
 type ReviewMode = "uncommitted" | "baseBranch" | "commit" | "custom";
 
 export function ReviewPanel({
+  revision,
   cancel,
   cwd,
   initial,
@@ -29,6 +30,7 @@ export function ReviewPanel({
   cancel: () => void;
   cwd: string;
   initial: string;
+  revision: number;
   disabled: boolean;
   start: (text?: string, target?: ReviewSelection) => void;
 }) {
@@ -38,8 +40,7 @@ export function ReviewPanel({
   );
   const [text, setText] = useState(initial);
   const [data, setData] = useState<Refs>();
-  const [error, fail] = useState("");
-  const [revision, refresh] = useState(0);
+  const [error, fail, recovered] = useIssue(cwd);
   const [ref, setRef] = useState("");
   const [sha, setSha] = useState("");
   const gitMode = mode === "baseBranch" || mode === "commit";
@@ -56,15 +57,15 @@ export function ReviewPanel({
     fail("");
     setRef("");
     clearCommit();
-    post("git/branches", { cwd }, signal)
+    post("git/branches", { cwd }, signal, fail)
       .then((result) => {
         if (!signal.aborted) setData(result);
       })
       .catch((e: Error) => {
-        if (!signal.aborted) fail(e.message);
+        if (!signal.aborted) fail(e);
       });
     return () => controller.abort();
-  }, [cwd, gitMode, revision]);
+  }, [cwd, gitMode, revision, recovered]);
 
   const selected = data?.refs.find((r) => r.ref === ref);
   const tip = mode === "commit" ? (ref ? selected?.id : data?.head) : undefined;
@@ -74,14 +75,14 @@ export function ReviewPanel({
     const { signal } = controller;
     fail("");
     setReading(true);
-    post("git/history", { cwd, tip, skip }, signal)
+    post("git/history", { cwd, tip, skip }, signal, fail)
       .then(({ commits, more }) => {
         if (signal.aborted) return;
         setCommits((old) => [...old.slice(0, skip), ...commits]);
         setMore(more);
       })
       .catch((e: Error) => {
-        if (!signal.aborted) fail(e.message);
+        if (!signal.aborted) fail(e);
       })
       .finally(() => {
         if (!signal.aborted) setReading(false);
@@ -222,17 +223,6 @@ export function ReviewPanel({
                         clearCommit();
                       }}
                     />
-                    <button
-                      type="button"
-                      title={tr("重新读取")}
-                      disabled={disabled}
-                      onClick={() => {
-                        setRef("");
-                        refresh((n) => n + 1);
-                      }}
-                    >
-                      <RefreshCw />
-                    </button>
                   </div>
                   {!data && !error && (
                     <small role="status">{tr("正在读取 Git 分支…")}</small>
@@ -294,7 +284,7 @@ export function ReviewPanel({
                   {data && !data.head && (
                     <small role="status">{tr("当前分支暂无提交")}</small>
                   )}
-                  {error && <small role="alert">{tr(error)}</small>}
+                  <IssueView issue={error} />
                 </div>
               )}
             </div>

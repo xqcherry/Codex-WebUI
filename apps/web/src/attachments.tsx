@@ -1,3 +1,5 @@
+import { AppError, createIssue, type AppIssue } from "./issue";
+import { IssueView, useResource } from "./issue-view";
 import { released } from "./release-scope";
 import { useLocale } from "./i18n";
 import { useState, useRef, useEffect } from "react";
@@ -17,7 +19,7 @@ export async function encodeFiles(files: File[] = []) {
   for (const file of files) {
     if (/^image\/(png|jpeg|webp)$/.test(file.type)) {
       const image = await createImageBitmap(file).catch(() => {
-        throw Error(file.name + " 无法解码，请更换图片");
+        throw new AppError("filesystem.imageDecode");
       });
       image.close();
     }
@@ -34,8 +36,9 @@ export async function encodeFiles(files: File[] = []) {
                 type: file.type,
                 data: String(reader.result).split(",")[1],
               });
-            reader.onerror = () => reject(Error("读取附件失败"));
-            reader.onabort = () => reject(Error("附件读取已取消"));
+            reader.onerror = () =>
+              reject(new AppError("filesystem.attachmentRead"));
+            reader.onabort = () => reject(new DOMException("", "AbortError"));
             reader.readAsDataURL(file);
           },
         ),
@@ -46,7 +49,7 @@ export function attach(
   extras: Extras,
   added: File[],
   update: (v: Extras) => void,
-  fail: (s: string) => void,
+  fail: (issue?: AppIssue) => void,
 ) {
   const files = [...(extras.files ?? []), ...added];
   if (
@@ -54,9 +57,9 @@ export function attach(
     files.some((f) => !f.size || f.size > 10485760) ||
     files.reduce((sum, f) => sum + f.size, 0) > 26214400
   )
-    return fail("最多 8 个非空附件，每个不超过 10 MiB，合计不超过 25 MiB");
+    return fail(createIssue("filesystem.attachmentLimit"));
   update({ ...extras, files });
-  fail("");
+  fail();
 }
 export function Thumbnail({ file }: { file: File }) {
   const [url, show] = useState("");
@@ -91,7 +94,7 @@ export function Picker({
   update: (v: Extras) => void;
   busy: boolean;
   open: () => void;
-  fail: (s: string) => void;
+  fail: (issue?: AppIssue) => void;
 }) {
   const { t: tr } = useLocale();
   const input = useRef<HTMLInputElement>(null);
@@ -190,32 +193,16 @@ export function Integrations({
   select: (s: Skill) => void;
 }) {
   const { t: tr } = useLocale();
-  const [data, set] = useState<{
-      skills: Skill[];
-      servers: { name: string; status: string }[];
-    }>(),
-    [err, error] = useState(""),
-    [query, search] = useState(initialQuery),
-    [attempt, retry] = useState(0);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    set(undefined);
-    error("");
-    post("integrations", { cwd, threadId: id || undefined }, ctrl.signal)
-      .then((res) => {
-        if (!ctrl.signal.aborted) set(res);
-      })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) error(e.message);
-      });
-    return () => ctrl.abort();
-  }, [cwd, id, attempt]);
+  const [query, search] = useState(initialQuery);
+  const { data, issue } = useResource<{
+    skills: Skill[];
+    servers: { name: string; status: string }[];
+  }>(JSON.stringify([cwd, id]), (signal, report) =>
+    post("integrations", { cwd, threadId: id || undefined }, signal, report),
+  );
   if (!data)
-    return err ? (
-      <div role="alert">
-        {tr(err)}
-        <button onClick={() => retry((n) => n + 1)}>{tr("重新读取")}</button>
-      </div>
+    return issue ? (
+      <IssueView issue={issue} />
     ) : (
       <p role="status">{tr("正在读取本机配置…")}</p>
     );

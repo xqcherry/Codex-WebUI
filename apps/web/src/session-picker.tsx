@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useResource } from "./issue-view";
+import { ConfigReview, useSetting } from "./config-recovery";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
@@ -16,41 +18,25 @@ type PickerView = {
   version: string;
 };
 
-function usePicker(available: boolean) {
-  const [view, setView] = useState<PickerView>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(available);
-  const [revision, refresh] = useState(0);
-  useEffect(() => {
-    if (!available) return;
-    const controller = new AbortController();
-    post("session-picker", { op: "read" }, controller.signal)
-      .then(
-        (data) => {
-          if (!controller.signal.aborted) setView(data);
-        },
-        (error: Error) => {
-          if (!controller.signal.aborted) setError(error.message);
-        },
-      )
-      .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
-      });
-    return () => controller.abort();
-  }, [available, revision]);
-  return { view, setView, error, setError, busy, setBusy, refresh };
-}
-
 export function usePickerLayout(available: boolean) {
-  const { view } = usePicker(available);
-  return available ? (view?.effective ?? "dense") : "comfortable";
+  const { data } = useResource<PickerView>(
+    "session-picker",
+    (signal, report) => post("session-picker", { op: "read" }, signal, report),
+    0,
+    { enabled: available },
+  );
+  return available ? (data?.effective ?? "dense") : "comfortable";
 }
 
 export function SessionPickerSettings({ back }: { back: () => void }) {
   const { t } = useLocale();
-  const { view, setView, error, setError, busy, setBusy, refresh } =
-    usePicker(true);
-  const [draft, setDraft] = useState<keyof typeof labels>();
+  const setting = useSetting<PickerView, keyof typeof labels>(
+    "session-picker",
+    (signal, report) => post("session-picker", { op: "read" }, signal, report),
+  );
+  const { data: view, draft, edit: setDraft, review } = setting;
+  const [saving, setBusy] = useState(false);
+  const busy = saving || review.blocked;
   const [saved, setSaved] = useState(false);
   const active = view?.preferred ?? "inherit";
   const selected = draft ?? active;
@@ -58,19 +44,21 @@ export function SessionPickerSettings({ back }: { back: () => void }) {
     if (!view || view.locked || busy || selected === active) return;
     setBusy(true);
     setSaved(false);
-    setError("");
+    setting.report();
     try {
-      setView(
+      setting.saved(
         await post("session-picker", {
           op: "save",
           layout: selected === "inherit" ? null : selected,
           version: view.version,
         }),
       );
-      setDraft(undefined);
       setSaved(true);
     } catch (error) {
-      setError((error as Error).message);
+      setting.failed(
+        error,
+        (actual) => (actual.preferred ?? "inherit") === selected,
+      );
     } finally {
       setBusy(false);
     }
@@ -97,7 +85,7 @@ export function SessionPickerSettings({ back }: { back: () => void }) {
               if (Object.hasOwn(labels, value))
                 setDraft(value as keyof typeof labels);
               setSaved(false);
-              setError("");
+              setting.report();
             }}
           />
           <button
@@ -109,26 +97,12 @@ export function SessionPickerSettings({ back }: { back: () => void }) {
           </button>
         </>
       )}
-      {!view && busy && <p role="status">{t("正在读取 CLI 配置…")}</p>}
-      {error && (
-        <p role="alert" className="error">
-          {t(error)}
-        </p>
-      )}
+      {!view && !review.issue && <p role="status">{t("正在读取 CLI 配置…")}</p>}
+      <ConfigReview state={review}>
+        {t("当前值")}：{t(labels[active])} · {t("草稿值")}：
+        {t(labels[selected])}
+      </ConfigReview>
       {saved && <p role="status">{t("会话布局已保存并核对")}</p>}
-      <button
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          setView(undefined);
-          setDraft(undefined);
-          setSaved(false);
-          setError("");
-          refresh((value) => value + 1);
-        }}
-      >
-        {t("重新读取会话布局")}
-      </button>
     </section>
   );
 }
