@@ -336,7 +336,6 @@ try {
   await folder.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  if (await page.locator(".project-grip:focus").count() || await page.locator(".folder button:focus").count()) await page.keyboard.press("Tab");
   assert(await first.evaluate(el => document.activeElement === el));
   await tip.waitFor();
   assert.equal(await tip.textContent(), "one");

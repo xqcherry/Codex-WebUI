@@ -15,7 +15,6 @@ import {
 } from "react";
 import {
   ChevronRight,
-  GripVertical,
   Folder,
   FolderPlus,
   Pin,
@@ -120,7 +119,7 @@ function FavoritesSection({ children }: { children: ReactNode }) {
   );
 }
 function ProjectHeader({
-  handle,
+  drag,
   path,
   home,
   expanded,
@@ -131,7 +130,10 @@ function ProjectHeader({
   toggle,
   select,
 }: {
-  handle?: ReactNode;
+  drag?: Pick<
+    ReturnType<typeof useSortable>,
+    "setActivatorNodeRef" | "listeners" | "attributes"
+  >;
   path: string;
   home?: string;
   expanded: boolean;
@@ -146,6 +148,10 @@ function ProjectHeader({
   return (
     <div className="folder">
       <TooltipButton
+        ref={drag?.setActivatorNodeRef}
+        {...drag?.listeners}
+        data-sortable={drag ? true : undefined}
+        aria-describedby={drag?.attributes["aria-describedby"]}
         tooltip={displayPath(path, home)} aria-description={displayPath(path, home)}
         aria-expanded={expanded}
         onClick={() => toggle(path)}
@@ -160,7 +166,6 @@ function ProjectHeader({
           <small className="project-activity">{tr(activity)}</small>
         )}
       </TooltipButton>
-      {handle}
       <button title={tr("新建项目对话")} onClick={() => select(path)}>
         <SquarePen />
       </button>
@@ -181,40 +186,20 @@ function ProjectGroup({
   threads?: Thread[];
   row: (thread: Thread) => ReactNode;
 }) {
-  const { t } = useLocale();
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } =
-    useSortable({
-      id: header.path,
-      disabled: {
-        draggable: !enabled || saving,
-        droppable: !enabled || saving,
-      },
-      animateLayoutChanges: () => false,
-    });
+  const disabled = !enabled || saving;
+  const drag = useSortable({
+    id: header.path,
+    disabled: { draggable: disabled, droppable: disabled },
+    animateLayoutChanges: () => false,
+  });
   return (
     <section
-      ref={setNodeRef}
+      ref={drag.setNodeRef}
       className="project-group"
       data-insert={indicator}
-      data-dragging={isDragging || undefined}
+      data-dragging={drag.isDragging || undefined}
     >
-      <ProjectHeader
-        {...header}
-        handle={
-          enabled && (
-            <button
-              ref={setActivatorNodeRef}
-              className="project-grip"
-              {...attributes}
-              {...listeners}
-              aria-roledescription={t("排序手柄")}
-              aria-label={t("移动项目") + " " + header.name}
-            >
-              <GripVertical aria-hidden="true" />
-            </button>
-          )
-        }
-      />
+      <ProjectHeader {...header} drag={disabled ? undefined : drag} />
       {header.expanded && threads?.map(row)}
     </section>
   );

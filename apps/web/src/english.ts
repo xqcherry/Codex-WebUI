@@ -1173,8 +1173,6 @@ export const english: Readonly<Record<string, string>> = {
     "Pop-up blocked. Allow pop-ups for this site",
   "独立窗口初始化失败，请检查浏览器站点存储设置":
     "Window initialization failed. Check site storage settings",
-  移动项目: "Move project",
-  排序手柄: "Reorder handle",
   "按空格开始排序，上下键移动，再按空格放下，Esc 取消": "Press Space to start, use Up or Down to move, then Space to drop or Escape to cancel",
   开始移动项目: "Moving project",
   移到此项之前: "Move before",
