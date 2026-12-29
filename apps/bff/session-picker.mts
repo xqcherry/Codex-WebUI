@@ -15,7 +15,7 @@ import { hash } from "./runtime.mts";
 
 const key = "tui.session_picker_view";
 const tui = z.object({ session_picker_view: layout.nullish() }).nullish();
-const stale = () => new Problem("会话布局配置已变化，请重新读取");
+const stale = () => new Problem("config.pickerChanged");
 export const sessionPickerRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("read") }),
   z.strictObject({
@@ -40,7 +40,7 @@ export async function sessionPickerSettings(
       file.path,
     );
     const local = tui.safeParse(documentOf(file.original).tui);
-    if (!local.success) throw new Problem("CLI 未公开兼容的会话布局设置");
+    if (!local.success) throw new Problem("runtime.pickerUnsupported");
     const configured = config.tui?.session_picker_view ?? null;
     const preferred = local.data?.session_picker_view ?? null;
     const locked =
@@ -80,7 +80,7 @@ export async function sessionPickerSettings(
   return exclusiveConfig(async () => {
     const before = await snapshot();
     if (a.version !== before.view.version) throw stale();
-    if (before.view.locked) throw new Problem("会话布局由其他配置层控制");
+    if (before.view.locked) throw new Problem("config.pickerManaged");
     checkSession();
     if (a.layout === before.view.preferred) return before.view;
     const after = await writeSettings(
@@ -94,7 +94,7 @@ export async function sessionPickerSettings(
       after.view.preferred !== a.layout ||
       after.view.effective !== (a.layout ?? "dense")
     )
-      throw new Problem("请刷新后核对 CLI 会话布局设置");
+      throw new Problem("config.pickerUnknown");
     return after.view;
   });
 }

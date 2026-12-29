@@ -1176,7 +1176,7 @@ article > .copy, .fork-reply {
   font-size: var(--caption);
 }
 /* Keep activity on the assistant's text axis, immediately after the
-   current row. Use part of the column's end padding for the fading tail. */
+   current row. Use part of the column's end padding for the status. */
 .execution {
   display: flex;
   align-items: center;
@@ -1236,12 +1236,6 @@ article > .copy, .fork-reply {
   to { background-position: 0 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .execution {
-    transition: opacity 150ms ease-out;
-  }
-  .execution[data-ending="true"] {
-    opacity: 0;
-  }
   @supports (background-clip: text) {
     @media (forced-colors: none) {
       .execution[data-waiting="false"] [role="status"] {
@@ -3234,8 +3228,13 @@ form details {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+article.service-row > .issue-view {
+  order: 3;
+  flex-basis: 100%;
+}
 article.service-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: flex-start;
   padding: 7px 0;
@@ -4889,3 +4888,77 @@ dialog.chat-lightbox > img { display: block; max-width: 92vw; max-height: 80dvh;
   .permission-popover:popover-open { animation: permission-in 120ms ease-out; }
 }
 @keyframes permission-in { from { opacity: 0; } }
+
+/* Issues flow with their owning field, timeline row or panel. */
+.issue-view,
+.issue-diagnostic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font: inherit;
+  font-size: var(--nav-size);
+  line-height: var(--nav-leading);
+}
+.issue-view {
+  margin-block: 6px;
+  color: var(--fg);
+}
+.issue-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.compose > .issue-view > .issue-label {
+  flex: 1 1 170px;
+}
+.issue-label svg {
+  margin-top: 2px;
+}
+.issue-view[data-severity="error"] .issue-label > svg {
+  color: var(--danger);
+}
+.issue-view[data-severity="info"],
+.issue-diagnostic {
+  color: var(--muted);
+}
+.issue-view button {
+  color: var(--accent);
+  padding: 4px 7px;
+}
+.issue-diagnostic button,
+.issue-diagnostic code {
+  font-size: var(--caption);
+}
+.issue-diagnostic[data-expanded="true"] {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+}
+.issue-diagnostic code {
+  grid-area: 2 / 1 / auto / -1;
+  padding: 8px 10px;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.issue-view.workspace-issue {
+  padding-inline: 14px;
+  justify-content: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .issue-view .issue-progress {
+    animation: issue-spin 1.4s linear infinite;
+  }
+}
+@keyframes issue-spin {
+  to { transform: rotate(1turn); }
+}

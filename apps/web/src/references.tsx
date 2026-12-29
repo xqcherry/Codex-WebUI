@@ -1,11 +1,7 @@
+import { IssueView, useResource } from "./issue-view";
 import { released } from "./release-scope";
 import { useLocale } from "./i18n";
-import {
-  useEffect,
-  useLayoutEffect,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useLayoutEffect, useState, type KeyboardEvent } from "react";
 import { File, Folder, Sparkles } from "lucide-react";
 import { post } from "./api";
 import type { Extras } from "./attachments";
@@ -40,11 +36,6 @@ export function useReferences(
   const { t: tr } = useLocale();
   const [token, setToken] = useState<Token>();
   const [index, pick] = useState(0);
-  const [response, setResponse] = useState<{
-    source: string;
-    entries: Entry[];
-    error?: string;
-  }>();
   function track(input: HTMLTextAreaElement) {
     const end = input.selectionStart;
     const match = input.value
@@ -81,40 +72,31 @@ export function useReferences(
   const value = current?.value ?? "";
   const prefix = skills ? "" : value.slice(0, value.lastIndexOf("/") + 1);
   const source = current ? JSON.stringify([key, cwd, skills, prefix]) : "";
-  useEffect(() => {
-    if (!source) {
-      setResponse(undefined);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const data = skills
-          ? await post("integrations", { cwd }, controller.signal)
-          : await post(
-              "files",
-              { cwd, mode: "list", path: prefix.slice(0, -1) },
-              controller.signal,
-            );
-        const entries: Entry[] = skills
-          ? data.skills.map((skill: Skill) => ({ name: skill.name, skill }))
-          : data.entries;
-        if (!controller.signal.aborted) setResponse({ source, entries });
-      } catch (e) {
-        if (!controller.signal.aborted)
-          setResponse({ source, entries: [], error: (e as Error).message });
+  const { data, issue } = useResource<Entry[]>(
+    source,
+    async (signal, report) => {
+      if (skills) {
+        const result = await post("integrations", { cwd }, signal, report);
+        return result.skills.map((skill: Skill) => ({
+          name: skill.name,
+          skill,
+        }));
       }
-    }, 90);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [source, skills, cwd, prefix]);
-  const data = response?.source === source ? response : undefined;
+      const result = await post(
+        "files",
+        { cwd, mode: "list", path: prefix.slice(0, -1) },
+        signal,
+        report,
+      );
+      return result.entries;
+    },
+    0,
+    { debounceMs: 90 },
+  );
   const query = value.slice(prefix.length).toLowerCase();
   const rows =
-    data?.entries
-      .filter((e) =>
+    data
+      ?.filter((e) =>
         (e.skill
           ? skillSearchText(e.skill, tr)
           : e.name.toLowerCase()
@@ -197,10 +179,11 @@ export function useReferences(
             </button>
           ))}
         </div>
+      ) : issue ? (
+        <IssueView issue={issue} className="slash-hint" />
       ) : (
         <small className="slash-hint" role="status">
-          {tr(data?.error || "") ||
-            (data ? tr("没有匹配项 · Esc 关闭") : tr("正在读取…"))}
+          {data ? tr("没有匹配项 · Esc 关闭") : tr("正在读取…")}
         </small>
       )),
   };

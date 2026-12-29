@@ -1,3 +1,6 @@
+import { runPhase } from "./execution";
+import type { AppIssue } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import { released } from "./release-scope";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
@@ -246,7 +249,7 @@ export function shortcutText(key: string) {
 }
 export function useBindings() {
   const [keys, set] = useState(bindings);
-  const [error, warn] = useState("");
+  const [error, warn] = useIssue();
   useEffect(() => {
     const update = (e: StorageEvent) => {
       if (e.key === storageKey || !e.key) set(bindings());
@@ -335,7 +338,7 @@ export function Shortcuts({
           {tr("恢复默认")}
         </button>
       </header>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {!!common.length && <h3>{tr("常用")}</h3>}
       {common.map((k) => {
         const conflict = owner(initialKeys[k]);
@@ -399,6 +402,7 @@ export function Shortcuts({
 }
 
 export type Task = {
+  issue?: AppIssue;
   receipt?: string;
   subagentRoot?: string;
   threadId: string;
@@ -448,7 +452,9 @@ export function TaskList({
           {names.get(task.threadId) || task.title || tr("新对话")}
           <small title={task.cwd}>{task.cwd}</small>
         </span>
-        <strong data-waiting={state === "待处理"}>{tr(state)}</strong>
+        <strong data-waiting={waiting.includes(task.threadId)}>
+          {tr(state)}
+        </strong>
       </button>
     );
   }
@@ -463,7 +469,7 @@ export function TaskList({
   const pending = [...active.values()].filter((t) =>
     waiting.includes(t.threadId),
   );
-  const working = [...active.values()].filter(
+  const other = [...active.values()].filter(
     (t) => !waiting.includes(t.threadId),
   );
   function group(title: string, rows: Task[], state?: string) {
@@ -483,7 +489,21 @@ export function TaskList({
   return (
     <section className="tasks">
       {group("待处理", pending, "待处理")}
-      {group("执行中", working, "执行中")}
+      {group(
+        "执行失败",
+        other.filter((t) => runPhase(t) === "failed"),
+        "执行失败",
+      )}
+      {group(
+        "正在重试",
+        other.filter((t) => runPhase(t) === "retrying"),
+        "正在重试",
+      )}
+      {group(
+        "执行中",
+        other.filter((t) => runPhase(t) === "working"),
+        "执行中",
+      )}
       {group("未读结果", ended)}
       {!active.size && !ended.length && (
         <p role="status">{tr("当前没有运行中的任务或未读结果")}</p>

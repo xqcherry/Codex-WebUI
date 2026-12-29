@@ -120,7 +120,7 @@ try {
       await button("确认退出 Codex 账号").click();
       assert.equal((await response).status(), 409);
       await dialog
-        .getByRole("alert")
+        .getByRole("status")
         .getByText("请等任务和待处理请求结束后再退出 Codex 账号", {
           exact: true,
         })

@@ -70,27 +70,26 @@ export async function readSkillBundle(
         parts(path).length > 12 ||
         entry.name.includes("\ufffd")
       )
-        throw new Problem("技能目录过大或路径不受支持");
+        throw new Problem("integration.skillDirectory");
       if (entry.isDirectory()) {
         await scan(path);
         continue;
       }
-      if (!entry.isFile())
-        throw new Problem("技能目录中不能包含链接或特殊文件");
+      if (!entry.isFile()) throw new Problem("integration.skillLinks");
       await read(
         [source, path].filter(Boolean).join("/"),
         "preview",
         async (fd) => {
           const before = await fd.stat({ bigint: true });
           if (before.size > 4194304n || (size += Number(before.size)) > 8388608)
-            throw new Problem("技能单文件上限 4 MiB，目录上限 8 MiB");
+            throw new Problem("integration.skillLimit");
           const data = Buffer.alloc(Number(before.size));
           const { bytesRead } = await fd.read(data, 0, data.length, 0);
           if (
             bytesRead !== data.length ||
             before.ctimeNs !== (await fd.stat({ bigint: true })).ctimeNs
           )
-            throw new Problem("技能文件已变化");
+            throw new Problem("integration.skillChanged");
           const mode = before.mode & 0o100n ? 0o700 : 0o600;
           files.push({ path, data, mode });
           sum.update(JSON.stringify([path, mode, data.length])).update(data);
@@ -104,7 +103,7 @@ export async function readSkillBundle(
     synced ? f.path.split("/").at(-1) === "SKILL.md" : f.path === "SKILL.md",
   );
   if (!docs.length || docs.some((doc) => doc.data.length > 128 * 1024))
-    throw new Problem("请选择含 SKILL.md（至多 128 KiB）的技能目录");
+    throw new Problem("integration.skillDefinition");
   const manifests = docs.map((doc) => {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(doc.data);
     const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1];
@@ -114,7 +113,7 @@ export async function readSkillBundle(
         header,
       )?.[1];
     if (!name || !/^description:/m.test(header!))
-      throw new Problem("请检查 SKILL.md 的 name 和 description");
+      throw new Problem("integration.skillMetadata");
     return { text, path: doc.path, name };
   });
   return {
@@ -152,12 +151,12 @@ export async function manageSkills(
       !localSkillMutable(skill) ||
       skill.enabled === a.enabled
     )
-      throw new Problem("技能状态已变化或受管理，请刷新");
+      throw new Problem("integration.skillManaged");
     const config = await configFile();
     const expected = hash(JSON.stringify([config.version, skill, a.enabled]));
     if (!a.expected) return { expected, path: skill.path, name: skill.name };
     if (expected !== a.expected)
-      throw new Problem("技能配置已变化，请重新预览");
+      throw new Problem("integration.skillConfigChanged");
     return exclusiveConfig(async () => {
       await config.checkpoint();
       const result = await native.call("skills/config/write", {
@@ -169,13 +168,13 @@ export async function manageSkills(
         result.effectiveEnabled !== a.enabled ||
         effective?.enabled !== a.enabled
       )
-        throw new Problem("原生技能状态与选择不符，请刷新核对策略");
+        throw new Problem("integration.skillMismatch");
       return { done: true };
     });
   }
   const { files, markdown, name, digest } = await skillBundle(cwd, a.source);
   if (items.some((s) => s.name === name))
-    throw new Problem("同名技能已存在，未覆盖");
+    throw new Problem("integration.skillExists");
   const parent = join(home, "skills"),
     path = join(parent, name);
   const expected = hash(JSON.stringify([cwd, a.source, path, digest]));
@@ -191,7 +190,7 @@ export async function manageSkills(
         executable: f.mode === 0o700,
       })),
     };
-  if (expected !== a.expected) throw new Problem("安装内容已变化，请重新核对");
+  if (expected !== a.expected) throw new Problem("integration.installChanged");
   return exclusiveConfig(async () => {
     await mkdir(parent, { mode: 0o700 }).catch((e) => {
       if (e.code !== "EEXIST") throw e;
@@ -203,14 +202,14 @@ export async function manageSkills(
       root.mode & 0o022 ||
       (await realpath(parent)) !== parent
     )
-      throw new Problem("技能目录路径或权限异常");
+      throw new Problem("integration.skillPath");
     if (
       await lstat(path).then(
         () => true,
         (e) => e.code !== "ENOENT",
       )
     )
-      throw new Problem("目标目录已存在，未覆盖");
+      throw new Problem("integration.skillTargetExists");
     const tmp = await mkdtemp(join(home, ".skill-install-"));
     try {
       for (const f of files) {
@@ -223,7 +222,7 @@ export async function manageSkills(
         const discovered = (await list()).items.find(
           (s) => s.path === join(path, "SKILL.md") && s.name === name,
         );
-        if (!discovered) throw new Problem("CLI 未识别此技能，已撤回安装");
+        if (!discovered) throw new Problem("integration.skillRejected");
         return { done: true, enabled: discovered.enabled };
       } catch (e) {
         await rename(path, tmp);

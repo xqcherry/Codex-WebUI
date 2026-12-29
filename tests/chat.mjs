@@ -35,7 +35,8 @@ test("turn lifecycle and approvals", async (t) => {
   });
   const grant = async () => change(cwd, "add", await resolveProject(cwd));
   await grant();
-  let turnId = randomUUID();
+  let turnId = randomUUID(),
+    beforeReceipt;
   let chatContext = false,
     announce = false;
   let rejection,
@@ -119,7 +120,7 @@ test("turn lifecycle and approvals", async (t) => {
             sandbox: { type: sandbox },
           };
         case "thread/name/set":
-          if (failName) throw new NativeRejection("name failed");
+          if (failName) throw new NativeRejection("runtime.rejected");
           threads.get(p.threadId).name = p.name;
           return {};
         case "thread/prepareApprovedPlan":
@@ -137,6 +138,7 @@ test("turn lifecycle and approvals", async (t) => {
         case "turn/start":
           turnParams.push(p);
           if (rejection) throw rejection;
+          if (method === "turn/start") beforeReceipt?.(p.threadId);
           if (announce && method === "turn/start") {
             const notice = {
               method: "turn/started",
@@ -154,9 +156,8 @@ test("turn lifecycle and approvals", async (t) => {
       }
     },
   };
-  app.setErrorHandler((e, req, res) =>
-    res.code(e instanceof Problem ? 409 : 500).send({ error: e.message }),
-  );
+  const { handleProblem } = await import("../apps/bff/problem.mts");
+  app.setErrorHandler(handleProblem);
   const tasks = chat(
     app,
     native,
@@ -209,7 +210,7 @@ test("turn lifecycle and approvals", async (t) => {
       );
       assert.equal(
         (await post("receipt", { key: m.key }, "b")).statusCode,
-        409,
+        502,
       );
       assert.equal(
         (await post("action", { ...m, text: "different" })).statusCode,
@@ -219,10 +220,10 @@ test("turn lifecycle and approvals", async (t) => {
       assert.equal(count("turn/start"), 1);
       assert.equal(count("thread/start"), 1);
       finish(r.json().threadId);
-      rejection = new Problem("unknown result");
+      rejection = new Problem("operation.unknown");
       const unknown = message();
       const failed = await post("action", unknown);
-      assert.match(failed.json().failure, /unknown/);
+      assert.equal(failed.json().issue.code, "operation.unknown");
       assert.equal(failed.json().retry, undefined);
       assert.deepEqual((await post("action", unknown)).json(), failed.json());
       assert.equal(count("turn/start"), 2);
@@ -233,7 +234,7 @@ test("turn lifecycle and approvals", async (t) => {
     "only a definite initial rejection can retry in the same thread and session",
     async () => {
       const before = count("thread/start");
-      rejection = new NativeRejection("fixture rejection");
+      rejection = new NativeRejection("runtime.rejected");
       const { threadId, retry } = (await post("action", message())).json();
       assert.ok(retry);
       rejection = undefined;
@@ -259,8 +260,8 @@ test("turn lifecycle and approvals", async (t) => {
       const threadId = threads.keys().next().value;
       const before = count("turn/start");
       for (const fault of [
-        new NativeRejection("denied"),
-        new Problem("unknown"),
+        new NativeRejection("runtime.rejected"),
+        new Problem("operation.unknown"),
       ]) {
         rejection = fault;
         const msg = { ...message(), threadId };
@@ -285,7 +286,7 @@ test("turn lifecycle and approvals", async (t) => {
     async () => {
       assert.equal(
         (await post("model-defaults", { cwd: root })).statusCode,
-        409,
+        403,
       );
       assert.deepEqual((await post("model-defaults", { cwd })).json(), {
         provider: "offline",
@@ -300,7 +301,7 @@ test("turn lifecycle and approvals", async (t) => {
       ]) {
         assert.equal(
           (await post("action", { ...message(), ...invalid })).statusCode,
-          409,
+          400,
         );
       }
       assert.equal(count("thread/start"), before);
@@ -320,10 +321,12 @@ test("turn lifecycle and approvals", async (t) => {
     async () => {
       const { threadId } = (await post("action", message())).json();
       const msg = { ...message(), threadId, turnId, op: "steer" };
-      rejection = new NativeTimeout("unknown steer");
+      rejection = new NativeTimeout();
       const result = await post("action", msg);
       assert.equal(result.statusCode, 200);
-      assert.deepEqual(result.json(), { threadId, failure: "unknown steer" });
+      assert.equal(result.json().threadId, threadId);
+      assert.equal(result.json().issue.code, "runtime.timeout");
+      assert.equal(result.json().issue.recovery, "reconcile");
       assert.deepEqual(
         (await post("receipt", { key: msg.key })).json(),
         result.json(),
@@ -339,13 +342,13 @@ test("turn lifecycle and approvals", async (t) => {
       const before = count("turn/start");
       assert.equal(
         (await post("action", { ...message(), mode: "plan" })).statusCode,
-        409,
+        422,
       );
       planMode = true;
       sandbox = "workspaceWrite";
       assert.equal(
         (await post("action", { ...message(), readOnly: true })).statusCode,
-        409,
+        502,
       );
       assert.equal(started.at(-1).sandbox, "read-only");
       assert.equal(count("turn/start"), before);
@@ -376,7 +379,7 @@ test("turn lifecycle and approvals", async (t) => {
             mode: "default",
           })
         ).statusCode,
-        409,
+        400,
       );
       finish(threadId);
       const normal = await post("action", {
@@ -399,10 +402,10 @@ test("turn lifecycle and approvals", async (t) => {
     async () => {
       const before = count("turn/start");
       policy = "future";
-      assert.equal((await post("action", message())).statusCode, 409);
+      assert.equal((await post("action", message())).statusCode, 502);
       policy = "on-request";
       sandbox = "unknown";
-      assert.equal((await post("action", message())).statusCode, 409);
+      assert.equal((await post("action", message())).statusCode, 422);
       sandbox = "readOnly";
       assert.equal(count("turn/start"), before);
     },
@@ -428,9 +431,9 @@ test("turn lifecycle and approvals", async (t) => {
       }
       another.status = { type: "idle" };
       nextCursor = "more";
-      assert.equal((await handoff()).statusCode, 409);
+      assert.equal((await handoff()).statusCode, 502);
       nextCursor = null;
-      rejection = new NativeRejection("fixture rejection");
+      rejection = new NativeRejection("runtime.rejected");
       const failed = (await post("action", message())).json();
       assert(failed.retry);
       assert.equal((await handoff()).statusCode, 409);
@@ -567,7 +570,7 @@ test("turn lifecycle and approvals", async (t) => {
       request(4, params);
       const [{ key }] = await pending();
       await change(cwd, "remove");
-      assert.equal((await answer(key)).statusCode, 409);
+      assert.equal((await answer(key)).statusCode, 403);
       assert.equal(sent.length, 3);
       await grant();
       const pair = await Promise.all([answer(key), answer(key)]);
@@ -618,7 +621,7 @@ test("turn lifecycle and approvals", async (t) => {
       assert.equal(
         (await answer(input.key, true, { answers: { q1: "other" } }))
           .statusCode,
-        409,
+        400,
       );
       assert.equal(
         (await answer(input.key, true, { answers: { q1: "one" } })).statusCode,
@@ -656,22 +659,108 @@ test("turn lifecycle and approvals", async (t) => {
       });
       const retry = await stream.read();
       assert.equal(retry.type, "run");
-      assert.equal(retry.payload.issue.code, "timeout");
+      assert.equal(retry.payload.issue.code, "provider.timeout");
       assert.equal(retry.payload.issue.retry, true);
       events.emit("notice", {
         method: "error",
         params: { threadId, turnId, willRetry: false, error },
       });
       const fatal = await stream.read();
-      assert.equal(fatal.payload.issue.code, "proxyRefused");
+      assert.equal(fatal.payload.issue.code, "proxy.refused");
       assert(!JSON.stringify(fatal).includes("PRIVATE_ERROR"));
       events.emit("notice", {
         method: "turn/completed",
         params: { threadId, turn: { id: turnId, status: "failed" } },
       });
       assert.equal((await stream.read()).type, "done");
-      assert.equal(tasks.turnError(threadId, turnId).code, "proxyRefused");
+      assert.equal(tasks.turnError(threadId, turnId).code, "proxy.refused");
       assert.equal(count("turn/start"), before);
+      await stream.cancel();
+    },
+  );
+  await t.test(
+    "a conflicting turn receipt is neither a confirmation nor a reason to resend",
+    async () => {
+      const before = count("turn/start");
+      const action = message();
+      const different = randomUUID();
+      beforeReceipt = (threadId) =>
+        events.emit("notice", {
+          method: "turn/started",
+          params: { threadId, turn: { id: different } },
+        });
+      const result = (await post("action", action)).json();
+      beforeReceipt = undefined;
+      assert.equal(result.unconfirmed, true);
+      assert.equal(result.issue.code, "operation.submissionUnknown");
+      assert.deepEqual(
+        (await post("receipt", { key: action.key })).json(),
+        result,
+      );
+      const stream = await watch(url);
+      const { payload } = await stream.read();
+      assert(!payload.runs.some((r) => r.threadId === result.threadId));
+      assert.equal(count("turn/start"), before + 1);
+      await stream.cancel();
+    },
+  );
+  await t.test(
+    "early error survives receipt, late delta and generic completion in sync, done and history",
+    async () => {
+      const before = count("turn/start");
+      const notice = (method, params) =>
+        events.emit("notice", { method, params });
+      const error = {
+        message: "proxy connect error: Connection refused PRIVATE",
+      };
+      beforeReceipt = (threadId) => {
+        notice("error", {
+          threadId,
+          turnId: randomUUID(),
+          willRetry: false,
+          error: { message: "timeout" },
+        });
+        notice("error", { threadId, turnId, willRetry: false, error });
+      };
+      const { threadId } = (await post("action", message())).json();
+      beforeReceipt = undefined;
+      notice("turn/started", { threadId, turn: { id: turnId } });
+      notice("turn/started", { threadId, turn: { id: randomUUID() } });
+      notice("item/started", {
+        threadId,
+        turnId,
+        item: { type: "agentMessage", id: "reply", text: "" },
+      });
+      notice("item/agentMessage/delta", {
+        threadId,
+        turnId,
+        itemId: "reply",
+        delta: "late",
+      });
+      notice("error", {
+        threadId,
+        turnId,
+        willRetry: true,
+        error: { message: "timeout" },
+      });
+      const stream = await watch(url);
+      const frame = await stream.read();
+      const live = frame.payload.runs.find((r) => r.threadId === threadId);
+      assert.equal(live.turnId, turnId);
+      assert.equal(live.issue.code, "proxy.refused");
+      assert.equal(live.issue.severity, "error");
+      assert(!JSON.stringify(frame).includes("PRIVATE"));
+      finish(threadId);
+      const done = await stream.read();
+      assert.equal(done.type, "done");
+      assert.equal(done.payload.status, "failed");
+      assert.equal(done.payload.turnId, turnId);
+      assert.deepEqual(done.payload.issue, live.issue);
+      assert.deepEqual(
+        tasks.turnResult(threadId, { id: turnId, status: "completed" }),
+        { status: "failed", error: live.issue },
+      );
+      assert.equal(count("turn/start"), before + 1);
       await stream.cancel();
     },
   );
@@ -733,12 +822,12 @@ test("turn lifecycle and approvals", async (t) => {
       assert(!expressionPatch.safeParse({ verbosity: "high" }).success);
       assert.equal(
         (await post("chat-mode", { enabled: true })).statusCode,
-        409,
+        422,
       );
       const before = count("thread/start");
       const pick = () =>
         post("action", { ...message(), expressionMode: "chat" });
-      assert.equal((await pick()).statusCode, 409);
+      assert.equal((await pick()).statusCode, 422);
       chatContext = true;
       assert.equal((await pick()).statusCode, 409);
       assert.equal(count("thread/start"), before);
@@ -802,7 +891,7 @@ test("turn lifecycle and approvals", async (t) => {
       const steer = { ...message(), threadId, turnId, op: "steer" };
       assert.equal(
         (await post("action", { ...steer, expressionMode: "chat" })).statusCode,
-        409,
+        400,
       );
       assert.equal(
         (await post("action", { ...steer, key: randomUUID() })).statusCode,
@@ -819,7 +908,7 @@ test("turn lifecycle and approvals", async (t) => {
             expressionMode: "chat",
           })
         ).statusCode,
-        409,
+        400,
       );
       assert.deepEqual((await expressionHistory(threadId)).style(turnId), {
         version: 1,
@@ -860,7 +949,7 @@ test("turn lifecycle and approvals", async (t) => {
         visuals: false,
         verbosity: "concise",
       });
-      rejection = new NativeRejection("reject chat context");
+      rejection = new NativeRejection("runtime.rejected");
       const failed = await post("action", {
         ...message(),
         expressionMode: "chat",
@@ -968,8 +1057,8 @@ test("turn lifecycle and approvals", async (t) => {
     assert.equal(stopped.statusCode, 200, stopped.body);
     finish(threadId);
     for (const failure of [
-      new NativeTimeout("timeout"),
-      new NativeRejection("rejected"),
+      new NativeTimeout(),
+      new NativeRejection("runtime.rejected"),
     ]) {
       rejection = failure;
       assert.ok((await post("action", message())).json().failure);
@@ -980,66 +1069,112 @@ test("turn lifecycle and approvals", async (t) => {
     finish(await start());
     await limit(0);
   });
-  await t.test("approved plans: names, durable links and partial failures", async () => {
-    const { suggestTitle, cleanTitle } = await import("../apps/bff/approved-plan.mts");
-    const { presentThread, linkPlan, forgetPlans } = await import("../apps/bff/plan-links.mts");
-    const fallback = { name: null, preview: "首条消息" };
-    assert.equal(suggestTitle(fallback, "# Plan\n\n# 实施计划"), "首条消息");
-    assert.equal(suggestTitle(fallback, "~~~\n# ignore\n~~~\n## **Fix** [layout](url)"), "Fix layout");
-    assert.equal(suggestTitle({ name: "原名称", preview: "" }, "# Other"), "原名称");
-    assert.equal(suggestTitle({ name: null, preview: "" }, "# Plan", "en"), "Plan implementation");
-    assert.equal(suggestTitle(fallback, "# " + "中".repeat(90)), "中".repeat(80));
-    assert.equal(cleanTitle(" # Hello\nworld ## "), "Hello world");
-    const source = (await post("action", message())).json().threadId;
-    finish(source);
-    planMode = true;
-    const preview = await post("approved-plan", { threadId: source, cwd });
-    assert.equal(preview.statusCode, 200, preview.body);
-    const { expected } = preview.json();
-    const implement = () => ({
-      key: randomUUID(), cwd, op: "implementPlan",
-      approvedPlan: { threadId: source, expected, title: " ## 新名称 " },
-    });
-    const role = id => presentThread({ id }).planRole;
-    rejection = new NativeRejection("start failed");
-    const failed = (await post("action", implement())).json();
-    assert.equal(failed.rejected, true, JSON.stringify(failed));
-    assert.equal(role(source), undefined);
-    assert.equal(role(failed.threadId), undefined);
-    rejection = undefined;
-    const action = implement();
-    const accepted = (await post("action", action)).json();
-    assert.deepEqual(accepted.warnings, []);
-    const id = accepted.threadId;
-    finish(id);
-    assert.equal(role(source), "source");
-    assert.equal(role(id), "implementation");
-    assert.equal(threads.get(id).name, "新名称");
-    threads.get(id).name = "用户重命名";
-    assert.deepEqual((await post("receipt", { key: action.key })).json(), accepted);
-    assert.equal(threads.get(id).name, "用户重命名");
-    const restarted = await import("../apps/bff/plan-links.mts?restarted");
-    assert.equal(restarted.presentThread({ id, archived: true }).planRole, "implementation");
-    const child = randomUUID();
-    await linkPlan(child, id);
-    assert.equal(role(id), "both");
-    await forgetPlans([id]);
-    assert.equal(role(source), undefined);
-    assert.equal(role(child), "implementation");
-    failName = true;
-    const unnamed = (await post("action", implement())).json();
-    assert.deepEqual(unnamed.warnings, ["实施已启动，但会话名称保存失败"]);
-    assert.equal(role(unnamed.threadId), "implementation");
-    finish(unnamed.threadId);
-    failName = false;
-    await writeFile(join(process.env.CODEX_HOME, "webui", "plan-links.json"), "{}");
-    const unlinked = (await post("action", implement())).json();
-    assert.deepEqual(unlinked.warnings, ["实施已启动，但计划关联保存失败"]);
-    assert.equal(role(unlinked.threadId), undefined);
-    assert.equal(threads.get(unlinked.threadId).name, "新名称");
-    finish(unlinked.threadId);
-    planMode = false;
-  });
+  await t.test(
+    "approved plans: names, durable links and partial failures",
+    async () => {
+      const { suggestTitle, cleanTitle } =
+        await import("../apps/bff/approved-plan.mts");
+      const { presentThread, linkPlan, forgetPlans } =
+        await import("../apps/bff/plan-links.mts");
+      const fallback = { name: null, preview: "首条消息" };
+      assert.equal(suggestTitle(fallback, "# Plan\n\n# 实施计划"), "首条消息");
+      assert.equal(
+        suggestTitle(fallback, "~~~\n# ignore\n~~~\n## **Fix** [layout](url)"),
+        "Fix layout",
+      );
+      assert.equal(
+        suggestTitle({ name: "原名称", preview: "" }, "# Other"),
+        "原名称",
+      );
+      assert.equal(
+        suggestTitle({ name: null, preview: "" }, "# Plan", "en"),
+        "Plan implementation",
+      );
+      assert.equal(
+        suggestTitle(fallback, "# " + "中".repeat(90)),
+        "中".repeat(80),
+      );
+      assert.equal(cleanTitle(" # Hello\nworld ## "), "Hello world");
+      const source = (await post("action", message())).json().threadId;
+      finish(source);
+      planMode = true;
+      const preview = await post("approved-plan", { threadId: source, cwd });
+      assert.equal(preview.statusCode, 200, preview.body);
+      const { expected } = preview.json();
+      const implement = () => ({
+        key: randomUUID(),
+        cwd,
+        op: "implementPlan",
+        approvedPlan: { threadId: source, expected, title: " ## 新名称 " },
+      });
+      const role = (id) => presentThread({ id }).planRole;
+      rejection = new NativeRejection("runtime.rejected");
+      const failed = (await post("action", implement())).json();
+      assert.equal(failed.rejected, true, JSON.stringify(failed));
+      assert.equal(role(source), undefined);
+      assert.equal(role(failed.threadId), undefined);
+      rejection = undefined;
+      const action = implement();
+      const accepted = (await post("action", action)).json();
+      assert.deepEqual(accepted.warnings, []);
+      assert.equal(accepted.warning, undefined);
+      const id = accepted.threadId;
+      finish(id);
+      assert.equal(role(source), "source");
+      assert.equal(role(id), "implementation");
+      assert.equal(threads.get(id).name, "新名称");
+      threads.get(id).name = "用户重命名";
+      assert.deepEqual(
+        (await post("receipt", { key: action.key })).json(),
+        accepted,
+      );
+      assert.equal(threads.get(id).name, "用户重命名");
+      const restarted = await import("../apps/bff/plan-links.mts?restarted");
+      assert.equal(
+        restarted.presentThread({ id, archived: true }).planRole,
+        "implementation",
+      );
+      const child = randomUUID();
+      await linkPlan(child, id);
+      assert.equal(role(id), "both");
+      await forgetPlans([id]);
+      assert.equal(role(source), undefined);
+      assert.equal(role(child), "implementation");
+      failName = true;
+      const unnamed = (await post("action", implement())).json();
+      assert.deepEqual(unnamed.warnings, ["实施已启动，但会话名称保存失败"]);
+      assert.equal(unnamed.warning.code, "thread.planNameFailed");
+      assert.equal(unnamed.warning.severity, "warning");
+      assert.equal(role(unnamed.threadId), "implementation");
+      finish(unnamed.threadId);
+      failName = false;
+      await writeFile(
+        join(process.env.CODEX_HOME, "webui", "plan-links.json"),
+        "{}",
+      );
+      const unlinked = (await post("action", implement())).json();
+      assert.deepEqual(unlinked.warnings, ["实施已启动，但计划关联保存失败"]);
+      assert.equal(unlinked.warning.code, "thread.planLinkFailed");
+      assert.equal(role(unlinked.threadId), undefined);
+      assert.equal(threads.get(unlinked.threadId).name, "新名称");
+      finish(unlinked.threadId);
+      failName = true;
+      const partial = implement();
+      const both = (await post("action", partial)).json();
+      assert.equal(both.warning.code, "thread.planMetadataFailed");
+      assert.equal(both.warning.severity, "warning");
+      assert.equal(both.issue, undefined);
+      assert.equal(both.failure, undefined);
+      assert.equal(both.warnings.length, 2);
+      assert.deepEqual(
+        (await post("receipt", { key: partial.key })).json(),
+        both,
+      );
+      finish(both.threadId);
+      failName = false;
+      planMode = false;
+    },
+  );
   await t.test(
     "locked and externally changed chat preferences keep the original bytes",
     async () => {

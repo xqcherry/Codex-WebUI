@@ -1,3 +1,5 @@
+import { createIssue } from "../../packages/protocol/src/issues.mts";
+import { networkIssue } from "./network-error.mts";
 import { z } from "zod";
 import { isAbsolute, resolve } from "node:path";
 import { Problem } from "./native.mts";
@@ -97,7 +99,8 @@ export function decision(
   approve: boolean,
   answers?: Record<string, string>,
 ) {
-  if (approve && !reviewable(kind, p)) throw new Problem("请求范围无效");
+  if (approve && !reviewable(kind, p))
+    throw new Problem("operation.invalidScope");
   if (kind === "permissions") {
     const permissions: Record<string, unknown> = {};
     if (approve) {
@@ -120,7 +123,7 @@ export function decision(
               !q.isOther &&
               !q.options.some((o: any) => o.label === value))
           )
-            throw new Problem("请回答所有问题，并从给定选项中选择");
+            throw new Problem("operation.answersRequired");
           return [q.id, { answers: [value] }];
         }),
       ),
@@ -130,6 +133,24 @@ export function decision(
 }
 
 export function publicItem(item: any) {
+  // Agent replies and successful tool output are conversation content.
+  // Failure envelopes, including native agent error strings, are not.
+  if (item.type === "mcpToolCall" && (item.error || item.status === "failed")) {
+    const { error, ...detail } = item;
+    return {
+      ...detail,
+      issue: networkIssue(error) ?? createIssue("integration.mcpCall"),
+    };
+  }
+  if (item.type === "collabAgentToolCall" && item.agentsStates) {
+    const states = Object.entries<any>(item.agentsStates).map(([id, state]) => {
+      if (state?.status !== "errored" && state?.status !== "failed")
+        return [id, state];
+      const issue = networkIssue(state) ?? createIssue("turn.subagentFailed");
+      return [id, { status: state.status, issue }];
+    });
+    return { ...item, agentsStates: Object.fromEntries(states) };
+  }
   if (item.type === "reasoning")
     return {
       id: item.id,

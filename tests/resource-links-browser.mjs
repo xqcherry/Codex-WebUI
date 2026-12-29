@@ -205,9 +205,10 @@ try {
       await link("无结果").click();
       await panel.getByText(/文件或目录不存在/).waitFor();
       const retry = panel.getByRole("button", { name: "重试", exact: true });
-      await retry.waitFor();
+      assert.equal(await retry.count(), 0);
       await writeFile(join(cwd, "missing.txt"), "now available");
-      await retry.click();
+      await link("代码第 2 行").click();
+      await link("无结果").click();
       await panel.locator(".preview pre").getByText("now available").waitFor();
       await link("另一个授权项目").click();
       await panel.locator(".preview pre").getByText("second-project").waitFor();

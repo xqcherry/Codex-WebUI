@@ -101,7 +101,13 @@ try {
       assert.deepEqual(await fields(), ["project-name", "model"]);
       assert.equal(await status.getAttribute("data-colors"), null);
       const fileBefore = await readFile(cfg, "utf8");
+      // Adding the branch field must revalidate the switcher's cached
+      // value, even if the initial lookup completed before git init.
+      const branchRead = page.waitForResponse((r) =>
+        r.url().endsWith("/title-branch") && r.ok(),
+      );
       await slash("model-name git-branch --colors");
+      await branchRead;
       await field("git-branch")
         .getByText("status-fixture-branch", { exact: true })
         .waitFor();
@@ -168,12 +174,15 @@ try {
         .uncheck();
       await appendFile(cfg, "\n# concurrent CLI configuration edit\n");
       const stale = await save(409);
-      assert.equal(stale.error, "状态栏配置已变化，请刷新后重新保存");
+      assert.equal(stale.issue.code, "config.statusChanged");
       assert.equal((await readDoc()).tui.status_line_use_colors, true);
-      await btn("刷新状态栏配置").click();
-      await page
-        .getByRole("checkbox", { name: "使用主题颜色", exact: true })
-        .uncheck();
+      await btn("保留草稿并使用最新基线").click();
+      assert.equal(
+        await page
+          .getByRole("checkbox", { name: "使用主题颜色", exact: true })
+          .isChecked(),
+        false,
+      );
       const colorOnly = await save();
       assert.deepEqual(colorOnly.fields, saved.fields);
       assert.equal(colorOnly.colors, false);

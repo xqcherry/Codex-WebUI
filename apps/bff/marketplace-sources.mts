@@ -149,8 +149,8 @@ const listing = z.object({
     }),
   ),
 });
-const changed = () => new Problem("市场来源或配置已变化，请重新预览");
-const badSource = () => new Problem("请选择主目录内含本机插件清单的市场目录");
+const changed = () => new Problem("integration.marketChanged");
+const badSource = () => new Problem("integration.marketPath");
 const inRoot = (root: string, path: string) => {
   const child = relative(root, path);
   return (
@@ -216,7 +216,7 @@ async function ownedManifest(source: string) {
     try {
       catalog = descriptor.parse(JSON.parse(raw));
     } catch {
-      throw new Problem("本机市场清单无效，或包含非本机插件来源");
+      throw new Problem("integration.marketManifest");
     }
     const names = new Set<string>();
     for (const item of catalog.plugins) {
@@ -227,7 +227,7 @@ async function ownedManifest(source: string) {
         !inRoot(source, path) ||
         (await realpath(path).catch(() => null)) !== path
       )
-        throw new Problem("市场包含重复插件或目录外、链接、权限异常的插件来源");
+        throw new Problem("integration.marketContents");
       await ownedDirectoryChain(source, path);
       names.add(item.name);
     }
@@ -337,7 +337,7 @@ export async function marketplaceSources(
             entry.path === picked.manifest,
         )
       )
-        throw new Problem("已有同名市场或此来源已登记");
+        throw new Problem("integration.marketExists");
       const info = {
         name: picked.catalog.name,
         source: picked.source,
@@ -357,10 +357,7 @@ export async function marketplaceSources(
     }
     if (a.op === "add-git") {
       const source = gitSource(a.source);
-      if (!source)
-        throw new Problem(
-          "请输入不含凭据的 HTTP(S) Git 地址或 GitHub owner/repo",
-        );
+      if (!source) throw new Problem("integration.marketAddress");
       const ref = a.ref ?? null;
       const sparse = a.sparse ?? [];
       if (
@@ -372,7 +369,7 @@ export async function marketplaceSources(
             JSON.stringify(row.sparse) === JSON.stringify(sparse),
         )
       )
-        throw new Problem("已有同名市场或此来源已登记");
+        throw new Problem("integration.marketExists");
       return {
         name: null,
         kind: "git" as const,
@@ -391,7 +388,7 @@ export async function marketplaceSources(
     if (!row || row.managed || (a.op === "upgrade" && row.kind !== "git"))
       throw changed();
     if (a.op === "remove" && row.inUse)
-      throw new Problem("请先卸载或清理引用此来源的用户插件");
+      throw new Problem("integration.marketInUse");
     return {
       name: row.name,
       kind: row.kind,
@@ -477,7 +474,7 @@ export async function marketplaceSources(
               JSON.stringify(before.marketplaces)
           ) {
             catalogPending.delete(native);
-            return { failed: "CLI 未完成 Git 市场更新" };
+            throw new Problem("integration.marketUpgrade");
           }
           throw catalogUncertain();
         }
@@ -538,11 +535,13 @@ export async function marketplaceSources(
       catalogPending.delete(native);
       return { changed: a.op, name, unchanged };
     } catch (e) {
+      if (e instanceof Problem && e.issue.code === "integration.marketUpgrade")
+        throw e;
       if (e instanceof NativeRejection) {
         const fresh = await snapshot().catch(() => null);
         if (fresh?.version === before.version) {
           catalogPending.delete(native);
-          throw new Problem("CLI 未完成市场来源变更");
+          throw new Problem("integration.marketFailed");
         }
       }
       throw catalogUncertain();

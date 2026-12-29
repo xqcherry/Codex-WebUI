@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { useLocale } from "./i18n";
 import { useState } from "react";
 import { post } from "./api";
@@ -17,7 +18,7 @@ export function CliVersion({
   const { t: tr } = useLocale();
   const [plan, set] = useState<Version>(),
     [busy, wait] = useState(false),
-    [error, warn] = useState(""),
+    [error, warn] = useIssue(),
     [done, notify] = useState("");
   async function inspect(expected?: string) {
     if (busy) return;
@@ -38,7 +39,7 @@ export function CliVersion({
       }
     } catch (e) {
       set(undefined);
-      warn((e as Error).message);
+      warn(e);
     } finally {
       wait(false);
     }
@@ -58,7 +59,7 @@ export function CliVersion({
           "安装新版本后需重载 CLI。仅在空闲时断开并重新连接本客户端的执行进程，保留页面和终端",
         )}
       </p>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {done && <p role="status">{done}</p>}
       {plan && (
         <>

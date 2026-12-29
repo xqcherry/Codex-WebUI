@@ -1,3 +1,4 @@
+import { createIssue } from "../packages/protocol/src/issues.mts";
 // Synthetic races: no local credentials, native data, or model traffic.
 import { chineseUI } from "./chinese-ui.mjs";
 import Fastify from "fastify";
@@ -122,15 +123,21 @@ app.post("/api/v1/:name", async (req, res) => {
       return {
         threadId: req.body.threadId,
         rejected: true,
-        failure: "未接受本次追问",
+        failure: "PRIVATE rejected",
+        issue: createIssue("runtime.rejected"),
       };
     if (reply === "first-unknown")
-      return { threadId: "two", failure: "首轮结果未知" };
+      return {
+        threadId: "two",
+        failure: "PRIVATE unknown",
+        issue: createIssue("operation.submissionUnknown"),
+      };
     if (reply === "retry")
       return {
         threadId: "two",
         retry: "retry-handle",
-        failure: "首轮明确拒绝",
+        failure: "PRIVATE retry",
+        issue: createIssue("runtime.rejected"),
       };
     if (reply === "lost" || reply === "unreachable") {
       res.hijack();
@@ -140,7 +147,11 @@ app.post("/api/v1/:name", async (req, res) => {
       res.raw.destroy();
       return;
     }
-    return { threadId: req.body.threadId, failure: "回执未确认，请核对历史" };
+    return {
+      threadId: req.body.threadId,
+      failure: "PRIVATE receipt",
+      issue: createIssue("operation.receiptUnknown"),
+    };
   }
   if (name === "receipt") {
     receipts.push(req.body);
@@ -316,7 +327,14 @@ try {
   assert.match(await menu.innerText(), /重命名/);
   assert.match(await menu.innerText(), /查找|导出|分支|归档|压缩/);
   await page.keyboard.press("Escape");
-  await scroll.evaluate((el) => (el.scrollTop = 0));
+  // A queue or inline issue may shrink the viewport just before a reader
+  // scrolls up, while the corresponding ResizeObserver callback is pending.
+  await scroll.evaluate((el) => {
+    el.style.maxHeight = el.clientHeight - 10 + "px";
+    el.scrollTop = 0;
+  });
+  await page.locator(".latest[data-visible=true]").waitFor();
+  await scroll.evaluate((el) => el.style.removeProperty("max-height"));
   await page.waitForTimeout(150);
   const offset = () =>
     msg(101).evaluate(
@@ -348,17 +366,27 @@ try {
   await msg(100).evaluate((el) => (el.style.paddingTop = "120px"));
   await page.waitForTimeout(200);
   assert(Math.abs((await offset()) - start) < 4, "remeasure shifted anchor");
-  await page.getByTitle("刷新", { exact: true }).click();
+  const updated = page.waitForResponse((r) => r.url().endsWith("/history"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await updated;
   await page.waitForTimeout(300);
   assert(Math.abs((await offset()) - start) < 4, "refresh shifted anchor");
   for (const mode of ["cycle", "invalid", "unordered"]) {
     olderMode = mode;
+    const completed = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/history") && !!r.request().postDataJSON().cursor,
+    );
     await more.click();
+    await completed;
     await page
       .getByRole("alert")
       .filter({ hasText: /历史|分页|线程/ })
       .waitFor();
-    await page.getByTitle("关闭提示").click();
+    assert.equal(
+      await page.locator('[data-issue="thread.history"]').count(),
+      1,
+    );
     assert.equal(await page.getByText("错误线程").count(), 0);
     assert.equal(
       await page
@@ -393,7 +421,11 @@ try {
   await attach("note.txt", "text/plain", "ok");
   await send.click();
   await box.fill("新编辑的文字");
-  await page.getByRole("alert").filter({ hasText: "回执未确认" }).waitFor();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "没有可确认的回执" })
+    .waitFor();
+  assert.equal(await page.getByText(/PRIVATE/).count(), 0);
   assert.equal(await box.inputValue(), "新编辑的文字");
   assert.equal(await page.getByTitle("移除附件").count(), 1);
   await select("one");
@@ -468,8 +500,14 @@ try {
     .getByText(/正在重连/)
     .first()
     .waitFor();
-  await page.getByRole("alert").filter({ hasText: "本机服务已重启" }).waitFor();
-  assert.deepEqual(connections, [{}, {last:{seq:5, generation:"1", token:"token"}}]);
+  await page
+    .getByRole("status")
+    .filter({ hasText: "本机服务已重启" })
+    .waitFor();
+  assert.deepEqual(connections, [
+    {},
+    { last: { seq: 5, generation: "1", token: "token" } },
+  ]);
   assert.equal(reads, before + 1);
   assert.equal(await page.locator('[role="listitem"]').count(), 0);
   assert.equal((await page.evaluate(() => window.writes)).length, 3);
@@ -483,7 +521,10 @@ try {
   reply = "first-unknown";
   await send.click();
   await box.fill("仍在输入的下一条");
-  await page.getByRole("alert").filter({ hasText: "首轮结果未知" }).waitFor();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "发送结果待核对" })
+    .waitFor();
   assert.equal(
     await box.inputValue(),
     "仍在输入的下一条",
@@ -502,8 +543,11 @@ try {
   assert.equal((await page.evaluate(() => window.writes)).length, 4);
   reply = "retry";
   await send.click();
-  await page.getByRole("alert").filter({ hasText: "首轮明确拒绝" }).waitFor();
-  const repeat = page.getByTitle("重试", { exact: true });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "CLI 未接受当前操作" })
+    .waitFor();
+  const repeat = page.getByTitle("重试发送首条消息", { exact: true });
   assert(await repeat.isEnabled());
   reply = "unreachable";
   await repeat.click();
@@ -529,6 +573,11 @@ try {
   reply = "confirmed";
   await page.getByRole("button", { name: "再次核对回执" }).click();
   await page.getByText("再次核对回执").waitFor({ state: "hidden" });
+  const confirmed = page
+    .getByRole("status")
+    .filter({ hasText: "已确认原请求成功，未重复发送" });
+  await confirmed.waitFor();
+  assert.equal(await confirmed.locator(".issue-progress").count(), 0);
   assert.deepEqual(receipts.slice(-2), [{ key }, { key }]);
   assert.equal((await page.evaluate(() => window.writes)).length, 6);
   assert.equal(await box.inputValue(), "等待核对时的新文字");
@@ -544,7 +593,10 @@ try {
   await attach("first.txt", "text/plain", "preserve me");
   await send.click();
   await box.fill("之后编辑的草稿");
-  await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "CLI 未接受当前操作" })
+    .waitFor();
   assert.equal(await box.inputValue(), "之后编辑的草稿");
   assert.equal(await page.getByTitle("移除附件").count(), 0);
   const insert = page.getByRole("button", { name: "插入原消息" });
@@ -570,7 +622,10 @@ try {
   console.log("Restoring a rejected message merges files or leaves both drafts intact at the limit");
   await box.fill("明确拒绝");
   await send.click();
-  await page.getByRole("alert").filter({ hasText: "未接受本次追问" }).waitFor();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "CLI 未接受当前操作" })
+    .waitFor();
   assert(await send.isEnabled());
   const checked = page.waitForResponse((r) => r.url().endsWith("/receipt"));
   reply = "gateway";

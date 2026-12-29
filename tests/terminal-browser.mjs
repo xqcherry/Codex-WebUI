@@ -1,4 +1,4 @@
-import { localBrowser } from "./local-browser.mjs";
+import { localBrowser, prepareClipboard } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -31,7 +31,6 @@ await localBrowser(async ({ cwd, page, l, click }) => {
     await page.keyboard.type(text);
     await page.keyboard.press("Enter");
   }
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await click("项目终端");
   await click("新建终端");
   await type("node server.mjs");
@@ -76,22 +75,69 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   await page.keyboard.press("Control+c");
   await type("echo $((124+63))");
   await wait(/187/);
+  // A missing Clipboard API must not throw out of the click handler.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await click("粘贴到终端");
+  const blocked = l('.shell-panel [data-issue="operation.clipboardRead"]');
+  await blocked.waitFor();
+  await page.evaluate(() => delete navigator.clipboard);
+  await prepareClipboard(page);
   await page.evaluate(() => navigator.clipboard.writeText("echo $((755+42))"));
   await click("粘贴到终端");
   await wait(/755/);
+  await blocked.waitFor({ state: "hidden" });
   await l(".pty-pane .xterm-helper-textarea").focus();
   await page.keyboard.press("Enter");
   await wait(/797/);
   await click("搜索终端");
   await page.getByLabel("搜索终端输出").fill("797");
   await page.keyboard.press("Enter");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        async writeText() {
+          throw new DOMException("PRIVATE", "NotAllowedError");
+        },
+      },
+    });
+  });
   await click("复制终端选区");
+  const denied = l('.shell-panel [data-issue="operation.clipboardWrite"]');
+  await denied.waitFor();
+  assert(!(await denied.innerText()).includes("PRIVATE"));
+  await page.evaluate(() => delete navigator.clipboard);
+  await prepareClipboard(page);
+  await click("复制终端选区");
+  await denied.waitFor({ state: "hidden" });
   await page.waitForFunction(
     async () => (await navigator.clipboard.readText()) === "797",
   );
   await l(".shell-panel form").getByText("取消").click();
   await click("清空终端显示");
+  // A permission prompt may resolve after the user switched to a new tab.
+  await page.evaluate(() => {
+    const pending = Promise.withResolvers();
+    window.finishPaste = pending.resolve;
+    Object.defineProperty(navigator, "clipboard", {
+      value: { readText: () => pending.promise },
+    });
+  });
+  page.on("request", (request) => {
+    if (
+      request.url().endsWith("/terminal") &&
+      request.postData()?.includes("late-paste")
+    )
+      errors.push("late clipboard content sent to terminal");
+  });
+  await click("粘贴到终端");
   await l(".shell-tabs").getByText("开发服务").click();
+  await page.evaluate(() => window.finishPaste("late-paste"));
   await click("结束终端");
   await page.getByText("确认结束", { exact: true }).click();
   await l(".shell-tabs button").nth(1).waitFor({ state: "hidden" });

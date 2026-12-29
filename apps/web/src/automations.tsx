@@ -1,3 +1,5 @@
+import type { AppIssue } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import { usePanels, usePanelData, useSlow } from "./panel-cache";
 import { ToolEmpty } from "./tool-panel";
 import { useLocale } from "./i18n";
@@ -30,6 +32,7 @@ type RecordItem = {
   threadId?: string;
   read: boolean;
   status: keyof typeof status;
+  issue?: AppIssue;
   started: number;
   ended?: number;
 };
@@ -67,9 +70,10 @@ export function Automations({
   const cache = usePanels();
   const resource = cache.resource<View>("automations", { op: "list" }, rev);
   const [data, set] = usePanelData(resource.peek),
-    [error, warn] = useState(""),
+    [error, warn] = useIssue(),
     [busy, wait] = useState(false),
     [nonce, refresh] = useState(0);
+  const [readError, readFail, recovered] = useIssue(resource.key);
   const [panel, tab] = useState<"计划" | "收件箱" | "新建">("计划");
   const [editing, setEditing] = useState<Job>();
   const [proposal, preview] = useState<Request>();
@@ -82,19 +86,22 @@ export function Automations({
     [text, edit] = useState(""),
     [time, schedule] = useState(""),
     [minutes, repeat] = useState(0);
-  const slow = useSlow(!data && !error);
+  const slow = useSlow(!data && !error && !readError);
   useEffect(() => {
     const c = new AbortController();
     resource
-      .read()
+      .read(c.signal, readFail)
       .then((r) => {
-        if (!c.signal.aborted && resource.peek() === r) set(r);
+        if (!c.signal.aborted && resource.peek() === r) {
+          set(r);
+          readFail();
+        }
       })
       .catch((e) => {
-        if (!c.signal.aborted) warn(e.message);
+        if (!c.signal.aborted) readFail(e);
       });
     return () => c.abort();
-  }, [cache, rev, nonce]);
+  }, [cache, rev, nonce, recovered]);
   function populate(job?: Job) {
     setEditing(job);
     warn("");
@@ -155,7 +162,7 @@ export function Automations({
         repeat(0);
       }
     } catch (e) {
-      warn((e as Error).message);
+      warn(e);
       cache.invalidate("automations");
       refresh((n) => n + 1);
     } finally {
@@ -170,7 +177,7 @@ export function Automations({
   const available = projects.filter((p) => p.available);
   return (
     <section className="defaultsPanel automations">
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error ?? readError} />
       {data?.locked && (
         <p role="alert">{tr("调度存储异常，执行已暂停。请核对本机配置")}</p>
       )}
@@ -383,7 +390,8 @@ export function Automations({
                     {r.ended && " → " + stamp(r.ended)}
                   </small>
                   <div>
-                    {r.status === "failed" && r.threadId && (
+                    <IssueView issue={r.issue} />
+                    {!r.issue && r.status === "failed" && r.threadId && (
                       <small>{tr("未完成，请打开会话查看详情")}</small>
                     )}
                     {r.threadId && (
@@ -410,16 +418,6 @@ export function Automations({
               ))}
             </>
           )}
-          <button
-            disabled={busy}
-            onClick={() => {
-              warn("");
-              cache.invalidate("automations");
-              refresh((n) => n + 1);
-            }}
-          >
-            {tr("刷新记录")}
-          </button>
         </>
       )}
     </section>

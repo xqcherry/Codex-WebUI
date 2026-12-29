@@ -215,7 +215,10 @@ try {
       await dialog.getByText(/审查分支或当前 HEAD 已变化/).waitFor();
       assert.equal(requests.length, 1);
       git("branch", "-f", "review-base", base);
-      await options("重新读取").click();
+      // The conflict invalidates the selected ref automatically. Reopen
+      // after the second external branch move to take another live snapshot.
+      await page.keyboard.press("Escape");
+      await open("baseBranch");
       await pick("基准分支", "review-base");
       await submit(/review-base/, {
         type: "baseBranch",

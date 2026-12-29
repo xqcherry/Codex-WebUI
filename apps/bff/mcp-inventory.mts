@@ -1,3 +1,4 @@
+import { createIssue } from "../../packages/protocol/src/issues.mts";
 import { z } from "zod";
 import { Problem, type connectNative } from "./native.mts";
 
@@ -64,7 +65,7 @@ export async function inventory(
         result.nextCursor === request.cursor ||
         result.nextCursor.length > 4096))
   )
-    throw new Problem("CLI 未返回有效的 MCP 服务清单");
+    throw new Problem("integration.mcpList");
   const verbose = request.detail === "verbose";
   return {
     nextCursor: result.nextCursor as string | null,
@@ -90,6 +91,15 @@ export async function inventory(
         {
           name,
           status,
+          ...(status === "failed" || status === "authenticationRequired"
+            ? {
+                issue: createIssue(
+                  status === "failed"
+                    ? "integration.mcpUnavailable"
+                    : "integration.mcpAuth",
+                ),
+              }
+            : {}),
           toolCount: tools.length,
           ...(verbose && {
             tools: tools.slice(0, catalogLimit).map(([name, tool]) => ({

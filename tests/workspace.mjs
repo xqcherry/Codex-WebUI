@@ -178,7 +178,10 @@ async function check(page, label) {
   await files.setInputFiles([file]);
   await title("移除附件").click();
   await files.setInputFiles(Array(9).fill(file));
-  await page.getByRole("alert").filter({ hasText: "最多 8" }).waitFor();
+  const attachmentIssue = page
+    .locator('.compose [data-issue="filesystem.attachmentLimit"]')
+    .getByRole("alert");
+  await attachmentIssue.filter({ hasText: "最多 8" }).waitFor();
   assert.equal(await title("移除附件").count(), 0);
   await title("关闭提示").click();
   await box.evaluate((el) => {
@@ -192,7 +195,7 @@ async function check(page, label) {
       }),
     );
   });
-  await page.getByRole("alert").filter({ hasText: "非空附件" }).waitFor();
+  await attachmentIssue.filter({ hasText: "非空附件" }).waitFor();
   assert.equal(await box.inputValue(), "私有草稿\n");
   await title("关闭提示").click();
   await files.setInputFiles({

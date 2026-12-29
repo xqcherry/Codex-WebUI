@@ -193,16 +193,19 @@ try {
           .waitFor();
       };
       await review();
+      // Each external edit invalidates the previous Hook identity. Wait for
+      // the conflict readback before changing it again, including on preview.
+      const rejectStale = async (action, confirm) => {
+        const readback = response("extensions", "read");
+        const { data } = await act("extensions", "trust", action, 409, confirm);
+        assert.equal(data.issue.code, "integration.hookChanged");
+        assert.equal((await readback).status(), 200);
+        assert.equal(await readFile(userConfig, "utf8"), original);
+      };
       await writeFile(target, written.replace("bash ", "/bin/bash "));
-      await act(
-        "extensions",
-        "trust",
-        button("确认信任", extensions),
-        409,
-        true,
-      );
-      assert.equal(await readFile(userConfig, "utf8"), original);
+      await rejectStale(button("确认信任", extensions), true);
       await writeFile(target, written);
+      await rejectStale(button("核对并信任", entry), false);
       await review();
       await act(
         "extensions",

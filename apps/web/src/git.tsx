@@ -1,8 +1,9 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { useLocale } from "./i18n";
 import { Workflow } from "./workflow";
 import { BranchPanel } from "./branches";
 import { RemoteSync } from "./remote";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronRight, ChevronDown, RefreshCw } from "lucide-react";
 import { post } from "./api";
 import { PathActions, type Reference } from "./files";
@@ -22,7 +23,7 @@ function Patch({
 }) {
   const { t: tr } = useLocale();
   const [busy, wait] = useState(false),
-    [error, report] = useState("");
+    [error, report] = useIssue();
   const verb = tr(change.group === "index" ? "取消暂存" : "暂存");
   async function apply(hunk?: number) {
     if (!result?.expected || busy) return;
@@ -37,32 +38,23 @@ function Patch({
       });
       refresh();
     } catch (e) {
-      report((e as Error).message);
+      report(e);
     } finally {
       wait(false);
     }
   }
-  const [open, toggle] = useState(false),
-    [result, set] = useState<any>();
-  useEffect(() => {
-    if (!open) return;
-    const ctrl = new AbortController();
-    set(undefined);
-    post(
-      "git",
-      { cwd, diff: { path: change.path, group: change.group } },
-      ctrl.signal,
-    )
-      .then((data) => {
-        if (!ctrl.signal.aborted) set(data);
-      })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) set({ error: e.message });
-      });
-    return () => {
-      ctrl.abort();
-    };
-  }, [open, cwd, change]);
+  const [open, toggle] = useState(false);
+  const { data: result, issue: readError } = useResource<any>(
+    open ? JSON.stringify([cwd, change.group, change.path]) : undefined,
+    (signal, observe) =>
+      post(
+        "git",
+        { cwd, diff: { path: change.path, group: change.group } },
+        signal,
+        observe,
+      ),
+    JSON.stringify(change),
+  );
   return (
     <section data-git-group={change.group}>
       <button
@@ -75,7 +67,9 @@ function Patch({
         <span>{change.path}</span>
         <small>{change.status}</small>
       </button>
+      <IssueView issue={open ? readError : undefined} />
       {open &&
+        !readError &&
         (!result ? (
           <small>{tr("读取中…")}</small>
         ) : (
@@ -86,12 +80,7 @@ function Patch({
                 {verb} {tr("整个文件")}
               </button>
             )}
-            {error && (
-              <p role="alert">
-                {tr(error)}
-                <button onClick={refresh}>{tr("重新读取")}</button>
-              </p>
-            )}
+            <IssueView issue={error} />
             {result.text ? (
               <Diff
                 text={result.text}
@@ -101,8 +90,7 @@ function Patch({
               />
             ) : (
               <small>
-                {tr(result.error || "") ||
-                  (result.binary ? tr("二进制文件") : tr("没有文本差异"))}
+                {result.binary ? tr("二进制文件") : tr("没有文本差异")}
               </small>
             )}
             {result.truncated && <small>{tr("内容已截断")}</small>}
@@ -115,33 +103,18 @@ export function Git({ cwd, insert, branchChanged }: { cwd: string; insert?: Refe
   const { t: tr } = useLocale();
   const [last, record] = useState("");
   const [query, search] = useState("");
-  const [rev, reload] = useState(0),
-    [state, set] = useState<{
-      changes?: Change[];
-      repo?: {
-        head?: string;
-        branch?: string;
-        upstream?: string;
-        ahead?: number;
-        behind?: number;
-      };
-      truncated?: boolean;
-      error?: string;
-    }>({});
-  useEffect(() => {
-    let live = true;
-    set({});
-    post("git", { cwd })
-      .then((result) => {
-        if (live) set(result);
-      })
-      .catch((e) => {
-        if (live) set({ error: e.message });
-      });
-    return () => {
-      live = false;
+  const [rev, reload] = useState(0);
+  const { data: state = {}, issue } = useResource<{
+    changes?: Change[];
+    repo?: {
+      head?: string;
+      branch?: string;
+      upstream?: string;
+      ahead?: number;
+      behind?: number;
     };
-  }, [cwd, rev]);
+    truncated?: boolean;
+  }>(cwd, (signal, report) => post("git", { cwd }, signal, report), rev);
   return (
     <>
       <div className="bar">
@@ -172,8 +145,15 @@ export function Git({ cwd, insert, branchChanged }: { cwd: string; insert?: Refe
         </div>
       )}
       <RemoteSync cwd={cwd} refresh={() => reload((n) => n + 1)} />
-      <BranchPanel cwd={cwd} refresh={() => {reload((n) => n + 1); branchChanged();}} />
-      <Workflow cwd={cwd} refresh={() => reload((n) => n + 1)} />
+      <BranchPanel
+        cwd={cwd}
+        revision={rev}
+        refresh={() => {
+          reload((n) => n + 1);
+          branchChanged();
+        }}
+      />
+      <Workflow cwd={cwd} revision={rev} refresh={() => reload((n) => n + 1)} />
       {last && (
         <p role="status">
           {tr("已提交")} {last.slice(0, 10)}
@@ -203,7 +183,8 @@ export function Git({ cwd, insert, branchChanged }: { cwd: string; insert?: Refe
       ) ? (
         <small>{tr("没有匹配路径")}</small>
       ) : null}
-      {tr(state.error || "") ||
+      <IssueView issue={issue} />
+      {!issue &&
         (!state.changes
           ? tr("读取中…")
           : !state.changes.length
@@ -233,7 +214,7 @@ export function Git({ cwd, insert, branchChanged }: { cwd: string; insert?: Refe
               ) : (
                 <Patch
                   refresh={() => reload((n) => n + 1)}
-                  key={c.path}
+                  key={JSON.stringify([rev, c.path])}
                   change={c}
                   cwd={cwd}
                   insert={insert}

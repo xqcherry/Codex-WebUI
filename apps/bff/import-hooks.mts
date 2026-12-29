@@ -41,12 +41,12 @@ const hookTarget = (cwd: Scope) =>
   cwd === undefined ? join(home, "hooks.json") : target;
 const inScope = (cwd: Scope, project: string, native?: string | null) =>
   cwd === undefined ? !native : native === project;
-const changed = () => new Problem("迁移来源或目标已变化，请重新扫描和预览");
+const changed = () => new Problem("integration.importChanged");
 const invalid = (cwd: Scope) =>
   new Problem(
     cwd === undefined
-      ? "CLI 未确认可迁移的用户 Hooks"
-      : "CLI 未确认可迁移的项目 Hooks",
+      ? "integration.userHooksUnconfirmed"
+      : "integration.projectHooksUnconfirmed",
   );
 function withSource<T>(
   cwd: Scope,
@@ -125,7 +125,6 @@ const notice = z.object({
     .max(32),
 });
 type Asset = { path: string; data: Buffer; mode: number };
-type Rule = z.infer<typeof handler>;
 type Group = z.infer<typeof group>;
 type Events = z.infer<typeof convertedHooks>["hooks"];
 
@@ -136,8 +135,7 @@ async function fromSource(
 ): Promise<Asset | undefined> {
   return withSource(cwd, path, "preview", async (fd) => {
     const st = await fd.stat({ bigint: true });
-    if (st.size > BigInt(max))
-      throw new Problem("Hook 来源文件超过迁移大小限制");
+    if (st.size > BigInt(max)) throw new Problem("integration.hookLimit");
     const data = Buffer.alloc(Number(st.size));
     const { bytesRead } = await fd.read(data, 0, data.length, 0);
     if (
@@ -147,7 +145,7 @@ async function fromSource(
       throw changed();
     return { path, data, mode: st.mode & 0o100n ? 0o700 : 0o600 };
   }).catch((e) => {
-    if (e instanceof Problem && e.message === "文件或目录不存在")
+    if (e instanceof Problem && e.issue.code === "filesystem.missing")
       return undefined;
     throw e;
   });
@@ -157,26 +155,29 @@ async function fromScripts(cwd: Scope, root: string) {
   let count = 0,
     bytes = 0;
   async function walk(path: string, depth: number) {
-    if (depth > 8) throw new Problem("Hook 脚本目录层级过深");
+    if (depth > 8) throw new Problem("integration.hookDepth");
     const entries = await withSource(cwd, path, "list", (fd) =>
       readdir(handlePath(fd), { withFileTypes: true }),
     ).catch((e) => {
-      if (!depth && e instanceof Problem && e.message === "文件或目录不存在")
+      if (
+        !depth &&
+        e instanceof Problem &&
+        e.issue.code === "filesystem.missing"
+      )
         return [];
       throw e;
     });
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (++count > 128) throw new Problem("Hook 脚本目录超过 128 项");
+      if (++count > 128) throw new Problem("integration.hookCount");
       const name = path + "/" + entry.name;
       if (entry.isDirectory()) await walk(name, depth + 1);
       else if (entry.isFile()) {
         const file = await fromSource(cwd, name, 4 * 1024 * 1024);
         if (!file) throw changed();
         bytes += file.data.length;
-        if (bytes > 8 * 1024 * 1024)
-          throw new Problem("Hook 脚本合计超过 8 MiB");
+        if (bytes > 8 * 1024 * 1024) throw new Problem("integration.hookSize");
         scripts.push(file);
-      } else throw new Problem("Hook 脚本目录包含链接或特殊文件");
+      } else throw new Problem("integration.hookLinks");
     }
   }
   await walk(root, 0);
@@ -380,8 +381,8 @@ async function checkRememberedTrust(native: Native, cwd: Scope) {
       )
         throw new Problem(
           cwd === undefined
-            ? "用户配置仍有历史 Hook 信任记录，请先撤销再导入"
-            : "该项目仍有历史 Hook 信任记录，请先撤销再导入",
+            ? "integration.userHooksTrusted"
+            : "integration.projectHooksTrusted",
         );
     }
   }
@@ -403,7 +404,7 @@ async function noReplace(fd: number, from: string, to: string) {
     child.once("exit", resolve);
   });
   if (code === 2) throw changed();
-  if (code !== 0) throw new Problem("Hook 脚本无法无覆盖写入");
+  if (code !== 0) throw new Problem("integration.hookExists");
 }
 async function pristine(root: string, assets: Asset[]) {
   const expected = new Map(assets.map((f) => [f.path, f]));
@@ -555,8 +556,8 @@ export async function prepareHooks(
           } catch {
             throw new Problem(
               cwd === undefined
-                ? "Hook 回读失败且目标已变化，请检查用户 Hook 文件"
-                : "Hook 回读失败且目标已变化，请检查项目 Hook 文件",
+                ? "integration.userHooksChanged"
+                : "integration.projectHooksChanged",
             );
           }
           throw error;

@@ -1,3 +1,4 @@
+import { IssueView, useResource } from "./issue-view";
 import { useEffect, useState } from "react";
 import type {
   DiagnosticWarning,
@@ -9,7 +10,6 @@ import {
   CircleCheck,
   TriangleAlert,
   MoreHorizontal,
-  RefreshCw,
   EyeOff,
 } from "lucide-react";
 import { useLocale } from "./i18n";
@@ -72,47 +72,14 @@ export function WarningsPanel({
       notify("复制失败，请手动选择");
     }
   }
-  const [view, show] = useState<WarningView>();
-  const [revision, refresh] = useState(0);
-  const [error, fail] = useState("");
+  const { data: view, issue: error } = useResource<WarningView>(
+    JSON.stringify([cwd, threadId]),
+    (signal, report) => post("warnings", { cwd, threadId }, signal, report),
+    0,
+    { pollMs: 4000 },
+  );
   const [hidden, keep] = useState(hiddenWarnings);
   const [includeHidden, toggle] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let reading = false;
-    show(undefined);
-    fail("");
-    const read = async () => {
-      if (reading || document.hidden) return;
-      reading = true;
-      try {
-        const result: WarningView = await post(
-          "warnings",
-          { cwd, threadId },
-          signal,
-        );
-        if (!signal.aborted) {
-          show(result);
-          fail("");
-        }
-      } catch (e) {
-        if (!signal.aborted) {
-          show(undefined);
-          fail((e as Error).message);
-        }
-      } finally {
-        reading = false;
-      }
-    };
-    void read();
-    const timer = setInterval(() => void read(), 4000);
-    return () => {
-      clearInterval(timer);
-      controller.abort();
-    };
-  }, [cwd, threadId, revision]);
 
   function dismiss(row: DiagnosticWarning, restore = false) {
     const next = new Set(hidden);
@@ -136,13 +103,6 @@ export function WarningsPanel({
           </span>
         )}
         <span role="status">{t(notice)}</span>
-        <button
-          aria-label={t("刷新警告")}
-          title={t("刷新警告")}
-          onClick={() => refresh((n) => n + 1)}
-        >
-          <RefreshCw />
-        </button>
       </div>
       {startupFault && (
         <p role="status">
@@ -153,7 +113,7 @@ export function WarningsPanel({
         <p role="status">{t("暂无法核对当前会话，仅显示可核对的警告")}</p>
       )}
       {view?.truncated && <p>{t("旧警告已按保留上限淘汰")}</p>}
-      {error && <p role="alert">{t(error)}</p>}
+      <IssueView issue={error} />
       {!view && !error && <p role="status">{t("正在读取 CLI 警告…")}</p>}
       {rows?.length === 0 && (
         <div className="warning-empty" role="status">

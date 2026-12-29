@@ -102,6 +102,9 @@ try {
       const effort = candidate.efforts[0];
       await slider.focus();
       await slider.press("End");
+      // Showing Reset changes the anchored popover's height. Use the final
+      // painted track position, not a box from before ResizeObserver runs.
+      await slider.hover({ trial: true });
       const track = await slider.boundingBox();
       const y = track.y + track.height / 2;
       await page.mouse.move(track.x + track.width - 8, y);

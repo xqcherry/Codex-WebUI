@@ -39,13 +39,15 @@ In the project that calculates reading progress, send:
 
 > Find the function that calculates reading progress. What does it return for an empty document, a negative offset and an offset past the end? List the steps to reproduce each case without editing files.
 
-Sent messages appear immediately so you can start typing the next one. If delivery fails, the message returns to the composer. If you have already started typing, **Insert original message** puts the original text before your new draft and combines their attachments. If the combined files exceed the limit, both drafts stay intact. Remove some files and try inserting again. If delivery is unverified, check the receipt or conversation history before sending again.
+Sent messages appear immediately so you can start typing the next one. If delivery fails, the message returns to the composer. If you have already started typing, **Insert original message** puts the original text before your new draft and combines their attachments. If the combined files exceed the limit, both drafts stay intact. Remove some files and try inserting again. If the first message is confirmed unsent, review it and choose **Retry sending the first message**. If delivery is unverified, check the receipt or conversation history before sending again.
 
 After checking the scope and write permissions, continue in the same conversation:
 
 > Fix those three edge cases. Add and run tests for each one. Leave other modules unchanged.
 
 The status line shows the current activity and, after five seconds, elapsed time. Open **Permissions** in the composer to check the sandbox and approval policy in effect for this turn.
+
+After a model connection drops, the turn shows **Retrying** only when the CLI reports a retry. Waiting for output alone does not mean the turn failed. For a proxy authentication error (HTTP 407), select **Open proxy settings**. If the stream simply stopped, check both the network and the proxy. When the browser or local service goes offline, a notice appears at the top of the workspace. The page syncs automatically when the connection returns.
 
 While Codex works, add instructions, respond to approvals or ask a separate question with `/btw Why isn't checking the offset enough?`. Use `/subagents` to inspect delegated work or `/agents` to switch between projects.
 
@@ -57,7 +59,7 @@ Select a file link in a reply to open it at the referenced lines. Configuration 
 
 For files outside projects, choose **Allow read-only access**, check the folder and scope, then confirm. Under **Settings → Projects & permissions → Read-only preview folders** you can also add an absolute folder path on the server or revoke access. A grant covers subfolders and applies to all paired devices on this instance. It does not add a project.
 
-If the file is not ready or changed during the read, choose **Retry** later. The sidebar does not poll protected paths or ask you to grant access to system folders.
+The page automatically retries transient read failures. If the file does not exist yet, open the original link again once it does. The sidebar does not poll protected paths or ask you to grant access to system folders.
 
 ## 3. Verify and commit
 
@@ -68,6 +70,8 @@ If the file is not ready or changed during the read, choose **Retry** later. The
 ![Line-by-line changes to the reading progress function](screenshots/review.png)
 
 ## 4. Continue or reuse your setup
+
+If a setting changed elsewhere, compare the current value with your draft. Choose **Keep draft and use latest baseline**, review your changes and save, or choose **Discard draft and use current values** to drop your edits. If the connection drops after a write, wait for the page to check the actual value before submitting again. Settings drafts last only for the current unlocked workspace.
 
 | Goal | Action |
 | --- | --- |

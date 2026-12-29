@@ -17,6 +17,25 @@ const appRoot = process.env.TEST_APP_ROOT
   ? resolve(process.env.TEST_APP_ROOT)
   : fileURLToPath(new URL("..", import.meta.url));
 
+// Playwright cannot grant clipboard permissions on Firefox. Exercise the
+// transfer on that page only; Chromium still verifies the real clipboard.
+export async function prepareClipboard(page) {
+  if (process.env.TEST_BROWSER !== "firefox")
+    return page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => {
+    let text = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: async () => text,
+        writeText: async (value) => {
+          text = value;
+        },
+      },
+    });
+  });
+}
+
 export async function localBrowser(
   run,
   prepare,

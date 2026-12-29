@@ -1,5 +1,6 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { ToolSearch, ToolEmpty } from "./tool-panel";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { post } from "./api";
 import { useLocale } from "./i18n";
 
@@ -47,52 +48,36 @@ export function PluginCatalog({
   const [project, setProject] = useState(false);
   const scope = project ? cwd : undefined;
   const [configured, configure] = useState<boolean | null>();
-  const [catalog, show] = useState<Catalog>();
   const [item, select] = useState("");
-  const [details, open] = useState<Detail>();
   const [query, search] = useState("");
   const [installed, onlyInstalled] = useState(false);
   const [confirm, prepare] = useState(false);
   const [busy, wait] = useState(false);
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue(scope);
   const [receipt, remember] = useState<Receipt>();
   const [revision, refresh] = useState(0);
   const [limit, more] = useState(30);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    post("plugin-catalog", { op: "list", cwd: scope }, controller.signal).then(
-      (result: Catalog) => {
-        if (!controller.signal.aborted) show(result);
-      },
-      (e: Error) => {
-        if (!controller.signal.aborted) fail(e.message);
-      },
-    );
-    return () => controller.abort();
-  }, [revision, scope]);
-
-  useEffect(() => {
-    if (!item) return;
-    const controller = new AbortController();
-    post(
-      "plugin-catalog",
-      { op: "inspect", id: item, cwd: scope },
-      controller.signal,
-    ).then(
-      (result: Detail) => {
-        if (!controller.signal.aborted) open(result);
-      },
-      (e: Error) => {
-        if (!controller.signal.aborted) fail(e.message);
-      },
-    );
-    return () => controller.abort();
-  }, [item, scope]);
+  const { data: catalog, issue: listIssue } = useResource<Catalog>(
+    JSON.stringify([scope]),
+    (signal, observe) =>
+      post("plugin-catalog", { op: "list", cwd: scope }, signal, observe),
+    revision,
+  );
+  const { data: details, issue: detailIssue } = useResource<Detail>(
+    item ? JSON.stringify([scope, item]) : undefined,
+    (signal, observe) =>
+      post(
+        "plugin-catalog",
+        { op: "inspect", id: item, cwd: scope },
+        signal,
+        observe,
+      ),
+  );
+  const problem = error ?? (item ? detailIssue : listIssue);
 
   function reset() {
     select("");
-    open(undefined);
     prepare(false);
     configure(undefined);
     fail("");
@@ -122,7 +107,7 @@ export function PluginCatalog({
       refresh((n) => n + 1);
     } catch (e) {
       reset();
-      fail((e as Error).message);
+      fail(e);
       refresh((n) => n + 1);
     } finally {
       wait(false);
@@ -156,7 +141,6 @@ export function PluginCatalog({
                 if (project === projectMode) return;
                 reset();
                 remember(undefined);
-                show(undefined);
                 search("");
                 more(30);
                 onlyInstalled(false);
@@ -176,11 +160,7 @@ export function PluginCatalog({
         )}
       </p>
       {catalog?.partial && <p role="status">{t("部分本机插件市场加载失败")}</p>}
-      {error && (
-        <p role="alert" className="error">
-          {t(error)}
-        </p>
-      )}
+      <IssueView issue={problem} />
       {receipt && "configured" in receipt && (
         <p role="status">{t("CLI 已核对项目插件状态")}</p>
       )}
@@ -327,7 +307,7 @@ export function PluginCatalog({
               )}
             </article>
           ) : (
-            !error && <p role="status">{t("正在读取插件详情…")}</p>
+            !problem && <p role="status">{t("正在读取插件详情…")}</p>
           )}
         </>
       ) : (
@@ -361,14 +341,6 @@ export function PluginCatalog({
               />
               {t(scope ? "仅显示项目已启用插件" : "仅显示已安装插件")}
             </label>
-            <button
-              onClick={() => {
-                fail("");
-                refresh((n) => n + 1);
-              }}
-            >
-              {t("刷新插件市场")}
-            </button>
             {found && <small>{found.length}</small>}
           </div>
           {found ? (
@@ -405,7 +377,7 @@ export function PluginCatalog({
               <ToolEmpty title={t("没有匹配的本机插件")} />
             )
           ) : (
-            !error && <p role="status">{t("正在读取插件市场…")}</p>
+            !problem && <p role="status">{t("正在读取插件市场…")}</p>
           )}
           {found && found.length > limit && (
             <button onClick={() => more((n) => n + 30)}>{t("加载更多")}</button>

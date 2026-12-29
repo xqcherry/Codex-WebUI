@@ -162,6 +162,8 @@ esac
       const status = await res.json();
       if (expected) {
         assert.match(status.startupFault, expected);
+        assert.match(status.startupIssue.code, /^runtime\./);
+        assert.ok(status.startupIssue.diagnosticId);
         for (const path of [
           "action",
           "answer",

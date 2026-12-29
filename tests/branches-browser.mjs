@@ -50,9 +50,9 @@ await localBrowser(async ({ cwd, page, l, click }) => {
   const apply = async (name, dest) => {
     await action(name);
     if (dest) await page.getByLabel("新分支名称").fill(dest);
-    await action("确认" + name);
+    await action("确认 " + name);
     await l(".branch-panel [role=status]")
-      .filter({ hasText: name + "完成" })
+      .filter({ hasText: name + " 完成" })
       .waitFor();
   };
   await apply("新建分支", "feature/ui");

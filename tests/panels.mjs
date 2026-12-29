@@ -78,7 +78,7 @@ try {
   await title("发送").click({ trial: true });
   assert.equal(await editor.inputValue(), "继续处理");
   assert.deepEqual((await saved).postDataJSON(), {
-    theme: "system",
+    expected: { left: 264, right: 400 },
     left: 274,
     right: 450,
   });

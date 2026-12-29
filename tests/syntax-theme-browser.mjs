@@ -136,10 +136,10 @@ try {
       );
       await appendFile(cfg, "\n# External CLI config edit\n");
       const stale = await persist(409);
-      assert.equal(stale.error, "语法主题已变化，请重新读取");
+      assert.equal(stale.issue.code, "config.themeChanged");
       assert.equal((await config()).theme, "dracula");
-      await btn("刷新语法主题").click();
-      await select.selectOption("fixture");
+      await btn("保留草稿并使用最新基线").click();
+      assert.equal(await select.inputValue(), "fixture");
       await rendered(example, "fixture");
       const after = await persist();
       assert.equal(after.configured, "fixture");

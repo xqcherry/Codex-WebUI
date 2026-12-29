@@ -1,6 +1,7 @@
+import { IssueView, useIssue, useResource } from "./issue-view";
 import { useLocale } from "./i18n";
 import { useState } from "react";
-import { GitMerge, RefreshCw } from "lucide-react";
+import { GitMerge } from "lucide-react";
 import { post } from "./api";
 import { ChoiceMenu } from "./select";
 import { Diff } from "./code";
@@ -50,17 +51,18 @@ type Request = {
 export function Workflow({
   cwd,
   refresh,
+  revision,
 }: {
   cwd: string;
+  revision: number;
   refresh: () => void;
 }) {
   const { t: tr } = useLocale();
   const [open, toggle] = useState(false),
-    [busy, wait] = useState(false),
-    [error, fail] = useState(""),
+    [writing, wait] = useState(false),
+    [error, fail] = useIssue(cwd),
     [notice, report] = useState("");
-  const [info, set] = useState<Summary>(),
-    [plan, review] = useState<Plan>(),
+  const [plan, review] = useState<Plan>(),
     [request, choose] = useState<Request>();
   const [branch, pick] = useState(""),
     [stash, select] = useState(""),
@@ -71,6 +73,41 @@ export function Workflow({
     [email, address] = useState(""),
     [text, edit] = useState("");
   const [group, switchGroup] = useState("stash");
+  const {
+    data: info,
+    issue,
+    pending,
+  } = useResource<Summary>(
+    cwd,
+    async (signal, observe) => {
+      const data: Summary = await post(
+        "git/workflow",
+        { cwd },
+        signal,
+        observe,
+      );
+      signal.throwIfAborted();
+      author((old) => old || data.name || "");
+      address((old) => old || data.email || "");
+      pick((old) =>
+        data.refs.some((r) => r.ref === old)
+          ? old
+          : (data.refs.find((r) => r.id !== data.head)?.ref ?? ""),
+      );
+      selectFile((old) =>
+        data.modified.includes(old) ? old : (data.modified[0] ?? ""),
+      );
+      select((old) =>
+        data.stashes.some((s) => s.ref === old)
+          ? old
+          : (data.stashes[0]?.ref ?? ""),
+      );
+      return data;
+    },
+    revision,
+    { enabled: open && !plan && !writing },
+  );
+  const busy = writing || (open && pending && !plan);
   const ready = info && !info.current && !info.conflicts.length;
   const branches = info?.refs.filter((r) => r.id !== info.head) ?? [];
   const identity =
@@ -78,24 +115,6 @@ export function Workflow({
     ["merge", "rebase", "cherry-pick", "continue", "stash"].includes(
       request.op,
     );
-  async function load() {
-    wait(true);
-    fail("");
-    try {
-      const data: Summary = await post("git/workflow", { cwd });
-      set(data);
-      author((old) => old || data.name || "");
-      address((old) => old || data.email || "");
-      pick(data.refs.find((r) => r.id !== data.head)?.ref ?? "");
-      selectFile(data.modified[0] ?? "");
-      select(data.stashes[0]?.ref ?? "");
-    } catch (e) {
-      fail((e as Error).message);
-      set(undefined);
-    } finally {
-      wait(false);
-    }
-  }
   async function preview(action: Request) {
     if (busy) return;
     wait(true);
@@ -107,7 +126,7 @@ export function Workflow({
       review(data);
       edit(data.content ?? "");
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(false);
     }
@@ -135,9 +154,8 @@ export function Workflow({
       include(false);
       edit("");
       refresh();
-      await load();
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(false);
     }
@@ -150,23 +168,18 @@ export function Workflow({
           aria-expanded={open}
           onClick={() => {
             toggle(!open);
-            if (!open && !plan) void load();
+            if (!open && !plan) fail();
           }}
         >
           <GitMerge />
           {tr("储藏、合并与恢复")}
         </button>
-        {open && !plan && (
-          <button title={tr("刷新操作状态")} onClick={load} disabled={busy}>
-            <RefreshCw />
-          </button>
-        )}
       </div>
       {open && (
         <>
           {notice && <p role="status">{tr(notice)}</p>}
-          {busy && <small role="status">{tr("正在核对仓库…")}</small>}
-          {error && <p role="alert">{tr(error)}</p>}
+          {busy && !issue && <small role="status">{tr("正在核对仓库…")}</small>}
+          <IssueView issue={error ?? issue} />
           {plan && request ? (
             <fieldset disabled={busy}>
               <strong>
@@ -238,7 +251,7 @@ export function Workflow({
             </fieldset>
           ) : (
             info && (
-              <fieldset disabled={busy}>
+              <fieldset disabled={busy || !!issue}>
                 {ready && (
                   <>
                     <div className="workflow-groups">

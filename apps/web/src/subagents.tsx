@@ -1,7 +1,11 @@
+import { ExecutionStatus } from "./execution-status";
+import { historyIssue, runPhase, runLabels, type ActiveRun } from "./execution";
+import type { AppIssue } from "./issue";
+import { actionError as receiptError } from "./issue";
+import { IssueView, useIssue, useResource } from "./issue-view";
 import {
   ArrowUp,
   Square,
-  RefreshCw,
   Network,
   ChevronRight,
   ArrowLeft,
@@ -25,7 +29,7 @@ type Agent = {
 type Turn = {
   id: string;
   status: string;
-  error?: { message?: string };
+  error?: AppIssue;
   items: any[];
 };
 type View = {
@@ -48,80 +52,55 @@ export function SubagentPanel({
   cwd: string;
   initialChild?: string;
   connected: boolean;
-  runs: Record<string, { subagentRoot?: string; turnId: string; items: any[] }>;
-  requests: { key: string; params: { threadId: string } }[];
+  runs: Record<
+    string,
+    ActiveRun & { subagentRoot?: string; turnId: string; items: any[] }
+  >;
+  requests: { key: string; kind?: string; params: { threadId: string } }[];
 }) {
   const { t: tr } = useLocale();
   const positions = useRef(new Map<string, number>());
-  const [roots, setRoots] = useState<Agent[]>([]);
   const [browsing, browse] = useState(!initialChild);
   const [id, select] = useState(initialChild ?? "");
-  const [loaded, show] = useState<{ id: string; view: View }>();
   const [older, addOlder] = useState<Turn[]>([]);
   const [children, addChildren] = useState<Agent[]>([]);
   const [olderCursor, moreOlder] = useState<string | null>();
   const [childrenCursor, moreChildren] = useState<string | null>();
   const [busy, wait] = useState(false);
   const [paging, setPaging] = useState(false);
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue(id);
   const [draft, type] = useState<Record<string, string>>({});
   const [revision, refresh] = useState(0);
-  const [unknown, check] = useState(false);
+  const [unconfirmed, check] = useState<Record<string, AppIssue | undefined>>(
+    {},
+  );
+  const unknown = unconfirmed[id];
   const run = runs[id]?.subagentRoot === rootId ? runs[id] : undefined;
-  const signature = run?.turnId;
-  const view = loaded?.id === id ? loaded.view : undefined;
-
+  const { data: view, issue: readError } = useResource<View>(
+    JSON.stringify([rootId, id]),
+    (signal, report) =>
+      post("subagents", { rootId, threadId: id || undefined }, signal, report),
+    JSON.stringify([revision, run?.turnId]),
+    { enabled: connected, pollMs: 3000 },
+  );
+  const parent = useResource<View>(
+    rootId,
+    (signal, report) => post("subagents", { rootId }, signal, report),
+    revision,
+    { enabled: connected && !!id, pollMs: 3000 },
+  );
+  const roots = (id ? parent.data : view)?.children ?? [];
+  const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => {
-    if (!connected) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    let reading = false;
-    let readingRoots = false;
-    function load() {
-      if (reading || document.hidden) return;
-      reading = true;
-      if (id && !readingRoots) {
-        readingRoots = true;
-        post("subagents", { rootId }, signal)
-          .then((top: View) => {
-            if (!signal.aborted) setRoots(top.children);
-          })
-          .catch(() => {
-            if (!signal.aborted) setRoots([]);
-          })
-          .finally(() => {
-            readingRoots = false;
-          });
-      }
-      post("subagents", { rootId, threadId: id || undefined }, signal)
-        .then((data: View) => {
-          if (!signal.aborted) {
-            show({ id, view: data });
-            if (!id) setRoots(data.children);
-          }
-        })
-        .catch((error: Error) => {
-          if (!signal.aborted) fail(error.message);
-        })
-        .finally(() => {
-          reading = false;
-        });
-    }
-    load();
-    const timer = setInterval(load, 3000);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [rootId, id, connected, revision, signature]);
+    setPaging(false);
+    return () => pending.current?.abort();
+  }, [id, rootId, connected]);
 
   function open(threadId: string) {
     browse(!threadId);
     if (id === threadId) return;
     select(threadId);
-    show(undefined);
     fail("");
-    check(false);
     addOlder([]);
     addChildren([]);
     moreOlder(undefined);
@@ -130,14 +109,21 @@ export function SubagentPanel({
   async function paginate(kind: "history" | "children") {
     const cursor = kind === "history" ? historyCursor : branchCursor;
     if (!connected || !cursor || paging) return;
+    const { signal } = (pending.current = new AbortController());
     setPaging(true);
     fail("");
     try {
-      const data: View = await post("subagents", {
-        rootId,
-        threadId: id || undefined,
-        ...(kind === "history" ? { cursor } : { childrenCursor: cursor }),
-      });
+      const data: View = await post(
+        "subagents",
+        {
+          rootId,
+          threadId: id || undefined,
+          ...(kind === "history" ? { cursor } : { childrenCursor: cursor }),
+        },
+        signal,
+        fail,
+      );
+      if (signal.aborted) return;
       if (kind === "children") {
         addChildren((old) => [...old, ...data.children]);
         moreChildren(data.childrenCursor ?? null);
@@ -146,9 +132,9 @@ export function SubagentPanel({
         moreOlder(data.history?.nextCursor ?? null);
       }
     } catch (error) {
-      fail((error as Error).message);
+      fail(error);
     } finally {
-      setPaging(false);
+      if (!signal.aborted) setPaging(false);
     }
   }
   async function action(op: "send" | "interrupt") {
@@ -166,15 +152,20 @@ export function SubagentPanel({
           ? { text }
           : { turnId: run?.turnId || view?.activeTurn }),
       });
-      if (out.failure) {
-        if (!out.rejected && op === "send") check(true);
-        throw new Error(out.failure);
+      if (out.issue || out.failure) {
+        if (!out.rejected && op === "send") {
+          check((old) => ({ ...old, [id]: receiptError(out).issue }));
+          return;
+        }
+        throw receiptError(out);
       }
-      if (op === "send") type((old) => ({ ...old, [id]: "" }));
+      if (op === "send")
+        type((old) => (old[id] === draft[id] ? { ...old, [id]: "" } : old));
       refresh((n) => n + 1);
     } catch (error) {
-      if (op === "send" && error instanceof ReceiptUnknown) check(true);
-      fail((error as Error).message);
+      if (op === "send" && error instanceof ReceiptUnknown)
+        check((old) => ({ ...old, [id]: error.issue }));
+      else fail(error);
     } finally {
       wait(false);
     }
@@ -188,6 +179,7 @@ export function SubagentPanel({
     !view?.activeTurn &&
     !busy &&
     !unknown &&
+    !readError &&
     connected;
   const historyCursor =
     olderCursor === undefined ? view?.history?.nextCursor : olderCursor;
@@ -196,7 +188,7 @@ export function SubagentPanel({
   const turnsById = new Map(
     [...older, ...(view?.history?.data ?? [])].map((turn) => [turn.id, turn]),
   );
-  if (run?.turnId && run.items.length)
+  if (run?.turnId)
     turnsById.set(run.turnId, {
       id: run.turnId,
       status: "inProgress",
@@ -206,13 +198,15 @@ export function SubagentPanel({
 
   const statusName = (row: Agent) =>
     tr(
-      runs[row.id]?.subagentRoot === rootId || row.status === "active"
-        ? "执行中"
-        : row.status === "systemError"
-          ? "原生线程异常"
-          : row.status === "notLoaded"
-            ? "尚未加载"
-            : "当前未运行",
+      runs[row.id]?.subagentRoot === rootId
+        ? runLabels[runPhase(runs[row.id])]
+        : row.status === "active"
+          ? "执行中"
+          : row.status === "systemError"
+            ? "原生线程异常"
+            : row.status === "notLoaded"
+              ? "尚未加载"
+              : "当前未运行",
     );
   const trail = view?.trail ?? [];
   const merged = (rows: Agent[]) => [
@@ -245,7 +239,8 @@ export function SubagentPanel({
   const example = tr(
     "请启动两个只读子代理，分别检查代码质量和测试覆盖率，最后汇总结论。",
   );
-  const canStop = !!(run?.turnId || view?.activeTurn);
+  const canStop =
+    !!(run?.turnId || view?.activeTurn) && (!run || runPhase(run) !== "failed");
   return (
     <section className="subagents-panel" data-browse={browsing}>
       <div className="agent-navigation">
@@ -272,21 +267,10 @@ export function SubagentPanel({
             </button>
           ))}
         </nav>
-        <button
-          aria-label={tr("重新读取")}
-          title={tr("重新读取")}
-          disabled={!connected || paging || busy}
-          onClick={() => {
-            fail("");
-            if (unknown) show(undefined);
-            check(false);
-            refresh((n) => n + 1);
-          }}
-        >
-          <RefreshCw size={16} />
-        </button>
       </div>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView
+        issue={error ?? readError ?? (id ? parent.issue : undefined)}
+      />
       <div className="agent-split">
         <div className="subagent-list">
           {top.map((row) => (
@@ -316,12 +300,12 @@ export function SubagentPanel({
               <CopyButton text={example} />
             </div>
           )}
-          {!view && !error && browsing && (
+          {!view && !error && !readError && browsing && (
             <p role="status">{tr("正在读取子代理…")}</p>
           )}
         </div>
         <div className="agent-conversation">
-          {!agent && !error && (
+          {!agent && !error && !readError && (
             <div className="chat-empty">
               <Network size={26} />
               <b>{tr(id ? "正在读取子代理…" : "选择子代理查看对话")}</b>
@@ -353,13 +337,22 @@ export function SubagentPanel({
                 )}
                 {[...turnsById.values()].map((turn) => (
                   <div className="agent-turn" key={turn.id}>
-                    <small>
-                      {turn.status === "inProgress"
-                        ? tr("执行中")
-                        : tr(outcome(turn.status))}
-                    </small>
-                    {turn.error?.message && (
-                      <p role="alert">{turn.error.message}</p>
+                    {run?.turnId === turn.id ? (
+                      <ExecutionStatus
+                        run={run}
+                        connected={connected}
+                        request={
+                          requests.find((r) => r.params.threadId === id)?.kind
+                        }
+                      />
+                    ) : historyIssue(turn) ? (
+                      <IssueView issue={historyIssue(turn)} />
+                    ) : (
+                      <small>
+                        {turn.status === "inProgress"
+                          ? tr("执行中")
+                          : tr(outcome(turn.status))}
+                      </small>
                     )}
                     {turn.items.map((item) => (
                       <Item key={item.id} item={item} />
@@ -374,7 +367,7 @@ export function SubagentPanel({
                       req={req}
                       cwd={cwd}
                       title={label(agent)}
-                      fail={(e: Error) => fail(e.message)}
+                      fail={(e: Error) => fail(e)}
                     />
                   ))}
               </Transcript>
@@ -395,7 +388,19 @@ export function SubagentPanel({
                     type((old) => ({ ...old, [id]: value }));
                   }}
                 />
-                {unknown && <p>{tr("请先核对历史，再决定是否重新发送")}</p>}
+                {unknown && (
+                  <IssueView issue={unknown}>
+                    <button
+                      type="button"
+                      disabled={!!readError || !connected}
+                      onClick={() =>
+                        check((old) => ({ ...old, [id]: undefined }))
+                      }
+                    >
+                      {tr("已核对历史")}
+                    </button>
+                  </IssueView>
+                )}
                 <div className="chat-tools">
                   <small>
                     {tr("追问在此子代理中以只读方式执行，不会向主对话发送消息")}

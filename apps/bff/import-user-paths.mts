@@ -7,7 +7,7 @@ import { home, profile } from "./runtime.mts";
 
 const fdPath = (fd: FileHandle) => "/proc/self/fd/" + fd.fd;
 const missing = (e: unknown) => (e as NodeJS.ErrnoException)?.code === "ENOENT";
-const blocked = () => new Problem("用户迁移路径或权限异常");
+const blocked = () => new Problem("integration.userPath");
 
 async function within<T>(
   root: string,
@@ -54,7 +54,7 @@ async function within<T>(
     return await run(fd);
   } catch (e) {
     if (e instanceof Problem) throw e;
-    if (missing(e)) throw new Problem("文件或目录不存在");
+    if (missing(e)) throw new Problem("filesystem.missing");
     throw blocked();
   } finally {
     await Promise.all(stack.map((fd) => fd.close()));

@@ -129,7 +129,7 @@ try {
   for (let i = 0; i < 30; i++) {
     const begin = Date.now();
     const response = page.waitForResponse((r) => r.url().endsWith("/list"));
-    await page.getByTitle("刷新", { exact: true }).click();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     assert.equal((await response).status(), 200);
     await paint();
     list.push(Date.now() - begin);

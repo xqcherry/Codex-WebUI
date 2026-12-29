@@ -1,5 +1,6 @@
+import { ConfigReview, useSetting } from "./config-recovery";
 import { useLocale } from "./i18n";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { post } from "./api";
 
 const sources: Record<string, string> = {
@@ -11,86 +12,27 @@ const sources: Record<string, string> = {
 type Config = { mode: "auto" } | { mode: "manual"; address: string };
 type State = {
   config: Config;
+  version: string;
   source: string | null;
   online: boolean;
   pending: boolean;
   locked: boolean;
   notice?: string;
 };
-export type ConnectionIssue = {
-  message: string;
-  proxy?: boolean;
-  retry?: boolean;
-};
-export function ConnectionNotice({
-  issue,
-  open,
-}: {
-  issue: ConnectionIssue;
-  open?: () => void;
-}) {
+export function NetworkSettings({ back }: { back?: () => void }) {
   const { t: tr } = useLocale();
-  return (
-    <div className="connection-notice">
-      <small role={issue.retry ? "status" : "alert"}>
-        {tr(issue.message)}
-        {issue.retry ? tr(" · 正在重试…") : ""}
-      </small>{" "}
-      {issue.proxy && open && (
-        <button type="button" onClick={open}>
-          {tr("打开代理设置")}
-        </button>
-      )}
-    </div>
+  const [saving, setBusy] = useState(false);
+  const setting = useSetting<State, { mode: Config["mode"]; address: string }>(
+    "network",
+    (signal, report) => post("network", { op: "read" }, signal, report),
+    { pollMs: (view) => (!view.online ? 1500 : undefined), enabled: !saving },
   );
-}
-
-export function NetworkSettings({
-  back,
-  heading = true,
-}: {
-  back?: () => void;
-  heading?: boolean;
-}) {
-  const { t: tr } = useLocale();
-  const [state, set] = useState<State>();
-  const [mode, setMode] = useState<Config["mode"]>("auto");
-  const [address, setAddress] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const stop = new AbortController();
-    post("network", { op: "read" }, stop.signal).then(
-      (view: State) => {
-        set(view);
-        setMode(view.config.mode);
-        setAddress(view.config.mode === "manual" ? view.config.address : "");
-      },
-      () => {
-        if (!stop.signal.aborted)
-          setError("读取代理设置失败，请重新打开设置");
-      },
-    );
-    return () => stop.abort();
-  }, []);
-  useEffect(() => {
-    if (!state || state.online || busy) return;
-    const stop = new AbortController();
-    const poll = setInterval(() => {
-      post("network", { op: "read" }, stop.signal)
-        .then((view: State) => {
-          set((old) => ({
-            ...view,
-            notice: view.online ? undefined : old?.notice,
-          }));
-        })
-        .catch(() => {});
-    }, 1500);
-    return () => {
-      stop.abort();
-      clearInterval(poll);
-    };
-  }, [state?.online, !!state, busy]);
+  const { data: state, review, draft } = setting;
+  const mode = draft?.mode ?? state?.config.mode ?? "auto";
+  const address =
+    draft?.address ??
+    (state?.config.mode === "manual" ? state.config.address : "");
+  const busy = saving || review.blocked;
   const config: Config = mode === "manual" ? { mode, address } : { mode };
   const dirty =
     !!state &&
@@ -99,19 +41,23 @@ export function NetworkSettings({
         state.config.mode === "manual" &&
         address !== state.config.address));
   async function update(op: "save" | "apply") {
+    if (!state || busy) return;
     setBusy(true);
-    setError("");
+    setting.report();
     try {
-      const view = (await post(
-        "network",
-        op === "save" ? { op, config } : { op },
-      )) as State;
-      set(view);
-      setMode(view.config.mode);
-      setAddress(view.config.mode === "manual" ? view.config.address : "");
+      const view: State = await post("network", {
+        op,
+        version: state.version,
+        ...(op === "save" ? { config } : {}),
+      });
+      setting.saved(view);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "更新失败，请重新读取代理设置",
+      setting.failed(e, (actual) =>
+        op === "apply"
+          ? actual.online && !actual.pending
+          : actual.config.mode === config.mode &&
+            (actual.config.mode !== "manual" ||
+              actual.config.address === address.trim()),
       );
     } finally {
       setBusy(false);
@@ -124,7 +70,6 @@ export function NetworkSettings({
           {tr("返回设置")}
         </button>
       )}
-      {heading && <h3>{tr("网络与代理")}</h3>}
       <p className="proxy-state" role="status">
         {state?.online
           ? tr("当前生效来源：") + tr(sources[state.source ?? ""] ?? "未知")
@@ -132,7 +77,14 @@ export function NetworkSettings({
         {state?.pending ? tr(" · 已保存，待应用") : ""}
       </p>
       {state?.notice && <p role="status">{tr(state.notice)}</p>}
-      {error && <p role="alert">{tr(error)}</p>}
+      <ConfigReview state={review}>
+        {state && (
+          <small>
+            {tr("当前值")}：
+            {state.config.mode === "manual" ? state.config.address : tr("自动")}
+          </small>
+        )}
+      </ConfigReview>
       {state?.locked && (
         <p role="alert">{tr("代理配置格式或权限异常，原文件已保留")}</p>
       )}
@@ -143,7 +95,7 @@ export function NetworkSettings({
             <input
               type="radio"
               checked={mode === "auto"}
-              onChange={() => setMode("auto")}
+              onChange={() => setting.edit({ mode: "auto", address })}
             />{" "}
             {tr("自动")}
           </label>
@@ -151,7 +103,7 @@ export function NetworkSettings({
             <input
               type="radio"
               checked={mode === "manual"}
-              onChange={() => setMode("manual")}
+              onChange={() => setting.edit({ mode: "manual", address })}
             />{" "}
             {tr("手动代理")}
           </label>
@@ -162,7 +114,7 @@ export function NetworkSettings({
             <input
               type="text"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => setting.edit({ mode, address: e.target.value })}
               placeholder="http://127.0.0.1:7892"
               autoComplete="off"
               spellCheck={false}

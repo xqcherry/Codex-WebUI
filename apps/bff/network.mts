@@ -1,3 +1,4 @@
+import { hash } from "./runtime.mts";
 import { z } from "zod";
 import { store } from "./settings.mts";
 import { automaticProxy, type ProxyMode } from "./desktop-proxy.mts";
@@ -30,10 +31,12 @@ const proxy = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("auto") }),
   z.strictObject({ mode: z.literal("manual"), address }),
 ]);
+const version = z.string().length(64).optional();
+const stamp = (config: ProxyMode) => hash(JSON.stringify(config));
 const request = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("read") }),
-  z.strictObject({ op: z.literal("save"), config: proxy }),
-  z.strictObject({ op: z.literal("apply") }),
+  z.strictObject({ op: z.literal("save"), config: proxy, version }),
+  z.strictObject({ op: z.literal("apply"), version }),
 ]);
 export const sameProxy = (a: ProxyMode, b: ProxyMode) =>
   a.mode === b.mode &&
@@ -44,8 +47,9 @@ export async function networkSettings() {
     () => ({
       get: () => automaticProxy,
       locked: true,
+      revalidate: async () => {},
       update: async (_: (old: ProxyMode) => ProxyMode) => {
-        throw new Problem("代理配置读取失败，原文件已保留");
+        throw new Problem("proxy.readFailed");
       },
     }),
   );
@@ -57,10 +61,7 @@ export async function networkSettings() {
       idle: () => boolean,
     ) {
       const parsed = request.safeParse(body);
-      if (!parsed.success)
-        throw new Problem(
-          "请输入不含账号密码、路径或查询参数的 HTTP/HTTPS 代理地址",
-        );
+      if (!parsed.success) throw new Problem("proxy.invalidAddress");
       const action = parsed.data;
       const view = (notice?: string) => {
         const state = native?.state();
@@ -68,6 +69,7 @@ export async function networkSettings() {
         const applied = native?.proxyMode();
         return {
           config,
+          version: stamp(config),
           source: state?.proxySource ?? null,
           online: !!state?.online,
           pending: !applied || !sameProxy(config, applied),
@@ -75,13 +77,23 @@ export async function networkSettings() {
           notice,
         };
       };
-      if (action.op === "read") return view();
+      if (action.op === "read") {
+        try {
+          await data.revalidate();
+        } catch (cause) {
+          throw new Problem("proxy.readFailed", { cause });
+        }
+        return view();
+      }
       return exclusiveConfig(async () => {
+        await data.revalidate();
+        if (action.version && action.version !== stamp(data.get()))
+          throw new Problem("config.changed");
         if (action.op === "save") await data.update(() => action.config);
         if (!native)
           return view("配置已保存。请从启动器重启服务以重新连接 Codex");
         if (data.locked && action.op === "apply")
-          throw new Problem("代理配置格式异常，原文件已保留");
+          throw new Problem("proxy.invalidConfig");
         const state = native.state();
         const next = data.get();
         if (state.online && sameProxy(next, native.proxyMode())) return view();

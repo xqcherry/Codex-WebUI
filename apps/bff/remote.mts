@@ -34,7 +34,7 @@ export const syncRequest = z.strictObject({
 export async function remoteList(cwd: string) {
   const pairs = await configPairs(cwd);
   const { repo } = await git({ cwd });
-  if (!repo?.branch || !repo.head) throw new Problem("请先切换到有提交的分支");
+  if (!repo?.branch || !repo.head) throw new Problem("git.noCommits");
   const values = (key: string) =>
     pairs.filter(([k]) => k === key).map(([, v]) => v);
   const current = values("branch." + repo.branch + ".remote").at(-1);
@@ -73,23 +73,23 @@ export async function remoteList(cwd: string) {
 const running = new Set<string>();
 export async function syncRemote(a: z.infer<typeof syncRequest>) {
   const { cwd, branch, op, remote } = a;
-  if (running.has(cwd)) throw new Problem("当前项目同步中");
+  if (running.has(cwd)) throw new Problem("git.syncBusy");
   running.add(cwd);
   try {
     const state = await remoteList(cwd);
     const item = state.remotes.find(
       (r) => r.name === remote && r.expected === a.expected,
     );
-    if (!item) throw new Problem("分支、提交或远端已变化，请重新确认");
+    if (!item) throw new Problem("git.remoteChanged");
     const push = op === "push",
       target = push ? item.push : item.source;
-    if (!target) throw new Problem("该远端地址不可用");
+    if (!target) throw new Problem("git.remoteUnavailable");
     if (branch.startsWith("-") || branch === "HEAD")
-      throw new Problem("无效分支名");
+      throw new Problem("git.branchName");
     const ref = "refs/heads/" + branch,
       tracking = "refs/remotes/" + remote + "/" + branch;
     await readGit(cwd, ["check-ref-format", ref]).catch(() => {
-      throw new Problem("无效分支名");
+      throw new Problem("git.branchName");
     });
     const transport: Transport = { protocol: target.protocol, push };
     let url = target.url,
@@ -98,7 +98,7 @@ export async function syncRemote(a: z.infer<typeof syncRequest>) {
       if (target.protocol === "file") {
         const resolved = await resolveProject(url);
         if (resolved.cwd !== url || url === cwd)
-          throw new Problem("请选择真实裸仓库路径");
+          throw new Problem("git.barePath");
         handle = await open(url, f.O_NOFOLLOW | f.O_DIRECTORY);
         const dir = "/proc/self/fd/" + handle.fd;
         const st = await handle.stat();
@@ -107,7 +107,7 @@ export async function syncRemote(a: z.infer<typeof syncRequest>) {
           st.ino !== resolved.ino ||
           st.uid !== process.getuid!()
         )
-          throw new Problem("本地远端目录已改变或不属于当前用户");
+          throw new Problem("git.remoteOwner");
         for (const name of ["objects", "refs", "HEAD", "config"]) {
           const file = await lstat(dir + "/" + name).catch(() => null);
           if (
@@ -115,25 +115,25 @@ export async function syncRemote(a: z.infer<typeof syncRequest>) {
               ? file?.isFile()
               : file?.isDirectory())
           )
-            throw new Problem("本地远端应为裸仓库");
+            throw new Problem("git.bareRequired");
         }
         // Never substitute a default policy for a configured local server.
         // Managed repositories must use their actual SSH/HTTPS endpoint.
         if ((await lstat(dir + "/config")).size > 65536)
-          throw new Problem("请通过远端服务访问此仓库");
+          throw new Problem("git.remoteService");
         const config = await readFile(dir + "/config", "utf8");
         if (
           !/^\s*bare\s*=\s*true\s*$/im.test(config) ||
           /\[\s*(receive|uploadpack|include|extensions)|hooksPath/i.test(config)
         )
-          throw new Problem("请通过远端服务访问配置了策略的仓库");
+          throw new Problem("git.remotePolicy");
         if (push) {
           const hooks = await readdir(dir + "/hooks").catch((e) => {
             if (e.code === "ENOENT") return [];
             throw e;
           });
           if (hooks.some((name) => !name.endsWith(".sample")))
-            throw new Problem("本地远端包含钩子，请使用其服务地址");
+            throw new Problem("git.remoteHooks");
         }
         transport.remoteFd = handle.fd;
         url = "/remote";
@@ -162,7 +162,7 @@ export async function syncRemote(a: z.infer<typeof syncRequest>) {
             tracking,
             state.head,
           ]).catch(() => {
-            throw new Problem("推送已完成，但跟踪分支更新失败，请重新获取");
+            throw new Problem("git.trackingFailed");
           });
         }
         return { head: state.head };
@@ -187,7 +187,7 @@ export async function syncRemote(a: z.infer<typeof syncRequest>) {
       if (op === "fetch") return { head: oid };
       const latest = await remoteList(cwd);
       if (!latest.remotes.some((r) => r.expected === a.expected))
-        throw new Problem("已获取，当前分支已变化，请重新核对");
+        throw new Problem("git.fetchedBranchChanged");
       await readGit(
         cwd,
         [

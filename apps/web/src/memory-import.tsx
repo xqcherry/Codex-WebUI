@@ -1,3 +1,4 @@
+import { IssueView, useIssue } from "./issue-view";
 import { ImportWizard, type Operation } from "./import-wizard";
 import { useState } from "react";
 import { post } from "./api";
@@ -20,7 +21,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
   const [selected, choose] = useState("");
   const [plan, preview] = useState<Preview>();
   const [outcome, finish] = useState<Outcome>();
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
   const [pending, wait] = useState<Operation>();
   const busy = !!pending;
   async function request(op: Operation, key?: string) {
@@ -48,7 +49,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
         );
       }
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       wait(undefined);
     }
@@ -72,7 +73,7 @@ export function MemoryImport({ cwd, back }: { cwd: string; back: () => void }) {
           )}
         </p>
       </div>
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {!plan && data?.incomplete && (
         <p role="status">{tr("部分来源未通过校验，未列入可迁移清单")}</p>
       )}

@@ -144,6 +144,7 @@ await localBrowser(
               "n-" + n + width + colorScheme + ".png",
             ),
           });
+        if (n === "presets") await button("取消").click();
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden" });
       }

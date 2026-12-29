@@ -8,7 +8,7 @@ const original = [
   'model_provider = "fixture"',
   "[features]",
   "prevent_idle_sleep = false # keep inline",
-  "analytics_plan_history = false",
+  "respect_system_proxy = false",
   "[model_providers.fixture]",
   'name = "Fixture"',
   'base_url = "http://127.0.0.1:1/v1"',
@@ -48,7 +48,7 @@ await localBrowser(
     );
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), false);
     await toggle("prevent_idle_sleep").check();
-    await toggle("analytics_plan_history").check();
+    await toggle("respect_system_proxy").check();
     await button("预览更改").click();
     await dialog.getByText("确认实验选项", { exact: true }).waitFor();
     assert.equal(await readFile(path, "utf8"), original);
@@ -61,10 +61,7 @@ await localBrowser(
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), true);
     const saved = original
       .replace("prevent_idle_sleep = false", "prevent_idle_sleep = true")
-      .replace(
-        "analytics_plan_history = false",
-        "analytics_plan_history = true",
-      );
+      .replace("respect_system_proxy = false", "respect_system_proxy = true");
     assert.equal(await readFile(path, "utf8"), saved);
 
     // A change between preview and commit must be preserved verbatim.
@@ -74,13 +71,13 @@ await localBrowser(
     await appendFile(path, "# external edit\n");
     await button("确认保存").click();
     await dialog
-      .getByText("实验选项已变化，请重新读取", { exact: true })
+      .getByText("实验选项已变化，你的修改已保留", { exact: true })
       .waitFor();
     assert.equal(await readFile(path, "utf8"), saved + "# external edit\n");
     await restart();
     await open();
     assert.equal(await toggle("prevent_idle_sleep").isChecked(), true);
-    assert.equal(await toggle("analytics_plan_history").isChecked(), true);
+    assert.equal(await toggle("respect_system_proxy").isChecked(), true);
     await toggle("prevent_idle_sleep").uncheck();
     await button("预览更改").click();
     await button("确认保存").click();

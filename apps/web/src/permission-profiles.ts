@@ -1,3 +1,4 @@
+import { useIssue } from "./issue-view";
 import { useEffect, useState } from "react";
 import { usePanelData, usePanels, useSlow } from "./panel-cache";
 import {
@@ -36,18 +37,18 @@ export function useProfiles(
 ) {
   const cache = usePanels();
   const [data, update] = usePanelData(resource.peek);
-  const [error, setError] = useState("");
+  const [error, setError, recovered] = useIssue(resource.key);
   const [attempt, retry] = useState(0);
   const loading = useSlow(enabled && !resource.fresh() && !error);
   useEffect(() => {
     setError("");
     if (!enabled) return;
-    let active = true;
+    const controller = new AbortController();
     let expiry: ReturnType<typeof setTimeout>;
     resource
-      .read()
+      .read(controller.signal, setError)
       .then((result) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         update(result);
         expiry = setTimeout(
           () => retry((n) => n + 1),
@@ -55,13 +56,13 @@ export function useProfiles(
         );
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (!controller.signal.aborted) setError(e);
       });
     return () => {
-      active = false;
+      controller.abort();
       clearTimeout(expiry);
     };
-  }, [cache, resource.key, enabled, attempt]);
+  }, [cache, resource.key, enabled, attempt, recovered]);
 
   function permitted(
     p: PendingPermission | { kind: "inherit" | keyof typeof builtinProfiles },
@@ -84,5 +85,5 @@ export function useProfiles(
       (profile) => profile.id === id && profile.allowed,
     );
   }
-  return { data, error, loading, permitted, retry: () => retry((n) => n + 1) };
+  return { data, error, loading, permitted };
 }

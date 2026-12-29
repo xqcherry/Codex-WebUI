@@ -132,15 +132,14 @@ try {
         (route) => route.fulfill({ status: 500, json: { error: "preview failed" } }),
         { times: 1 },
       );
-      await implement.click();
-      await preview.getByRole("alert").waitFor();
-      assert.equal(await preview.getByText("确认并开始实施").count(), 0);
-      await page.keyboard.press("Escape");
       const oldReply = page.waitForResponse(
         (r) => r.ok() && r.url().endsWith("/approved-plan"),
       );
       await checkActions("obsolete plan marker");
       await implement.click();
+      await preview.locator('[data-issue="connection.unavailable"]').waitFor();
+      assert.equal(await preview.getByText("确认并开始实施").count(), 0);
+      assert.equal(await preview.getByText("preview failed").count(), 0);
       const old = await oldReply;
       const { threadId } = old.request().postDataJSON();
       const obsolete = (await old.json()).expected;
@@ -225,7 +224,7 @@ try {
       const footer = preview.locator(".sticky-actions");
       assert.equal(
         await footer.locator("small").innerText(),
-        "将在新会话中实施，保留原对话和草稿。",
+        "将在新会话中实施，保留原对话和草稿",
       );
       await checkTasks(preview.locator("article"));
       const { expected, suggestedTitle } = await (await currentReply).json();
@@ -242,9 +241,16 @@ try {
       // Exercise both normal delivery and manual receipt recovery in the browser matrix.
       const recover = process.env.TEST_BROWSER === "firefox";
       if (recover)
-        await page.route("**/api/v1/receipt", (route) => route.abort(), {
-          times: 1,
-        });
+        await page.route(
+          "**/api/v1/receipt",
+          (route) =>
+            route.fulfill({
+              status: 503,
+              headers: { "Retry-After": "0" },
+              json: {},
+            }),
+          { times: 4 },
+        );
       const accepted = page.waitForResponse(
         (r) =>
           r.ok() &&

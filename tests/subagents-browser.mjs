@@ -201,7 +201,8 @@ try {
         ),
         data: { rootId: body.rootId, threadId: firstScope.threadId },
       });
-      assert.equal(denied.status(), 409);
+      assert.equal(denied.status(), 404);
+      assert.equal((await denied.json()).issue.code, "thread.agentMissing");
       const beforeDeniedSend = seen.length;
       const wrongParent = await page.request.post(
         new URL("/api/v1/action", other.url()).href,
@@ -226,7 +227,11 @@ try {
           },
         },
       );
-      assert.equal(wrongParent.status(), 409);
+      assert.equal(wrongParent.status(), 404);
+      assert.equal(
+        (await wrongParent.json()).issue.code,
+        "thread.agentMissing",
+      );
       assert.equal(seen.length, beforeDeniedSend);
 
       await restart();

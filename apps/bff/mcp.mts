@@ -53,7 +53,7 @@ function endpoint(url: string) {
     (u.protocol === "http:" &&
       !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))
   )
-    throw new Problem("请输入 HTTPS 或本机 HTTP 地址，不含凭据、查询或片段");
+    throw new Problem("integration.mcpAddress");
   return u.href;
 }
 function update(text: string, a: Extract<Request, { op: "add" | "toggle" }>) {
@@ -61,7 +61,7 @@ function update(text: string, a: Extract<Request, { op: "add" | "toggle" }>) {
   const tables = (doc.mcp_servers ??= {}) as Record<string, Server>;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   if (a.op === "add") {
-    if (Object.hasOwn(tables, a.name)) throw new Problem("服务名称已存在");
+    if (Object.hasOwn(tables, a.name)) throw new Problem("integration.mcpName");
     const url = endpoint(a.url);
     tables[a.name] = { url, enabled: false };
     text += [
@@ -72,10 +72,10 @@ function update(text: string, a: Extract<Request, { op: "add" | "toggle" }>) {
     ].join(eol);
   } else {
     if (!Object.hasOwn(tables, a.name))
-      throw new Problem("请选择服务所属配置层");
+      throw new Problem("integration.mcpLayer");
     const table = tables[a.name];
     if (a.enabled === (table.enabled !== false))
-      throw new Problem("服务状态已变化");
+      throw new Problem("integration.mcpChanged");
     const header = new RegExp(
       "^[ \\t]*\\[mcp_servers\\.(?:" +
         a.name +
@@ -87,7 +87,7 @@ function update(text: string, a: Extract<Request, { op: "add" | "toggle" }>) {
       "m",
     );
     const hit = header.exec(text);
-    if (!hit) throw new Problem("服务使用复杂配置格式，已保留原件");
+    if (!hit) throw new Problem("integration.mcpFormat");
     const offset = hit.index + hit[0].length;
     const tail = text.slice(offset);
     const rest =
@@ -104,7 +104,7 @@ function update(text: string, a: Extract<Request, { op: "add" | "toggle" }>) {
     Buffer.byteLength(text) > 1048576 ||
     !isDeepStrictEqual(structuredClone(doc), structuredClone(documentOf(text)))
   )
-    throw new Problem("服务配置无法无损更新，已保留原件");
+    throw new Problem("integration.mcpWriteUnsupported");
   return text;
 }
 export async function mcp(
@@ -148,6 +148,7 @@ export async function mcp(
       items: Object.entries(servers).map(([id, c]) => ({
         name: id,
         enabled: c.enabled !== false,
+        process: !c.url,
         origin: c.url ? URL.parse(c.url)?.origin : "本地进程",
         local: Object.hasOwn(own, id),
         mutable:
@@ -159,11 +160,11 @@ export async function mcp(
           !cwd && !!c.url && name.safeParse(id).success && c.enabled !== false,
       })),
     };
-  if (version !== a.version) throw new Problem("服务配置已变化，请刷新后重试");
+  if (version !== a.version) throw new Problem("integration.mcpConfigChanged");
   const server = Object.hasOwn(servers, a.name) ? servers[a.name] : undefined;
   if (a.op === "check") {
     if (!server?.url || server.enabled === false)
-      throw new Problem("请先启用此 HTTP 服务");
+      throw new Problem("integration.mcpDisabled");
     const { data } = await native.call(
       "mcpServerStatus/list",
       { serverName: a.name, detail: "toolsAndAuthOnly" },
@@ -171,25 +172,25 @@ export async function mcp(
     );
     const row = data.find((v: { name: string }) => v.name === a.name);
     if (!row || row.toolsError || row.runtimeStatus === "failed")
-      throw new Problem("服务不可用，请检查地址、授权和服务进程");
+      throw new Problem("integration.mcpUnavailable");
     if (
       row.authStatus === "notLoggedIn" ||
       row.runtimeStatus === "authenticationRequired"
     )
-      throw new Problem("服务需要认证，请检查本机授权");
+      throw new Problem("integration.mcpAuth");
     if (
       !row.serverInfo &&
       row.runtimeStatus !== "connected" &&
       !Object.keys(row.tools ?? {}).length
     )
-      throw new Problem("尚未确认服务连接，请检查地址和服务进程");
+      throw new Problem("integration.mcpUnconfirmed");
     const names = Object.keys(row.tools ?? {}).sort();
     return { tools: names.length, names };
   }
-  if (disabled) throw new Problem("CLI 未启用此项目配置");
-  if (a.op === "add" && server) throw new Problem("已有同名服务");
+  if (disabled) throw new Problem("config.projectInactive");
+  if (a.op === "add" && server) throw new Problem("integration.mcpExists");
   if (a.op === "toggle" && !canToggle(server, cwd))
-    throw new Problem("请选择当前配置层中的服务");
+    throw new Problem("integration.mcpSelection");
   const next = update(file.original ?? "", a);
   const expected = hash(JSON.stringify([version, next]));
   const enabled = a.op === "toggle" && a.enabled;
@@ -198,6 +199,7 @@ export async function mcp(
       expected,
       name: a.name,
       enabled,
+      process: a.op === "toggle" && !server?.url,
       origin:
         a.op === "add"
           ? endpoint(a.url)
@@ -205,7 +207,7 @@ export async function mcp(
             ? URL.parse(server.url)?.origin
             : "本地进程",
     };
-  if (expected !== a.expected) throw new Problem("预览已变化，请重新核对");
+  if (expected !== a.expected) throw new Problem("integration.previewChanged");
   return exclusiveConfig(async () => {
     await file.commit(next, async () => {
       const state = await load();

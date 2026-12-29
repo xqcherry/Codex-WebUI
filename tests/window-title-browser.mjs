@@ -146,9 +146,10 @@ try {
       await pickChoice(page, select, { key: "thread-name" });
       await appendFile(cfg, "\n# concurrent CLI configuration edit\n");
       const stale = await save(409);
-      assert.equal(stale.error, "标题配置已变化，请刷新后重新保存");
+      assert.equal(stale.issue.code, "config.titleChanged");
       assert.deepEqual((await readDoc()).tui.terminal_title, saved.fields);
-      await btn("刷新标题配置").click();
+      await page.locator('[data-field="thread-name"]').first().waitFor();
+      await btn("放弃草稿并采用当前值").click();
       await page
         .getByRole("list", { name: "已选标题字段" })
         .locator('[data-field="git-branch"]')

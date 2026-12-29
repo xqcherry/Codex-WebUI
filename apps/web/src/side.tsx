@@ -1,3 +1,5 @@
+import { AppError, type AppIssue } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import {
   ArrowUp,
   Square,
@@ -26,6 +28,7 @@ type SideTurn = {
   text: string;
   attachments: string[];
   answer: string;
+  issue?: AppIssue;
   status: "starting" | "running" | "completed" | "interrupted" | "failed";
 };
 type Snapshot = {
@@ -61,7 +64,8 @@ function SidePanel({
   const [state, show] = useState(empty);
   const [loaded, markLoaded] = useState(false);
   const [pending, waiting] = useState(false);
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
+  const [readError, warn, recovered] = useIssue(parentId);
   const [confirm, ask] = useState(false);
   const [older, loadOlder] = useState<SideTurn[]>([]);
   const [olderCursor, setOlderCursor] = useState<string | null>();
@@ -93,6 +97,7 @@ function SidePanel({
           "side",
           { op: "read", parentId, cwd, savedId },
           controller.signal,
+          warn,
         );
         if (controller.signal.aborted || current !== version.current) return;
         again = next.busy;
@@ -100,7 +105,7 @@ function SidePanel({
         if (first) markLoaded(true);
       } catch (e) {
         if (!controller.signal.aborted && current === version.current) {
-          fail((e as Error).message);
+          warn(e);
           markLoaded(false);
         }
       } finally {
@@ -114,7 +119,7 @@ function SidePanel({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [parentId, cwd, savedId, revision]);
+  }, [parentId, cwd, savedId, revision, recovered]);
 
   async function send(value = draft) {
     if (working.current || !loaded || state.busy || !value.text.trim()) return;
@@ -139,7 +144,7 @@ function SidePanel({
       });
       accept(next, !!savedId);
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       working.current = false;
       waiting(false);
@@ -165,7 +170,7 @@ function SidePanel({
         deleted?.();
       }
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       working.current = false;
       waiting(false);
@@ -188,7 +193,7 @@ function SidePanel({
       loadOlder((old) => [...result.turns, ...old]);
       setOlderCursor(result.cursor ?? null);
     } catch (e) {
-      fail((e as Error).message);
+      fail(e);
     } finally {
       setPaging(false);
     }
@@ -271,34 +276,27 @@ function SidePanel({
               {turn.answer && (
                 <Item item={{ type: "agentMessage", text: turn.answer }} />
               )}
-              {turn.status !== "completed" && (
-                <small role="status">
-                  {tr(
-                    turn.status === "failed"
-                      ? "旁问未完成"
-                      : turn.status === "interrupted"
-                        ? "旁问已停止"
-                        : turn.status === "starting"
-                          ? "正在启动旁问…"
-                          : "正在回答旁问…",
-                  )}
-                </small>
+              {turn.issue ? (
+                <IssueView issue={turn.issue} />
+              ) : (
+                turn.status !== "completed" && (
+                  <small role="status">
+                    {tr(
+                      turn.status === "failed"
+                        ? "旁问未完成"
+                        : turn.status === "interrupted"
+                          ? "旁问已停止"
+                          : turn.status === "starting"
+                            ? "正在启动旁问…"
+                            : "正在回答旁问…",
+                    )}
+                  </small>
+                )
               )}
             </section>
           ))}
       </Transcript>
-      {error && <p role="alert">{tr(error)}</p>}
-      {!loaded && (
-        <button
-          disabled={pending}
-          onClick={() => {
-            fail("");
-            refresh((n) => n + 1);
-          }}
-        >
-          {tr("重新核对")}
-        </button>
-      )}
+      <IssueView issue={readError ?? error} />
       <form
         className="chat-composer"
         onSubmit={(e) => {
@@ -353,9 +351,7 @@ function SidePanel({
             }}
           />
           <small>
-            {tr(
-              savedId ? "保存在主对话下，可刷新后继续" : "只读 · 不写入主对话",
-            )}
+            {tr(savedId ? "保存在主对话下，可稍后继续" : "只读 · 不写入主对话")}
           </small>
           {state.canStop ? (
             <button
@@ -414,7 +410,9 @@ export function SideWorkspace({
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, wait] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [error, fail] = useState("");
+  const [error, fail] = useIssue();
+  const [readError, warn, recovered] = useIssue(parentId);
+  const [unverified, verify] = useState(false);
   const [revision, refresh] = useState(0);
   const createKey = useRef<string | undefined>(undefined);
   const alive = useRef(true);
@@ -429,20 +427,20 @@ export function SideWorkspace({
     if (mode !== "saved") return;
     const controller = new AbortController();
     wait(true);
-    post("side", { op: "listSaved", parentId, cwd }, controller.signal)
+    post("side", { op: "listSaved", parentId, cwd }, controller.signal, warn)
       .then((list: SavedList) => {
         if (controller.signal.aborted) return;
         showRows(list.rows);
         setCursor(list.cursor);
       })
       .catch((e: Error) => {
-        if (!controller.signal.aborted) fail(e.message);
+        if (!controller.signal.aborted) warn(e);
       })
       .finally(() => {
         if (!controller.signal.aborted) wait(false);
       });
     return () => controller.abort();
-  }, [mode, parentId, cwd, revision]);
+  }, [mode, parentId, cwd, revision, recovered]);
 
   async function more() {
     if (!cursor || loading) return;
@@ -460,14 +458,14 @@ export function SideWorkspace({
       ]);
       setCursor(list.cursor);
     } catch (e) {
-      if (alive.current) fail((e as Error).message);
+      if (alive.current) fail(e);
     } finally {
       if (alive.current) wait(false);
     }
   }
 
   async function create() {
-    if (creating) return;
+    if (creating || unverified) return;
     setCreating(true);
     fail("");
     try {
@@ -487,7 +485,9 @@ export function SideWorkspace({
       }
     } catch (e) {
       if (alive.current) {
-        fail((e as Error).message);
+        if (e instanceof AppError && e.issue.recovery === "reconcile")
+          verify(true);
+        fail(e);
         refresh((n) => n + 1);
       }
     } finally {
@@ -519,7 +519,7 @@ export function SideWorkspace({
           <div className="session-status-actions">
             <button
               className="solid"
-              disabled={creating}
+              disabled={creating || unverified || !!readError}
               onClick={() => void create()}
             >
               {tr(creating ? "正在创建附属旁问…" : "新建已保存旁问")}
@@ -566,21 +566,17 @@ export function SideWorkspace({
               )}
             </>
           )}
-          {error && (
-            <>
-              <p role="alert">{tr(error)}</p>
-              <button
-                disabled={creating || loading}
-                onClick={() => {
-                  // An uncertain create is reconciled through the list, not repeated.
-                  createKey.current = undefined;
-                  fail("");
-                  refresh((n) => n + 1);
-                }}
-              >
-                {tr("重新核对")}
-              </button>
-            </>
+          <IssueView issue={readError ?? error} />
+          {unverified && !loading && !readError && (
+            <button
+              onClick={() => {
+                createKey.current = undefined;
+                verify(false);
+                fail();
+              }}
+            >
+              {tr("已核对旁问列表")}
+            </button>
           )}
         </section>
       )}

@@ -1,3 +1,5 @@
+import { AppError } from "./issue";
+import { IssueView, useIssue } from "./issue-view";
 import { ToolEmpty, ToolSearch } from "./tool-panel";
 import { useLocale } from "./i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -65,10 +67,10 @@ async function collect(
   do {
     const page: Page = await post("history", { threadId, cursor }, signal);
     if (page.thread?.id !== threadId || !Array.isArray(page.turns))
-      throw Error("对话已变化，请重新读取");
+      throw new AppError("thread.historyChanged");
     for (const turn of page.turns) {
       if (!turn.id || seen.has(turn.id))
-        throw Error("历史分页存在重复，请重新读取");
+        throw new AppError("thread.exportDuplicate");
       seen.add(turn.id);
     }
     pages.push(page.turns);
@@ -76,7 +78,7 @@ async function collect(
     if (page.nextCursor == null) break;
     cursor = page.nextCursor;
     if (typeof cursor !== "string" || !cursor || cursors.has(cursor))
-      throw Error("历史分页异常，请重试");
+      throw new AppError("thread.exportCursor");
     cursors.add(cursor);
   } while (!signal.aborted);
   signal.throwIfAborted();
@@ -84,7 +86,7 @@ async function collect(
 }
 
 function transcript(entries: Entry[]) {
-  if (!entries.length) throw Error("没有可导出的正文");
+  if (!entries.length) throw new AppError("thread.exportEmpty");
   const roles: Record<Entry["author"], string> = {
     我: "User",
     计划: "Plan",
@@ -107,7 +109,7 @@ function markdownName(source: string) {
     /[/\\<>:"|?*\u0000-\u001f\u007f]/.test(trimmed) ||
     new TextEncoder().encode(trimmed).length > 200
   )
-    throw Error("请输入 Markdown 文件名，不含路径");
+    throw new AppError("thread.exportName");
   return /\.md$/i.test(trimmed) ? trimmed : trimmed + ".md";
 }
 
@@ -141,7 +143,7 @@ export function Library({
   const [limit, setLimit] = useState(40);
   const [all, setAll] = useState<Turn[]>();
   const [progress, setProgress] = useState<number>();
-  const [error, setError] = useState("");
+  const [error, setError] = useIssue();
   const [filename, setFilename] = useState("codex-session-" + threadId + ".md");
   const [prepared, setPrepared] = useState<string>();
   const [notice, setNotice] = useState("");
@@ -204,7 +206,7 @@ export function Library({
       ctrl.signal.throwIfAborted();
       if (exporting) {
         if (rows.some((t) => t.status === "inProgress"))
-          throw Error("当前轮次尚未结束，请稍后导出");
+          throw new AppError("thread.exportBusy");
         const md = transcript(messages(rows));
         if (name) {
           save(md, name);
@@ -212,7 +214,7 @@ export function Library({
         } else await copyMarkdown(md, ctrl.signal);
       } else setAll(rows);
     } catch (e) {
-      if (!ctrl.signal.aborted) setError((e as Error).message);
+      if (!ctrl.signal.aborted) setError(e);
     } finally {
       if (!ctrl.signal.aborted) setProgress(undefined);
       abort.current = null;
@@ -295,7 +297,7 @@ export function Library({
           </small>
         </>
       )}
-      {error && <p role="alert">{tr(error)}</p>}
+      <IssueView issue={error} />
       {notice && <p role="status">{tr(notice)}</p>}
       {progress !== undefined ? (
         <footer>

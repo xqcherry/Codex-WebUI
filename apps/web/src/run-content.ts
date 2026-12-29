@@ -1,3 +1,7 @@
+import { liveIssue } from "./execution";
+import { useIssue } from "./issue-view";
+import { AppError } from "./issue";
+import { recoverRead } from "./recovery";
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { post } from "./api";
 
@@ -39,10 +43,15 @@ function change(run: any, update: Change) {
   return { ...run, changes: [...run.changes, update] };
 }
 
-export function updateRun(previous: any, message: any) {
+export function updateRun(previous: any, message: any, sync = false) {
   const { patch, reloadItems, ...info } = message;
+  const same = previous?.turnId === info.turnId ? previous : undefined;
+  if (!sync && same && info.version < same.version) return same;
+  info.issue = liveIssue(same?.issue, info.issue);
   if (info.items) return info;
-  const old = previous?.turnId === info.turnId ? previous : undefined;
+  // A full sync may follow a missing frame or a new service generation.
+  // Rebuild its content baseline instead of replaying stale patches.
+  const old = sync ? undefined : same;
   const {
     items = [],
     plan,
@@ -72,7 +81,7 @@ export function updateDelta(run: any, p: any) {
   if (!run || run.turnId !== p.turnId) return run;
   const applied = run.applied ?? 0;
   return change(
-    { ...run, applied },
+    { ...run, applied, lastActivityAtMs: Date.now() },
     { version: p.version ?? applied + 1, patch: p },
   );
 }
@@ -101,11 +110,14 @@ export function useRunContent(
   setRuns: Dispatch<SetStateAction<Runs>>,
 ) {
   const { threadId, turnId, pending } = run ?? {};
+  const [issue, report, recovered] = useIssue(
+    JSON.stringify([threadId, turnId]),
+  );
   useEffect(() => {
     if (!pending || !online) return;
     const controller = new AbortController();
     const { signal } = controller;
-    let timer: number;
+    report();
     function update(fn: (current: any) => any) {
       setRuns((old) =>
         old[threadId]?.pending !== pending
@@ -128,7 +140,7 @@ export function useRunContent(
           );
           if (signal.aborted) return;
           if (version !== undefined && version !== page.version)
-            throw Error("快照已变化");
+            throw new AppError("runtime.snapshotExpired");
           version = page.version;
           cursor = page.next;
           json += decoder.decode(
@@ -138,15 +150,18 @@ export function useRunContent(
         } while (cursor);
         const content = JSON.parse(json);
         update((current) => restore(current, version, content));
-      } catch {
-        if (!signal.aborted) timer = window.setTimeout(load, 2000);
+      } catch (error) {
+        if (signal.aborted || error instanceof AppError) throw error;
+        throw new AppError("connection.invalidResponse", { cause: error });
       }
     }
-    void load();
+    void recoverRead(load, signal, report).catch((error) => {
+      if (!signal.aborted) report(error);
+    });
     return () => {
       controller.abort();
-      clearTimeout(timer);
       update((current) => ({ ...current, changes: undefined }));
     };
-  }, [threadId, turnId, pending, online, setRuns]);
+  }, [threadId, turnId, pending, online, setRuns, recovered, report]);
+  return pending && online ? issue : undefined;
 }

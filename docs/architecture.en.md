@@ -32,6 +32,8 @@ flowchart TD
 3. **Stream.** The service converts CLI notifications into events and streams them through `/api/v1/events` as `text/event-stream`. The browser sends approvals and requested input to `/api/v1/answer`.
 4. **Recover.** After a brief disconnect, the browser can request missed events by generation and sequence number. After a restart or when events fall outside the cache window, the service returns a state snapshot. Reopening a conversation reads messages from native history, not the event cache.
 
+The event stream reconnects using its own cursor. For ordinary read-only requests, the browser retries transient failures up to three times, after about 1, 2 and 4 seconds. A server-specified delay takes precedence. Retries pause while offline. Writes do not use this path: if delivery is uncertain, the browser checks the original request ID for a receipt instead of resending the message. The CLI decides whether to retry a model request.
+
 On each connection or reconnection, the service checks RPC parameters and response shapes and reads the current configuration. It tests writes, revision conflicts and readback in a temporary `HOME` and `CODEX_HOME` without changing user settings. The browser uses the reported capabilities. The service also checks policy and actual results when handling a request.
 
 These APIs are internal to the Web UI. Slash commands are UI shortcuts and need not correspond to CLI methods. For example, `/density` changes browser spacing and `/diff` opens the changes view.

@@ -17,6 +17,8 @@ async function read(name: Name) {
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   ).catch((e) => {
     if (e.code === "ENOENT") return null;
+    if (["ELOOP", "EPERM", "EACCES"].includes(e.code))
+      throw new Problem("config.unsafeFile", { cause: e });
     throw e;
   });
   if (!handle) return;
@@ -29,7 +31,7 @@ async function read(name: Name) {
       s.mode & 0o077 ||
       s.size > 4 * 1024 * 1024
     )
-      throw Error("偏好文件权限或大小异常");
+      throw new Problem("config.unsafeFile");
     return await handle.readFile("utf8");
   } finally {
     await handle.close();
@@ -52,12 +54,16 @@ async function atomic(path: string, body: string) {
 }
 export async function store<T>(name: Name, schema: z.ZodType<T>, defaults: T) {
   const file = join(dir, name + ".json");
-  let previous = await read(name);
+  let previous: string | undefined;
   let value = defaults,
     locked = false;
-  if (previous !== undefined) {
+  function accept(raw?: string) {
+    previous = raw;
+    value = defaults;
+    locked = false;
+    if (raw === undefined) return;
     try {
-      const data = JSON.parse(previous);
+      const data = JSON.parse(raw);
       // First development builds stored a bare array.
       value = schema.parse(
         name === "projects" && Array.isArray(data)
@@ -71,17 +77,30 @@ export async function store<T>(name: Name, schema: z.ZodType<T>, defaults: T) {
       console.error(name + ": 未知版本或格式损坏，保持原件只读");
     }
   }
+  accept(await read(name));
   let queue = Promise.resolve();
+  // Opt-in readback for editable settings. Never silently adopt externally
+  // changed project or permission allowlists as a side effect of a write.
+  function revalidate() {
+    const task = queue.then(async () => {
+      const raw = await read(name);
+      if (raw !== previous) accept(raw);
+    });
+    queue = task.catch(() => {});
+    return task;
+  }
   function update(fn: (current: T) => T) {
     const task = queue.then(async () => {
       if (locked || (await read(name)) !== previous)
-        throw new Problem("设置已被外部修改或版本不兼容，已保留原件");
+        throw new Problem("config.settingsChanged");
       const next = schema.parse(fn(value));
       const body = JSON.stringify({ version: 1, value: next });
       if (body === previous) return;
       if (Buffer.byteLength(body) > 4 * 1024 * 1024)
-        throw new Problem("设置文件容量不足，已保留原件");
+        throw new Problem("config.settingsLimit");
       if (previous !== undefined) await atomic(file + ".bak", previous);
+      if ((await read(name)) !== previous)
+        throw new Problem("config.settingsChanged");
       await atomic(file, body);
       const d = await open(dir, "r");
       try {
@@ -89,13 +108,21 @@ export async function store<T>(name: Name, schema: z.ZodType<T>, defaults: T) {
       } finally {
         await d.close();
       }
+      if ((await read(name)) !== body) throw new Problem("config.writeUnknown");
       value = next;
       previous = body;
     });
     queue = task.catch(() => {});
     return task;
   }
-  return { get: () => value, update, locked };
+  return {
+    get: () => value,
+    update,
+    revalidate,
+    get locked() {
+      return locked;
+    },
+  };
 }
 const preferences = z.strictObject({
   maxConcurrentTasks: z.int().nonnegative().optional(),
@@ -112,9 +139,33 @@ export function maxConcurrentTasks() {
   return prefs.get().maxConcurrentTasks ?? 0;
 }
 export async function settings(body: unknown) {
-  const patch = preferences.partial().parse(body);
-  if (Object.keys(patch).length)
-    await prefs.update((old) => ({ ...old, ...patch }));
+  const { expectedLimit, expected, ...patch } = preferences
+    .partial()
+    .extend({
+      expectedLimit: z.int().nonnegative().optional(),
+      expected: preferences
+        .omit({ maxConcurrentTasks: true })
+        .partial()
+        .optional(),
+    })
+    .parse(body);
+  if (Object.keys(patch).length) {
+    await prefs.update((old) => {
+      if (
+        expected &&
+        (Object.keys(expected) as (keyof typeof expected)[]).some(
+          (key) => expected[key] !== old[key],
+        )
+      )
+        throw new Problem("config.settingsChanged");
+      if (
+        expectedLimit !== undefined &&
+        expectedLimit !== (old.maxConcurrentTasks ?? 0)
+      )
+        throw new Problem("config.settingsChanged");
+      return { ...old, ...patch };
+    });
+  } else await prefs.revalidate();
   return {
     ...prefs.get(),
     maxConcurrentTasks: maxConcurrentTasks(),

@@ -154,7 +154,7 @@ try {
         },
         { token, device, url, cwd, parentId, childId: parentId },
       );
-      assert.deepEqual(misbound, [409, 409]);
+      assert.deepEqual(misbound, [404, 404]);
 
       await btn(question).click();
       await result(question).waitFor();

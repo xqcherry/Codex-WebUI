@@ -20,7 +20,7 @@ export function decodeFiles(files: z.infer<typeof attachments>): UserInput[] {
   let total = 0;
   return files.map(({ name, type, data }) => {
     if (parts(name).length !== 1 || name.includes("\\"))
-      throw new Problem("附件名称无效");
+      throw new Problem("filesystem.attachmentName");
     const bytes = Buffer.from(data, "base64");
     total += bytes.length;
     if (
@@ -28,7 +28,7 @@ export function decodeFiles(files: z.infer<typeof attachments>): UserInput[] {
       total > 25 * mib ||
       bytes.toString("base64") !== data
     )
-      throw new Problem("附件过大或格式无效");
+      throw new Problem("filesystem.attachmentSize");
     const format =
       bytes.length >= 57 &&
       bytes.readUInt32BE(8) === 13 &&
@@ -60,12 +60,12 @@ export function decodeFiles(files: z.infer<typeof attachments>): UserInput[] {
       /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i.test(name) ||
       bytes.includes(0)
     )
-      throw new Problem(name + " 不是支持的图片或文本");
+      throw new Problem("filesystem.attachmentFormat");
     let body;
     try {
       body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
-      throw new Problem(name + " 不是 UTF-8 文本");
+      throw new Problem("filesystem.attachmentEncoding");
     }
     return {
       type: "text",
@@ -109,6 +109,6 @@ export async function skillInput(
   id: string,
 ): Promise<UserInput> {
   const skill = (await skills(native, cwd)).find((s) => s.id === id);
-  if (!skill) throw new Problem("Skill 已失效，请重新选择");
+  if (!skill) throw new Problem("integration.skillExpired");
   return { type: "skill", name: skill.name, path: skill.path };
 }

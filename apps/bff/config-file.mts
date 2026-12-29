@@ -31,7 +31,7 @@ export async function readSettings(
     ...(cwd ? { cwd } : {}),
   });
   if (generation !== native.state().generation)
-    throw new Problem("本机服务切换，请重新读取");
+    throw new Problem("runtime.generationChanged");
   const { layer, issue } = inspectConfig(key, raw, file);
   if (issue) throw protocolProblem("config/read · " + issue);
   return { config: raw.config, origins: raw.origins, layer };
@@ -58,7 +58,7 @@ export async function writeSettings<T extends Snapshot>(
   reread: () => Promise<T>,
 ) {
   if (requireCapability(native, key) !== before.generation)
-    throw new Problem("本机服务切换，请重新读取");
+    throw new Problem("runtime.generationChanged");
   const raw = await native.call("config/batchWrite", {
     edits: edits.map((edit) => ({ ...edit, mergeStrategy: "replace" })),
     filePath: before.file.path,
@@ -74,13 +74,13 @@ export async function writeSettings<T extends Snapshot>(
     result.version !== after.layer.version ||
     after.generation !== before.generation
   )
-    throw new Problem("CLI 写入回执与配置不符，请重新读取核对");
+    throw new Problem("config.receiptMismatch");
   // Callers additionally compare their specific effective values.
   return after;
 }
 
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
-const changed = () => new Problem("配置已变化，请重新读取后确认");
+const changed = () => new Problem("config.changed");
 const limit = 1024 * 1024;
 const digest = (s: string | null) => hash(JSON.stringify(s));
 async function read(path: string, max = limit) {
@@ -89,7 +89,7 @@ async function read(path: string, max = limit) {
     fs.O_RDONLY | fs.O_NOFOLLOW | fs.O_NONBLOCK,
   ).catch((e) => {
     if (missing(e)) return null;
-    throw new Problem("配置路径异常，请检查链接和权限");
+    throw new Problem("config.pathDenied");
   });
   if (!fd) return null;
   try {
@@ -101,7 +101,7 @@ async function read(path: string, max = limit) {
       st.mode & 0o022 ||
       st.size > max
     )
-      throw new Problem("配置文件类型、权限或大小异常");
+      throw new Problem("config.unsafeFile");
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
       await fd.readFile(),
     );
@@ -143,7 +143,7 @@ export function documentOf(body: string | null) {
   try {
     return parse(body ?? "", { integersAsBigInt: true, maxDepth: 64 });
   } catch {
-    throw new Problem("配置 TOML 无法完整校验，已保留原件");
+    throw new Problem("config.invalidToml");
   }
 }
 // Only edit simple scalar assignments. A look-alike inside a multiline string,
@@ -155,7 +155,7 @@ export function replaceFields(
   let text = body ?? "";
   const expected = documentOf(body);
   for (const [key, value] of Object.entries(edits)) {
-    if (!/^[a-z_]+$/.test(key)) throw new Problem("配置项无效");
+    if (!/^[a-z_]+$/.test(key)) throw new Problem("config.invalidKey");
     if (value === null && !Object.hasOwn(expected, key)) continue;
     const literal =
       key === "approval_policy" && value === "deny-requests"
@@ -185,13 +185,13 @@ export function replaceFields(
     Buffer.byteLength(text) > limit ||
     !isDeepStrictEqual(expected, documentOf(text))
   )
-    throw new Problem("配置包含复杂赋值，未修改原件");
+    throw new Problem("config.complexValue");
   return text;
 }
 
 let writing = false;
 export async function exclusiveConfig<T>(run: () => Promise<T>) {
-  if (writing) throw new Problem("正在更新配置，请稍后重试");
+  if (writing) throw new Problem("config.busy");
   writing = true;
   try {
     return await run();
@@ -216,7 +216,7 @@ export async function configFile(
       fs.O_RDONLY | fs.O_DIRECTORY | fs.O_NOFOLLOW,
     ).catch((e) => {
       if (missing(e)) return null;
-      throw new Problem("配置目录不能是链接");
+      throw new Problem("config.directoryLink");
     });
     if (!dir) return null;
     try {
@@ -226,7 +226,7 @@ export async function configFile(
         st.mode & 0o002 ||
         (await realpath("/proc/self/fd/" + dir.fd)) !== folder
       )
-        throw new Problem("配置目录权限或路径异常");
+        throw new Problem("config.directoryDenied");
       return dir;
     } catch (e) {
       await dir.close();
@@ -250,7 +250,7 @@ export async function configFile(
       previous = b.before;
   }
   async function commit(next: string | null, verify: () => Promise<void>) {
-    if (original === next) throw new Problem("配置没有变化");
+    if (original === next) throw new Problem("config.unchanged");
     if (cwd) {
       await authorized(cwd);
       if (filename === "config.toml")
@@ -294,11 +294,9 @@ export async function configFile(
             JSON.stringify({ path, before: original, after: digest(next) }),
           );
         } catch {
-          throw new Problem("配置核对失败且文件已变化，请检查原件和备份");
+          throw new Problem("config.rollbackConflict");
         }
-        throw new Problem(
-          "原生配置未生效，已恢复原件。请核对项目受信状态、配置优先级和策略",
-        );
+        throw new Problem("config.rolledBack");
       }
     } finally {
       await handle.close();
@@ -324,7 +322,7 @@ export async function configFile(
       }
     },
     async checkpoint() {
-      if (cwd) throw new Problem("此操作只适用于用户配置");
+      if (cwd) throw new Problem("config.userOnly");
       if ((await read(path)) !== original) throw changed();
       const dest = join(home, ".skills-config.bak");
       await write(

@@ -38,7 +38,7 @@ await localBrowser(async ({ page, cwd, click, l }) => {
   await writeFile(file, "outside change");
   await button("确认保存");
   await panel.getByText(/指令文件已变化/).waitFor();
-  await button("重新读取");
+  assert.equal(await editor.inputValue(), "new draft");
   await button("保留草稿并使用最新基线");
   await button("预览指令修改");
   await button("确认保存");

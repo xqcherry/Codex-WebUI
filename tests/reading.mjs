@@ -175,8 +175,17 @@ try {
   const latest = page.locator(".latest");
   const editor = page.locator(".editor");
   const initialEditor = await editor.boundingBox();
-  await page.locator(".scroll").evaluate((el) => (el.scrollTop = 2400));
-  await page.locator(".latest").waitFor();
+  // A resize observer can run before the scroll event when an inline status
+  // changes height in the same frame as a reader scrolls into virtual history.
+  const scroller = page.locator(".scroll");
+  await scroller.evaluate((el) =>
+    requestAnimationFrame(() => {
+      el.style.maxHeight = el.clientHeight - 10 + "px";
+      el.scrollTop = 2400;
+    }),
+  );
+  await latest.waitFor();
+  await scroller.evaluate((el) => el.style.removeProperty("max-height"));
   await page.waitForTimeout(200);
   assert.deepEqual(await editor.boundingBox(), initialEditor);
   const initialJump = await latest.boundingBox();
@@ -553,6 +562,8 @@ try {
   const resumedAt = Date.now();
   events.end();
   await page.getByText(/正在重连/).waitFor();
+  await page.locator(".workspace-issue").waitFor({ state: "hidden" });
+  assert.equal(reconnects.length, 2);
   await page.getByText("Local", { exact: true }).waitFor();
   assert.equal(reconnects.at(-1).seq, seq);
   assert.equal(reconnects.at(-1).token, "test");

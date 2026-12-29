@@ -1,3 +1,5 @@
+import type { AppIssue } from "../../packages/protocol/src/issues.mts";
+import { handleProblem, publicIssue, legacyMessage } from "./problem.mts";
 import { presentThread, forgetPlans } from "./plan-links.mts";
 import { expressionHistory, forgetExpressions } from "./expressions.mts";
 import { experimentalFeatures, featureRequest } from "./features.mts";
@@ -44,7 +46,6 @@ import {
 import { links } from "./link.mts";
 import { access } from "./access.mts";
 import { networkSettings } from "./network.mts";
-import { publicTurnError } from "./network-error.mts";
 import { connectNative, Problem, SetupProblem } from "./native.mts";
 import { createWarningJournal, warningRequest } from "./warnings.mts";
 import { sessionPickerRequest, sessionPickerSettings } from "./session-picker.mts";
@@ -68,25 +69,24 @@ const session = access(app, origin);
 app.register(assets, {
   root: fileURLToPath(new URL("../web/dist", import.meta.url)),
 });
-app.setErrorHandler((e, resReq, res) => {
-  if (e instanceof Problem) return res.code(409).send({ error: e.message });
-  if (e instanceof z.ZodError) return res.code(400).send({ error: "参数无效" });
-  return res.code(500).send({ error: "操作失败" });
-});
-let startupFault = "";
+app.setErrorHandler(handleProblem);
+let startupIssue: AppIssue | undefined;
 const network = await networkSettings();
 const warnings = createWarningJournal(home);
 const active = await connectNative(network.initial, warnings).catch((error) => {
-  startupFault =
+  startupIssue = publicIssue(
     error instanceof SetupProblem
-      ? error.message
-      : "本机握手失败，请检查 CLI 版本、CODEX_HOME 权限和原生配置";
-  console.error("仅诊断模式：" + startupFault);
+      ? error
+      : new Problem("runtime.setup", { cause: error }),
+    "rpc",
+  );
+  console.error("仅诊断模式：" + legacyMessage(startupIssue));
   return null;
 });
 app.post("/api/v1/status", async () => ({
   profile,
-  startupFault,
+  startupFault: startupIssue ? legacyMessage(startupIssue) : "",
+  startupIssue,
   ...active?.state(),
 }));
 const tasks = active
@@ -134,7 +134,6 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   const {
     browse,
     sidebarPreview,
-    RetryableRead,
     fileRequest,
     download,
     downloadRequest,
@@ -163,7 +162,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     return indexes.get(s)!;
   };
   app.post("/api/v1/list", async (r) => {
-    if (!native.state().online) throw new Problem("本机服务正在恢复");
+    if (!native.state().online) throw new Problem("runtime.recovering");
     const params = z.strictObject({
       cwd: cwd.optional(),
       query: z.string().max(512).optional(),
@@ -175,8 +174,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       const page = await (await browserIndex(session(r))).page(params);
       return { ...page, items: page.items.map(presentThread) };
     } catch (e) {
-      if (e instanceof InvalidCursor)
-        throw new Problem("对话列表已变化，请重新搜索");
+      if (e instanceof InvalidCursor) throw new Problem("thread.listChanged");
       throw e;
     }
   });
@@ -188,7 +186,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       })
       .parse(r.body);
     const state = native.state();
-    if (!state.online) throw new Problem("本机服务正在恢复");
+    if (!state.online) throw new Problem("runtime.recovering");
     const scope = new Set(
       (await projects()).filter((p) => p.available).map((p) => p.cwd),
     );
@@ -200,7 +198,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       for (const path of new Set(result.items.map((row) => row.cwd)))
         await authorized(path);
       if (state.generation !== native.state().generation)
-        throw new Problem("本机服务正在恢复");
+        throw new Problem("runtime.recovering");
       return {
         nextCursor: result.nextCursor,
         items: result.items.map((row) => ({
@@ -209,8 +207,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         })),
       };
     } catch (e) {
-      if (e instanceof InvalidCursor)
-        throw new Problem("任务清单已变化，请刷新");
+      if (e instanceof InvalidCursor) throw new Problem("thread.tasksChanged");
       throw e;
     }
   });
@@ -222,7 +219,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
 
   async function visible(threadId: string) {
     const t = await (await index).find(threadId);
-    if (!t) throw new Problem("线程不可用");
+    if (!t) throw new Problem("thread.missing");
     return t;
   }
   app.post("/api/v1/warnings", async (r) => {
@@ -237,11 +234,12 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       } else {
         const thread = await visible(a.threadId);
         const resolved = await authorized(thread.cwd);
-        if (cwd && cwd !== resolved) throw new Problem("警告范围与当前项目不一致");
+        if (cwd && cwd !== resolved)
+          throw new Problem("operation.warningScope");
         target = { cwd: resolved, threadId: thread.id };
       }
     }
-    if (session(r) !== owner) throw new Problem("配对已失效");
+    if (session(r) !== owner) throw new Problem("auth.expired");
     return { ...warnings.read(target), scopeUnavailable };
   });
   app.post("/api/v1/history", async (r) => {
@@ -264,8 +262,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       turns: data.reverse().map((turn: any) => ({
         ...turn,
         chat: expressions.style(turn.id),
-        error:
-          tasks.turnError(threadId, turn.id) ?? publicTurnError(turn.error),
+        ...tasks.turnResult(threadId, turn),
         items: turn.items.map(publicItem),
       })),
       nextCursor,
@@ -316,7 +313,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
         p.cwd !== confirmed.cwd ||
         confirmed.expires <= Date.now()
       )
-        throw new Problem("目录确认已过期，请重新检查");
+        throw new Problem("filesystem.approvalExpired");
       proposals.delete(s);
     }
     const result = await change(p.cwd, p.op, confirmed);
@@ -332,14 +329,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/files", async (r) => browse(fileRequest.parse(r.body), true));
   const { previewRoots } = await import("./preview-roots.mts");
   app.post("/api/v1/preview-roots", async (r) => previewRoots(session(r), r.body));
-  app.post("/api/v1/files/preview", async (r, reply) => {
-    try {
-      return await sidebarPreview(r.body);
-    } catch (error) {
-      if (!(error instanceof RetryableRead)) throw error;
-      return reply.code(409).send({ error: error.message, retryable: true });
-    }
-  });
+  app.post("/api/v1/files/preview", async (r) => sidebarPreview(r.body));
   app.post("/api/v1/files/download", async (r, reply) => {
     const bytes = await download(downloadRequest.parse(r.body));
     return reply.type("application/octet-stream").send(bytes);
@@ -355,8 +345,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     input: A,
     apply: (a: A) => Promise<R>,
   ) {
-    if (writes.has(input.cwd))
-      throw new Problem("当前项目已有 Git 操作，请等待完成后刷新");
+    if (writes.has(input.cwd)) throw new Problem("git.projectBusy");
     writes.add(input.cwd);
     try {
       return await apply(input);
@@ -415,14 +404,14 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     const owner = session(r);
     const commit = () =>
       extensions(native, a, (scope) => {
-        if (session(r) !== owner) throw new Problem("配对已失效");
+        if (session(r) !== owner) throw new Problem("auth.expired");
         if (scope === "user")
           return tasks.lockIdleAccount(
-            "请等任务和待处理请求结束后再更改用户 Hook 信任",
-            "正在更改用户 Hook 信任",
+            "operation.hookTrustBlocked",
+            "operation.hookTrustRunning",
           );
         if (!a.cwd || tasks.using(a.cwd))
-          throw new Problem("请等项目任务结束后再更改 Hook 信任");
+          throw new Problem("integration.hookBusy");
       });
     return a.cwd ? gitWrite({ cwd: a.cwd }, commit) : commit();
   });
@@ -441,16 +430,24 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/session-picker", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
-    return sessionPickerSettings(native, sessionPickerRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
-    });
+    return sessionPickerSettings(
+      native,
+      sessionPickerRequest.parse(r.body),
+      () => {
+        if (session(r) !== owner) throw new Problem("auth.expired");
+      },
+    );
   });
   app.post("/api/v1/reasoning-summary", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
-    return reasoningSummary(native, reasoningSummaryRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
-    });
+    return reasoningSummary(
+      native,
+      reasoningSummaryRequest.parse(r.body),
+      () => {
+        if (session(r) !== owner) throw new Problem("auth.expired");
+      },
+    );
   });
   app.post("/api/v1/presets", async (r) =>
     presets(native, presetRequest.parse(r.body)),
@@ -459,14 +456,14 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     return syntaxThemes(native, syntaxThemeRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
+      if (session(r) !== owner) throw new Problem("auth.expired");
     });
   });
   app.post("/api/v1/window-title", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     return titleSettings(native, titleRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
+      if (session(r) !== owner) throw new Problem("auth.expired");
     });
   });
   app.post("/api/v1/title-branch", async (r) =>
@@ -476,7 +473,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     return statusLineSettings(native, statusLineRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
+      if (session(r) !== owner) throw new Problem("auth.expired");
     });
   });
   app.post("/api/v1/init-guide", async (r) => {
@@ -502,11 +499,11 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       a,
       () =>
         tasks.lockIdleAccount(
-          "请等任务和待处理请求结束后再更改记忆",
-          "正在更改本机记忆",
+          "operation.memoryBlocked",
+          "operation.memoryRunning",
         ),
       () => {
-        if (session(r) !== owner) throw new Problem("配对已失效");
+        if (session(r) !== owner) throw new Problem("auth.expired");
       },
     );
   });
@@ -515,7 +512,7 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     const input = threadDeleteRequest.parse(r.body);
     const owner = session(r);
     const checkSession = () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
+      if (session(r) !== owner) throw new Problem("auth.expired");
     };
     const outcome = await deleteThread(
       native,
@@ -523,8 +520,8 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
       input,
       () =>
         tasks.lockIdleAccount(
-          "请等任务和待处理请求结束后再永久删除对话",
-          "正在永久删除对话",
+          "operation.deletionBlocked",
+          "operation.deletionRunning",
         ),
       checkSession,
     );
@@ -541,14 +538,14 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     res.header("Cache-Control", "no-store");
     const a = sessionImportRequest.parse(r.body);
     const owner = session(r);
-    if (movingSessions) throw new Problem("已有迁移正在处理，请稍后再试");
+    if (movingSessions) throw new Problem("integration.importBusy");
     movingSessions = true;
     try {
       return await importSessions(native, a, () => {
-        if (session(r) !== owner) throw new Problem("配对已失效");
+        if (session(r) !== owner) throw new Problem("auth.expired");
         return tasks.lockIdleAccount(
-          "请等任务和待处理请求结束后再迁移会话",
-          "正在迁移历史会话",
+          "operation.sessionImportBlocked",
+          "operation.sessionImportRunning",
         );
       });
     } finally {
@@ -559,15 +556,15 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/memory-import", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const a = memoryImportRequest.parse(r.body);
-    if (movingMemory) throw new Problem("已有迁移正在处理，请稍后再试");
+    if (movingMemory) throw new Problem("integration.importBusy");
     const owner = session(r);
     movingMemory = true;
     try {
       return await memoryImport(native, a, () => {
-        if (session(r) !== owner) throw new Problem("配对已失效");
+        if (session(r) !== owner) throw new Problem("auth.expired");
         return tasks.lockIdleAccount(
-          "请等任务和待处理请求结束后再迁移项目记忆",
-          "正在迁移项目记忆",
+          "operation.memoryImportBlocked",
+          "operation.memoryImportRunning",
         );
       });
     } finally {
@@ -578,18 +575,17 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/user-settings-import", async (r, res) => {
     res.header("Cache-Control", "no-store");
     if (!native.state().projectImport)
-      throw new Problem("当前 CLI 不支持用户设置迁移");
+      throw new Problem("runtime.settingsImportUnsupported");
     const a = userSettingsImportRequest.parse(r.body);
-    if (migratingUserSettings)
-      throw new Problem("已有迁移正在处理，请稍后再试");
+    if (migratingUserSettings) throw new Problem("integration.importBusy");
     const owner = session(r);
     migratingUserSettings = true;
     try {
       return await userImport(native, a, () => {
-        if (session(r) !== owner) throw new Problem("配对已失效");
+        if (session(r) !== owner) throw new Problem("auth.expired");
         return tasks.lockIdleAccount(
-          "请等任务和待处理请求结束后再迁移用户设置",
-          "正在迁移用户设置",
+          "operation.settingsImportBlocked",
+          "operation.settingsImportRunning",
         );
       });
     } finally {
@@ -600,10 +596,10 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     return marketplaceSources(native, marketSourceRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
+      if (session(r) !== owner) throw new Problem("auth.expired");
       return tasks.lockIdleAccount(
-        "请等任务和待处理请求结束后再更改市场来源",
-        "正在更改插件市场来源",
+        "operation.marketBlocked",
+        "operation.marketRunning",
       );
     });
   });
@@ -611,26 +607,29 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     const check = () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
+      if (session(r) !== owner) throw new Problem("auth.expired");
     };
     const a = catalogRequest.parse(r.body);
-    const run = () => pluginCatalog(native, a, check, () => {
-      check();
-      return tasks.lockIdleAccount(
-        "请等任务和待处理请求结束后再更改插件",
-        a.op === "configure" ? "正在更改项目插件" : "正在更改用户级插件",
-      );
-    });
+    const run = () =>
+      pluginCatalog(native, a, check, () => {
+        check();
+        return tasks.lockIdleAccount(
+          "operation.pluginBlocked",
+          a.op === "configure"
+            ? "operation.pluginRunning"
+            : "operation.pluginUserRunning",
+        );
+      });
     return a.op === "configure" ? gitWrite({ cwd: a.cwd }, run) : run();
   });
   app.post("/api/v1/plugin-import", async (r, res) => {
     res.header("Cache-Control", "no-store");
     const owner = session(r);
     return pluginImport(native, pluginImportRequest.parse(r.body), () => {
-      if (session(r) !== owner) throw new Problem("配对已失效");
+      if (session(r) !== owner) throw new Problem("auth.expired");
       return tasks.lockIdleAccount(
-        "请等任务和待处理请求结束后再迁移插件",
-        "正在迁移用户级插件",
+        "operation.pluginImportBlocked",
+        "operation.pluginImportRunning",
       );
     });
   });
@@ -638,19 +637,19 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   app.post("/api/v1/project-import", async (r, res) => {
     res.header("Cache-Control", "no-store");
     if (!native.state().projectImport)
-      throw new Problem("当前 CLI 不支持项目迁移");
+      throw new Problem("runtime.projectImportUnsupported");
     const a = projectImportRequest.parse(r.body);
     if (migrations.has(a.cwd) || migrations.size >= 2)
-      throw new Problem("已有迁移正在处理，请稍后再试");
+      throw new Problem("integration.importBusy");
     migrations.add(a.cwd);
     const owner = session(r);
     try {
       return a.op === "apply"
         ? await gitWrite(a, () =>
             projectImport(native, a, () => {
-              if (session(r) !== owner) throw new Problem("配对已失效");
+              if (session(r) !== owner) throw new Problem("auth.expired");
               if (tasks.using(a.cwd))
-                throw new Problem("请等项目任务结束后再应用迁移");
+                throw new Problem("integration.projectBusy");
             }),
           )
         : await projectImport(native, a);
@@ -665,13 +664,13 @@ async function register(native: Awaited<ReturnType<typeof connectNative>>) {
   );
   const checkTree = (path: string) =>
     scheduler.using(path)
-      ? "仍有关联自动化，请先取消计划或等待任务结束"
+      ? "git.treeSchedule"
       : tasks.using(path)
-        ? "仍有任务或待确认的请求"
+        ? "git.treeTask"
         : shells.using(path)
-          ? "请先结束该工作树的终端"
+          ? "git.treeTerminal"
           : writes.has(path)
-            ? "正在写入工作区"
+            ? "git.treeWriting"
             : undefined;
   app.post("/api/v1/worktrees", async (r) =>
     worktrees(z.strictObject({ cwd }).parse(r.body).cwd, checkTree),

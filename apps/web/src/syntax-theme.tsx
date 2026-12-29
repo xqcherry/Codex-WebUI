@@ -1,6 +1,9 @@
+import { AppError } from "./issue";
+import { ConfigReview, useSetting } from "./config-recovery";
+import { IssueView, useIssue } from "./issue-view";
 import { ToolSearch } from "./tool-panel";
 import { githubDark } from "./syntax-theme-context";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   SyntaxSelection,
   SyntaxThemeView,
@@ -47,48 +50,31 @@ export function useSyntaxTheme(enabled: boolean, generation: number) {
       else localStorage.removeItem(localKey);
       setLocal(value);
     } catch {
-      throw new Error("浏览器未能保存配色偏好");
+      throw new AppError("config.themeStorage");
     }
   }
-  const [loaded, set] = useState<{ generation: number; value: SyntaxThemeView }>();
-  const state = loaded?.generation === generation ? loaded?.value : undefined;
+  const setting = useSetting<SyntaxThemeView, string>(
+    "syntax-theme",
+    (signal, report) => post("syntax-theme", { op: "read" }, signal, report),
+    { enabled, generation },
+  );
+  const state = setting.data;
   const [preview, previewing] = useState<SyntaxSelection>();
-  const [error, fail] = useState("");
-  const [revision, refresh] = useState(0);
-  const reload = useCallback(() => refresh((i) => i + 1), []);
-  useEffect(() => {
-    previewing(undefined);
-    fail("");
-    if (!enabled) {
-      set(undefined);
-      return;
-    }
-    const controller = new AbortController();
-    post("syntax-theme", { op: "read" }, controller.signal).then(
-      (value) => {
-        if (!controller.signal.aborted) set({ generation, value });
-      },
-      (e) => {
-        if (!controller.signal.aborted) fail(e.message);
-      },
-    );
-    return () => controller.abort();
-  }, [enabled, generation, revision]);
+  useEffect(() => previewing(undefined), [enabled, generation]);
   return {
     state,
+    setting,
     preview,
     previewing,
-    error,
     local,
     persistLocal,
     effective: enabled
       ? (preview ?? (local ? githubDark : state?.current))
       : undefined,
     update: (value: SyntaxThemeView) => {
-      set({ generation, value });
+      setting.saved(value);
       previewing(undefined);
     },
-    reload,
   };
 }
 type ThemeControl = ReturnType<typeof useSyntaxTheme>;
@@ -100,12 +86,13 @@ export function SyntaxThemePicker({
   back?: () => void;
 }) {
   const { t } = useLocale();
-  const { state, preview, previewing, error, update, reload } = control;
-  const [choice, choose] = useState<string>();
+  const { state, preview, previewing, update, setting } = control;
+  const { draft: choice, edit: choose, refresh: reload, review } = setting;
   const [filter, search] = useState("");
-  const [busy, wait] = useState(false);
+  const [saving, wait] = useState(false);
+  const busy = saving || review.blocked;
   const [saved, note] = useState(false);
-  const [failure, fail] = useState("");
+  const [failure, fail, recovered] = useIssue(choice);
   const [lang, language] = useState<keyof typeof examples>("JavaScript");
   const current = control.local
     ? githubDark.name!
@@ -117,7 +104,7 @@ export function SyntaxThemePicker({
   useEffect(() => reload(), [reload]);
   useEffect(() => () => previewing(undefined), [previewing]);
   useEffect(() => {
-    if (!state || choice === undefined) return;
+    if (!state || choice === undefined || review.blocked) return;
     const controller = new AbortController();
     previewing(undefined);
     fail("");
@@ -129,16 +116,17 @@ export function SyntaxThemePicker({
       "syntax-theme",
       { op: "preview", name: choice || null, version: state.version },
       controller.signal,
+      fail,
     ).then(
       (value) => {
         if (!controller.signal.aborted) previewing(value);
       },
       (e) => {
-        if (!controller.signal.aborted) fail(e.message);
+        if (!controller.signal.aborted) setting.failed(e);
       },
     );
     return () => controller.abort();
-  }, [state, choice, previewing]);
+  }, [state, choice, previewing, review.blocked, recovered]);
 
   async function save() {
     if (
@@ -165,12 +153,16 @@ export function SyntaxThemePicker({
         version: state.version,
         fingerprint: preview.fingerprint,
       });
-      choose(undefined);
       update(next);
       control.persistLocal(false);
       note(true);
     } catch (e) {
-      fail((e as Error).message);
+      setting.failed(
+        e,
+        (actual) =>
+          actual.current.fingerprint === preview.fingerprint &&
+          actual.configured === preview.name,
+      );
     } finally {
       wait(false);
     }
@@ -183,7 +175,7 @@ export function SyntaxThemePicker({
   return (
     <section className="defaultsPanel syntaxThemePicker">
       {back && (
-        <button onClick={back} disabled={busy}>
+        <button onClick={back} disabled={saving}>
           {t("返回设置")}
         </button>
       )}
@@ -312,22 +304,15 @@ export function SyntaxThemePicker({
           </div>
         </>
       )}
-      {!state && !error && <p role="status">{t("正在读取语法主题…")}</p>}
-      {(failure || error) && (
-        <>
-          <p role="alert">{t(failure || error)}</p>
-          <button
-            disabled={busy}
-            onClick={() => {
-              choose(undefined);
-              fail("");
-              reload();
-            }}
-          >
-            {t("刷新语法主题")}
-          </button>
-        </>
-      )}
+      {!state && !review.issue && <p role="status">{t("正在读取语法主题…")}</p>}
+      <ConfigReview state={review}>
+        {state && (
+          <small>
+            {t("当前值")}：{state.current.name ?? t("自动选择")}
+          </small>
+        )}
+      </ConfigReview>
+      {!review.issue && <IssueView issue={failure} />}
       {saved && <p role="status">{t("语法主题已保存并核对")}</p>}
     </section>
   );

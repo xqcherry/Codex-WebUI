@@ -1,3 +1,5 @@
+import { ConfigReview, useSetting } from "./config-recovery";
+import { IssueView } from "./issue-view";
 import { useLocale } from "./i18n";
 import { ChoiceMenu } from "./select";
 import { useState, useEffect } from "react";
@@ -95,33 +97,23 @@ function Editor({
   edit: (v?: Draft) => void;
 }) {
   const { t: tr } = useLocale();
-  const [data, set] = useState<FileState>(),
-    [plan, preview] = useState<Plan>(),
-    [busy, wait] = useState(false),
-    [error, warn] = useState(""),
-    [revision, refresh] = useState(0),
+  const setting = useSetting<FileState, never>(
+    JSON.stringify(["instructions", cwd, filename]),
+    (signal, report) =>
+      post("instructions", { cwd, filename, op: "read" }, signal, report),
+  );
+  const { data, review } = setting;
+  const [plan, preview] = useState<Plan>(),
+    [saving, wait] = useState(false),
     [message, notify] = useState("");
+  const busy = saving || review.blocked;
   useEffect(() => {
-    const c = new AbortController();
-    post("instructions", { cwd, filename, op: "read" }, c.signal)
-      .then((r) => {
-        if (!c.signal.aborted) set(r);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) warn(e.message);
-      });
-    return () => c.abort();
-  }, [cwd, filename, revision]);
-  function reload() {
-    set(undefined);
-    warn("");
-    preview(undefined);
-    refresh((n) => n + 1);
-  }
+    if (review.verified && draft) edit();
+  }, [review.verified]);
   async function submit(restore: boolean) {
     if (!data || busy) return;
     wait(true);
-    warn("");
+    setting.report();
     notify("");
     try {
       const result = await post("instructions", {
@@ -136,10 +128,19 @@ function Editor({
         return;
       }
       edit();
-      reload();
+      preview(undefined);
+      setting.saved();
       notify("已核对磁盘内容，新会话会重新加载指令");
     } catch (e) {
-      warn((e as Error).message);
+      setting.failed(
+        e,
+        plan
+          ? (actual) =>
+              plan.remove
+                ? !actual.exists
+                : actual.exists && actual.text === plan.text
+          : undefined,
+      );
       preview(undefined);
     } finally {
       wait(false);
@@ -148,7 +149,11 @@ function Editor({
   const stale = draft && draft.version !== data?.version;
   return (
     <>
-      {error && <p role="alert">{tr(error)}</p>}
+      {stale ? (
+        <IssueView issue={review.issue} />
+      ) : (
+        <ConfigReview state={review} />
+      )}
       {message && <p role="status">{tr(message)}</p>}
       {data ? (
         <>
@@ -204,12 +209,18 @@ function Editor({
               />
               {draft && stale && (
                 <>
-                  <p role="alert">
-                    {tr("磁盘内容已变化，核对差异后再使用草稿")}
-                  </p>
+                  {!review.issue && (
+                    <p role="alert">
+                      {tr("磁盘内容已变化，核对差异后再使用草稿")}
+                    </p>
+                  )}
                   <Compare disk={data.text} text={draft.text} />
                   <button
-                    onClick={() => edit({ ...draft, version: data.version })}
+                    disabled={saving || (review.blocked && !review.conflict)}
+                    onClick={() => {
+                      review.discard();
+                      edit({ ...draft, version: data.version });
+                    }}
                   >
                     {tr("保留草稿并使用最新基线")}
                   </button>
@@ -224,7 +235,13 @@ function Editor({
                   >
                     {tr("预览指令修改")}
                   </button>
-                  <button disabled={busy} onClick={() => edit()}>
+                  <button
+                    disabled={saving}
+                    onClick={() => {
+                      review.discard();
+                      edit();
+                    }}
+                  >
                     {tr("放弃指令草稿")}
                   </button>
                 </>
@@ -239,18 +256,7 @@ function Editor({
           )}
         </>
       ) : (
-        !error && <p>{tr("读取指令文件…")}</p>
-      )}
-      {!plan && (
-        <button
-          disabled={busy}
-          onClick={() => {
-            notify("");
-            reload();
-          }}
-        >
-          {tr("重新读取")}
-        </button>
+        !review.issue && <p>{tr("读取指令文件…")}</p>
       )}
     </>
   );
