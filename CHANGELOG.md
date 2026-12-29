@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 3.3.1
+
+- Drag project folders directly in the sidebar to reorder them without a separate handle.
+- Make release publishing more reliable when GitHub is slow to show drafts or uploaded files.
+
 ## 3.3.0
 
 - Pin conversations within each project and keep pins across restarts.
