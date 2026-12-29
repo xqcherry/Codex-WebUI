@@ -170,6 +170,7 @@ def read_release(path, deadline):
             text=True,
             capture_output=True,
             timeout=min(20, remaining),
+            check=False,
         )
     except (subprocess.TimeoutExpired, ConnectionError):
         raise Retry("connection interrupted") from None
@@ -185,7 +186,7 @@ def read_release(path, deadline):
         if re.search(
             r"timeout|timed out|connection (reset|refused)|\bEOF\b|temporary failure|no such host|TLS handshake|network is unreachable",
             proc.stderr,
-            re.I,
+            re.IGNORECASE,
         ):
             raise Retry("network error")
         raise ValueError("GitHub release query failed; check gh authentication")
@@ -309,7 +310,7 @@ def write_once(*cmd):
         if re.search(
             rb"HTTP (?:401|403)\b|authentication failed|permission denied",
             exc.stderr or b"",
-            re.I,
+            re.IGNORECASE,
         ):
             raise ValueError("release write denied") from None
     except (ConnectionError, subprocess.TimeoutExpired):

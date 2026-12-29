@@ -1,6 +1,7 @@
 """Pipeline regression tests, isolated from production credentials and services."""
 
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -36,9 +37,79 @@ class Coordinator(unittest.TestCase):
 
 
 class Delivery(unittest.TestCase):
+    def test_release_reads(self):
+        def response(code, delay=0):
+            return subprocess.CompletedProcess(
+                [],
+                int(code != 200),
+                f"HTTP/2.0 {code} Result\nRetry-After: {delay}\r\n\r\n[]",
+                "sensitive error",
+            )
+
+        remote = promotion["Release"]("v1")
+        with (
+            patch(
+                "subprocess.run",
+                side_effect=[
+                    ConnectionError(),
+                    response(503),
+                    response(429, 8),
+                    response(200),
+                ],
+            ) as read,
+            patch("time.sleep") as sleep,
+        ):
+            self.assertIsNone(remote.wait("lookup", optional=True))
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2, 8])
+            self.assertEqual(read.call_count, 4)
+        for code in (401, 403, 404, 422):
+            with (
+                patch("subprocess.run", return_value=response(code)) as read,
+                self.assertRaisesRegex(ValueError, f"HTTP {code}$"),
+            ):
+                remote.wait("lookup", optional=True)
+            read.assert_called_once()
+        with (
+            patch("subprocess.run", return_value=response(429, 180)),
+            patch("time.sleep") as sleep,
+            self.assertRaisesRegex(TimeoutError, "waited 0s, HTTP 429"),
+        ):
+            remote.wait("lookup")
+        sleep.assert_not_called()
+
+    def test_pinned_release_conflicts(self):
+        remote = promotion["Release"]("v1")
+        remote.id = 42
+        base = {"tag_name": "v1", "id": 42, "draft": True, "prerelease": False}
+        for change in ({"id": 43}, {"tag_name": "v2"}, {"prerelease": True}):
+            with (
+                patch.dict(
+                    remote.wait.__globals__,
+                    read_release=unittest.mock.Mock(return_value=base | change),
+                ),
+                self.assertRaisesRegex(ValueError, "conflict"),
+            ):
+                remote.wait("assets")
+
+    def test_asset_conflicts_override_pending(self):
+        asset = {"name": "a", "state": "uploaded", "digest": "sha256:1"}
+        starter = {"name": "b", "state": "starter"}
+        files = {"a": "sha256:1", "b": "sha256:2"}
+        for assets in (
+            [asset, asset],
+            [starter, dict(asset, name="extra")],
+            [starter, dict(asset, digest="wrong")],
+        ):
+            with self.assertRaisesRegex(ValueError, "asset"):
+                promotion["pending"](
+                    {"body": "notes", "prerelease": False, "assets": assets},
+                    "notes",
+                    files,
+                )
+
     def test_draft_visibility(self):
         remote = promotion["Release"]("v1")
-        item = dict(tag_name="v1", id=42, draft=True, prerelease=False)
+        item = {"tag_name": "v1", "id": 42, "draft": True, "prerelease": False}
         with (
             patch.dict(
                 remote.wait.__globals__,

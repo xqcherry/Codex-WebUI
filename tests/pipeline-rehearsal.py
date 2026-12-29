@@ -115,6 +115,106 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "installer mismatch"):
             bundle.manifest(self.artifacts, self.sha, "123")
 
+    def test_delayed_release_lifecycle(self):
+        files = promote.assets(self.artifacts, "9.8.7")
+        uploads = [
+            {
+                "name": name,
+                "state": "uploaded",
+                "digest": "sha256:" + bundle.digest(path),
+            }
+            for name, path in files.items()
+        ]
+        draft = {
+            "id": 42,
+            "tag_name": self.tag,
+            "draft": True,
+            "prerelease": False,
+            "body": self.notes,
+            "assets": [],
+        }
+        ready = dict(draft, assets=uploads)
+        public = dict(ready, draft=False)
+        partial = dict(draft, assets=uploads[:-1])
+        busy = dict(draft, assets=[dict(uploads[0], state="starter")])
+        for misses in (0, 1, 3):
+            reads = (
+                [partial, busy, ready, ready, None, public]
+                if misses
+                else [ready, public]
+            )
+            with (
+                self.subTest(misses=misses),
+                patch.object(
+                    promote,
+                    "release",
+                    side_effect=[None] * (1 + misses) + [draft, public],
+                ),
+                patch.object(
+                    promote, "read_release", side_effect=reads + [public]
+                ) as query,
+                patch.object(promote.subprocess, "run") as write,
+                patch.object(promote.time, "sleep") as sleep,
+            ):
+                promote.publish_release(self.tag, self.notes, files)
+                promote.publish_release(self.tag, self.notes, files)
+                commands = [c.args[0] for c in write.call_args_list]
+                self.assertEqual(len(commands), 8)
+                self.assertIn("--verify-tag", commands[0])
+                self.assertEqual({c[-1] for c in commands[1:-1]}, set(files.values()))
+                self.assertIn("PATCH", commands[-1])
+                self.assertTrue(
+                    all(c.args[0] == "releases/42" for c in query.call_args_list)
+                )
+                delays = [*promote.BACKOFF[:misses], 1, 2, 1, 2] if misses else []
+                self.assertEqual([c.args[0] for c in sleep.call_args_list], delays)
+
+        with (
+            patch.object(
+                promote, "read_release", side_effect=[None, partial, public]
+            ) as query,
+            patch.object(promote.time, "sleep"),
+        ):
+            self.assertEqual(release.public_release(self.tag, self.notes), public)
+            self.assertTrue(
+                all(
+                    c.args[0] == "releases/tags/" + self.tag
+                    for c in query.call_args_list
+                )
+            )
+
+    def test_draft_timeout_and_notes_conflict(self):
+        files = promote.assets(self.artifacts, "9.8.7")
+        with (
+            patch.object(promote, "release", return_value=None) as lookup,
+            patch.object(promote.subprocess, "run") as write,
+            patch.object(promote.time, "sleep") as sleep,
+            self.assertRaisesRegex(
+                TimeoutError, "draft timed out: 7 attempts, waited 61s.*resume v9.8.7"
+            ),
+        ):
+            promote.publish_release(self.tag, self.notes, files)
+        self.assertEqual(lookup.call_count, 8)
+        write.assert_called_once()
+        self.assertEqual(
+            [c.args[0] for c in sleep.call_args_list], [1, 2, 4, 8, 16, 30]
+        )
+
+        conflict = {
+            "id": 42,
+            "tag_name": self.tag,
+            "draft": True,
+            "prerelease": False,
+            "body": "wrong",
+        }
+        with (
+            patch.object(promote, "release", return_value=conflict),
+            patch.object(promote.subprocess, "run") as write,
+            self.assertRaisesRegex(ValueError, "notes"),
+        ):
+            promote.publish_release(self.tag, self.notes, files)
+        write.assert_not_called()
+
     def test_partial_draft_then_replay(self):
         state = {}
         files = promote.assets(self.artifacts, "9.8.7")
